@@ -162,6 +162,21 @@ def test_corticoid_subtype_only_on_corticoids() -> None:
     validate_event_payload(EventType.ACCIDENT, {"treatment": {**treatment, "type": "CORTICOIDE"}})
 
 
+def test_also_type_only_on_surgery_and_never_surgery_again() -> None:
+    treatment = {**TREATMENT, "also_type": "ANTIBIOTICO"}
+    with pytest.raises(ValidationError, match="also_type"):
+        validate_event_payload(EventType.ACCIDENT, {"treatment": treatment})
+    surgery = {**treatment, "type": "QUIRURGICO"}
+    with pytest.raises(ValidationError, match="also_type"):
+        validate_event_payload(
+            EventType.ACCIDENT, {"treatment": {**surgery, "also_type": "QUIRURGICO"}}
+        )
+
+    validate_event_payload(EventType.ACCIDENT, {"treatment": surgery})
+    # Surgeries stored before the drug was asked for still parse.
+    validate_event_payload(EventType.ACCIDENT, {"treatment": {**surgery, "also_type": None}})
+
+
 def test_group_change_must_change_the_group() -> None:
     group_id = str(uuid4())
     with pytest.raises(ValidationError, match="differ"):

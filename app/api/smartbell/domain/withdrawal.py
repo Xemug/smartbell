@@ -30,7 +30,9 @@ def withdrawal_days(treatment: Treatment, medical_kind: MedicalTreatmentKind | N
         return HEAT_SYNC_WITHDRAWAL_DAYS
     if treatment.presentation is DrugPresentation.TOPICO:
         return TOPICAL_WITHDRAWAL_DAYS
-    return WITHDRAWAL_DAYS_BY_TYPE.get(treatment.type, MAX_WITHDRAWAL_DAYS)
+    # Surgery has no value of its own: the drug given with it decides.
+    drug = treatment.also_type if treatment.type is TreatmentType.QUIRURGICO else None
+    return WITHDRAWAL_DAYS_BY_TYPE.get(drug or treatment.type, MAX_WITHDRAWAL_DAYS)
 
 
 def withdrawal_until(
