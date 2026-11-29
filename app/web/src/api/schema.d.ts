@@ -2447,6 +2447,7 @@ export interface components {
       type: 'TREATMENT_FOLLOWUP';
       outcome: components['schemas']['TreatmentFollowupOutcome'];
       new_treatment?: components['schemas']['Treatment'] | null;
+      group_change?: components['schemas']['GroupChangeDetails'] | null;
     };
     /**
      * TreatmentType

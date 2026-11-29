@@ -615,6 +615,107 @@ async def test_deleting_a_followup_reopens_the_health_alert_it_closed(
     assert [row.status for row in health] == [AlertStatus.PENDING]
 
 
+async def test_a_cure_sends_her_back_to_the_potrero_her_illness_moved_her_from(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    high = await preset_group(tenant_db, owner, GroupPreset.ALTA_PRODUCCION)
+    sick_group = await preset_group(tenant_db, owner, GroupPreset.ENFERMAS)
+    animal_id = await new_cow(tenant_api, owner, "0100", group_id=str(high))
+    sick = await recorded(tenant_api, owner, animal_id, ILLNESS, on=days(-3))
+    assert sick["animal"]["group_id"] == str(sick_group)
+
+    # A change of treatment keeps her with the sick ones.
+    changed = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {"type": "TREATMENT_FOLLOWUP", "outcome": "CHANGE", "new_treatment": treatment()},
+        on=days(-1),
+    )
+    assert changed["animal"]["group_id"] == str(sick_group)
+    assert "group_change" not in changed["event"]["payload"]
+
+    # A move sent by a client is not taken: only the server writes it.
+    cured = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {
+            "type": "TREATMENT_FOLLOWUP",
+            "outcome": "SUCCESS",
+            "group_change": {"to_group_id": str(sick_group)},
+        },
+    )
+    assert cured["animal"]["group_id"] == str(high)
+    assert cured["animal"]["is_sick"] is False
+    assert cured["event"]["payload"]["group_change"] == {
+        "from_group_id": str(sick_group),
+        "to_group_id": str(high),
+    }
+
+    # Deleting the cure puts her back with the sick ones.
+    response = await tenant_api.delete(
+        f"/api/animals/{animal_id}/events/{cured['event']['id']}", headers=owner.headers()
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["animal"]["group_id"] == str(sick_group)
+
+
+async def test_a_cure_leaves_her_where_she_was_moved_since(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    high = await preset_group(tenant_db, owner, GroupPreset.ALTA_PRODUCCION)
+    fresh = await preset_group(tenant_db, owner, GroupPreset.RECIEN_PARIDAS)
+    await preset_group(tenant_db, owner, GroupPreset.ENFERMAS)
+    animal_id = await new_cow(tenant_api, owner, "0100", group_id=str(high))
+    await recorded(tenant_api, owner, animal_id, ILLNESS, on=days(-3))
+    await recorded(
+        tenant_api, owner, animal_id, {"type": "GROUP_CHANGE", "to_group_id": str(fresh)}
+    )
+
+    cured = await recorded(
+        tenant_api, owner, animal_id, {"type": "TREATMENT_FOLLOWUP", "outcome": "SUCCESS"}
+    )
+
+    assert cured["animal"]["group_id"] == str(fresh)
+    assert "group_change" not in cured["event"]["payload"]
+
+
+async def test_editing_a_cure_into_a_change_of_treatment_undoes_its_move(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    high = await preset_group(tenant_db, owner, GroupPreset.ALTA_PRODUCCION)
+    sick_group = await preset_group(tenant_db, owner, GroupPreset.ENFERMAS)
+    animal_id = await new_cow(tenant_api, owner, "0100", group_id=str(high))
+    await recorded(tenant_api, owner, animal_id, ILLNESS, on=days(-3))
+    cured = await recorded(
+        tenant_api, owner, animal_id, {"type": "TREATMENT_FOLLOWUP", "outcome": "SUCCESS"}
+    )
+    url = f"/api/animals/{animal_id}/events/{cured['event']['id']}"
+
+    kept = await tenant_api.patch(
+        url,
+        headers=owner.headers(),
+        json={"payload": {"type": "TREATMENT_FOLLOWUP", "outcome": "SUCCESS"}},
+    )
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["animal"]["group_id"] == str(high)
+
+    changed = await tenant_api.patch(
+        url,
+        headers=owner.headers(),
+        json={
+            "payload": {
+                "type": "TREATMENT_FOLLOWUP",
+                "outcome": "CHANGE",
+                "new_treatment": treatment(),
+            }
+        },
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["animal"]["group_id"] == str(sick_group)
+
+
 # --- Edit --------------------------------------------------------------------------------------
 
 
