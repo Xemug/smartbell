@@ -445,7 +445,7 @@ any          --baja-----------------------------------> BAJA
 11. **Pregnancy method choice and calving "¿El parto fue exitoso?" option labels** live inside instances (not screenshotted). Labels here come from the annotation notes.
 12. **Insemination during VWP** is not blocked. The flow only asks "¿Se encuentra en periodo de espera voluntario?" when the user did not inseminate. Should the app auto-detect VWP from DIM < 45 instead of asking?
 13. **Calf sex** is in the notes but has no field. Heifer-only wording (`vaquilla`) suggests male calves are not handled.
-14. **Withdrawal default**: the UI defaults to 5 d, but the notes require per-treatment reference values and the maximum when no description is given. Decide which one wins.
+14. **Withdrawal default**: the UI defaults to 5 d, but the notes require per-treatment reference values and the maximum when no description is given. Decide which one wins. **Resolved 2026-11-28:** the form pre-fills the selected type's §3.6 value, because a withdrawal that is too short can leave residue in the milk. A surgery's withdrawal is entered by hand.
 15. **Treatment duration** and `Tiempo fuera de producción` are "editable y dropdown" (combo box). The min/max are unspecified.
 16. **Back-navigation data-loss dialog**, edit-event screens on mobile, and loading states are not designed.
 17. **Return to heat while Servida** (no pregnancy diagnosis yet) has no flow. Presumably a new heat event implies a negative pregnancy.

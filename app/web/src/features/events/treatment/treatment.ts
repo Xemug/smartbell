@@ -57,25 +57,33 @@ export interface TreatmentDraft {
   withdrawalEdited: boolean;
 }
 
-/** event-flows 1.2: today, Antibiótico, Inyección, 5 days, 5 days out of production. */
+/** event-flows 1.2: today, Antibiótico, Inyección, 5 days of treatment. */
 export const DEFAULT_DURATION_DAYS = 5;
-export const DEFAULT_WITHDRAWAL_DAYS = 5;
 
-/** A fresh block with the designs' defaults. `type` empty for the forms whose type starts unset. */
+/**
+ * A fresh block with the designs' defaults. `type` empty for the forms whose type starts unset.
+ * The withdrawal starts on the type's §3.6 value, not the designs' 5 days: a withdrawal too short
+ * can leave residue in the milk (event-flows open question 14, resolved 2026-11-28).
+ */
 export function newTreatment(
   startDate: string,
-  { type = 'ANTIBIOTICO' }: { type?: TreatmentType | '' } = {},
+  {
+    type = 'ANTIBIOTICO',
+    heatSync = false,
+  }: { type?: TreatmentType | ''; heatSync?: boolean } = {},
 ): TreatmentDraft {
-  return {
+  const draft: TreatmentDraft = {
     type,
     alsoType: '',
     corticoidSubtype: '',
     presentation: 'INYECCION',
     startDate,
     durationDays: String(DEFAULT_DURATION_DAYS),
-    withdrawalDays: String(DEFAULT_WITHDRAWAL_DAYS),
+    withdrawalDays: '',
     withdrawalEdited: false,
   };
+  const days = suggestedWithdrawal(draft, { heatSync });
+  return { ...draft, withdrawalDays: days === null ? '' : String(days) };
 }
 
 // domain-model §3.6, as the API has it (smartbell/domain/withdrawal.py). Antiinflamatorio and
@@ -94,8 +102,8 @@ export const HEAT_SYNC_WITHDRAWAL_DAYS = 2;
 
 /**
  * The days out of production to suggest (§3.6): a topical drug none, a heat synchronisation 2,
- * else the drug's value, else the maximum. Surgery is judged by the drug given with it; with no
- * drug chosen yet there is nothing to suggest.
+ * else the drug's value, else the maximum. A surgery's withdrawal is the user's to enter (§3.6),
+ * and with no type chosen yet there is nothing to suggest.
  */
 export function suggestedWithdrawal(
   draft: Pick<TreatmentDraft, 'type' | 'alsoType' | 'presentation'>,
@@ -103,9 +111,8 @@ export function suggestedWithdrawal(
 ): number | null {
   if (heatSync) return HEAT_SYNC_WITHDRAWAL_DAYS;
   if (draft.presentation === 'TOPICO') return 0;
-  const drug = draft.type === 'QUIRURGICO' ? draft.alsoType : draft.type;
-  if (!drug) return null;
-  return WITHDRAWAL_BY_TYPE[drug] ?? MAX_WITHDRAWAL_DAYS;
+  if (!draft.type || draft.type === 'QUIRURGICO') return null;
+  return WITHDRAWAL_BY_TYPE[draft.type] ?? MAX_WITHDRAWAL_DAYS;
 }
 
 /** Applies a change, re-suggesting the withdrawal when the drug changes and nobody typed one. */
@@ -121,8 +128,9 @@ export function updateTreatment(
   const drugChanged =
     patch.type !== undefined || patch.alsoType !== undefined || patch.presentation !== undefined;
   if (drugChanged && !next.withdrawalEdited) {
+    // No suggestion (a surgery): the field empties, so the user has to enter it.
     const days = suggestedWithdrawal(next, options);
-    if (days !== null) next.withdrawalDays = String(days);
+    next.withdrawalDays = days === null ? '' : String(days);
   }
   return next;
 }
