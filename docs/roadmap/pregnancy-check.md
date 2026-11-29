@@ -26,7 +26,7 @@ Produces GESTANTE cows and calving alerts.
 ## Approach
 
 Before building, open every linked frame with the Figma MCP (`get_screenshot`; load the figma:figma-design-to-code skill before `get_design_context`). Use only components from `app/web/src/ui` and tokens from the design-system cards; Spanish copy goes in the es-MX i18n catalog. Build the mobile layout (<960px) and the web layout (≥960px) in the same route.
-Per event-flows 1.14 and mobile-core D9. Positive → banner "Parto estimado entre…"; negative → "Próximo celo entre…". Optional diet/group checkboxes make their dropdown required.
+Per event-flows 1.14 and mobile-core D9. Positive → banner "Parto estimado entre…"; negative → "Próximo celo entre…". Optional diet/group checkboxes make their field required: Potrero is a dropdown; Dieta is a text field until a diet catalog exists (revised 2026-11-28 by the orchestrator, see Grooming notes; the frame's "Tipo de dieta" dropdown has no options anywhere, and PR #46's diet type is free text too).
 
 ## Grooming notes (2026-11-28)
 
