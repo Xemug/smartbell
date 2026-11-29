@@ -20,6 +20,8 @@ from smartbell.enums import (
     GroupType,
     HistoryKey,
     Role,
+    TaskKind,
+    TaskStatus,
     VaccinationPlanStatus,
     VaccineFrequency,
     VaccineStartBy,
@@ -31,6 +33,7 @@ from smartbell.models import (
     Group,
     HistoryEntry,
     PlanVaccine,
+    Task,
     User,
     VaccinationPlan,
 )
@@ -262,6 +265,88 @@ async def test_calving_after_the_window_is_retrasado(
     )
 
     assert body["derived"]["calving_timing"] == "RETRASADO"
+
+
+async def calf_tasks(session: AsyncSession, animal_id: str) -> list[TaskStatus]:
+    rows = await session.scalars(
+        select(Task).where(
+            Task.animal_id == uuid.UUID(animal_id), Task.kind == TaskKind.HEIFER_TO_REGISTER
+        )
+    )
+    return [row.status for row in rows]
+
+
+async def test_a_skipped_calf_leaves_a_reminder_that_registering_her_later_clears(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    served = TODAY - dt.timedelta(days=283)
+    animal_id = await pregnant_cow(tenant_api, owner, served.isoformat())
+    before = await tenant_api.get(f"/api/animals/{animal_id}", headers=owner.headers())
+    assert before.json()["projection"]["calf_pending"] is False
+
+    await recorded(tenant_api, owner, animal_id, {"type": "CALVING", "calf_registered": False})
+
+    dam = await tenant_api.get(f"/api/animals/{animal_id}", headers=owner.headers())
+    assert dam.json()["projection"]["calf_pending"] is True
+    assert await calf_tasks(tenant_db, animal_id) == [TaskStatus.OPEN]
+
+    calf = await tenant_api.post(
+        "/api/animals",
+        headers=owner.headers(),
+        json={"control_id": "0301", "birth_date": days(-1), "dam_id": animal_id},
+    )
+    assert calf.status_code == 201, calf.text
+
+    dam = await tenant_api.get(f"/api/animals/{animal_id}", headers=owner.headers())
+    assert dam.json()["projection"]["calf_pending"] is False
+    tenant_db.expire_all()
+    assert await calf_tasks(tenant_db, animal_id) == [TaskStatus.DELETED]
+    events = await tenant_api.get(f"/api/animals/{animal_id}/events", headers=owner.headers())
+    calving = next(row for row in events.json() if row["type"] == "CALVING")
+    assert calving["payload"]["calf_animal_id"] == calf.json()["id"]
+
+
+async def test_a_calf_born_far_from_the_calving_does_not_answer_it(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    served = TODAY - dt.timedelta(days=283)
+    animal_id = await pregnant_cow(tenant_api, owner, served.isoformat())
+    await recorded(tenant_api, owner, animal_id, {"type": "CALVING", "calf_registered": False})
+
+    calf = await tenant_api.post(
+        "/api/animals",
+        headers=owner.headers(),
+        json={"control_id": "0301", "birth_date": "2025-01-10", "dam_id": animal_id},
+    )
+    assert calf.status_code == 201, calf.text
+
+    dam = await tenant_api.get(f"/api/animals/{animal_id}", headers=owner.headers())
+    assert dam.json()["projection"]["calf_pending"] is True
+
+
+async def test_a_calving_heifer_becomes_a_cow(tenant_api: AsyncClient, owner: Account) -> None:
+    served = TODAY - dt.timedelta(days=283)
+    response = await tenant_api.post(
+        "/api/animals",
+        headers=owner.headers(),
+        json={
+            "control_id": "0400",
+            "birth_date": "2024-12-10",  # 23 months: registered as a heifer.
+            "repro_stage": "GESTANTE",
+            "repro_stage_date": served.isoformat(),
+            "last_service_date": served.isoformat(),
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["kind"] == "VAQUILLA"
+    heifer_id = response.json()["id"]
+
+    body = await recorded(
+        tenant_api, owner, heifer_id, {"type": "CALVING", "calf_registered": False}
+    )
+
+    assert body["animal"]["kind"] == "VACA"
+    assert body["animal"]["lactation_number"] == 1
 
 
 async def test_abortion_reopens_her_and_classifies_the_loss(

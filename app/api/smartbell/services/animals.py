@@ -477,10 +477,40 @@ async def create_animal(
         session, ctx.ranch_id, ctx.user.id, HistoryKey.ANIMALS_ADDED, refs, n=len(created)
     )
 
+    if dam is not None and body.dam is None:
+        await _link_pending_calf(session, settings, dam, animal, today)
     reason = DAM_REMOVAL.get(body.dam_status) if body.dam_status else None
     if dam is not None and reason is not None and dam.status is AnimalStatus.ACTIVE:
         await _retire(session, ctx, settings, dam, reason, today, today)
     return Created(animal, projection, created)
+
+
+# A calf registered later still answers its dam's "registrar después" calving when its birth date
+# is this close to the calving's date (a date typed a few days off is the same calf).
+CALF_LINK_DAYS = 7
+
+
+async def _link_pending_calf(
+    session: AsyncSession, settings: RanchSettings, dam: Animal, calf: Animal, today: dt.date
+) -> None:
+    """Registering a calf with its dam later clears her HEIFER_TO_REGISTER reminder: her latest
+    calving, logged "sin registro de vaquilla parida", now points at this calf."""
+    calving = await session.scalar(
+        select(Event)
+        .where(Event.animal_id == dam.id, Event.type == EventType.CALVING)
+        .order_by(Event.occurred_on.desc(), Event.created_at.desc(), Event.id.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if calving is None or calving.payload.get("calf_registered") is not False:
+        return
+    if abs((calf.birth_date - calving.occurred_on).days) > CALF_LINK_DAYS:
+        return
+    # A new dict, so the JSON column sees the change.
+    calving.payload = {**calving.payload, "calf_registered": True, "calf_animal_id": str(calf.id)}
+    await session.flush()
+    projection = await reproject_animal(session, dam, settings, today)
+    await alert_sync.sync_animal(session, dam, projection, today)
 
 
 # --- Edit --------------------------------------------------------------------------------------
