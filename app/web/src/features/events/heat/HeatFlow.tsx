@@ -23,8 +23,8 @@ import {
   type HeatOutcome,
   type Question,
   type ServiceMethod,
-  type Treatment,
 } from './heatTree';
+import { newTreatment, toTreatment, type TreatmentDraft } from '../treatment/treatment';
 import { TreatmentStep } from './TreatmentStep';
 
 /** The diagnosis form's state. It lives here so Agregar Toro and Regresar keep what was typed. */
@@ -34,7 +34,7 @@ interface FormState {
   descriptions: Partial<Record<HeatOutcome, string>>;
   bull: PickedBull | null;
   method: ServiceMethod;
-  treatment: Treatment | null;
+  treatment: TreatmentDraft;
 }
 
 function Footer({ onBack, children }: { onBack: () => void; children: ReactNode }) {
@@ -63,10 +63,10 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
     descriptions: {},
     bull: null,
     method: 'IA',
-    treatment: null,
+    treatment: newTreatment(today()),
   });
   const [bullError, setBullError] = useState<string | undefined>();
-  const node = path[path.length - 1];
+  const node = path.at(-1) ?? START;
   const noun = t(`profile.kinds.${animal.kind}`).toLowerCase();
   const who = { noun, id: animal.control_id };
 
@@ -92,7 +92,10 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
           onAdded={(bull) => {
             setAddingBull(false);
             setBullError(undefined);
-            update({ bull, method: methodsFor(bull.availability).includes(state.method) ? state.method : 'IA' });
+            update({
+              bull,
+              method: methodsFor(bull.availability).includes(state.method) ? state.method : 'IA',
+            });
           }}
         />
       </div>
@@ -140,12 +143,11 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
       <div className="flex flex-col gap-4">
         {stepper}
         <TreatmentStep
-          value={state.treatment}
+          draft={state.treatment}
+          onDraft={(treatment) => update({ treatment })}
+          minDate={animal.birth_date}
           onBack={back}
-          onNext={(treatment) => {
-            update({ treatment });
-            go(AFTER_TREATMENT);
-          }}
+          onNext={() => go(AFTER_TREATMENT)}
         />
       </div>
     );
@@ -168,7 +170,7 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
       payload: heatPayload(outcome, {
         bullId: state.bull?.id,
         method: state.method,
-        treatment: state.treatment ?? undefined,
+        treatment: toTreatment(state.treatment) ?? undefined,
       }),
     });
   };

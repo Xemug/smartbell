@@ -1,8 +1,9 @@
 import type { components } from '../../../api/schema';
+import type { Treatment } from '../treatment/treatment';
 
 export type HeatOutcome = components['schemas']['HeatOutcome'];
 export type ServiceMethod = components['schemas']['ServiceMethod'];
-export type Treatment = components['schemas']['Treatment'];
+export type { Treatment };
 type HeatPayload = components['schemas']['HeatPayload'];
 
 /**
@@ -57,7 +58,7 @@ const PATH_LENGTH: Record<HeatOutcome, number> = {
  * backwards past the step the user is on.
  */
 export function stepTotal(path: readonly HeatNode[]): number {
-  const current = path[path.length - 1];
+  const current = path.at(-1) ?? START;
   const reachable = outcomesFrom(current);
   return Math.max(path.length, Math.min(...reachable.map((outcome) => PATH_LENGTH[outcome])));
 }
@@ -100,8 +101,15 @@ export function heatPayload(outcome: HeatOutcome, answers: HeatAnswers): HeatPay
       if (!answers.treatment) throw new Error('DIRTY_MEDICATED needs a treatment');
       return { type: 'HEAT', outcome, clean: false, treatment: answers.treatment };
     case 'INSEMINATED':
-      if (!answers.bullId || !answers.method) throw new Error('INSEMINATED needs a bull and method');
-      return { type: 'HEAT', outcome, clean: true, bull_id: answers.bullId, method: answers.method };
+      if (!answers.bullId || !answers.method)
+        throw new Error('INSEMINATED needs a bull and method');
+      return {
+        type: 'HEAT',
+        outcome,
+        clean: true,
+        bull_id: answers.bullId,
+        method: answers.method,
+      };
   }
 }
 
