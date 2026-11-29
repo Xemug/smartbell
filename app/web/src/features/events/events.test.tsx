@@ -225,7 +225,9 @@ function FakeHeatTask() {
 /** Outcome ①: "No entró en celo", then its form's Registrar diagnóstico. */
 async function recordNoHeat(click = userEvent.click) {
   await userEvent.click(await screen.findByRole('button', { name: 'No entró en celo' }));
-  await click(await screen.findByRole('button', { name: 'Registrar diagnóstico' }));
+  const register = await screen.findByRole('button', { name: 'Registrar diagnóstico' });
+  await waitFor(() => expect(register).toBeEnabled());
+  await click(register);
 }
 
 describe('openEvent', () => {

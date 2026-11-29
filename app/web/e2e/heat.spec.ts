@@ -13,6 +13,8 @@ import { logInAsFixtureOwner, type OwnerHeaders } from './support/fixture';
  * seeded database, in the desktop project, and skips (saying so) once she is past her heat.
  */
 const MARK = 'e2e heat-flow';
+/** The profile's heat banner, before and after pregnancy-check's "Próximo celo" wording. */
+const HEAT_BANNER = /Celo estimado|Próximo celo/;
 
 interface Listed {
   items: { id: string; control_id: string; repro_state: string | null }[];
@@ -42,13 +44,13 @@ test('fixture cow 00004 goes through a full heat cycle to SERVIDA', async ({ pag
 
   await page.goto(`/vacas/${cow.id}`);
   const banners = page.getByTestId('profile-banners');
-  await expect(banners).toContainText('Celo estimado');
+  await expect(banners).toContainText(HEAT_BANNER);
 
   await page.getByRole('button', { name: 'Registrar: Reproducción' }).click();
   await page.getByRole('button', { name: 'Celo', exact: true }).click();
   const wizard = page.getByRole('dialog', { name: 'Registro de celo' });
   await expect(wizard.getByText('¿Quieres confirmar celo?')).toBeVisible();
-  await expect(wizard.getByText(/Su celo se estimó/)).toBeVisible();
+  await expect(wizard.getByText(/Próximo celo/)).toBeVisible();
 
   await wizard.getByRole('button', { name: 'Confirmar' }).click();
   await wizard.getByRole('button', { name: 'Sí' }).click(); // clean
@@ -66,5 +68,5 @@ test('fixture cow 00004 goes through a full heat cycle to SERVIDA', async ({ pag
   await expect(wizard).toBeHidden();
   // ⑦ makes her SERVIDA: the next thing to confirm is the pregnancy.
   await expect(banners).toContainText('Confirma preñez');
-  await expect(banners).not.toContainText('Celo estimado');
+  await expect(banners).not.toContainText(HEAT_BANNER);
 });

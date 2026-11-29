@@ -42,13 +42,13 @@ export const ANSWERS: Record<Question, { yes: HeatNode; no: HeatNode }> = {
 export const AFTER_WARNING: HeatNode = form('NOT_INSEMINATED');
 export const AFTER_TREATMENT: HeatNode = form('DIRTY_MEDICATED');
 
-/** The steps of the whole path to each outcome, for the "Paso N de M" bar (designs: 1/2, 1/4, 1/5). */
+/** The steps of the whole path to each outcome, for the "Paso N de M" bar (designs: 1/2, 1/4, 1/5; the missed-heat warning adds one). */
 const PATH_LENGTH: Record<HeatOutcome, number> = {
   NOT_OBSERVED: 2,
   INSEMINATED: 4,
   DIRTY_NOT_MEDICATED: 4,
   VWP: 5,
-  NOT_INSEMINATED: 5,
+  NOT_INSEMINATED: 6, // The missed-heat warning is a step of its own.
   DIRTY_MEDICATED: 5,
 };
 

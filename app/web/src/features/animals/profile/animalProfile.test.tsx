@@ -707,7 +707,9 @@ describe('recording an event from the profile', () => {
     expect(within(wizard).getByRole('button', { name: 'Confirmar' })).toBeEnabled();
     const reads = calls.filter((c) => c.method === 'GET' && c.path === `/api/animals/${ID}`).length;
     await userEvent.click(within(wizard).getByRole('button', { name: 'No entró en celo' }));
-    await userEvent.click(within(wizard).getByRole('button', { name: 'Registrar diagnóstico' }));
+    const register = within(wizard).getByRole('button', { name: 'Registrar diagnóstico' });
+    await waitFor(() => expect(register).toBeEnabled());
+    await userEvent.click(register);
 
     expect(await screen.findByText('Celo registrado')).toBeInTheDocument();
     await waitFor(() =>
@@ -733,7 +735,9 @@ describe('recording an event from the profile', () => {
     await userEvent.click(within(await reproCard()).getByRole('button', { name: registrar }));
     await userEvent.click(await screen.findByRole('button', { name: 'Celo' }));
     await userEvent.click(await screen.findByRole('button', { name: 'No entró en celo' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Registrar diagnóstico' }));
+    const register = await screen.findByRole('button', { name: 'Registrar diagnóstico' });
+    await waitFor(() => expect(register).toBeEnabled());
+    await userEvent.click(register);
     expect(await screen.findByText('Falla de conexión, intenta más tarde')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Registro de celo' })).toBeInTheDocument();
   });

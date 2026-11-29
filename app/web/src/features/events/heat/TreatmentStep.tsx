@@ -15,12 +15,15 @@ export function TreatmentStep({
   draft,
   onDraft,
   minDate,
+  locked = false,
   onBack,
   onNext,
 }: {
   draft: TreatmentDraft;
   onDraft: (draft: TreatmentDraft) => void;
   minDate?: string;
+  /** The step just appeared: Continuar waits (no double-tap through it). */
+  locked?: boolean;
   onBack: () => void;
   onNext: () => void;
 }) {
@@ -33,6 +36,7 @@ export function TreatmentStep({
       onSubmit={(event) => {
         event.preventDefault();
         setTried(true);
+        if (locked) return;
         if (toTreatment(draft)) onNext();
       }}
     >
@@ -42,7 +46,9 @@ export function TreatmentStep({
         <Button variant="ghost" leadingIcon={iconChevronLeft} onClick={onBack}>
           {t('ui.back')}
         </Button>
-        <Button type="submit">{t('ui.next')}</Button>
+        <Button type="submit" disabled={locked}>
+          {t('ui.next')}
+        </Button>
       </div>
     </form>
   );

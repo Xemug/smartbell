@@ -1290,7 +1290,7 @@
         }
       },
       "window": {
-        "inside": "Su celo se estimó {{window}}.",
+        "inside": "Próximo celo {{window}}.",
         "none": "No tiene días estimados de celo.",
         "moves": "Al registrar este celo se calculan sus siguientes días estimados."
       },

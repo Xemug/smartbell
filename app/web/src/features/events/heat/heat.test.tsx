@@ -91,12 +91,19 @@ function renderFlow() {
 
 const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
-/** Answers the questions in order, by button name. */
-async function answer(...names: string[]) {
-  for (const name of names) await user().click(await screen.findByRole('button', { name }));
+/** Clicks a button once a new step lets it be used (see SETTLE_MS). */
+async function press(name: string) {
+  const button = await screen.findByRole('button', { name });
+  await waitFor(() => expect(button).toBeEnabled());
+  await user().click(button);
 }
 
-const register = () => user().click(screen.getByRole('button', { name: 'Registrar diagnóstico' }));
+/** Answers the questions in order, by button name. */
+async function answer(...names: string[]) {
+  for (const name of names) await press(name);
+}
+
+const register = () => press('Registrar diagnóstico');
 
 describe('the heat tree', () => {
   it('builds each outcome payload with only the fields the API allows', () => {
@@ -131,6 +138,9 @@ describe('the heat tree', () => {
     expect(stepTotal([START])).toBe(4);
     expect(stepTotal([START, { kind: 'form', outcome: 'NOT_OBSERVED' }])).toBe(2);
     expect(stepTotal([START, q('clean'), q('inseminated'), q('vwp')])).toBe(5);
+    expect(stepTotal([START, q('clean'), q('inseminated'), q('vwp'), { kind: 'missedHeat' }])).toBe(
+      6,
+    );
     expect(stepTotal([START, q('clean'), q('treated'), { kind: 'treatment' }])).toBe(5);
     expect(
       stepTotal([START, q('clean'), q('inseminated'), { kind: 'form', outcome: 'INSEMINATED' }]),
@@ -148,9 +158,7 @@ describe('the heat flow', () => {
   it('says the window and that recording moves it, then records ① from "No entró en celo"', async () => {
     const onClose = renderFlow();
     expect(await screen.findByText('¿Quieres confirmar celo?')).toBeVisible();
-    expect(
-      screen.getByText(/Su celo se estimó entre los días 24 al 30 de noviembre/),
-    ).toBeVisible();
+    expect(screen.getByText(/Próximo celo entre los días 24 al 30 de noviembre/)).toBeVisible();
     expect(screen.getByText(/se calculan sus siguientes días estimados/)).toBeVisible();
     expect(screen.getByText('Paso 1 de 4')).toBeInTheDocument();
     await answer('No entró en celo');
@@ -334,6 +342,25 @@ describe('the heat flow', () => {
     await register();
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]?.payload).toMatchObject({ bull_id: 'b-new', method: 'IA' });
+  });
+
+  it('answers one question per double tap', async () => {
+    renderFlow();
+    await answer('Confirmar');
+    // Sí sits where the next question's Sí appears.
+    const yes = screen.getByRole('button', { name: 'Sí' });
+    await waitFor(() => expect(yes).toBeEnabled());
+    await user().dblClick(yes);
+    expect(await screen.findByText('¿La inseminaste?')).toBeVisible();
+    expect(screen.getByText('Paso 3 de 4')).toBeInTheDocument();
+  });
+
+  it('counts the missed-heat warning as a step of its own', async () => {
+    renderFlow();
+    await answer('Confirmar', 'Sí', 'No', 'No');
+    expect(screen.getByText('Paso 5 de 6')).toBeInTheDocument();
+    await answer('Entendido');
+    expect(screen.getByText('Paso 6 de 6')).toBeInTheDocument();
   });
 
   it('asks before leaving once a question was answered', async () => {

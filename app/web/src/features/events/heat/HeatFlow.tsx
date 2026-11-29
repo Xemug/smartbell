@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '../../../ui/Button';
@@ -26,6 +26,9 @@ import {
 } from './heatTree';
 import { newTreatment, toTreatment, type TreatmentDraft } from '../treatment/treatment';
 import { TreatmentStep } from './TreatmentStep';
+
+/** How long a new step's actions wait, so a double tap answers one question only. */
+export const SETTLE_MS = 300;
 
 /** The diagnosis form's state. It lives here so Agregar Toro and Regresar keep what was typed. */
 interface FormState {
@@ -70,13 +73,26 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
   const noun = t(`profile.kinds.${animal.kind}`).toLowerCase();
   const who = { noun, id: animal.control_id };
 
+  // A new step draws its buttons where the last step's were: a double tap must not answer it
+  // too. Each step's actions wait a moment after it appears.
+  const [settling, setSettling] = useState(false);
+  useEffect(() => {
+    if (!settling) return;
+    const timer = setTimeout(() => setSettling(false), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [settling]);
+
   const go = (next: HeatNode) => {
+    if (settling) return;
+    setSettling(true);
     setPath((current) => [...current, next]);
     // Every answer is data: leaving from here on asks first.
     setDirty(true);
   };
   const back = () => {
     if (path.length <= 1) return cancel();
+    // Regresar is never locked (it sits apart from the answers), but the step it lands on is.
+    setSettling(true);
     setPath((current) => current.slice(0, -1));
   };
   const update = (patch: Partial<FormState>) => setState((current) => ({ ...current, ...patch }));
@@ -108,10 +124,12 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
         {stepper}
         <QuestionText question={node.question} who={who} window={animal.projection.next_heat} />
         <Footer onBack={back}>
-          <Button variant="danger" onClick={() => go(no)}>
+          <Button variant="danger" disabled={settling} onClick={() => go(no)}>
             {t(`events.heat.questions.${node.question}.no`)}
           </Button>
-          <Button onClick={() => go(yes)}>{t(`events.heat.questions.${node.question}.yes`)}</Button>
+          <Button disabled={settling} onClick={() => go(yes)}>
+            {t(`events.heat.questions.${node.question}.yes`)}
+          </Button>
         </Footer>
       </div>
     );
@@ -131,7 +149,7 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
           <p className="type-body-md">{t('events.heat.missed.losses')}</p>
         </div>
         <Footer onBack={back}>
-          <Button variant="danger" onClick={() => go(AFTER_WARNING)}>
+          <Button variant="danger" disabled={settling} onClick={() => go(AFTER_WARNING)}>
             {t('events.heat.missed.ok')}
           </Button>
         </Footer>
@@ -147,6 +165,7 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
           onDraft={(treatment) => update({ treatment })}
           minDate={animal.birth_date}
           onBack={back}
+          locked={settling}
           onNext={() => go(AFTER_TREATMENT)}
         />
       </div>
@@ -159,6 +178,7 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
   const methods = methodsFor(state.bull?.availability);
 
   const submit = () => {
+    if (settling) return;
     if (outcome === 'INSEMINATED' && !state.bull) {
       setBullError(t('events.heat.bull.required'));
       return;
@@ -196,6 +216,7 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
           required
           label={t('events.heat.form.date')}
           maxDate="today"
+          minDate={animal.birth_date}
           value={state.date}
           onChange={(date) => update({ date })}
         />
@@ -239,7 +260,7 @@ export function HeatFlow({ animal, record, recording, setDirty, cancel }: EventF
         </>
       )}
       <Footer onBack={back}>
-        <Button type="submit" loading={recording} disabled={!state.date}>
+        <Button type="submit" loading={recording} disabled={settling || !state.date}>
           {t('events.heat.form.register')}
         </Button>
       </Footer>

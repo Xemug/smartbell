@@ -224,6 +224,7 @@ export function AddBullForm({
           label={t('animalForm.fields.breed')}
           options={breedOptions(t)}
           value={values.breed}
+          error={errors.breed}
           onChange={set('breed')}
         />
         <TextField
