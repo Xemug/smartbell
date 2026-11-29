@@ -222,6 +222,12 @@ function FakeHeatTask() {
   );
 }
 
+/** Outcome ①: "No entró en celo", then its form's Registrar diagnóstico. */
+async function recordNoHeat(click = userEvent.click) {
+  await userEvent.click(await screen.findByRole('button', { name: 'No entró en celo' }));
+  await click(await screen.findByRole('button', { name: 'Registrar diagnóstico' }));
+}
+
 describe('openEvent', () => {
   const renderTask = () =>
     render(
@@ -238,20 +244,24 @@ describe('openEvent', () => {
     renderTask();
     await userEvent.click(screen.getByRole('button', { name: 'Observar el celo de vaca 00001' }));
     expect(await screen.findByRole('dialog', { name: 'Registro de celo' })).toBeVisible();
-    await userEvent.click(await screen.findByRole('button', { name: 'No entró' }));
+    await recordNoHeat();
 
     expect(await screen.findByText('Tarea cerrada')).toBeInTheDocument();
     // No profile behind a task, so the snackbar names the cow.
     expect(screen.getByText('Vaca 00001: celo registrado')).toBeInTheDocument();
     expect(posts).toEqual([
-      { occurred_on: '2026-11-26', payload: { type: 'HEAT', outcome: 'NOT_OBSERVED' } },
+      {
+        occurred_on: '2026-11-26',
+        description: 'Se observó que la vaca no entró en celo en el periodo esperado',
+        payload: { type: 'HEAT', outcome: 'NOT_OBSERVED' },
+      },
     ]);
   });
 
   it('leaves the task open when the user backs out', async () => {
     renderTask();
     await userEvent.click(screen.getByRole('button', { name: 'Observar el celo de vaca 00001' }));
-    await screen.findByRole('button', { name: 'No entró' });
+    await screen.findByRole('button', { name: 'No entró en celo' });
     await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Registro de celo' })).not.toBeInTheDocument(),
@@ -263,7 +273,7 @@ describe('openEvent', () => {
   it('saves once on a double tap', async () => {
     renderTask();
     await userEvent.click(screen.getByRole('button', { name: 'Observar el celo de vaca 00001' }));
-    await userEvent.dblClick(await screen.findByRole('button', { name: 'No entró' }));
+    await recordNoHeat(userEvent.dblClick);
     expect(await screen.findByText('Tarea cerrada')).toBeInTheDocument();
     expect(posts).toHaveLength(1);
   });
@@ -288,7 +298,7 @@ describe('openEvent', () => {
       ),
     );
     await userEvent.click(screen.getByRole('button', { name: 'Observar el celo de vaca 00001' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'No entró' }));
+    await recordNoHeat();
     await waitFor(() => expect(posts).toHaveLength(1));
     // A back gesture while the POST is in flight: the form goes, the save does not.
     await userEvent.click(screen.getByRole('link', { name: 'Vacas', hidden: true }), {

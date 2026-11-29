@@ -47,8 +47,24 @@ registrado"), since no profile is behind it. The tasks screen does not exist yet
 `tasks-home` wires its automatic tasks to this later. `events.test.tsx` covers it with a
 stand-in task.
 
-## The heat prompt
+## The heat flow
 
-The only flow so far is the heat task's prompt (v4-onboarding-dashboard-tasks §1.12):
-"No entró" records `HEAT` with outcome `NOT_OBSERVED`. "Sí, confirmar" is disabled until the
-`heat-flow` card adds the decision tree behind it.
+`heat/` holds the heat decision tree (event-flows 1.13, mobile-core D8). `heatTree.ts` is the
+tree, the "Paso N de M" counts and the HEAT payload of each outcome (pure, unit-tested);
+`HeatFlow.tsx` draws one question per step and then the outcome's diagnosis form.
+
+| Path                                                         | Outcome                 |
+| ------------------------------------------------------------ | ----------------------- |
+| No entró en celo                                             | ① `NOT_OBSERVED`        |
+| Confirmar → limpio → no inseminada → en periodo de espera    | ② `VWP`                 |
+| … → no en periodo de espera → warning "cada celo…" Entendido | ③ `NOT_INSEMINATED`     |
+| Confirmar → sucio → con tratamiento (TreatmentFields)        | ④ `DIRTY_MEDICATED`     |
+| Confirmar → sucio → sin tratamiento                          | ⑤ `DIRTY_NOT_MEDICATED` |
+| Confirmar → limpio → inseminada (toro + IA o monta)          | ⑦ `INSEMINATED`         |
+
+- Each form has Fecha diagnóstico (today, never later) and an optional, prefilled Descripción.
+- The prompt says her estimated heat days and that recording a heat works out the next ones.
+- ⑦'s bull picker (`BullPicker.tsx`) searches the ranch's bulls; Agregar toro registers one
+  inline and comes back with him picked. A semen-only bull serves by IA only (the API refuses a
+  MONTA with him).
+- ④ uses `treatment/TreatmentFields`, owned by health-flows.

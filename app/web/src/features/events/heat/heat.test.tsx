@@ -148,7 +148,9 @@ describe('the heat flow', () => {
   it('says the window and that recording moves it, then records ① from "No entró en celo"', async () => {
     const onClose = renderFlow();
     expect(await screen.findByText('¿Quieres confirmar celo?')).toBeVisible();
-    expect(screen.getByText(/Su celo se estimó entre los días 24 al 30 de noviembre/)).toBeVisible();
+    expect(
+      screen.getByText(/Su celo se estimó entre los días 24 al 30 de noviembre/),
+    ).toBeVisible();
     expect(screen.getByText(/se calculan sus siguientes días estimados/)).toBeVisible();
     expect(screen.getByText('Paso 1 de 4')).toBeInTheDocument();
     await answer('No entró en celo');
@@ -186,7 +188,9 @@ describe('the heat flow', () => {
     expect(alert).toHaveTextContent(
       'cada celo es una oportunidad para inseminar tus vacas, y no hacerlo representa pérdidas importantes',
     );
-    expect(alert).toHaveTextContent('la vaca 00004 tuvo un celo que fue limpio y no la inseminaste');
+    expect(alert).toHaveTextContent(
+      'la vaca 00004 tuvo un celo que fue limpio y no la inseminaste',
+    );
     await answer('Regresar');
     expect(screen.getByText('¿Se encuentra en periodo de espera voluntario?')).toBeVisible();
     await answer('No', 'Entendido');
@@ -271,7 +275,13 @@ describe('the heat flow', () => {
       occurred_on: '2026-11-26',
       description:
         'Se observó que entrara en celo en el periodo esperado, el celo fue limpio y se inseminó a la vaca',
-      payload: { type: 'HEAT', outcome: 'INSEMINATED', clean: true, bull_id: 'b-1', method: 'MONTA' },
+      payload: {
+        type: 'HEAT',
+        outcome: 'INSEMINATED',
+        clean: true,
+        bull_id: 'b-1',
+        method: 'MONTA',
+      },
     });
   });
 
@@ -293,8 +303,9 @@ describe('the heat flow', () => {
     await user().clear(description);
     await user().type(description, 'Pajilla nueva');
     await answer('Agregar toro');
-    const form = screen.getByRole('heading', { name: 'Toro utilizado para la inseminación o monta' })
-      .parentElement as HTMLElement;
+    const form = screen.getByRole('heading', {
+      name: 'Toro utilizado para la inseminación o monta',
+    }).parentElement as HTMLElement;
     // Required fields first.
     await user().click(within(form).getByRole('button', { name: 'Registrar toro' }));
     expect(within(form).getAllByText('Este campo es obligatorio')).toHaveLength(2);
