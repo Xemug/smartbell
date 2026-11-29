@@ -66,7 +66,13 @@ from smartbell.schemas.history import HistoryRefs
 from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext
 from smartbell.services import alert_sync, history
-from smartbell.services.animals import AnimalNotFound, AnimalRemoved, FieldError, get_animal
+from smartbell.services.animals import (
+    CALF_LINK_DAYS,
+    AnimalNotFound,
+    AnimalRemoved,
+    FieldError,
+    get_animal,
+)
 from smartbell.services.projection import (
     animal_facts,
     event_fact,
@@ -628,6 +634,29 @@ async def _after_write(
     return projection, alerts
 
 
+async def _unlinked_calf(session: AsyncSession, dam: Animal, on: dt.date) -> uuid.UUID | None:
+    """A calf already registered with this dam, born within CALF_LINK_DAYS of `on` and named by
+    none of her calvings. The calving flow saves the calf first: if the calving save then failed
+    and was given up on, recording the calving again answers it instead of leaving a reminder."""
+    named = {
+        str(event.payload.get("calf_animal_id"))
+        for event in await session.scalars(
+            select(Event).where(Event.animal_id == dam.id, Event.type == EventType.CALVING)
+        )
+    }
+    span = dt.timedelta(days=CALF_LINK_DAYS)
+    calves = await session.scalars(
+        select(Animal)
+        .where(
+            Animal.dam_id == dam.id,
+            Animal.ranch_id == dam.ranch_id,
+            Animal.birth_date.between(on - span, on + span),
+        )
+        .order_by(Animal.created_at.desc(), Animal.id.desc())
+    )
+    return next((calf.id for calf in calves if str(calf.id) not in named), None)
+
+
 async def record_event(
     session: AsyncSession,
     ctx: RanchContext,
@@ -646,6 +675,10 @@ async def record_event(
     _check_female(animal, payload.type)
     _check_date(body.occurred_on, animal, today)
     await _check_refs(session, ctx.ranch_id, animal, payload)
+    if isinstance(payload, CalvingPayload) and not payload.calf_registered:
+        calf = await _unlinked_calf(session, animal, body.occurred_on)
+        if calf is not None:
+            payload.calf_registered, payload.calf_animal_id = True, calf
     derived = await _derive(session, animal, settings, payload, body.occurred_on, None)
     await _apply_group_change(session, ctx.ranch_id, animal, payload)
     stored = validate_event_payload(payload.type, payload.model_dump(mode="json"))

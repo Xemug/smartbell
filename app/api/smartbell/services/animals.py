@@ -495,6 +495,8 @@ async def _link_pending_calf(
 ) -> None:
     """Registering a calf with its dam later clears her HEIFER_TO_REGISTER reminder: her latest
     calving, logged "sin registro de vaquilla parida", now points at this calf."""
+    # Locked as the events path locks her, so a concurrent event's fold isn't overwritten.
+    dam = await get_animal(session, dam.ranch_id, dam.id, lock=True)
     calving = await session.scalar(
         select(Event)
         .where(Event.animal_id == dam.id, Event.type == EventType.CALVING)

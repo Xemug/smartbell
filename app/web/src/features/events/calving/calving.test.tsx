@@ -136,6 +136,9 @@ describe('the calving model', () => {
     expect(windowReason(cow.projection, 'CALVING', at('2026-11-16'))).toBeNull();
     expect(windowReason(cow.projection, 'CALVING', at('2026-12-05'))).toBeNull();
     expect(windowReason(detail().projection, 'CALVING', TODAY)).toEqual({ key: 'noWindow' });
+    // Pregnant from a service with no date: no window, but she can still calve.
+    expect(windowReason(detail().projection, 'CALVING', TODAY, 'GESTANTE')).toBeNull();
+    expect(windowReason(detail().projection, 'CALVING', TODAY, 'SECA')).toBeNull();
   });
 
   it('prefills the calf from her dam, the calving date and the service bull', () => {
@@ -208,6 +211,20 @@ describe('CalvingFlow', () => {
       payload: { type: 'CALVING', calf_registered: true, calf_animal_id: 'c-1' },
     });
     expect(await screen.findByText('Parto registrado')).toBeVisible();
+  });
+
+  it('keeps the sire the user cleared, even when the form re-renders', async () => {
+    renderFlow();
+    await toCalfStep('Sí');
+    await userEvent.click(await screen.findByRole('button', { name: 'Padre: Toro 7' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Quitar' }));
+    await screen.findByRole('button', { name: 'Padre' });
+    // A refetch re-renders the flow with a fresh prefill object.
+    window.dispatchEvent(new Event('focus'));
+    await userEvent.type(screen.getByLabelText(/Nombre o Número interno/), '00099');
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar vaquilla' }));
+    await waitFor(() => expect(calves()).toHaveLength(1));
+    expect(calves()[0]?.body).not.toHaveProperty('sire_id', 'b-1');
   });
 
   it('"Registrar después" records the calving without a calf', async () => {

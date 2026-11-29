@@ -306,6 +306,29 @@ async def test_a_skipped_calf_leaves_a_reminder_that_registering_her_later_clear
     assert calving["payload"]["calf_animal_id"] == calf.json()["id"]
 
 
+async def test_a_calving_saved_after_its_calf_answers_it(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    """The calving flow saves the calf first; if the calving save was then given up on, recording
+    the calving again (even with "Registrar después") links that calf instead of a reminder."""
+    served = TODAY - dt.timedelta(days=283)
+    animal_id = await pregnant_cow(tenant_api, owner, served.isoformat())
+    calf = await tenant_api.post(
+        "/api/animals",
+        headers=owner.headers(),
+        json={"control_id": "0301", "birth_date": TODAY.isoformat(), "dam_id": animal_id},
+    )
+    assert calf.status_code == 201, calf.text
+
+    body = await recorded(
+        tenant_api, owner, animal_id, {"type": "CALVING", "calf_registered": False}
+    )
+
+    assert body["event"]["payload"]["calf_animal_id"] == calf.json()["id"]
+    dam = await tenant_api.get(f"/api/animals/{animal_id}", headers=owner.headers())
+    assert dam.json()["projection"]["calf_pending"] is False
+
+
 async def test_a_calf_born_far_from_the_calving_does_not_answer_it(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:

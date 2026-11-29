@@ -17,6 +17,8 @@ export interface EventFlowProps {
   setDirty: (dirty: boolean) => void;
   /** Leave the flow (asks first when dirty), e.g. from a first step's Regresar. */
   cancel: () => void;
+  /** A save of the flow's own (the calving's calf) is in flight: the shell can't be closed. */
+  setBusy: (busy: boolean) => void;
 }
 
 export interface EventFlow {

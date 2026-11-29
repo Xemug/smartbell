@@ -27,7 +27,14 @@ type Outcome = 'SUCCESS' | 'ABORTED';
  * "Registrar después" saves the calving without a calf, which leaves the dam a
  * HEIFER_TO_REGISTER reminder until a calf is registered with her as dam.
  */
-export function CalvingFlow({ animal, record, recording, setDirty, cancel }: EventFlowProps) {
+export function CalvingFlow({
+  animal,
+  record,
+  recording,
+  setDirty,
+  cancel,
+  setBusy,
+}: EventFlowProps) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>('confirm');
   const [reminding, setReminding] = useState(false);
@@ -72,6 +79,7 @@ export function CalvingFlow({ animal, record, recording, setDirty, cancel }: Eve
             announce={false}
             damStatus="VIVA"
             onDirty={markDirty}
+            onSavingChange={setBusy}
             initial={calfInitial(animal, date, sire.data)}
             submitLabel={t('events.calving.registerCalf')}
             secondaryAction={

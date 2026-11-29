@@ -5,6 +5,7 @@ import { useActiveRanch } from '../../../app/useActiveRanch';
 import { cx, focusRing } from '../../../ui/cx';
 import { iconArrowLeft } from '../../../ui/icons/glyphs';
 import { Icon } from '../../../ui/icons/Icon';
+import { Banner } from '../../../ui/Banner';
 import { Spinner } from '../../../ui/Spinner';
 import { calfInitial } from '../../events/calving/calving';
 import { ANIMALS_PATH } from '../list/AnimalListPage';
@@ -14,12 +15,12 @@ import { AnimalForm } from './AnimalForm';
 
 /** Waits for the dam and her service bull, so the form opens already filled. */
 function CalfForm({ damId, onCreated }: { damId: string; onCreated: (c: AnimalCreated) => void }) {
+  const { t } = useTranslation();
   const dam = useAnimal(damId);
   const bullId = dam.data?.projection.service_bull_id ?? undefined;
   const sire = useAnimal(bullId);
-  if (!dam.data || (bullId && sire.isPending)) {
-    return dam.isError ? null : <Spinner size={32} />;
-  }
+  if (dam.isError) return <Banner tone="error">{t('profile.loadError')}</Banner>;
+  if (!dam.data || (bullId && sire.isPending)) return <Spinner size={32} />;
   const mother: AnimalDetail = dam.data;
   return (
     <AnimalForm
@@ -49,13 +50,15 @@ export function NewAnimalPage() {
   const damId = params.get('madre');
   const back =
     kind === 'toros' || kind === 'vaquillas' ? `${ANIMALS_PATH}?tipo=${kind}` : ANIMALS_PATH;
+  // From her profile's banner: back to her.
+  const backTo = damId ? `${ANIMALS_PATH}/${damId}` : back;
 
   if (!can('ANIMALS_CREATE')) return <Navigate to={back} replace />;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
       <Link
-        to={back}
+        to={backTo}
         className={cx('inline-flex w-fit items-center gap-1 text-primary type-label-md', focusRing)}
       >
         <Icon icon={iconArrowLeft} size={16} />

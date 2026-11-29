@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
@@ -68,6 +68,7 @@ export function AnimalForm({
   secondaryAction,
   announce = true,
   onDirty,
+  onSavingChange,
   stacked = false,
   onCreated,
 }: {
@@ -83,6 +84,8 @@ export function AnimalForm({
   announce?: boolean;
   /** Told once the user changes something. */
   onDirty?: () => void;
+  /** Told when the create starts and ends, so a host surface can't be closed mid-save. */
+  onSavingChange?: (saving: boolean) => void;
   /** One column at every width, for a narrow surface such as the event modal. */
   stacked?: boolean;
   onCreated: (created: AnimalCreated) => void;
@@ -92,6 +95,10 @@ export function AnimalForm({
   const { can } = useActiveRanch();
   const groups = useGroups();
   const create = useCreateAnimal();
+  const saving = create.isPending;
+  useEffect(() => {
+    onSavingChange?.(saving);
+  }, [saving, onSavingChange]);
   // A prefilled form opens on its parents, so the user sees what was filled in.
   const [detailed, setDetailed] = useState(Boolean(initial));
   const [parents, setParents] = useState<Record<Slot, ParentChoice | null>>({
@@ -116,12 +123,18 @@ export function AnimalForm({
   useEffect(() => {
     if (changed) onDirty?.();
   }, [changed, onDirty]);
-  // A sire that loads after the form opened (the dam's service bull) still fills an empty slot.
+  // A sire that loads after the form opened (the dam's service bull) still fills an empty slot,
+  // once: never again after that, nor after the user chose or cleared the sire.
+  const sireSettled = useRef(Boolean(initial?.sire));
   const initialSire = initial?.sire;
+  const initialSireId = initialSire?.kind === 'existing' ? initialSire.id : undefined;
   useEffect(() => {
-    if (initialSire)
-      setParents((current) => (current.sire ? current : { ...current, sire: initialSire }));
-  }, [initialSire]);
+    if (!initialSire || sireSettled.current) return;
+    sireSettled.current = true;
+    setParents((current) => (current.sire ? current : { ...current, sire: initialSire }));
+    // Keyed on the id: the caller builds a new object on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSireId]);
   const [sex, level, stage, birthDate, reproStage, bullAvailability] = useWatch({
     control,
     name: [
@@ -216,6 +229,7 @@ export function AnimalForm({
   };
 
   const saveParent = (slot: Slot, choice: ParentChoice | null) => {
+    if (slot === 'sire') sireSettled.current = true;
     setParents((current) => ({ ...current, [slot]: choice }));
     setParentErrors((current) => ({ ...current, [slot]: null }));
     setDialog(null);

@@ -75,14 +75,17 @@ export function windowReason(
   projection: Projection,
   kind: EventKind,
   today: Date,
+  reproState?: AnimalDetail['repro_state'],
 ): DisabledReason | null {
   const field = WINDOWS[kind];
   if (!field) return null;
   const window = projection[field];
-  if (!window) return { key: 'noWindow' };
   // A calving can't wait for its window: one before it is recorded as anticipado and one after it
-  // as retrasado (event-flows 1.15), so Parto is open for as long as she is expecting.
-  if (kind === 'CALVING') return null;
+  // as retrasado (event-flows 1.15), so Parto is open for as long as she is expecting, even when
+  // a service with no date leaves her without a window.
+  if (kind === 'CALVING' && (window || reproState === 'GESTANTE' || reproState === 'SECA'))
+    return null;
+  if (!window) return { key: 'noWindow' };
   const day = isoDay(today);
   if (day < window.start) return { key: 'opensOn', params: { date: shortDay(window.start) } };
   if (day > window.end) return { key: 'closedOn', params: { date: shortDay(window.end) } };
@@ -108,7 +111,8 @@ export function launcherEntries(
   return LAUNCHER_GROUPS[group].map((kind) => ({
     kind,
     reason:
-      windowReason(animal.projection, kind, today) ?? (hasFlow(kind) ? null : { key: 'soon' }),
+      windowReason(animal.projection, kind, today, animal.repro_state) ??
+      (hasFlow(kind) ? null : { key: 'soon' }),
   }));
 }
 
