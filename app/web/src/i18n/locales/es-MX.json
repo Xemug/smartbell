@@ -792,7 +792,7 @@
       "calving": "Parto estimado {{window}}.",
       "calvingLate": "El parto se esperaba {{window}} y aún no se registra.",
       "pregnancyCheck": "Confirma preñez {{window}}.",
-      "heat": "Celo estimado {{window}}."
+      "heat": "Próximo celo {{window}}."
     },
     "eliminar": "Eliminar",
     "registros": "Registros",

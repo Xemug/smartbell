@@ -792,7 +792,7 @@
       "calving": "Expected calving {{window}}.",
       "calvingLate": "Calving was expected {{window}} and hasn't been recorded.",
       "pregnancyCheck": "Check pregnancy {{window}}.",
-      "heat": "Expected heat {{window}}."
+      "heat": "Next heat {{window}}."
     },
     "eliminar": "Delete",
     "registros": "Records",

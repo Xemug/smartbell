@@ -270,7 +270,7 @@ describe('the profile', () => {
       'Esta vaca lleva 5 días enferma. Evita ordeñar para producción.',
     );
     expect(banners).toHaveTextContent(
-      'Celo estimado entre el 26 de noviembre y el 2 de diciembre de 2026.',
+      'Próximo celo entre el 26 de noviembre y el 2 de diciembre de 2026.',
     );
     expect(screen.getByRole('heading', { name: /Vaca ID 00001/ })).toBeInTheDocument();
     expect(await screen.findByText('18 lt /día')).toBeInTheDocument();

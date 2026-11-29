@@ -41,14 +41,19 @@ Per event-flows 1.14 and mobile-core D9. Positive → banner "Parto estimado ent
   through `record([check, ...changes])`. If a change fails after the check is in, the save counts
   as done (no retry, which could record the check twice) and the snackbar says to record the
   change from her profile.
-- **Assumption: Dieta is a text field**, not a dropdown. The frames never show the options
-  (event-flows 1.3 "Diet options: not visible"), the payload's `diet` is free text and the ranch has
-  no diet catalog. Potrero is a dropdown of the cow potreros she can be moved to (not AUTO ones,
-  not her current one).
-- **Banner copy.** The negative result's banner is the existing profile banner, "Celo estimado
-  entre…" (cow-profile card), not the design's "Próximo celo entre…". Left as is.
+- **Dieta is a text field for now (orchestrator's call, option B).** The frames never show the
+  options (event-flows 1.3 "Diet options: not visible"), `DIET_CHANGE.diet` is free text and the
+  ranch has no diet catalog, so no endpoint was added for one. Potrero is a dropdown of the cow
+  potreros she can be moved to (not AUTO ones, not her current one).
+  **Follow-up:** once PR #46 (diet change, `features/events/diet/dietChange.ts`) merges, reuse its
+  fields and validation for this Dieta section so the two forms match; the dropdown the design
+  implies waits for a diet catalog.
+- **Banner copy.** The profile's heat banner now reads "Próximo celo entre…" as in every event-flow
+  frame (it was "Celo estimado entre…", a cow-profile assumption). Positive gives "Parto estimado
+  entre…" from the existing calving banner.
 - **Playwright** (`app/web/e2e/pregnancy.spec.ts`) needs a freshly seeded fixture herd and runs
-  only with `E2E_FIXTURE=1`; CI runs no Playwright today.
+  only with `E2E_FIXTURE=1`: the desktop project records the positive, the mobile project the
+  negative (one per seed, as the herd has one cow in the window). CI runs no Playwright today.
 
 ## Effort
 
