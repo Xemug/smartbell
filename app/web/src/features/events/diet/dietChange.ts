@@ -50,8 +50,11 @@ export function isDirty(values: DietChangeValues): boolean {
   return since !== today() || Object.values(typed).some((value) => value.trim() !== '');
 }
 
-/** A typed amount as the API takes it: empty is "not said", and "12." is 12. */
-const amount = (value: string) => (value.trim() === '' ? null : Number(value));
+/** A typed amount as the API takes it: empty (or a lone ".") is "not said", and "12." is 12. */
+const amount = (value: string) => {
+  const number = Number(value);
+  return value.trim() === '' || !Number.isFinite(number) ? null : number;
+};
 
 /** The POST body. Step 2's details are optional; an empty one is left out. */
 export function dietChangeBody(values: DietChangeValues): EventCreate {

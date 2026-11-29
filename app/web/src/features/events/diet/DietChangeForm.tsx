@@ -27,7 +27,7 @@ import {
  * Step 1 is the drawn form: start date, reason and the new diet. Step 2 asks for the details the
  * diet history shows (v4 §1.11d): diet type, kg and cost per day, all optional.
  */
-export function DietChangeForm({ record, recording, setDirty, cancel }: EventFlowProps) {
+export function DietChangeForm({ animal, record, recording, setDirty, cancel }: EventFlowProps) {
   const { t } = useTranslation();
   // The web modal sets fields side by side (W 2017-341853); the phone stacks them.
   const grid = cx('grid gap-4', useIsDesktop() && 'grid-cols-2');
@@ -72,6 +72,8 @@ export function DietChangeForm({ record, recording, setDirty, cancel }: EventFlo
             value={values.since}
             onChange={(value) => set('since', value)}
             maxDate="today"
+            // The API rejects a date before she was born (before_birth).
+            minDate={animal.birth_date}
             required
             error={errors.since && required}
           />
@@ -82,7 +84,7 @@ export function DietChangeForm({ record, recording, setDirty, cancel }: EventFlo
               value,
               label: t(`events.diet.reasons.${value}`),
             }))}
-            value={values.reason || undefined}
+            value={values.reason}
             onChange={(value) => set('reason', value as DietChangeReason)}
             required
             error={errors.reason && required}

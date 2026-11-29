@@ -13,6 +13,7 @@ import { dietChangeBody, isDirty, stepOneErrors, type DietChangeValues } from '.
 
 const TODAY = new Date(2026, 10, 26, 9);
 let posts: unknown[];
+let birthDate: string;
 
 const filled: DietChangeValues = {
   since: '2026-11-20',
@@ -27,7 +28,8 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
   vi.setSystemTime(TODAY);
   posts = [];
-  const cow = detail({ id: 'a-1' });
+  birthDate = '2024-01-10';
+  const cow = () => detail({ id: 'a-1', birth_date: birthDate });
   vi.stubGlobal(
     'matchMedia',
     vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
@@ -37,10 +39,10 @@ beforeEach(() => {
     vi.fn(async (request: Request) => {
       const url = new URL(request.url);
       if (request.method === 'GET' && url.pathname === '/api/animals/a-1')
-        return Response.json(cow);
+        return Response.json(cow());
       if (request.method === 'POST' && url.pathname === '/api/animals/a-1/events') {
         posts.push(JSON.parse(await request.text()));
-        return Response.json({ animal: cow, open_alerts: [] }, { status: 201 });
+        return Response.json({ animal: cow(), open_alerts: [] }, { status: 201 });
       }
       return Response.json({ detail: 'not_mocked' }, { status: 404 });
     }),
@@ -91,6 +93,8 @@ describe('the diet change model', () => {
       dietChangeBody({ ...filled, dietType: ' Materia Seca ', dailyKg: '10.', dailyCost: '45.5' })
         .payload,
     ).toMatchObject({ diet_type: 'Materia Seca', daily_kg: 10, daily_cost: 45.5 });
+    // A lone "." is no amount, not NaN.
+    expect(dietChangeBody({ ...filled, dailyKg: '.' }).payload).toMatchObject({ daily_kg: null });
   });
 
   it('counts only what the user entered as unsaved data', () => {
@@ -157,6 +161,20 @@ describe('DietChangeForm', () => {
     );
     expect(screen.queryByRole('textbox', { name: /Tipo de dieta/ })).not.toBeInTheDocument();
     expect(posts).toEqual([]);
+  });
+
+  it('refuses a start date before the animal was born', async () => {
+    birthDate = '2026-06-01';
+    renderForm();
+    const date = await screen.findByLabelText(/Fecha inicio dieta/);
+    await userEvent.clear(date);
+    await userEvent.type(date, '15/05/2026');
+    expect(date).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.click(screen.getByRole('combobox', { name: /Razón cambio de dieta/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Otra' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /Descripción nueva dieta/ }), 'Pasto');
+    await userEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(screen.queryByRole('textbox', { name: /Tipo de dieta/ })).not.toBeInTheDocument();
   });
 
   it('keeps step 1 when going back from the details, and asks before leaving', async () => {
