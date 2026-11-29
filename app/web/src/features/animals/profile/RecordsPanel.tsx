@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { Banner } from '../../../ui/Banner';
+import { Button } from '../../../ui/Button';
 import { cx, focusRing } from '../../../ui/cx';
 import { DataTable } from '../../../ui/DataTable';
 import { toDisplay } from '../../../ui/dates';
@@ -33,6 +34,8 @@ interface RecordsPanelProps {
   onTabChange: (tab: RecordTab) => void;
   filter: BitacoraFilter;
   onFilterChange: (filter: BitacoraFilter) => void;
+  /** Opens the diet change form from the diet history (V 4027-10314); null when not allowed. */
+  onRecordDiet?: (() => void) | null;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -104,7 +107,7 @@ function Weights({ animal, events }: { animal: AnimalDetail; events: AnimalEvent
   );
 }
 
-function Diets({ events }: { events: AnimalEvent[] }) {
+function Diets({ events, onRecord }: { events: AnimalEvent[]; onRecord?: (() => void) | null }) {
   const { t } = useTranslation();
   const rows = dietHistory(events);
   const dash = t('animals.none');
@@ -152,6 +155,11 @@ function Diets({ events }: { events: AnimalEvent[] }) {
         ]}
         empty={<Banner tone="info">{t('profile.diet.empty')}</Banner>}
       />
+      {onRecord && (
+        <Button className="self-start" onClick={onRecord}>
+          {t('profile.diet.record')}
+        </Button>
+      )}
     </div>
   );
 }
@@ -205,6 +213,7 @@ export function RecordsPanel({
   onTabChange,
   filter,
   onFilterChange,
+  onRecordDiet,
 }: RecordsPanelProps) {
   const { t } = useTranslation();
   const contents: Record<RecordTab, { label: string; content: ReactNode }> = {
@@ -226,7 +235,10 @@ export function RecordsPanel({
       label: t('profile.records.peso'),
       content: <Weights animal={animal} events={events} />,
     },
-    dieta: { label: t('profile.cards.dieta'), content: <Diets events={events} /> },
+    dieta: {
+      label: t('profile.cards.dieta'),
+      content: <Diets events={events} onRecord={onRecordDiet} />,
+    },
   };
   return (
     <Tabs

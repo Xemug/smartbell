@@ -47,8 +47,15 @@ registrado"), since no profile is behind it. The tasks screen does not exist yet
 `tasks-home` wires its automatic tasks to this later. `events.test.tsx` covers it with a
 stand-in task.
 
+## The diet change
+
+`diet/DietChangeForm.tsx` (event-flows 1.7, mobile-core D5): step 1 asks the start date, the
+reason and the new diet; step 2 the optional type, kg/day and cost/day the diet history shows.
+It opens from the Salud card's Cambio de dieta and from the diet history's Registrar cambio de
+dieta. The 120-DIM task should open it with `openEvent(animalId, 'DIET_CHANGE', taskId)`.
+
 ## The heat prompt
 
-The only flow so far is the heat task's prompt (v4-onboarding-dashboard-tasks §1.12):
+The heat task's prompt (v4-onboarding-dashboard-tasks §1.12):
 "No entró" records `HEAT` with outcome `NOT_OBSERVED`. "Sí, confirmar" is disabled until the
 `heat-flow` card adds the decision tree behind it.

@@ -839,7 +839,8 @@
         "costo": "Costo",
         "fecha": "Fecha"
       },
-      "empty": "Aún no hay cambios de dieta."
+      "empty": "Aún no hay cambios de dieta.",
+      "record": "Registrar cambio de dieta"
     },
     "bitacora": {
       "label": "Bitácora de eventos",
@@ -1254,7 +1255,8 @@
       "soon": "Disponible pronto"
     },
     "titles": {
-      "HEAT": "Registro de celo"
+      "HEAT": "Registro de celo",
+      "DIET_CHANGE": "Registro de cambio de dieta"
     },
     "heat": {
       "intro": "Estás a punto de registrar un evento de celo ({{kind}} {{id}}).",
@@ -1272,6 +1274,30 @@
       "HEALTH": "Estado de salud registrado"
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
-    "connectionError": "Falla de conexión, intenta más tarde"
+    "connectionError": "Falla de conexión, intenta más tarde",
+    "diet": {
+      "since": "Fecha inicio dieta",
+      "reason": "Razón cambio de dieta",
+      "reasonPlaceholder": "Selecciona",
+      "reasons": {
+        "ETAPA_REPRODUCTIVA": "Etapa reproductiva",
+        "ENFERMEDAD": "Enfermedad",
+        "TRATAMIENTO": "Tratamiento médico",
+        "OTRA": "Otra"
+      },
+      "description": "Descripción nueva dieta",
+      "descriptionPlaceholder": "Breve descripción",
+      "descriptionHint": "¿Cómo es la dieta?",
+      "steps": {
+        "change": "Cambio de dieta",
+        "details": "Detalle de la dieta"
+      },
+      "type": "Tipo de dieta",
+      "typePlaceholder": "Ej. Materia Seca",
+      "dailyKg": "Cantidad diaria",
+      "dailyCost": "Costo diario",
+      "submit": "Registrar cambio de dieta",
+      "required": "Este campo es obligatorio"
+    }
   }
 }
