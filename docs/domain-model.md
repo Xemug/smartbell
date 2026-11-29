@@ -53,7 +53,7 @@ recorded_by, created_at, description, comments (≤160), payload (JSON, typed pe
 
 **Treatment** (embedded): type (ANTIBIOTICO, ANTISEPTICO, ANTIBACTERIANO, ANTIMICOTICO, QUIRURGICO,
 ANTIINFLAMATORIO, CORTICOIDE, ANTIMICROBIANO, ANTIPARASITARIO), corticoid_subtype?, presentation
-(TOPICO, ORAL, INYECCION), start_date, duration_days (default 5), withdrawal_days (the form pre-fills 5; left empty, §3.6 applies).
+(TOPICO, ORAL, INYECCION), start_date, duration_days (default 5), withdrawal_days (the form pre-fills the type's §3.6 value, and a surgery's is entered by hand; left empty, §3.6 applies).
 
 Deleting an event that is not deletable is refused. Deleting without the permission creates a
 **DeletionRequest** (event_id, requested_by, status), which goes to an admin.

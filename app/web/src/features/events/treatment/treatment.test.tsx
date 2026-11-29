@@ -16,14 +16,17 @@ import { TreatmentFields } from './TreatmentFields';
 const DAY = '2026-11-28';
 
 describe('treatment draft', () => {
-  it('starts on the designs’ defaults: Antibiótico, Inyección, 5 and 5 days', () => {
+  it('starts on Antibiótico, Inyección, 5 days, and the type’s §3.6 withdrawal', () => {
     expect(toTreatment(newTreatment(DAY))).toEqual({
       type: 'ANTIBIOTICO',
       presentation: 'INYECCION',
       start_date: DAY,
       duration_days: 5,
-      withdrawal_days: 5,
+      withdrawal_days: 10,
     });
+    expect(newTreatment(DAY, { type: 'CORTICOIDE' }).withdrawalDays).toBe('21');
+    expect(newTreatment(DAY, { heatSync: true }).withdrawalDays).toBe('2');
+    expect(newTreatment(DAY, { type: '' }).withdrawalDays).toBe('');
   });
 
   it('suggests the §3.6 withdrawal when the drug changes', () => {
@@ -42,13 +45,20 @@ describe('treatment draft', () => {
     expect(suggestedWithdrawal(newTreatment(DAY), { heatSync: true })).toBe(2);
   });
 
-  it('needs the drug given with a surgery, and judges the withdrawal by it', () => {
+  it('needs the drug given with a surgery, and the withdrawal entered by hand', () => {
     let draft = updateTreatment(newTreatment(DAY), { type: 'QUIRURGICO' });
-    expect(treatmentErrors(draft)).toEqual({ alsoType: 'alsoType' });
+    expect(draft.withdrawalDays).toBe('');
+    expect(suggestedWithdrawal(draft)).toBeNull();
+    expect(treatmentErrors(draft)).toEqual({ alsoType: 'alsoType', withdrawalDays: 'days' });
     expect(toTreatment(draft)).toBeNull();
     draft = updateTreatment(draft, { alsoType: 'ANTISEPTICO' });
-    expect(draft.withdrawalDays).toBe('3');
-    expect(toTreatment(draft)).toMatchObject({ type: 'QUIRURGICO', also_type: 'ANTISEPTICO' });
+    expect(draft.withdrawalDays).toBe('');
+    draft = updateTreatment(draft, { withdrawalDays: '4' });
+    expect(toTreatment(draft)).toMatchObject({
+      type: 'QUIRURGICO',
+      also_type: 'ANTISEPTICO',
+      withdrawal_days: 4,
+    });
     // Leaving surgery drops the second drug.
     expect(updateTreatment(draft, { type: 'ANTIBIOTICO' }).alsoType).toBe('');
   });
@@ -109,10 +119,11 @@ describe('TreatmentFields', () => {
     await user.click(screen.getByRole('combobox', { name: /acompaña la cirugía/ }));
     expect(screen.queryByRole('option', { name: 'Quirúrgico' })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('option', { name: 'Antibiótico' }));
+    await user.type(screen.getByRole('textbox', { name: /Tiempo fuera de producción/ }), '8');
     expect(JSON.parse(screen.getByTestId('value').textContent ?? 'null')).toMatchObject({
       type: 'QUIRURGICO',
       also_type: 'ANTIBIOTICO',
-      withdrawal_days: 10,
+      withdrawal_days: 8,
     });
   });
 });
