@@ -114,7 +114,7 @@ describe('the bodies', () => {
     });
     expect(followupBody('CHANGE', treatment, DAY)?.payload).toMatchObject({
       outcome: 'CHANGE',
-      new_treatment: { type: 'ANTIBIOTICO', withdrawal_days: 5 },
+      new_treatment: { type: 'ANTIBIOTICO', withdrawal_days: 10 },
     });
   });
 });
@@ -204,7 +204,7 @@ describe('AccidentForm', () => {
       payload: {
         type: 'ACCIDENT',
         description: 'Se cayó en un hoyo',
-        treatment: { type: 'ANTIBIOTICO', withdrawal_days: 5 },
+        treatment: { type: 'ANTIBIOTICO', withdrawal_days: 10 },
         diet_change: { reason: 'TRATAMIENTO', diet: 'Forraje' },
       },
     });
