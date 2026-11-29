@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 
 import type { AnimalDetail } from '../animals/profile/api';
 import type { EventKind } from './eventTypes';
-import { HeatPrompt } from './heat/HeatPrompt';
+import { HeatFlow } from './heat/HeatFlow';
 import type { EventCreate } from './useRecordEvent';
 
 /** What EventWizard hands each flow. The shell owns the surface, the guard and the save. */
@@ -29,7 +29,7 @@ export interface EventFlow {
  * as "Disponible pronto" in the launcher.
  */
 export const EVENT_FLOWS: Partial<Record<EventKind, EventFlow>> = {
-  HEAT: { titleKey: 'events.titles.HEAT', Component: HeatPrompt },
+  HEAT: { titleKey: 'events.titles.HEAT', Component: HeatFlow },
 };
 
 export const hasFlow = (kind: EventKind) => Boolean(EVENT_FLOWS[kind]);
