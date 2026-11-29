@@ -7,7 +7,8 @@ export const FIXTURE_OWNER = 'dueno@fixture.smartbell.test';
 
 /**
  * Makes sure the Auth emulator knows the fixture owner, verified, then signs in through the real
- * form. The emulator forgets its accounts on restart, so the account is created on demand.
+ * form. The account is created on demand, so this works on a fresh seed. After a dev.sh restart
+ * without reseeding, the owner's row still holds the old firebase_uid: clear it first.
  * AUTH_EMULATOR is the host:port dev.sh printed (it moves off 9099 when that is taken).
  */
 export async function signInAsFixtureOwner(page: Page): Promise<void> {

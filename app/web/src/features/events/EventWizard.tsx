@@ -106,11 +106,11 @@ function FlowBody({
       setBusy(false);
       onClose(true);
     },
-    onFailed: (partly) => {
+    onFailed: () => {
       inFlight.current = false;
       setBusy(false);
-      // Still open: the user can try again. Already closed: only what got through was recorded.
-      if (!mounted.current) onClose(partly);
+      // Still open: the user can try again. Already closed: nothing was recorded.
+      if (!mounted.current) onClose(false);
     },
   });
   return (

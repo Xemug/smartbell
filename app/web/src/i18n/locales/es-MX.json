@@ -1313,6 +1313,7 @@
       "HEALTH": "Estado de salud registrado"
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
-    "connectionError": "Falla de conexión, intenta más tarde"
+    "connectionError": "Falla de conexión, intenta más tarde",
+    "changesFailed": "{{what}}, pero no se guardaron los cambios de dieta o potrero. Regístralos desde su perfil."
   }
 }

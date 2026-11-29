@@ -115,6 +115,8 @@ export function PregnancyFlow({ animal, record, recording, setDirty, cancel }: E
 
   const answer = (result: PregnancyResult) => {
     setDirty(true);
+    // A text written for the other result no longer describes this one.
+    if (result !== form.result) setDescriptionEdited(false);
     update({ result });
     setStep(1);
   };

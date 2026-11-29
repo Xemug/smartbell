@@ -1313,6 +1313,7 @@
       "HEALTH": "Health status recorded"
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
-    "connectionError": "Connection failed, try again later"
+    "connectionError": "Connection failed, try again later",
+    "changesFailed": "{{what}}, but the diet or potrero changes were not saved. Record them from her profile."
   }
 }

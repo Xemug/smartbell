@@ -248,7 +248,7 @@ describe('Registro de preñez', () => {
     expect(screen.getByLabelText('Descripción')).toHaveValue('Mi nota');
   });
 
-  it('retries only what failed, so the check is never recorded twice', async () => {
+  it('counts a check whose diet change failed as recorded, and says so', async () => {
     const onClose = renderFlow();
     await click('Confirmar');
     await click('Tacto');
@@ -256,12 +256,40 @@ describe('Registro de preñez', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Nueva dieta' }), 'Gestación');
     failPost = 2;
     await click('Registrar diagnóstico');
-    expect(await screen.findByText('Falla de conexión, intenta más tarde')).toBeInTheDocument();
+    // The check is on the server: retrying could record it twice, so the form closes.
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
     expect(posts.map((p) => p.payload.type)).toEqual(['PREGNANCY_CHECK']);
-    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(
+        'Preñez registrada, pero no se guardaron los cambios de dieta o potrero. Regístralos desde su perfil.',
+      ),
+    ).toBeInTheDocument();
+  });
 
+  it('keeps the form open when the check itself fails', async () => {
+    const onClose = renderFlow();
+    await click('No está preñada');
+    await click('Tacto');
+    failPost = 1;
+    await click('Registrar diagnóstico');
+    expect(await screen.findByText('Falla de conexión, intenta más tarde')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
     await click('Registrar diagnóstico');
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
-    expect(posts.map((p) => p.payload.type)).toEqual(['PREGNANCY_CHECK', 'DIET_CHANGE']);
+    expect(posts).toHaveLength(1);
+  });
+
+  it('rewrites an edited description when the result flips', async () => {
+    renderFlow();
+    await click('Confirmar');
+    await click('Tacto');
+    await userEvent.type(screen.getByLabelText('Descripción'), ', 45 días');
+    await click('Regresar');
+    await click('Regresar');
+    await click('No está preñada');
+    await click('Tacto');
+    expect(screen.getByLabelText(/Descripción/)).toHaveValue(
+      'Se diagnosticó por tacto que no se logró la concepción',
+    );
   });
 });
