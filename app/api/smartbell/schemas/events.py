@@ -48,6 +48,9 @@ class _Strict(BaseModel):
 
 class Treatment(_Strict):
     type: TreatmentType
+    # Surgery is given with a drug (event-flows 1.2): that drug. Only with QUIRURGICO. Optional so
+    # surgeries stored before it was asked for still parse; the forms require it.
+    also_type: TreatmentType | None = None
     corticoid_subtype: CorticoidSubtype | None = None
     presentation: DrugPresentation
     start_date: date
@@ -59,6 +62,10 @@ class Treatment(_Strict):
     def _subtype_only_for_corticoids(self) -> Self:
         if self.corticoid_subtype and self.type is not TreatmentType.CORTICOIDE:
             raise ValueError("corticoid_subtype applies only to CORTICOIDE treatments")
+        if self.also_type and self.type is not TreatmentType.QUIRURGICO:
+            raise ValueError("also_type applies only to QUIRURGICO treatments")
+        if self.also_type is TreatmentType.QUIRURGICO:
+            raise ValueError("also_type must be the drug given with the surgery")
         return self
 
 
