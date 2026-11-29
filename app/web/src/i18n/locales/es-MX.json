@@ -1254,7 +1254,11 @@
       "soon": "Disponible pronto"
     },
     "titles": {
-      "HEAT": "Registro de celo"
+      "HEAT": "Registro de celo",
+      "ILLNESS": "Registro de enfermedad y diagnóstico",
+      "ACCIDENT": "Registro de accidente",
+      "MEDICAL_TREATMENT": "Registro de tratamiento médico",
+      "TREATMENT_FOLLOWUP": "Seguimiento de tratamiento"
     },
     "heat": {
       "intro": "Estás a punto de registrar un evento de celo ({{kind}} {{id}}).",
@@ -1272,6 +1276,81 @@
       "HEALTH": "Estado de salud registrado"
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
-    "connectionError": "Falla de conexión, intenta más tarde"
+    "connectionError": "Falla de conexión, intenta más tarde",
+    "treatment": {
+      "select": "Selecciona",
+      "selectType": "Selecciona un tipo",
+      "selectCorticoid": "Selecciona cuál",
+      "startDate": "Fecha inicio de tratamiento",
+      "alsoType": "Tratamiento que acompaña la cirugía",
+      "corticoid": "Corticoide (opcional)",
+      "daysUnit": "días",
+      "suggested_one": "Sugerido: {{count}} día",
+      "suggested_other": "Sugerido: {{count}} días",
+      "errors": {
+        "type": "Elige el tipo de tratamiento",
+        "alsoType": "La cirugía necesita otro tratamiento: elige cuál",
+        "presentation": "Elige la presentación",
+        "startDate": "Elige la fecha",
+        "days": "Escribe los días"
+      }
+    },
+    "health": {
+      "description": "Descripción",
+      "illness": {
+        "step1": "Registro de enfermedad y diagnóstico",
+        "step2": "Cambios por enfermedad y diagnóstico",
+        "illness": "Enfermedad",
+        "descriptionPlaceholder": "Breve descripción",
+        "date": "Fecha diagnóstico",
+        "submit": "Registrar enfermedad",
+        "descriptions": {
+          "MASTITIS": "La vaca se inflamó la ubre",
+          "BRUCELOSIS": "Es una enfermedad infectocontagiosa, producida por una bacteria.",
+          "PULMONIA": "Infección de uno o ambos pulmones, causada por bacterias, virus u hongos.",
+          "CETOSIS": "Alteración del metabolismo de los carbohidratos.",
+          "TUBERCULOSIS": "Enfermedad crónica provocada por la bacteria Mycobacterium bovis.",
+          "COJERA": "Afección en la capacidad de movimiento del bovino.",
+          "FIEBRE_AFTOSA": "Enfermedad vírica grave, muy contagiosa, caracterizada por fiebre y úlceras en forma de ampollas en la lengua.",
+          "ENVENENAMIENTO": "Ingesta de alguna sustancia dañina.",
+          "OTRO": ""
+        }
+      },
+      "changes": {
+        "diet": "Dieta",
+        "dietText": "Descripción nueva dieta",
+        "dietPlaceholder": "¿Cómo es la dieta?",
+        "potrero": "Potrero",
+        "potreroSelect": "Nuevo potrero"
+      },
+      "accident": {
+        "step": "Registro de accidente",
+        "description": "Descripción accidente",
+        "placeholder": "¿Qué pasó?",
+        "changes": "Cambios por accidente"
+      },
+      "medical": {
+        "step": "Registro de tratamiento médico",
+        "kind": "Tipo de tratamiento médico",
+        "description": "Descripción tratamiento",
+        "placeholder": "¿Cómo es el tratamiento?",
+        "kinds": {
+          "SINCRONIZACION_CELO": "Sincronización hormonal para celo",
+          "HORMONAS_CRECIMIENTO": "Hormonas de crecimiento",
+          "REDUCCION_LECHE": "Reducción de producción de leche",
+          "VACUNAS": "Vacunas",
+          "OTROS": "Otros"
+        }
+      },
+      "followup": {
+        "open": "Seguimiento",
+        "step1": "Seguimiento de tratamiento",
+        "step2": "Cambio de tratamiento",
+        "step2Named": "{{what}}: cambio de tratamiento",
+        "question": "¿Cómo va el tratamiento?",
+        "SUCCESS": "Tratamiento exitoso",
+        "CHANGE": "Cambio de tratamiento"
+      }
+    }
   }
 }

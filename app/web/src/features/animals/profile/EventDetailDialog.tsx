@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
@@ -8,10 +8,11 @@ import { Button } from '../../../ui/Button';
 import { ConfirmDialog } from '../../../ui/ConfirmDialog';
 import { cx, focusRing } from '../../../ui/cx';
 import { toDisplay } from '../../../ui/dates';
-import { iconPencil, iconTrash } from '../../../ui/icons/glyphs';
+import { iconDiscSick, iconPencil, iconTrash } from '../../../ui/icons/glyphs';
 import { Modal } from '../../../ui/Modal';
 import { TextArea } from '../../../ui/TextArea';
 import { useSnackbar } from '../../../ui/useSnackbar';
+import { EventLauncherContext } from '../../events/launcherContext';
 import { useGroupList } from '../../groups/api';
 import { groupName } from '../../groups/labels';
 import { ANIMALS_PATH } from '../list/AnimalListPage';
@@ -31,7 +32,9 @@ const COMMENT_MAX = 160;
 function TreatmentBlock({ treatment }: { treatment: Treatment }) {
   const { t } = useTranslation();
   const days = (count: number) => t('profile.treatment.days', { count });
-  const type = t(`profile.treatment.types.${treatment.type}`);
+  const type = treatment.alsoType
+    ? `${t(`profile.treatment.types.${treatment.type}`)} + ${t(`profile.treatment.types.${treatment.alsoType}`)}`
+    : t(`profile.treatment.types.${treatment.type}`);
   const rows: [string, string][] = [
     [
       t('profile.treatment.tipo'),
@@ -99,6 +102,7 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
   // A potrero change names where she came from and where she went.
   const move = event?.type === 'GROUP_CHANGE' ? event.payload : null;
   const groups = useGroupList();
+  const launcher = useContext(EventLauncherContext);
 
   useEffect(() => {
     setEditing(false);
@@ -127,6 +131,16 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
   // Only events the API lets anyone edit: the deletable kinds (repro edits are admins' only).
   const editable = recorder && event.deletable;
   const deletable = recorder && event.deletable;
+  // event-flows 1.4: tapping the illness (or accident) of a sick animal follows up its treatment.
+  const followable =
+    recorder &&
+    launcher !== null &&
+    animal.is_sick &&
+    (event.type === 'ILLNESS' || event.type === 'ACCIDENT');
+  const followUp = () => {
+    onClose();
+    void launcher?.openEvent(animal.id, 'TREATMENT_FOLLOWUP');
+  };
 
   const save = () =>
     edit.mutate(
@@ -202,6 +216,11 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
             </Button>
           ) : (
             <>
+              {followable && (
+                <Button variant="outline" leadingIcon={iconDiscSick} onClick={followUp}>
+                  {t('events.health.followup.open')}
+                </Button>
+              )}
               {deletable && (
                 <Button
                   variant="danger"

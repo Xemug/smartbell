@@ -1254,7 +1254,11 @@
       "soon": "Coming soon"
     },
     "titles": {
-      "HEAT": "Heat record"
+      "HEAT": "Heat record",
+      "ILLNESS": "Illness and diagnosis",
+      "ACCIDENT": "Accident",
+      "MEDICAL_TREATMENT": "Medical treatment",
+      "TREATMENT_FOLLOWUP": "Treatment follow-up"
     },
     "heat": {
       "intro": "You are about to record a heat event ({{kind}} {{id}}).",
@@ -1272,6 +1276,81 @@
       "HEALTH": "Health status recorded"
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
-    "connectionError": "Connection failed, try again later"
+    "connectionError": "Connection failed, try again later",
+    "treatment": {
+      "select": "Select",
+      "selectType": "Select a type",
+      "selectCorticoid": "Select which",
+      "startDate": "Treatment start date",
+      "alsoType": "Treatment given with the surgery",
+      "corticoid": "Corticoid (optional)",
+      "daysUnit": "days",
+      "suggested_one": "Suggested: {{count}} day",
+      "suggested_other": "Suggested: {{count}} days",
+      "errors": {
+        "type": "Choose the treatment type",
+        "alsoType": "Surgery needs another treatment: choose which",
+        "presentation": "Choose the presentation",
+        "startDate": "Choose the date",
+        "days": "Enter the days"
+      }
+    },
+    "health": {
+      "description": "Description",
+      "illness": {
+        "step1": "Illness and diagnosis",
+        "step2": "Changes due to illness",
+        "illness": "Illness",
+        "descriptionPlaceholder": "Short description",
+        "date": "Diagnosis date",
+        "submit": "Record illness",
+        "descriptions": {
+          "MASTITIS": "The cow's udder is inflamed",
+          "BRUCELOSIS": "An infectious disease caused by a bacterium.",
+          "PULMONIA": "Infection of one or both lungs, caused by bacteria, viruses or fungi.",
+          "CETOSIS": "A disorder of carbohydrate metabolism.",
+          "TUBERCULOSIS": "A chronic disease caused by the bacterium Mycobacterium bovis.",
+          "COJERA": "A condition affecting the animal's movement.",
+          "FIEBRE_AFTOSA": "A serious, highly contagious viral disease with fever and blister-like ulcers on the tongue.",
+          "ENVENENAMIENTO": "Ingestion of a harmful substance.",
+          "OTRO": ""
+        }
+      },
+      "changes": {
+        "diet": "Diet",
+        "dietText": "New diet description",
+        "dietPlaceholder": "What is the diet like?",
+        "potrero": "Potrero",
+        "potreroSelect": "New potrero"
+      },
+      "accident": {
+        "step": "Accident",
+        "description": "Accident description",
+        "placeholder": "What happened?",
+        "changes": "Changes due to the accident"
+      },
+      "medical": {
+        "step": "Medical treatment",
+        "kind": "Medical treatment type",
+        "description": "Treatment description",
+        "placeholder": "What is the treatment?",
+        "kinds": {
+          "SINCRONIZACION_CELO": "Hormonal heat synchronisation",
+          "HORMONAS_CRECIMIENTO": "Growth hormones",
+          "REDUCCION_LECHE": "Milk production reduction",
+          "VACUNAS": "Vaccines",
+          "OTROS": "Other"
+        }
+      },
+      "followup": {
+        "open": "Follow-up",
+        "step1": "Treatment follow-up",
+        "step2": "Change of treatment",
+        "step2Named": "{{what}}: change of treatment",
+        "question": "How is the treatment going?",
+        "SUCCESS": "Treatment successful",
+        "CHANGE": "Change of treatment"
+      }
+    }
   }
 }

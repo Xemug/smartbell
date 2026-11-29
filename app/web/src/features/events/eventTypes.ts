@@ -20,7 +20,9 @@ export type EventKind =
   | 'ILLNESS'
   | 'ACCIDENT'
   | 'MEDICAL_TREATMENT'
-  | 'DIET_CHANGE';
+  | 'DIET_CHANGE'
+  // Not in the launcher: opened from an illness or accident in the bitácora (event-flows 1.4).
+  | 'TREATMENT_FOLLOWUP';
 
 /** The profile card the launcher is opened from. */
 export type LauncherGroup = 'reproduccion' | 'salud';
@@ -39,6 +41,7 @@ export const EVENT_ICONS: Record<EventKind, Glyph> = {
   ILLNESS: iconDiscSick,
   ACCIDENT: iconDiscSick,
   MEDICAL_TREATMENT: iconDiscSick,
+  TREATMENT_FOLLOWUP: iconDiscSick,
   DIET_CHANGE: iconDiet,
 };
 

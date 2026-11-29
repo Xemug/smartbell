@@ -47,6 +47,13 @@ registrado"), since no profile is behind it. The tasks screen does not exist yet
 `tasks-home` wires its automatic tasks to this later. `events.test.tsx` covers it with a
 stand-in task.
 
+## Health flows
+
+`health/` holds Enfermedad (two steps: the illness and its treatment, then the optional diet and
+potrero changes), Accidente, Tratamiento médico and the treatment follow-up. The follow-up has no
+launcher entry: the Seguimiento button on an illness or accident in the bitácora opens it while
+the animal is sick. Every medicated event uses `treatment/TreatmentFields`, which this card owns.
+
 ## The heat prompt
 
 The only flow so far is the heat task's prompt (v4-onboarding-dashboard-tasks §1.12):

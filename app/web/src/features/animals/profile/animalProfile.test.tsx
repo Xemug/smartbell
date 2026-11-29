@@ -732,16 +732,40 @@ describe('recording an event from the profile', () => {
     expect(screen.getByRole('dialog', { name: 'Registro de celo' })).toBeInTheDocument();
   });
 
-  it('lists the health entries, still to come, on the Salud card', async () => {
+  it('lists the health entries on the Salud card, the diet change still to come', async () => {
     renderAt(`/vacas/${ID}`);
     await userEvent.click(within(await saludCard()).getByRole('button', { name: registrar }));
     const sheet = await screen.findByRole('dialog', {
       name: 'Registrar evento de salud: Vaca 00001',
     });
-    for (const name of ['Enfermedad', 'Accidente', 'Tratamiento médico', 'Cambio de dieta'])
-      expect(within(sheet).getByRole('button', { name })).toHaveAccessibleDescription(
-        'Disponible pronto',
-      );
+    for (const name of ['Enfermedad', 'Accidente', 'Tratamiento médico'])
+      expect(within(sheet).getByRole('button', { name })).toBeEnabled();
+    expect(
+      within(sheet).getByRole('button', { name: 'Cambio de dieta' }),
+    ).toHaveAccessibleDescription('Disponible pronto');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Enfermedad' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Registro de enfermedad y diagnóstico' }),
+    ).toBeInTheDocument();
+  });
+
+  it('follows up the treatment from her illness in the bitácora', async () => {
+    renderAt(`/vacas/${ID}/registros`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Enfermedad: Mastitis' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle del evento' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Seguimiento' }));
+    const followup = await screen.findByRole('dialog', { name: 'Seguimiento de tratamiento' });
+    expect(
+      within(followup).getByRole('radio', { name: 'Tratamiento exitoso' }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers no follow-up once she is healthy', async () => {
+    cow = detail({ id: ID, is_sick: false });
+    renderAt(`/vacas/${ID}/registros`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Enfermedad: Mastitis' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle del evento' });
+    expect(within(dialog).queryByRole('button', { name: 'Seguimiento' })).toBeNull();
   });
 
   it('gives a bull only the health card, and none to a semen-only one', async () => {
