@@ -205,7 +205,10 @@ export function eventLabel(event: AnimalEvent): { key: string; params?: Record<s
     case 'PREGNANCY_CHECK':
       return { key: `pregnancy.${str(p.result)}` };
     case 'CALVING':
-      return { key: `calving.${str(p.timing)}` };
+      // event-flows 1.15: a calf skipped with "Registrar después" says so.
+      return {
+        key: `${p.calf_registered === false ? 'calvingNoCalf' : 'calving'}.${str(p.timing)}`,
+      };
     case 'ABORTION':
       return { key: `abortion.${str(p.kind)}` };
     case 'ILLNESS':

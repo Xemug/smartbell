@@ -888,6 +888,11 @@
         "ANTICIPADO": "Early calving",
         "RETRASADO": "Late calving"
       },
+      "calvingNoCalf": {
+        "ESPERADO": "Calving on time, heifer not registered",
+        "ANTICIPADO": "Early calving, heifer not registered",
+        "RETRASADO": "Late calving, heifer not registered"
+      },
       "abortion": {
         "NATURAL": "Natural abortion",
         "INDUCIDO": "Induced abortion"

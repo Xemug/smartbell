@@ -529,9 +529,7 @@ describe('the bitácora', () => {
 
   it('shows no Eliminar on a repro event', async () => {
     renderAt(`/vacas/${ID}/registros`);
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Parto dentro de lo esperado' }),
-    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Parto exitoso esperado' }));
     const dialog = await screen.findByRole('dialog', { name: 'Detalle del evento' });
     expect(within(dialog).queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
     expect(within(dialog).getByText(/no se pueden eliminar/)).toBeInTheDocument();
@@ -603,7 +601,7 @@ describe('the bitácora', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     expect(screen.getByTestId('where')).toHaveTextContent('tipo=reproduccion');
     expect(screen.queryByRole('button', { name: /Cambio de dieta/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Parto dentro de lo esperado' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Parto exitoso esperado' })).toBeInTheDocument();
   });
 });
 

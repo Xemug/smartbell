@@ -884,9 +884,14 @@
         "NEGATIVE": "Diagnóstico de preñez negativo"
       },
       "calving": {
-        "ESPERADO": "Parto dentro de lo esperado",
-        "ANTICIPADO": "Parto anticipado",
-        "RETRASADO": "Parto retrasado"
+        "ESPERADO": "Parto exitoso esperado",
+        "ANTICIPADO": "Parto exitoso anticipado",
+        "RETRASADO": "Parto exitoso retrasado"
+      },
+      "calvingNoCalf": {
+        "ESPERADO": "Parto exitoso esperado, sin registro de vaquilla parida",
+        "ANTICIPADO": "Parto exitoso anticipado, sin registro de vaquilla parida",
+        "RETRASADO": "Parto exitoso retrasado, sin registro de vaquilla parida"
       },
       "abortion": {
         "NATURAL": "Aborto natural",
