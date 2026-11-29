@@ -1254,7 +1254,8 @@
       "soon": "Disponible pronto"
     },
     "titles": {
-      "HEAT": "Registro de celo"
+      "HEAT": "Registro de celo",
+      "PREGNANCY_CHECK": "Registro de preñez"
     },
     "heat": {
       "intro": "Estás a punto de registrar un evento de celo ({{kind}} {{id}}).",
@@ -1262,6 +1263,46 @@
       "notObserved": "No entró",
       "confirm": "Sí, confirmar",
       "confirmSoon": "El registro completo del celo estará disponible pronto."
+    },
+    "pregnancy": {
+      "intro": "La {{kind}} <b>{{id}}</b> está dentro de los días estimados para diagnóstico de <b>gestación</b>.",
+      "question": "¿Quieres confirmar su preñez?",
+      "no": "No está preñada",
+      "yes": "Confirmar",
+      "confirming": {
+        "POSITIVE": "La {{kind}} <b>{{id}}</b>: confirmas que <b>sí</b> quedó preñada.",
+        "NEGATIVE": "La {{kind}} <b>{{id}}</b>: confirmas que <b>no</b> quedó preñada."
+      },
+      "methodQuestion": "¿Qué método usaste para el diagnóstico?",
+      "methods": {
+        "TACTO": "Tacto",
+        "ULTRASONIDO": "Ultrasonido"
+      },
+      "diagnosis": "Diagnóstico a registrar",
+      "diagnoses": {
+        "POSITIVE": "Concepción exitosa",
+        "NEGATIVE": "Concepción no exitosa"
+      },
+      "date": "Fecha diagnóstico",
+      "dateMissing": "Registra la fecha del diagnóstico",
+      "descriptionLabel": "Descripción",
+      "description": {
+        "POSITIVE": "Se diagnosticó por {{method}} que la concepción fue exitosa",
+        "NEGATIVE": "Se diagnosticó por {{method}} que no se logró la concepción"
+      },
+      "placeholder": {
+        "POSITIVE": "¿Cómo se diagnosticó la preñez?",
+        "NEGATIVE": "¿Cómo se diagnosticó que no quedó preñada?"
+      },
+      "descriptionMissing": "Describe cómo se diagnosticó que no quedó preñada",
+      "changes": "Cambios por preñez:",
+      "diet": "Dieta",
+      "dietValue": "Nueva dieta",
+      "dietPlaceholder": "¿Cómo es la nueva dieta?",
+      "group": "Potrero",
+      "groupValue": "Nuevo potrero",
+      "groupPlaceholder": "Selecciona un potrero",
+      "submit": "Registrar diagnóstico"
     },
     "recorded": {
       "HEAT": "Celo registrado",

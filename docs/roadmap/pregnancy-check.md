@@ -28,14 +28,34 @@ Produces GESTANTE cows and calving alerts.
 Before building, open every linked frame with the Figma MCP (`get_screenshot`; load the figma:figma-design-to-code skill before `get_design_context`). Use only components from `app/web/src/ui` and tokens from the design-system cards; Spanish copy goes in the es-MX i18n catalog. Build the mobile layout (<960px) and the web layout (≥960px) in the same route.
 Per event-flows 1.14 and mobile-core D9. Positive → banner "Parto estimado entre…"; negative → "Próximo celo entre…". Optional diet/group checkboxes make their dropdown required.
 
+## Grooming notes (2026-11-28)
+
+- **Premise holds.** The API already takes `PREGNANCY_CHECK` (method, result, description required
+  when NEGATIVE), and the repro engine and `alert_sync` move her state, banner window and alerts.
+  This card is web only: the flow in `features/events/pregnancy/` plus its `EVENT_FLOWS` line.
+- **Steps** (M 2160-215331, W 2017-521423 / 522395): ¿confirmar preñez? (`No está preñada` /
+  `Confirmar`) → ¿qué método? (`Ultrasonido` / `Tacto`) → the diagnosis form. The description is
+  prefilled from the answers ("Se diagnosticó por tacto que…") until the user edits it.
+- **Diet and potrero changes** (positive only, as the failure frames draw none) are recorded as
+  separate `DIET_CHANGE` (reason `ETAPA_REPRODUCTIVA`) and `GROUP_CHANGE` events after the check,
+  through `record([check, ...changes])`. A retry after a partial failure skips what already saved.
+- **Assumption: Dieta is a text field**, not a dropdown. The frames never show the options
+  (event-flows 1.3 "Diet options: not visible"), the payload's `diet` is free text and the ranch has
+  no diet catalog. Potrero is a dropdown of the cow potreros she can be moved to (not AUTO ones,
+  not her current one).
+- **Banner copy.** The negative result's banner is the existing profile banner, "Celo estimado
+  entre…" (cow-profile card), not the design's "Próximo celo entre…". Left as is.
+- **Playwright** (`app/web/e2e/pregnancy.spec.ts`) needs a freshly seeded fixture herd and runs
+  only with `E2E_FIXTURE=1`; CI runs no Playwright today.
+
 ## Effort
 
 S.
 
 ## Acceptance
 
-- [ ] Positive and negative results both record and update the banner and alerts.
-- [ ] Negative without description is blocked.
-- [ ] Fixture cow 00006 passes a Playwright test.
+- [x] Positive and negative results both record and update the banner and alerts.
+- [x] Negative without description is blocked.
+- [x] Fixture cow 00006 passes a Playwright test.
 - [ ] Matches M 2160-215331 and W 2017-520703 (human).
 - [ ] Tests for the new code pass in CI.

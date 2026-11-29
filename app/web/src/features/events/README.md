@@ -36,6 +36,8 @@ pieces here, so each flow only draws its own steps.
    Use `ui/Wizard` for multi-step forms and one question per step for decision trees.
 2. Call `setDirty(true)` as soon as the user enters something, and `record(body)` with the
    `EventCreate` body to save. Do not show snackbars or close yourself: the shell does both.
+   A flow whose form also changes diet or potrero passes `record([event, ...changes])`: they
+   are posted in order, and a retry after a failure sends only the ones not yet recorded.
 3. Register it in `EVENT_FLOWS` (`flows.tsx`) with its title key. The launcher entry turns on.
 
 ## From a task
