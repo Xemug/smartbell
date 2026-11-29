@@ -28,6 +28,26 @@ Closes the reproductive loop for the golden path.
 Before building, open every linked frame with the Figma MCP (`get_screenshot`; load the figma:figma-design-to-code skill before `get_design_context`). Use only components from `app/web/src/ui` and tokens from the design-system cards; Spanish copy goes in the es-MX i18n catalog. Build the mobile layout (<960px) and the web layout (≥960px) in the same route.
 Per event-flows 1.15 and mobile-core D10. Timing is computed by the API, shown read-only. Successful calving → calf form (animal-forms heifer kind) prefilled with dam = this cow, sire = last service bull, birth date = calving date; "registrar después" logs "sin registro de vaquilla parida" and creates HEIFER_TO_REGISTER. Heifer dams become VACA. Note the mobile calving modal mis-titled "Registro de celo": use "Registro de parto".
 
+## Groomed (2026-11-28)
+
+The premise holds. The API already computed CALVING timing, re-folded lactation/DIM and turned a
+skipped calf into a HEIFER_TO_REGISTER task; heifer dams already become VACA (kind follows
+`has_calved`). What was missing, and what this card adds:
+
+- **Web flow** in `app/web/src/features/events/calving/` (the folder didn't exist yet), registered
+  in `EVENT_FLOWS`. Calf registration reuses `AnimalForm` (new optional props: `initial`,
+  `damStatus`, `stacked`, `submitLabel`, `secondaryAction`, `announce`, `onDirty`).
+- **Launcher:** Parto was enabled only inside the calving window, which made 00007 (early) and
+  00002 (late) impossible to record. Assumption: Parto is enabled whenever she has a calving
+  window; the timing label carries early/late.
+- **API:** `projection.service_bull_id` (sire prefill) and `projection.calf_pending` (profile
+  banner). "Registering it later" = creating an animal with `dam_id` = the cow and a birth date
+  within 7 days of her unlinked calving; that links the calving and clears the task.
+- **Abortion branch:** "No, abortó" is shown disabled; `abortion-flow` builds step D.
+- **Out of scope:** "Cambios por parto" (Dieta/Potrero, optional in the frames) is left to the
+  diet and potrero flows; the calf photo upload waits on photo storage.
+- The "after calving" banner is the existing next-heat banner (the projection's `next_heat`).
+
 ## Effort
 
 M.

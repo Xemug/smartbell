@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 
 import type { AnimalDetail } from '../animals/profile/api';
+import { CalvingFlow } from './calving/CalvingFlow';
 import type { EventKind } from './eventTypes';
 import { HeatPrompt } from './heat/HeatPrompt';
 import type { EventCreate } from './useRecordEvent';
@@ -30,6 +31,7 @@ export interface EventFlow {
  */
 export const EVENT_FLOWS: Partial<Record<EventKind, EventFlow>> = {
   HEAT: { titleKey: 'events.titles.HEAT', Component: HeatPrompt },
+  CALVING: { titleKey: 'events.titles.CALVING', Component: CalvingFlow },
 };
 
 export const hasFlow = (kind: EventKind) => Boolean(EVENT_FLOWS[kind]);

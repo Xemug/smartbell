@@ -792,7 +792,8 @@
       "calving": "Expected calving {{window}}.",
       "calvingLate": "Calving was expected {{window}} and hasn't been recorded.",
       "pregnancyCheck": "Check pregnancy {{window}}.",
-      "heat": "Expected heat {{window}}."
+      "heat": "Expected heat {{window}}.",
+      "calfPending": "The heifer from the calving on {{date}} is not registered."
     },
     "eliminar": "Delete",
     "registros": "Records",
@@ -1061,7 +1062,8 @@
       "confirmTitle": "Keep bull {{id}} as semen only?",
       "confirmBody": "He leaves the ranch's head count, his open alerts and tasks close, and his records freeze: nothing new can be recorded on him. What he already has stays, and he can still sire by artificial insemination (AI). Switching him back to On the ranch or Both unfreezes his records.",
       "confirm": "Yes, semen only"
-    }
+    },
+    "registerCalf": "Register heifer"
   },
   "groups": {
     "title": {
@@ -1254,7 +1256,8 @@
       "soon": "Coming soon"
     },
     "titles": {
-      "HEAT": "Heat record"
+      "HEAT": "Heat record",
+      "CALVING": "Calving record"
     },
     "heat": {
       "intro": "You are about to record a heat event ({{kind}} {{id}}).",
@@ -1272,6 +1275,42 @@
       "HEALTH": "Health status recorded"
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
-    "connectionError": "Connection failed, try again later"
+    "connectionError": "Connection failed, try again later",
+    "calving": {
+      "intro": "You are confirming the calving of {{kind}} {{id}}.",
+      "question": "Do you want to record the calving?",
+      "yes": "Yes",
+      "reminder": "Remember that keeping accurate records makes your ranch more profitable.",
+      "understood": "Got it",
+      "successQuestion": "Was the calving successful?",
+      "success": {
+        "ESPERADO": "Yes",
+        "ANTICIPADO": "Yes, earlier than expected",
+        "RETRASADO": "Yes, later than expected"
+      },
+      "aborted": "No, she aborted",
+      "abortedSoon": "Recording an abortion will be available soon.",
+      "detailsTitle": "Calving details",
+      "diagnosis": "Diagnosis to record",
+      "diagnoses": {
+        "ESPERADO": "Successful calving, on time",
+        "ANTICIPADO": "Successful calving, early",
+        "RETRASADO": "Successful calving, late"
+      },
+      "date": "Calving date",
+      "dateRequired": "Enter the calving date",
+      "description": "Description",
+      "descriptionPlaceholder": "What happened during the calving?",
+      "descriptions": {
+        "ESPERADO": "The cow went into labor within the expected date.",
+        "ANTICIPADO": "The cow went into labor before the expected date.",
+        "RETRASADO": "The cow went into labor after the expected date."
+      },
+      "calfTitle": "Register your newborn heifer",
+      "registerCalf": "Register heifer",
+      "later": "Register later",
+      "calfSaved": "Heifer {{id}} was registered. Save the calving to finish.",
+      "saveCalving": "Save calving"
+    }
   }
 }

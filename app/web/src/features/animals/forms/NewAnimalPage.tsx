@@ -5,9 +5,30 @@ import { useActiveRanch } from '../../../app/useActiveRanch';
 import { cx, focusRing } from '../../../ui/cx';
 import { iconArrowLeft } from '../../../ui/icons/glyphs';
 import { Icon } from '../../../ui/icons/Icon';
+import { Spinner } from '../../../ui/Spinner';
+import { calfInitial } from '../../events/calving/calving';
 import { ANIMALS_PATH } from '../list/AnimalListPage';
+import { useAnimal, type AnimalDetail } from '../profile/api';
 import type { AnimalCreated } from './api';
 import { AnimalForm } from './AnimalForm';
+
+/** Waits for the dam and her service bull, so the form opens already filled. */
+function CalfForm({ damId, onCreated }: { damId: string; onCreated: (c: AnimalCreated) => void }) {
+  const dam = useAnimal(damId);
+  const bullId = dam.data?.projection.service_bull_id ?? undefined;
+  const sire = useAnimal(bullId);
+  if (!dam.data || (bullId && sire.isPending)) {
+    return dam.isError ? null : <Spinner size={32} />;
+  }
+  const mother: AnimalDetail = dam.data;
+  return (
+    <AnimalForm
+      damStatus="VIVA"
+      initial={calfInitial(mother, mother.last_calving_date ?? '', sire.data)}
+      onCreated={onCreated}
+    />
+  );
+}
 
 /** The list that shows the new animal. Calves and steers have none yet: back where they came from. */
 function listOf(created: AnimalCreated, back: string): string {
@@ -17,13 +38,15 @@ function listOf(created: AnimalCreated, back: string): string {
   return back;
 }
 
-/** /vacas/nueva: the list's "Agregar" button opens it; `?tipo=toros` starts on Macho. */
+/** /vacas/nueva: the list's "Agregar" button opens it; `?tipo=toros` starts on Macho, and
+ * `?madre=<id>` registers a cow's pending calf (her profile's banner links here). */
 export function NewAnimalPage() {
   const { t } = useTranslation();
   const { can } = useActiveRanch();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const kind = params.get('tipo');
+  const damId = params.get('madre');
   const back =
     kind === 'toros' || kind === 'vaquillas' ? `${ANIMALS_PATH}?tipo=${kind}` : ANIMALS_PATH;
 
@@ -39,10 +62,14 @@ export function NewAnimalPage() {
         {t('animalForm.back')}
       </Link>
       <h1 className="ramp-page-title text-primary">{t('animalForm.title')}</h1>
-      <AnimalForm
-        initialSex={kind === 'toros' ? 'MACHO' : 'HEMBRA'}
-        onCreated={(created) => navigate(listOf(created, back))}
-      />
+      {damId ? (
+        <CalfForm damId={damId} onCreated={() => navigate(`${ANIMALS_PATH}/${damId}`)} />
+      ) : (
+        <AnimalForm
+          initialSex={kind === 'toros' ? 'MACHO' : 'HEMBRA'}
+          onCreated={(created) => navigate(listOf(created, back))}
+        />
+      )}
     </div>
   );
 }

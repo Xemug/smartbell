@@ -2249,6 +2249,10 @@ export interface components {
       dry_off_date: string | null;
       /** Close Up Date */
       close_up_date: string | null;
+      /** Service Bull Id */
+      service_bull_id: string | null;
+      /** Calf Pending */
+      calf_pending: boolean;
       /** Warnings */
       warnings: string[];
     };

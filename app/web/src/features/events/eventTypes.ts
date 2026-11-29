@@ -80,6 +80,9 @@ export function windowReason(
   if (!field) return null;
   const window = projection[field];
   if (!window) return { key: 'noWindow' };
+  // A calving can't wait for its window: one before it is recorded as anticipado and one after it
+  // as retrasado (event-flows 1.15), so Parto is open for as long as she is expecting.
+  if (kind === 'CALVING') return null;
   const day = isoDay(today);
   if (day < window.start) return { key: 'opensOn', params: { date: shortDay(window.start) } };
   if (day > window.end) return { key: 'closedOn', params: { date: shortDay(window.end) } };

@@ -10,6 +10,7 @@ import { cx, focusRing } from '../../../ui/cx';
 import { iconArrowLeft, iconBull, iconCow, iconHeifer, type Glyph } from '../../../ui/icons/glyphs';
 import { Icon } from '../../../ui/icons/Icon';
 import { Spinner } from '../../../ui/Spinner';
+import { newCalfPath } from '../../events/calving/calving';
 import { useEventLauncher } from '../../events/launcherContext';
 import { ANIMALS_PATH } from '../list/AnimalListPage';
 import { ApiError } from '../list/api';
@@ -190,6 +191,17 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
           {banners.map((banner) => (
             <Banner key={banner.key} tone={banner.tone}>
               {banner.text}
+              {banner.key === 'calfPending' && can('ANIMALS_CREATE') && (
+                <>
+                  {' '}
+                  <Link
+                    to={newCalfPath(animal.id)}
+                    className={cx('text-primary underline type-label-md', focusRing)}
+                  >
+                    {t('profile.registerCalf')}
+                  </Link>
+                </>
+              )}
             </Banner>
           ))}
         </div>

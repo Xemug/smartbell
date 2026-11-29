@@ -27,7 +27,15 @@ export const longDate = (iso: string): string =>
 export type BannerTone = 'info' | 'warning' | 'error';
 export interface ProfileBanner {
   /** Under `profile.banners` in the catalog. */
-  key: 'removed' | 'sickToday' | 'sick' | 'calvingLate' | 'calving' | 'pregnancyCheck' | 'heat';
+  key:
+    | 'removed'
+    | 'sickToday'
+    | 'sick'
+    | 'calvingLate'
+    | 'calving'
+    | 'pregnancyCheck'
+    | 'heat'
+    | 'calfPending';
   tone: BannerTone;
   params: Record<string, string | number>;
 }
@@ -82,6 +90,13 @@ export function profileBanners(animal: AnimalDetail, today: Date): ProfileBanner
       key: 'heat',
       tone: 'info',
       params: { window: windowText(heat.start, heat.end) },
+    });
+  // "Registrar la vaquilla correspondiente": the calving was saved with "Registrar después".
+  if (animal.projection.calf_pending && animal.last_calving_date)
+    banners.push({
+      key: 'calfPending',
+      tone: 'warning',
+      params: { date: longDate(animal.last_calving_date) },
     });
   return banners;
 }
