@@ -218,6 +218,9 @@ describe('MedicalTreatmentForm', () => {
     const submit = await screen.findByRole('button', { name: 'Registrar' });
     expect(submit).toBeDisabled();
     await choose(user, /Tipo de tratamiento médico/, 'Sincronización hormonal para celo');
+    // No drug type by default: it has to be picked.
+    expect(submit).toBeDisabled();
+    await choose(user, /^Tipo de tratamiento\s*\*?$/, 'Antiinflamatorio');
     expect(screen.getByRole('textbox', { name: /Tiempo fuera de producción/ })).toHaveValue('2');
     await user.click(submit);
 
@@ -237,6 +240,7 @@ describe('FollowUp', () => {
     const register = await screen.findByRole('button', { name: 'Registrar' });
     expect(register).toBeDisabled();
     await user.click(screen.getByRole('radio', { name: 'Tratamiento exitoso' }));
+    expect(screen.getByText('Paso 1 de 1')).toBeInTheDocument();
     await user.click(register);
 
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));

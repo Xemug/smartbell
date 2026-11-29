@@ -424,12 +424,11 @@ def _group_change(payload: EventPayload | EventInput) -> GroupChangeDetails | No
     return None
 
 
-async def _sick_move(
-    session: AsyncSession, animal: Animal, on: dt.date, exclude: uuid.UUID | None = None
-) -> SickMove | None:
-    """The move recorded by the illness or accident a follow-up on `on` closes: the latest one
-    on or before that day. None when it moved nobody."""
-    query = (
+async def _sick_move(session: AsyncSession, animal: Animal, on: dt.date) -> SickMove | None:
+    """The latest move an illness or accident on or before `on` recorded. Episodes that moved
+    nobody (a second illness while she is already in Enfermas, an accident with no potrero) are
+    passed over, so they don't hide the one that sent her there. None when none moved her."""
+    rows = await session.scalars(
         select(Event)
         .where(
             Event.animal_id == animal.id,
@@ -437,21 +436,15 @@ async def _sick_move(
             Event.occurred_on <= on,
         )
         .order_by(Event.occurred_on.desc(), Event.created_at.desc(), Event.id.desc())
-        .limit(1)
     )
-    if exclude is not None:
-        query = query.where(Event.id != exclude)
-    row = await session.scalar(query)
-    if row is None:
-        return None
-    try:
-        parsed = validate_event_payload(row.type, row.payload)
-    except ValueError:
-        return None
-    change = _group_change(parsed)
-    if change is None:
-        return None
-    return SickMove(change.from_group_id, change.to_group_id)
+    for row in rows:
+        try:
+            change = _group_change(validate_event_payload(row.type, row.payload))
+        except ValueError:
+            continue
+        if change is not None:
+            return SickMove(change.from_group_id, change.to_group_id)
+    return None
 
 
 async def _cure_move(
@@ -530,6 +523,7 @@ async def _move_again(
     animal: Animal,
     old: EventPayload | None,
     new: EventInput | EventPayload,
+    on: dt.date,
 ) -> None:
     """An edit corrects the recorded move; the animal moves only if she is still where the old
     move put her. A health payload sent without a move keeps the stored one (undoing a move is a
@@ -537,13 +531,18 @@ async def _move_again(
     if isinstance(new, TreatmentFollowupPayload):
         # The cure's move stays while it is still a cure; turned into a change of treatment, the
         # move is undone. No new move on an edit.
-        kept = _group_change(old) if isinstance(old, TreatmentFollowupPayload) else None
-        if kept is not None and new.outcome is TreatmentFollowupOutcome.SUCCESS:
-            new.group_change = kept
+        was_cure = (
+            isinstance(old, TreatmentFollowupPayload)
+            and old.outcome is TreatmentFollowupOutcome.SUCCESS
+        )
+        if was_cure and new.outcome is TreatmentFollowupOutcome.SUCCESS:
+            new.group_change = _group_change(old) if old is not None else None
             return
         new.group_change = None
         if old is not None:
             await _revert_group_change(session, animal, old)
+        # Now a cure: it sends her back, as recording it would have.
+        await _cure_move(session, ranch_id, animal, new, on)
         return
     before, after = (_group_change(old) if old else None), _group_change(new)
     if before is not None and after is None and isinstance(new, IllnessPayload | AccidentPayload):
@@ -788,7 +787,7 @@ async def edit_event(
         else:
             raise _invalid(("payload",), "required", "Envía el registro completo")
         derived = await _derive(session, animal, settings, payload, on, event.id)
-        await _move_again(session, ctx.ranch_id, animal, old, payload)
+        await _move_again(session, ctx.ranch_id, animal, old, payload, on)
         stored = validate_event_payload(payload.type, payload.model_dump(mode="json"))
         event.payload = stored.model_dump(mode="json", exclude_none=True)
     elif old is not None:

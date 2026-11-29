@@ -36,9 +36,16 @@ export function FollowUp({ animal, record, recording, setDirty, cancel }: EventF
 
   return (
     <Wizard
+      // A cure is saved from the first step; only a change of treatment has a second.
       steps={[
         t('events.health.followup.step1'),
-        what ? t('events.health.followup.step2Named', { what }) : t('events.health.followup.step2'),
+        ...(changing
+          ? [
+              what
+                ? t('events.health.followup.step2Named', { what })
+                : t('events.health.followup.step2'),
+            ]
+          : []),
       ]}
       step={step}
       onBack={step === 0 ? cancel : () => setStep(0)}
@@ -73,7 +80,8 @@ export function FollowUp({ animal, record, recording, setDirty, cancel }: EventF
             setTreatment(next);
             setDirty(true);
           }}
-          minDate={animal.birth_date}
+          // Not before what it follows: the engine judges a follow-up by the illness before it.
+          minDate={latest?.occurred_on ?? animal.birth_date}
           showErrors
         />
       )}

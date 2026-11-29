@@ -25,7 +25,8 @@ export function MedicalTreatmentForm({
   const [draft, setDraftState] = useState<MedicalDraft>(() => ({
     kind: '',
     description: '',
-    treatment: newTreatment(today()),
+    // No drug by default: a vaccine or hormones must not start on Antibiótico's 10 days.
+    treatment: newTreatment(today(), { type: '' }),
   }));
   const setDraft = (patch: Partial<MedicalDraft>) => {
     setDraftState((current) => ({ ...current, ...patch }));
@@ -80,7 +81,8 @@ export function MedicalTreatmentForm({
           onChange={(treatment) => setDraft({ treatment })}
           heatSync={heatSync}
           minDate={animal.birth_date}
-          showErrors
+          // A fresh form is not all red: Registrar stays off until the type is picked.
+          showErrors={draft.treatment.type !== ''}
         />
       </div>
     </Wizard>
