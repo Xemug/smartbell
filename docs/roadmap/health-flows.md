@@ -52,9 +52,9 @@ L.
 
 ## Acceptance
 
-- [ ] Illness on fixture cow 00001 shows the sick banner, moves her to Enfermas, and creates a withdrawal reminder with days remaining.
-- [ ] Selecting Corticoide suggests 21 days withdrawal.
-- [ ] Tratamiento exitoso removes the banner and HEALTH alert.
-- [ ] Accident and medical treatment record and appear in the log; both are deletable.
+- [x] Illness on fixture cow 00001 shows the sick banner, moves her to Enfermas, and creates a withdrawal reminder with days remaining.
+- [x] Selecting Corticoide suggests 21 days withdrawal.
+- [x] Tratamiento exitoso removes the banner and HEALTH alert.
+- [x] Accident and medical treatment record and appear in the log; both are deletable.
 - [ ] Matches M 2005-33425, M 2021-202307, M 2071-260359, W 2018-566994 (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
