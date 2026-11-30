@@ -589,6 +589,21 @@ describe('the bitácora', () => {
     expect(await screen.findByText(/Un administrador será notificado/)).toBeInTheDocument();
   });
 
+  it('opens the diet change form from the diet history', async () => {
+    renderAt(`/vacas/${ID}/registros?tab=dieta`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar cambio de dieta' }));
+    expect(await screen.findByText('Registro de cambio de dieta')).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: /Descripción nueva dieta/ })).toBeVisible();
+  });
+
+  it('offers no diet change without the right to record events', async () => {
+    renderAt(`/vacas/${ID}/registros?tab=dieta`, ['ANIMALS_VIEW']);
+    expect(await screen.findByText('Último cambio de dieta')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Registrar cambio de dieta' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('offers no Eliminar without the right to record events', async () => {
     renderAt(`/vacas/${ID}/registros`, ['ANIMALS_VIEW']);
     await userEvent.click(await screen.findByRole('button', { name: /Cambio de dieta/ }));
@@ -732,16 +747,21 @@ describe('recording an event from the profile', () => {
     expect(screen.getByRole('dialog', { name: 'Registro de celo' })).toBeInTheDocument();
   });
 
-  it('lists the health entries, still to come, on the Salud card', async () => {
+  it('lists the health entries on the Salud card, the diet change already built', async () => {
     renderAt(`/vacas/${ID}`);
     await userEvent.click(within(await saludCard()).getByRole('button', { name: registrar }));
     const sheet = await screen.findByRole('dialog', {
       name: 'Registrar evento de salud: Vaca 00001',
     });
-    for (const name of ['Enfermedad', 'Accidente', 'Tratamiento médico', 'Cambio de dieta'])
+    for (const name of ['Enfermedad', 'Accidente', 'Tratamiento médico'])
       expect(within(sheet).getByRole('button', { name })).toHaveAccessibleDescription(
         'Disponible pronto',
       );
+    // The diet change is built: it opens its form.
+    const diet = within(sheet).getByRole('button', { name: 'Cambio de dieta' });
+    expect(diet).toBeEnabled();
+    await userEvent.click(diet);
+    expect(await screen.findByRole('textbox', { name: /Descripción nueva dieta/ })).toBeVisible();
   });
 
   it('gives a bull only the health card, and none to a semen-only one', async () => {

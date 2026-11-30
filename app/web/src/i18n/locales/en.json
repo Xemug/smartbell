@@ -839,7 +839,8 @@
         "costo": "Cost",
         "fecha": "Date"
       },
-      "empty": "No diet changes yet."
+      "empty": "No diet changes yet.",
+      "record": "Record diet change"
     },
     "bitacora": {
       "label": "Event log",
@@ -1254,7 +1255,8 @@
       "soon": "Coming soon"
     },
     "titles": {
-      "HEAT": "Heat record"
+      "HEAT": "Heat record",
+      "DIET_CHANGE": "Diet change record"
     },
     "heat": {
       "intro": "You are about to record a heat event ({{kind}} {{id}}).",
@@ -1272,6 +1274,30 @@
       "HEALTH": "Health status recorded"
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
-    "connectionError": "Connection failed, try again later"
+    "connectionError": "Connection failed, try again later",
+    "diet": {
+      "since": "Diet start date",
+      "reason": "Reason for the diet change",
+      "reasonPlaceholder": "Select",
+      "reasons": {
+        "ETAPA_REPRODUCTIVA": "Reproductive stage",
+        "ENFERMEDAD": "Illness",
+        "TRATAMIENTO": "Medical treatment",
+        "OTRA": "Other"
+      },
+      "description": "New diet description",
+      "descriptionPlaceholder": "Short description",
+      "descriptionHint": "What is the diet like?",
+      "steps": {
+        "change": "Diet change",
+        "details": "Diet details"
+      },
+      "type": "Diet type",
+      "typePlaceholder": "E.g. Dry matter",
+      "dailyKg": "Daily amount",
+      "dailyCost": "Daily cost",
+      "submit": "Record diet change",
+      "required": "This field is required"
+    }
   }
 }
