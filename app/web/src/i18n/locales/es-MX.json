@@ -840,7 +840,8 @@
         "fecha": "Fecha"
       },
       "empty": "Aún no hay cambios de dieta.",
-      "record": "Registrar cambio de dieta"
+      "record": "Registrar cambio de dieta",
+      "deleteRow": "Eliminar cambio de dieta del {{date}}"
     },
     "bitacora": {
       "label": "Bitácora de eventos",
@@ -937,7 +938,9 @@
       "placeholder": "¿Qué pasó?",
       "locked": "Los eventos de reproducción, alta y baja no se pueden eliminar.",
       "saved": "Comentario guardado",
-      "saveError": "No pudimos guardar el comentario. Intenta de nuevo."
+      "saveError": "No pudimos guardar el comentario. Intenta de nuevo.",
+      "dietSaved": "Cambio de dieta actualizado",
+      "dietSaveError": "No pudimos guardar los cambios. Intenta de nuevo."
     },
     "deleteEvent": {
       "title": "Eliminar evento en bitácora",

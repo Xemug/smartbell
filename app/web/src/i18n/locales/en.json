@@ -840,7 +840,8 @@
         "fecha": "Date"
       },
       "empty": "No diet changes yet.",
-      "record": "Record diet change"
+      "record": "Record diet change",
+      "deleteRow": "Delete the diet change of {{date}}"
     },
     "bitacora": {
       "label": "Event log",
@@ -937,7 +938,9 @@
       "placeholder": "What happened?",
       "locked": "Reproduction, registration and removal events can't be deleted.",
       "saved": "Comment saved",
-      "saveError": "We couldn't save the comment. Try again."
+      "saveError": "We couldn't save the comment. Try again.",
+      "dietSaved": "Diet change updated",
+      "dietSaveError": "We couldn't save the changes. Try again."
     },
     "deleteEvent": {
       "title": "Delete log event",

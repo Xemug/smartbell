@@ -1,15 +1,26 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { useActiveRanch } from '../../../app/useActiveRanch';
 import { Banner } from '../../../ui/Banner';
 import { Button } from '../../../ui/Button';
+import { ConfirmDialog } from '../../../ui/ConfirmDialog';
 import { cx, focusRing } from '../../../ui/cx';
 import { DataTable } from '../../../ui/DataTable';
+import { IconButton } from '../../../ui/IconButton';
+import { iconTrash } from '../../../ui/icons/glyphs';
 import { toDisplay } from '../../../ui/dates';
 import { Tabs } from '../../../ui/Tabs';
+import { useSnackbar } from '../../../ui/useSnackbar';
 import { ANIMALS_PATH } from '../list/AnimalListPage';
-import type { AnimalDetail, AnimalEvent, BullService, CowMilk } from './api';
+import {
+  useDeleteEvent,
+  type AnimalDetail,
+  type AnimalEvent,
+  type BullService,
+  type CowMilk,
+} from './api';
 import { Bitacora } from './Bitacora';
 import {
   dietHistory,
@@ -107,8 +118,39 @@ function Weights({ animal, events }: { animal: AnimalDetail; events: AnimalEvent
   );
 }
 
-function Diets({ events, onRecord }: { events: AnimalEvent[]; onRecord?: (() => void) | null }) {
+function Diets({
+  animal,
+  events,
+  onRecord,
+}: {
+  animal: AnimalDetail;
+  events: AnimalEvent[];
+  onRecord?: (() => void) | null;
+}) {
   const { t } = useTranslation();
+  const { can } = useActiveRanch();
+  const { show } = useSnackbar();
+  const remove = useDeleteEvent(animal.id);
+  const [deleting, setDeleting] = useState<Diet | null>(null);
+  // As in the event detail: whoever records events may delete these (or ask an admin to).
+  const canDelete = can('EVENTS_RECORD') && animal.status === 'ACTIVE';
+  const confirmDelete = () => {
+    if (!deleting) return;
+    remove.mutate(deleting.eventId, {
+      onSuccess: (outcome) => {
+        show(
+          outcome === 'deleted'
+            ? { kind: 'deleted', message: t('profile.deleteEvent.done') }
+            : { kind: 'success', message: t('profile.deleteEvent.requested') },
+        );
+        setDeleting(null);
+      },
+      onError: () => {
+        setDeleting(null);
+        show({ kind: 'error', message: t('profile.deleteEvent.error') });
+      },
+    });
+  };
   const rows = dietHistory(events);
   const dash = t('animals.none');
   const money = (value: number | null) => (value == null ? dash : `$${value.toFixed(2)}`);
@@ -152,8 +194,37 @@ function Diets({ events, onRecord }: { events: AnimalEvent[]; onRecord?: (() => 
             header: t('profile.diet.columns.fecha'),
             cell: (row) => toDisplay(row.since),
           },
+          ...(canDelete
+            ? [
+                {
+                  key: 'eliminar',
+                  header: t('profile.detail.eliminar'),
+                  align: 'right' as const,
+                  cell: (row: Diet) =>
+                    row.own ? (
+                      <IconButton
+                        icon={iconTrash}
+                        label={t('profile.diet.deleteRow', { date: toDisplay(row.since) })}
+                        onClick={() => setDeleting(row)}
+                      />
+                    ) : null,
+                },
+              ]
+            : []),
         ]}
         empty={<Banner tone="info">{t('profile.diet.empty')}</Banner>}
+      />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open && !remove.isPending) setDeleting(null);
+        }}
+        title={t('profile.deleteEvent.title')}
+        description={t('profile.deleteEvent.body')}
+        confirmLabel={t('profile.deleteEvent.confirm')}
+        onConfirm={confirmDelete}
+        danger
+        loading={remove.isPending}
       />
       {onRecord && (
         <Button className="self-start" onClick={onRecord}>
@@ -237,7 +308,7 @@ export function RecordsPanel({
     },
     dieta: {
       label: t('profile.cards.dieta'),
-      content: <Diets events={events} onRecord={onRecordDiet} />,
+      content: <Diets animal={animal} events={events} onRecord={onRecordDiet} />,
     },
   };
   return (
