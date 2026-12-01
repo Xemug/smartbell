@@ -46,7 +46,8 @@ Per event-flows 1.14 and mobile-core D9. Positive → banner "Parto estimado ent
   form's validation and `dietChangeBody`, with reason `ETAPA_REPRODUCTIVA` and the diagnosis date as
   the start. No dropdown: the frames never show diet options, the inventory calls diet type a "free
   list" (v4-animal-registration-profile §1.14), and the orchestrator chose free text with no new
-  endpoint. If #51's shared `DietFields.tsx` lands, swap this section to it.
+  endpoint. The user tested and accepted it as built (2026-11-30). If #51's shared
+  `DietFields.tsx` lands, swap this section to it.
   Potrero is a dropdown of the cow potreros she can be moved to (not AUTO ones, not her current one).
 - **Banner copy.** The profile's heat banner now reads "Próximo celo entre…" as in every event-flow
   frame (it was "Celo estimado entre…", a cow-profile assumption). Positive gives "Parto estimado
@@ -64,5 +65,5 @@ S.
 - [x] Positive and negative results both record and update the banner and alerts.
 - [x] Negative without description is blocked.
 - [x] Fixture cow 00006 passes a Playwright test.
-- [ ] Matches M 2160-215331 and W 2017-520703 (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Matches M 2160-215331 and W 2017-520703 (human). Accepted by the user on 2026-11-30, with some deviation that follows the current design system.
+- [x] Tests for the new code pass in CI.
