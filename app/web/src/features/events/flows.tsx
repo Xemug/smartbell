@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 import type { AnimalDetail } from '../animals/profile/api';
 import type { EventKind } from './eventTypes';
 import { DietChangeForm } from './diet/DietChangeForm';
-import { HeatPrompt } from './heat/HeatPrompt';
+import { HeatFlow } from './heat/HeatFlow';
 import { PregnancyFlow } from './pregnancy/PregnancyFlow';
 import type { EventCreate } from './useRecordEvent';
 
@@ -32,7 +32,7 @@ export interface EventFlow {
  * as "Disponible pronto" in the launcher.
  */
 export const EVENT_FLOWS: Partial<Record<EventKind, EventFlow>> = {
-  HEAT: { titleKey: 'events.titles.HEAT', Component: HeatPrompt },
+  HEAT: { titleKey: 'events.titles.HEAT', Component: HeatFlow },
   PREGNANCY_CHECK: { titleKey: 'events.titles.PREGNANCY_CHECK', Component: PregnancyFlow },
   DIET_CHANGE: { titleKey: 'events.titles.DIET_CHANGE', Component: DietChangeForm },
 };

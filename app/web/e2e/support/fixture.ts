@@ -30,3 +30,30 @@ export async function signInAsFixtureOwner(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await expect(page).not.toHaveURL(/\/entrar$/);
 }
+
+/** The headers the API wants from the fixture owner: his token and the fixture ranch. */
+export type OwnerHeaders = Record<string, string>;
+
+/**
+ * Signs the fixture owner in (signInAsFixtureOwner) and returns his API headers, for specs that
+ * also call the API directly. The emulator account exists after the sign-in, so this only asks it
+ * for a token, then links it the way the app does on its first load.
+ */
+export async function logInAsFixtureOwner(page: Page): Promise<OwnerHeaders> {
+  await signInAsFixtureOwner(page);
+  const host = process.env.AUTH_EMULATOR ?? '127.0.0.1:9099';
+  const signIn = await page.request.post(
+    `http://${host}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`,
+    { data: { email: FIXTURE_OWNER, password: PASSWORD, returnSecureToken: true } },
+  );
+  expect(signIn.ok(), await signIn.text()).toBe(true);
+  const { idToken } = (await signIn.json()) as { idToken: string };
+  const auth = { Authorization: `Bearer ${idToken}` };
+  const session = await page.request.post('/api/auth/session', { headers: auth });
+  expect(session.ok(), `POST /api/auth/session: ${await session.text()}`).toBe(true);
+  const me = await page.request.get('/api/auth/me', { headers: auth });
+  const { ranches } = (await me.json()) as { ranches: { id: string; name: string }[] };
+  const ranch = ranches.find((r) => r.name === 'Rancho Fixture');
+  if (!ranch) throw new Error('the fixture owner has no Rancho Fixture: seed the fixture herd');
+  return { ...auth, 'x-ranch-id': ranch.id };
+}

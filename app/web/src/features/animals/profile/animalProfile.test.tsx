@@ -819,9 +819,12 @@ describe('recording an event from the profile', () => {
     await userEvent.click(within(await reproCard()).getByRole('button', { name: registrar }));
     await userEvent.click(await screen.findByRole('button', { name: 'Celo' }));
     const wizard = await screen.findByRole('dialog', { name: 'Registro de celo' });
-    expect(within(wizard).getByRole('button', { name: 'Sí, confirmar' })).toBeDisabled();
+    expect(within(wizard).getByRole('button', { name: 'Confirmar' })).toBeEnabled();
     const reads = calls.filter((c) => c.method === 'GET' && c.path === `/api/animals/${ID}`).length;
-    await userEvent.click(within(wizard).getByRole('button', { name: 'No entró' }));
+    await userEvent.click(within(wizard).getByRole('button', { name: 'No entró en celo' }));
+    const register = within(wizard).getByRole('button', { name: 'Registrar diagnóstico' });
+    await waitFor(() => expect(register).toBeEnabled());
+    await userEvent.click(register);
 
     expect(await screen.findByText('Celo registrado')).toBeInTheDocument();
     await waitFor(() =>
@@ -830,7 +833,11 @@ describe('recording an event from the profile', () => {
     expect(calls).toContainEqual({
       method: 'POST',
       path: `/api/animals/${ID}/events`,
-      body: { occurred_on: '2026-11-26', payload: { type: 'HEAT', outcome: 'NOT_OBSERVED' } },
+      body: {
+        occurred_on: '2026-11-26',
+        description: 'Se observó que la vaca no entró en celo en el periodo esperado',
+        payload: { type: 'HEAT', outcome: 'NOT_OBSERVED' },
+      },
     });
     expect(
       calls.filter((c) => c.method === 'GET' && c.path === `/api/animals/${ID}`).length,
@@ -842,7 +849,10 @@ describe('recording an event from the profile', () => {
     renderAt(`/vacas/${ID}`);
     await userEvent.click(within(await reproCard()).getByRole('button', { name: registrar }));
     await userEvent.click(await screen.findByRole('button', { name: 'Celo' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'No entró' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'No entró en celo' }));
+    const register = await screen.findByRole('button', { name: 'Registrar diagnóstico' });
+    await waitFor(() => expect(register).toBeEnabled());
+    await userEvent.click(register);
     expect(await screen.findByText('Falla de conexión, intenta más tarde')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Registro de celo' })).toBeInTheDocument();
   });

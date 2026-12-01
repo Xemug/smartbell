@@ -789,6 +789,7 @@
       "sickToday": "This {{noun}} was declared sick. Don't milk her for production.",
       "sick_one": "This {{noun}} has been sick for {{count}} day. Don't milk her for production.",
       "sick_other": "This {{noun}} has been sick for {{count}} days. Don't milk her for production.",
+      "withdrawal": "This {{noun}} is under treatment and out of production until {{date}}. Do not milk her for production.",
       "calving": "Expected calving {{window}}.",
       "calvingLate": "Calving was expected {{window}} and hasn't been recorded.",
       "pregnancyCheck": "Check pregnancy {{window}}.",
@@ -1263,11 +1264,113 @@
       "DIET_CHANGE": "Diet change record"
     },
     "heat": {
-      "intro": "You are about to record a heat event ({{kind}} {{id}}).",
-      "question": "Did this animal come into heat or not?",
-      "notObserved": "No heat",
-      "confirm": "Yes, confirm",
-      "confirmSoon": "The full heat record is coming soon."
+      "questions": {
+        "prompt": {
+          "context": "The {{noun}} <b>{{id}}</b> is within her estimated heat days.",
+          "ask": "Do you want to confirm heat?",
+          "yes": "Confirm",
+          "no": "Not in heat"
+        },
+        "clean": {
+          "context": "You are recording that the {{noun}} <b>{{id}}</b> came into heat.",
+          "ask": "Was it a clean heat?",
+          "yes": "Yes",
+          "no": "No"
+        },
+        "inseminated": {
+          "context": "The {{noun}} <b>{{id}}</b> came into heat and it was clean.",
+          "ask": "Did you inseminate her?",
+          "yes": "Yes",
+          "no": "No"
+        },
+        "vwp": {
+          "context": "The {{noun}} <b>{{id}}</b> came into a clean heat and you did not inseminate her.",
+          "ask": "Is she in the voluntary waiting period?",
+          "yes": "Yes",
+          "no": "No"
+        },
+        "treated": {
+          "context": "The {{noun}} <b>{{id}}</b> came into heat and it was not clean.",
+          "ask": "Was she treated?",
+          "yes": "Yes",
+          "no": "No"
+        }
+      },
+      "window": {
+        "inside": "Next heat {{window}}.",
+        "none": "She has no estimated heat days.",
+        "moves": "Recording this heat works out her next estimated days."
+      },
+      "missed": {
+        "title": "<b>Remember</b> it is important to inseminate the cows you saw in heat",
+        "body": "You tell us the {{noun}} <b>{{id}}</b> had a clean heat and you did <b>not</b> inseminate her.",
+        "losses": "Every heat is a chance to inseminate your cows, and missing it means significant losses.",
+        "ok": "Got it"
+      },
+      "treatmentTitle": "Dirty heat treatment",
+      "form": {
+        "diagnosis": "Diagnosis to record",
+        "date": "Diagnosis date",
+        "description": "Description",
+        "register": "Record diagnosis"
+      },
+      "outcomes": {
+        "NOT_OBSERVED": {
+          "diagnosis": "Did not come into heat",
+          "description": "The cow was seen not to come into heat in the expected period",
+          "placeholder": "Did the heat happen?"
+        },
+        "INSEMINATED": {
+          "diagnosis": "The cow was inseminated",
+          "description": "She came into heat in the expected period, the heat was clean and she was inseminated",
+          "placeholder": "Notes on the heats seen and the inseminations done are important"
+        },
+        "VWP": {
+          "diagnosis": "Not inseminated: waiting period",
+          "description": "She came into heat in the expected period, the heat was clean but she was not inseminated because she is in the waiting period",
+          "placeholder": "Record details about heats in the waiting period"
+        },
+        "NOT_INSEMINATED": {
+          "diagnosis": "Not inseminated",
+          "description": "",
+          "placeholder": "Why was she not inseminated? E.g.: no semen of the recommended bulls"
+        },
+        "DIRTY_MEDICATED": {
+          "diagnosis": "Dirty heat, medicated",
+          "description": "She came into heat in the expected period, but the heat was dirty and she was given the right treatment",
+          "placeholder": "Record which treatment she got for the dirty heat"
+        },
+        "DIRTY_NOT_MEDICATED": {
+          "diagnosis": "Dirty heat, not medicated",
+          "description": "She came into heat in the expected period, but the heat was dirty and it was decided not to medicate",
+          "placeholder": "A cow with a dirty heat should be medicated"
+        }
+      },
+      "bull": {
+        "title": "Bull for insemination or natural service",
+        "search": "Search bull",
+        "searchPlaceholder": "Bull ID or name",
+        "label": "Bull used for the insemination or service",
+        "placeholder": "Select the bull used",
+        "none": "No bulls yet. Add one.",
+        "notFound": "No bulls match that search",
+        "loadError": "We could not load the bulls",
+        "required": "Select the bull used",
+        "add": "Add bull",
+        "addTitle": "Bull used for the insemination or service",
+        "name": "Name",
+        "controlId": "Internal control ID",
+        "birthDate": "Birth date",
+        "siniiga": "SINIIGA ID (optional)",
+        "register": "Register bull",
+        "addError": "We could not register the bull. Try again."
+      },
+      "method": {
+        "label": "Service type",
+        "IA": "Artificial insemination",
+        "MONTA": "Natural service",
+        "semenOnly": "This bull is semen only: the service is by insemination."
+      }
     },
     "pregnancy": {
       "intro": "The {{kind}} <b>{{id}}</b> is within the estimated days for a <b>pregnancy</b> check.",
