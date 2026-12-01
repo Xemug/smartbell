@@ -19,12 +19,19 @@ import { ANIMALS_PATH } from '../list/AnimalListPage';
 import {
   useAnimal,
   useDeleteEvent,
-  useEditEventComments,
+  useEditEvent,
   type AnimalDetail,
   type AnimalEvent,
 } from './api';
+import {
+  dietChangePayload,
+  dietValuesOf,
+  stepOneErrors,
+  type DietChangeValues,
+} from '../../events/diet/dietChange';
+import { DietFields } from '../../events/diet/DietFields';
 import { useEventText } from './eventText';
-import { categoryOf, treatmentOf, type Treatment } from './profileFacts';
+import { categoryOf, dietOf, treatmentOf, type Treatment } from './profileFacts';
 
 const COMMENT_MAX = 160;
 
@@ -89,10 +96,13 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
   const text = useEventText();
   const { show } = useSnackbar();
   const remove = useDeleteEvent(animal.id);
-  const edit = useEditEventComments(animal.id);
+  const edit = useEditEvent(animal.id);
   const [editing, setEditing] = useState(false);
   const [comments, setComments] = useState('');
   const [confirming, setConfirming] = useState(false);
+  // A diet change is edited whole (date and diet), as in the FlutterFlow app; others, comment only.
+  const [diet, setDiet] = useState<DietChangeValues | null>(null);
+  const [dietErrorsShown, setDietErrorsShown] = useState(false);
   // A service names the bull (IA or monta): show who, linked to his profile.
   const service =
     event?.type === 'HEAT' && typeof event.payload.bull_id === 'string'
@@ -107,6 +117,8 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
   useEffect(() => {
     setEditing(false);
     setConfirming(false);
+    setDiet(null);
+    setDietErrorsShown(false);
     setComments(event?.comments ?? '');
   }, [event]);
 
@@ -142,17 +154,47 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
     void launcher?.openEvent(animal.id, 'TREATMENT_FOLLOWUP');
   };
 
-  const save = () =>
+  const startEditing = () => {
+    if (event.type === 'DIET_CHANGE') setDiet(dietValuesOf(event.occurred_on, event.payload));
+    setEditing(true);
+  };
+
+  const save = () => {
+    if (diet && Object.keys(stepOneErrors(diet)).length > 0) {
+      setDietErrorsShown(true);
+      return;
+    }
+    const body = diet
+      ? {
+          occurred_on: diet.since,
+          payload: dietChangePayload(diet),
+          comments: comments.trim() || null,
+        }
+      : { comments: comments.trim() || null };
     edit.mutate(
-      { eventId: event.id, comments: comments.trim() || null },
+      { eventId: event.id, body },
       {
         onSuccess: () => {
-          show({ kind: 'success', message: t('profile.detail.saved') });
+          show({
+            kind: 'success',
+            message: t(diet ? 'profile.detail.dietSaved' : 'profile.detail.saved'),
+          });
           onClose();
         },
-        onError: () => show({ kind: 'error', message: t('profile.detail.saveError') }),
+        onError: () =>
+          show({
+            kind: 'error',
+            message: t(diet ? 'profile.detail.dietSaveError' : 'profile.detail.saveError'),
+          }),
       },
     );
+  };
+
+  const dash = t('animals.none');
+  const dietShown = dietOf(event);
+  const reason = typeof event.payload.reason === 'string' ? event.payload.reason : null;
+  const kg = (value: number | null) => (value == null ? dash : String(value) + 'kg');
+  const money = (value: number | null) => (value == null ? dash : '$' + value.toFixed(2));
 
   const confirmDelete = () =>
     remove.mutate(event.id, {
@@ -198,6 +240,16 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
           [t('profile.detail.aPotrero'), potrero(move.to_group_id, move.to_group_name)],
         ] as [string, ReactNode][])
       : []),
+    ...(dietShown
+      ? ([
+          ...(event.type === 'DIET_CHANGE' && reason
+            ? [[t('events.diet.reason'), t('events.diet.reasons.' + reason)]]
+            : []),
+          [t('profile.diet.tipo'), dietShown.dietType ?? dash],
+          [t('profile.diet.cantidad'), kg(dietShown.dailyKg)],
+          [t('profile.diet.costo'), money(dietShown.dailyCost)],
+        ] as [string, ReactNode][])
+      : []),
     [t('profile.detail.realizo'), event.recorded_by_name || t('profile.detail.unknownUser')],
   ];
 
@@ -211,7 +263,12 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
         title={t('profile.detail.title')}
         footer={
           editing ? (
-            <Button disabled={comments.trim() === ''} loading={edit.isPending} onClick={save}>
+            <Button
+              // A comment is the only thing to save on other events; a diet edit may clear it.
+              disabled={!diet && comments.trim() === ''}
+              loading={edit.isPending}
+              onClick={save}
+            >
               {t('profile.detail.guardar')}
             </Button>
           ) : (
@@ -231,7 +288,7 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
                 </Button>
               )}
               {editable && (
-                <Button variant="outline" leadingIcon={iconPencil} onClick={() => setEditing(true)}>
+                <Button variant="outline" leadingIcon={iconPencil} onClick={startEditing}>
                   {t('profile.detail.editar')}
                 </Button>
               )}
@@ -239,7 +296,22 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
           )
         }
       >
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 type-body-md">
+        {diet && (
+          <div className="mb-4">
+            <DietFields
+              part="all"
+              stacked
+              values={diet}
+              onChange={(key, value) => setDiet({ ...diet, [key]: value })}
+              errors={dietErrorsShown ? stepOneErrors(diet) : {}}
+              minDate={animal.birth_date}
+            />
+          </div>
+        )}
+        <dl
+          hidden={Boolean(diet)}
+          className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 type-body-md"
+        >
           {rows.map(([label, value]) => (
             <div key={label} className="contents">
               <dt className="text-secondary-text type-label-md">{label}</dt>

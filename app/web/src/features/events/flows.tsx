@@ -6,14 +6,17 @@ import { AccidentForm } from './health/AccidentForm';
 import { FollowUp } from './health/FollowUp';
 import { IllnessForm } from './health/IllnessForm';
 import { MedicalTreatmentForm } from './health/MedicalTreatmentForm';
+import { DietChangeForm } from './diet/DietChangeForm';
 import { HeatPrompt } from './heat/HeatPrompt';
+import { PregnancyFlow } from './pregnancy/PregnancyFlow';
 import type { EventCreate } from './useRecordEvent';
 
 /** What EventWizard hands each flow. The shell owns the surface, the guard and the save. */
 export interface EventFlowProps {
   animal: AnimalDetail;
-  /** Saves the event. On success the shell shows the snackbar, refreshes and closes. */
-  record: (body: EventCreate) => void;
+  /** Saves the event, or the event and its follow-ups in order (a diet or potrero change). On
+   * success the shell shows the event's snackbar, refreshes and closes. */
+  record: (body: EventCreate | EventCreate[]) => void;
   /** True while the save is in flight. */
   recording: boolean;
   /** Tell the shell the user has entered something, so leaving asks first. */
@@ -41,6 +44,8 @@ export const EVENT_FLOWS: Partial<Record<EventKind, EventFlow>> = {
     Component: MedicalTreatmentForm,
   },
   TREATMENT_FOLLOWUP: { titleKey: 'events.titles.TREATMENT_FOLLOWUP', Component: FollowUp },
+  PREGNANCY_CHECK: { titleKey: 'events.titles.PREGNANCY_CHECK', Component: PregnancyFlow },
+  DIET_CHANGE: { titleKey: 'events.titles.DIET_CHANGE', Component: DietChangeForm },
 };
 
 export const hasFlow = (kind: EventKind) => Boolean(EVENT_FLOWS[kind]);

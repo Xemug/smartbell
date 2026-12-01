@@ -792,7 +792,7 @@
       "calving": "Parto estimado {{window}}.",
       "calvingLate": "El parto se esperaba {{window}} y aún no se registra.",
       "pregnancyCheck": "Confirma preñez {{window}}.",
-      "heat": "Celo estimado {{window}}."
+      "heat": "Próximo celo {{window}}."
     },
     "eliminar": "Eliminar",
     "registros": "Registros",
@@ -839,7 +839,9 @@
         "costo": "Costo",
         "fecha": "Fecha"
       },
-      "empty": "Aún no hay cambios de dieta."
+      "empty": "Aún no hay cambios de dieta.",
+      "record": "Registrar cambio de dieta",
+      "deleteRow": "Eliminar cambio de dieta del {{date}}"
     },
     "bitacora": {
       "label": "Bitácora de eventos",
@@ -936,7 +938,9 @@
       "placeholder": "¿Qué pasó?",
       "locked": "Los eventos de reproducción, alta y baja no se pueden eliminar.",
       "saved": "Comentario guardado",
-      "saveError": "No pudimos guardar el comentario. Intenta de nuevo."
+      "saveError": "No pudimos guardar el comentario. Intenta de nuevo.",
+      "dietSaved": "Cambio de dieta actualizado",
+      "dietSaveError": "No pudimos guardar los cambios. Intenta de nuevo."
     },
     "deleteEvent": {
       "title": "Eliminar evento en bitácora",
@@ -1255,6 +1259,8 @@
     },
     "titles": {
       "HEAT": "Registro de celo",
+      "PREGNANCY_CHECK": "Registro de preñez",
+      "DIET_CHANGE": "Registro de cambio de dieta",
       "ILLNESS": "Registro de enfermedad y diagnóstico",
       "ACCIDENT": "Registro de accidente",
       "MEDICAL_TREATMENT": "Registro de tratamiento médico",
@@ -1267,6 +1273,44 @@
       "confirm": "Sí, confirmar",
       "confirmSoon": "El registro completo del celo estará disponible pronto."
     },
+    "pregnancy": {
+      "intro": "La {{kind}} <b>{{id}}</b> está dentro de los días estimados para diagnóstico de <b>gestación</b>.",
+      "question": "¿Quieres confirmar su preñez?",
+      "no": "No está preñada",
+      "yes": "Confirmar",
+      "confirming": {
+        "POSITIVE": "La {{kind}} <b>{{id}}</b>: confirmas que <b>sí</b> quedó preñada.",
+        "NEGATIVE": "La {{kind}} <b>{{id}}</b>: confirmas que <b>no</b> quedó preñada."
+      },
+      "methodQuestion": "¿Qué método usaste para el diagnóstico?",
+      "methods": {
+        "TACTO": "Tacto",
+        "ULTRASONIDO": "Ultrasonido"
+      },
+      "diagnosis": "Diagnóstico a registrar",
+      "diagnoses": {
+        "POSITIVE": "Concepción exitosa",
+        "NEGATIVE": "Concepción no exitosa"
+      },
+      "date": "Fecha diagnóstico",
+      "dateMissing": "Registra la fecha del diagnóstico",
+      "descriptionLabel": "Descripción",
+      "description": {
+        "POSITIVE": "Se diagnosticó por {{method}} que la concepción fue exitosa",
+        "NEGATIVE": "Se diagnosticó por {{method}} que no se logró la concepción"
+      },
+      "placeholder": {
+        "POSITIVE": "¿Cómo se diagnosticó la preñez?",
+        "NEGATIVE": "¿Cómo se diagnosticó que no quedó preñada?"
+      },
+      "descriptionMissing": "Describe cómo se diagnosticó que no quedó preñada",
+      "changes": "Cambios por preñez:",
+      "diet": "Dieta",
+      "group": "Potrero",
+      "groupValue": "Nuevo potrero",
+      "groupPlaceholder": "Selecciona un potrero",
+      "submit": "Registrar diagnóstico"
+    },
     "recorded": {
       "HEAT": "Celo registrado",
       "PREGNANCY_CHECK": "Preñez registrada",
@@ -1277,6 +1321,31 @@
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
     "connectionError": "Falla de conexión, intenta más tarde",
+    "changesFailed": "{{what}}, pero no se guardaron los cambios de dieta o potrero. Regístralos desde su perfil.",
+    "diet": {
+      "since": "Fecha inicio dieta",
+      "reason": "Razón cambio de dieta",
+      "reasonPlaceholder": "Selecciona",
+      "reasons": {
+        "ETAPA_REPRODUCTIVA": "Etapa reproductiva",
+        "ENFERMEDAD": "Enfermedad",
+        "TRATAMIENTO": "Tratamiento médico",
+        "OTRA": "Otra"
+      },
+      "description": "Descripción nueva dieta",
+      "descriptionPlaceholder": "Breve descripción",
+      "descriptionHint": "¿Cómo es la dieta?",
+      "steps": {
+        "change": "Cambio de dieta",
+        "details": "Detalle de la dieta"
+      },
+      "type": "Tipo de dieta",
+      "typePlaceholder": "Ej. Materia Seca",
+      "dailyKg": "Cantidad diaria",
+      "dailyCost": "Costo diario",
+      "submit": "Registrar cambio de dieta",
+      "required": "Este campo es obligatorio"
+    },
     "treatment": {
       "select": "Selecciona",
       "selectType": "Selecciona un tipo",

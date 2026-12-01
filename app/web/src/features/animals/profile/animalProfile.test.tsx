@@ -247,6 +247,11 @@ beforeEach(() => {
         cow = { ...cow, group_id: body.payload.to_group_id ?? null };
         return Response.json({ animal: cow, open_alerts: [] }, { status: 201 });
       }
+      if (key === `PATCH /api/animals/${ID}/events/e-diet`) {
+        const body = JSON.parse(text) as Partial<AnimalEvent>;
+        events = events.map((e) => (e.id === 'e-diet' ? { ...e, ...body } : e));
+        return Response.json({ animal: cow, open_alerts: [] });
+      }
       if (key === `PATCH /api/animals/${ID}`) {
         cow = { ...cow, ...(JSON.parse(text) as Partial<AnimalDetail>) };
         return Response.json(cow);
@@ -270,7 +275,7 @@ describe('the profile', () => {
       'Esta vaca lleva 5 días enferma. Evita ordeñar para producción.',
     );
     expect(banners).toHaveTextContent(
-      'Celo estimado entre el 26 de noviembre y el 2 de diciembre de 2026.',
+      'Próximo celo entre el 26 de noviembre y el 2 de diciembre de 2026.',
     );
     expect(screen.getByRole('heading', { name: /Vaca ID 00001/ })).toBeInTheDocument();
     expect(await screen.findByText('18 lt /día')).toBeInTheDocument();
@@ -589,6 +594,116 @@ describe('the bitácora', () => {
     expect(await screen.findByText(/Un administrador será notificado/)).toBeInTheDocument();
   });
 
+  it('opens the diet change form from the diet history', async () => {
+    renderAt(`/vacas/${ID}/registros?tab=dieta`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar cambio de dieta' }));
+    expect(await screen.findByText('Registro de cambio de dieta')).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: /Descripción nueva dieta/ })).toBeVisible();
+  });
+
+  it('offers no diet change without the right to record events', async () => {
+    renderAt(`/vacas/${ID}/registros?tab=dieta`, ['ANIMALS_VIEW']);
+    expect(await screen.findByText('Último cambio de dieta')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Registrar cambio de dieta' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the diet details of a diet change', async () => {
+    renderAt(`/vacas/${ID}/registros`);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Cambio de dieta: Materia seca alta en fibra' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle del evento' });
+    expect(within(dialog).getByText('Razón cambio de dieta')).toBeInTheDocument();
+    expect(within(dialog).getByText('Otra')).toBeInTheDocument();
+    expect(within(dialog).getByText('Materia Seca')).toBeInTheDocument();
+  });
+
+  it('edits a diet change whole: date, diet and details', async () => {
+    renderAt(`/vacas/${ID}/registros`);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Cambio de dieta: Materia seca alta en fibra' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle del evento' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Editar' }));
+
+    const diet = within(dialog).getByRole('textbox', { name: /Descripción nueva dieta/ });
+    expect(diet).toHaveValue('Materia seca alta en fibra');
+    expect(within(dialog).getByLabelText(/Fecha inicio dieta/)).toHaveValue('16/11/2026');
+    await userEvent.clear(diet);
+    await userEvent.type(diet, 'Pasto verde');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Cantidad diaria/ }), '8');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+
+    expect(await screen.findByText('Cambio de dieta actualizado')).toBeInTheDocument();
+    const patch = calls.find((c) => c.method === 'PATCH' && c.path.endsWith('/events/e-diet'));
+    expect(patch?.body).toEqual({
+      occurred_on: '2026-11-16',
+      payload: {
+        type: 'DIET_CHANGE',
+        reason: 'OTRA',
+        diet: 'Pasto verde',
+        diet_type: 'Materia Seca',
+        daily_kg: 8,
+        daily_cost: null,
+      },
+      comments: null,
+    });
+  });
+
+  it('will not save a diet change emptied of its diet', async () => {
+    renderAt(`/vacas/${ID}/registros`);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Cambio de dieta: Materia seca alta en fibra' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle del evento' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Editar' }));
+    const diet = within(dialog).getByRole('textbox', { name: /Descripción nueva dieta/ });
+    await userEvent.clear(diet);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    expect(diet).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('deletes a diet change from the diet history, but not one made with an illness', async () => {
+    events = [
+      ...events,
+      event(
+        'ILLNESS',
+        {
+          illness: 'PULMONIA',
+          diet_change: { reason: 'ENFERMEDAD', diet: 'Dieta blanda', diet_type: 'Blanda' },
+        },
+        { id: 'e-ill-diet', occurred_on: '2026-10-01' },
+      ),
+    ];
+    renderAt(`/vacas/${ID}/registros?tab=dieta`);
+    expect(
+      await screen.findByRole('button', { name: 'Eliminar cambio de dieta del 16/11/2026' }),
+    ).toBeInTheDocument();
+    // Deleting this row would delete the illness: it is deleted from the bitácora.
+    expect(
+      screen.queryByRole('button', { name: 'Eliminar cambio de dieta del 01/10/2026' }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Eliminar cambio de dieta del 16/11/2026' }),
+    );
+    const confirm = await screen.findByRole('alertdialog', { name: 'Eliminar evento en bitácora' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Sí, eliminar' }));
+    expect(await screen.findByText('Evento en bitácora eliminado')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'DELETE' && c.path.endsWith('/events/e-diet'))).toBe(
+      true,
+    );
+  });
+
+  it('offers no diet row deletion without the right to record events', async () => {
+    renderAt(`/vacas/${ID}/registros?tab=dieta`, ['ANIMALS_VIEW']);
+    expect(await screen.findByText('Último cambio de dieta')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Eliminar cambio de dieta/ })).toBeNull();
+  });
+
   it('offers no Eliminar without the right to record events', async () => {
     renderAt(`/vacas/${ID}/registros`, ['ANIMALS_VIEW']);
     await userEvent.click(await screen.findByRole('button', { name: /Cambio de dieta/ }));
@@ -732,7 +847,7 @@ describe('recording an event from the profile', () => {
     expect(screen.getByRole('dialog', { name: 'Registro de celo' })).toBeInTheDocument();
   });
 
-  it('lists the health entries on the Salud card, the diet change still to come', async () => {
+  it('lists the health entries on the Salud card, all of them built', async () => {
     renderAt(`/vacas/${ID}`);
     await userEvent.click(within(await saludCard()).getByRole('button', { name: registrar }));
     const sheet = await screen.findByRole('dialog', {
@@ -740,9 +855,7 @@ describe('recording an event from the profile', () => {
     });
     for (const name of ['Enfermedad', 'Accidente', 'Tratamiento médico'])
       expect(within(sheet).getByRole('button', { name })).toBeEnabled();
-    expect(
-      within(sheet).getByRole('button', { name: 'Cambio de dieta' }),
-    ).toHaveAccessibleDescription('Disponible pronto');
+    expect(within(sheet).getByRole('button', { name: 'Cambio de dieta' })).toBeEnabled();
     await userEvent.click(within(sheet).getByRole('button', { name: 'Enfermedad' }));
     expect(
       await screen.findByRole('dialog', { name: 'Registro de enfermedad y diagnóstico' }),

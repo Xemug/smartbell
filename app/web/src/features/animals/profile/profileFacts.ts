@@ -120,10 +120,13 @@ export interface Diet {
   dailyCost: number | null;
   since: string;
   eventId: string;
+  /** A DIET_CHANGE of its own; false for one made alongside an illness or accident, which goes
+   * with that event (deleting it would delete the illness too). */
+  own: boolean;
 }
 
 /** The diet details an event carries: its own (DIET_CHANGE) or one made alongside an illness. */
-function dietOf(event: AnimalEvent): Omit<Diet, 'since' | 'eventId'> | null {
+export function dietOf(event: AnimalEvent): Omit<Diet, 'since' | 'eventId' | 'own'> | null {
   const details =
     event.type === 'DIET_CHANGE'
       ? event.payload
@@ -141,7 +144,16 @@ function dietOf(event: AnimalEvent): Omit<Diet, 'since' | 'eventId'> | null {
 export function dietHistory(events: AnimalEvent[]): Diet[] {
   return events.flatMap((event) => {
     const diet = dietOf(event);
-    return diet ? [{ ...diet, since: event.occurred_on, eventId: event.id }] : [];
+    return diet
+      ? [
+          {
+            ...diet,
+            since: event.occurred_on,
+            eventId: event.id,
+            own: event.type === 'DIET_CHANGE',
+          },
+        ]
+      : [];
   });
 }
 
