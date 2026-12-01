@@ -107,7 +107,8 @@ export function BullPicker({
             if (bull)
               onChange({ id, label: bullLabel(bull), availability: bull.bull_availability });
           }}
-          className="min-w-0 flex-1"
+          // Its own row on a phone, so a bull's name has room; beside Agregar toro on the web.
+          className="min-w-[14rem] flex-1"
         />
         <Button variant="ghost" trailingIcon={iconPlusCircle} onClick={onAddBull}>
           {t('events.heat.bull.add')}

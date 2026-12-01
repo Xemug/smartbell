@@ -789,6 +789,7 @@
       "sickToday": "Esta {{noun}} se declaró enferma. Evita ordeñar para producción.",
       "sick_one": "Esta {{noun}} lleva {{count}} día enferma. Evita ordeñar para producción.",
       "sick_other": "Esta {{noun}} lleva {{count}} días enferma. Evita ordeñar para producción.",
+      "withdrawal": "Esta {{noun}} está en tratamiento y fuera de producción hasta el {{date}}. Evita ordeñar para producción.",
       "calving": "Parto estimado {{window}}.",
       "calvingLate": "El parto se esperaba {{window}} y aún no se registra.",
       "pregnancyCheck": "Confirma preñez {{window}}.",

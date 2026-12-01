@@ -27,7 +27,15 @@ export const longDate = (iso: string): string =>
 export type BannerTone = 'info' | 'warning' | 'error';
 export interface ProfileBanner {
   /** Under `profile.banners` in the catalog. */
-  key: 'removed' | 'sickToday' | 'sick' | 'calvingLate' | 'calving' | 'pregnancyCheck' | 'heat';
+  key:
+    | 'removed'
+    | 'sickToday'
+    | 'sick'
+    | 'withdrawal'
+    | 'calvingLate'
+    | 'calving'
+    | 'pregnancyCheck'
+    | 'heat';
   tone: BannerTone;
   params: Record<string, string | number>;
 }
@@ -62,6 +70,15 @@ export function profileBanners(animal: AnimalDetail, today: Date): ProfileBanner
         : { key: 'sickToday', tone: 'error', params: { noun } },
     );
   }
+  // Treated but not sick (a dirty heat's treatment, §3.14): her milk is still out of production
+  // until the withdrawal ends. A sick animal's banner already says not to milk her.
+  const withdrawal = animal.milk_withdrawal_until;
+  if (!animal.is_sick && withdrawal && withdrawal >= format(today, 'yyyy-MM-dd'))
+    banners.push({
+      key: 'withdrawal',
+      tone: 'error',
+      params: { noun, date: longDate(withdrawal) },
+    });
   const { calving, pregnancy_check: check, next_heat: heat } = animal.projection;
   if (calving) {
     const late = differenceInCalendarDays(today, parseISO(calving.end)) > 0;

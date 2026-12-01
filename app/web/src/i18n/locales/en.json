@@ -789,6 +789,7 @@
       "sickToday": "This {{noun}} was declared sick. Don't milk her for production.",
       "sick_one": "This {{noun}} has been sick for {{count}} day. Don't milk her for production.",
       "sick_other": "This {{noun}} has been sick for {{count}} days. Don't milk her for production.",
+      "withdrawal": "This {{noun}} is under treatment and out of production until {{date}}. Do not milk her for production.",
       "calving": "Expected calving {{window}}.",
       "calvingLate": "Calving was expected {{window}} and hasn't been recorded.",
       "pregnancyCheck": "Check pregnancy {{window}}.",
