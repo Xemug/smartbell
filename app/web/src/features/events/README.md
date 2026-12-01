@@ -36,6 +36,9 @@ pieces here, so each flow only draws its own steps.
    Use `ui/Wizard` for multi-step forms and one question per step for decision trees.
 2. Call `setDirty(true)` as soon as the user enters something, and `record(body)` with the
    `EventCreate` body to save. Do not show snackbars or close yourself: the shell does both.
+   A flow whose form also changes diet or potrero passes `record([event, ...changes])`: they
+   are posted in order. Once the event is in, a failed change does not reopen the form (a retry
+   could record the event twice): the save counts as done and the snackbar names what failed.
 3. Register it in `EVENT_FLOWS` (`flows.tsx`) with its title key. The launcher entry turns on.
 
 ## From a task
@@ -46,6 +49,13 @@ user backed out. With a `taskId` the snackbar names the animal ("Vaca 00001: cel
 registrado"), since no profile is behind it. The tasks screen does not exist yet:
 `tasks-home` wires its automatic tasks to this later. `events.test.tsx` covers it with a
 stand-in task.
+
+## The diet change
+
+`diet/DietChangeForm.tsx` (event-flows 1.7, mobile-core D5): step 1 asks the start date, the
+reason and the new diet; step 2 the optional type, kg/day and cost/day the diet history shows.
+It opens from the Salud card's Cambio de dieta and from the diet history's Registrar cambio de
+dieta. The 120-DIM task should open it with `openEvent(animalId, 'DIET_CHANGE', taskId)`.
 
 ## The heat flow
 

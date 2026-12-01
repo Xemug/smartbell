@@ -792,7 +792,7 @@
       "calving": "Expected calving {{window}}.",
       "calvingLate": "Calving was expected {{window}} and hasn't been recorded.",
       "pregnancyCheck": "Check pregnancy {{window}}.",
-      "heat": "Expected heat {{window}}."
+      "heat": "Next heat {{window}}."
     },
     "eliminar": "Delete",
     "registros": "Records",
@@ -839,7 +839,9 @@
         "costo": "Cost",
         "fecha": "Date"
       },
-      "empty": "No diet changes yet."
+      "empty": "No diet changes yet.",
+      "record": "Record diet change",
+      "deleteRow": "Delete the diet change of {{date}}"
     },
     "bitacora": {
       "label": "Event log",
@@ -936,7 +938,9 @@
       "placeholder": "What happened?",
       "locked": "Reproduction, registration and removal events can't be deleted.",
       "saved": "Comment saved",
-      "saveError": "We couldn't save the comment. Try again."
+      "saveError": "We couldn't save the comment. Try again.",
+      "dietSaved": "Diet change updated",
+      "dietSaveError": "We couldn't save the changes. Try again."
     },
     "deleteEvent": {
       "title": "Delete log event",
@@ -1254,7 +1258,9 @@
       "soon": "Coming soon"
     },
     "titles": {
-      "HEAT": "Heat record"
+      "HEAT": "Heat record",
+      "PREGNANCY_CHECK": "Pregnancy check",
+      "DIET_CHANGE": "Diet change record"
     },
     "heat": {
       "questions": {
@@ -1365,6 +1371,44 @@
         "semenOnly": "This bull is semen only: the service is by insemination."
       }
     },
+    "pregnancy": {
+      "intro": "The {{kind}} <b>{{id}}</b> is within the estimated days for a <b>pregnancy</b> check.",
+      "question": "Do you want to confirm her pregnancy?",
+      "no": "Not pregnant",
+      "yes": "Confirm",
+      "confirming": {
+        "POSITIVE": "The {{kind}} <b>{{id}}</b>: you confirm she <b>is</b> pregnant.",
+        "NEGATIVE": "The {{kind}} <b>{{id}}</b>: you confirm she is <b>not</b> pregnant."
+      },
+      "methodQuestion": "Which method did you use for the diagnosis?",
+      "methods": {
+        "TACTO": "Palpation",
+        "ULTRASONIDO": "Ultrasound"
+      },
+      "diagnosis": "Diagnosis to record",
+      "diagnoses": {
+        "POSITIVE": "Successful conception",
+        "NEGATIVE": "Unsuccessful conception"
+      },
+      "date": "Diagnosis date",
+      "dateMissing": "Enter the diagnosis date",
+      "descriptionLabel": "Description",
+      "description": {
+        "POSITIVE": "Diagnosed by {{method}} that conception was successful",
+        "NEGATIVE": "Diagnosed by {{method}} that conception did not take"
+      },
+      "placeholder": {
+        "POSITIVE": "How was the pregnancy diagnosed?",
+        "NEGATIVE": "How was it diagnosed that she is not pregnant?"
+      },
+      "descriptionMissing": "Describe how it was diagnosed that she is not pregnant",
+      "changes": "Changes due to pregnancy:",
+      "diet": "Diet",
+      "group": "Potrero",
+      "groupValue": "New potrero",
+      "groupPlaceholder": "Pick a potrero",
+      "submit": "Record diagnosis"
+    },
     "recorded": {
       "HEAT": "Heat recorded",
       "PREGNANCY_CHECK": "Pregnancy recorded",
@@ -1374,6 +1418,31 @@
       "HEALTH": "Health status recorded"
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
-    "connectionError": "Connection failed, try again later"
+    "connectionError": "Connection failed, try again later",
+    "changesFailed": "{{what}}, but the diet or potrero changes were not saved. Record them from her profile.",
+    "diet": {
+      "since": "Diet start date",
+      "reason": "Reason for the diet change",
+      "reasonPlaceholder": "Select",
+      "reasons": {
+        "ETAPA_REPRODUCTIVA": "Reproductive stage",
+        "ENFERMEDAD": "Illness",
+        "TRATAMIENTO": "Medical treatment",
+        "OTRA": "Other"
+      },
+      "description": "New diet description",
+      "descriptionPlaceholder": "Short description",
+      "descriptionHint": "What is the diet like?",
+      "steps": {
+        "change": "Diet change",
+        "details": "Diet details"
+      },
+      "type": "Diet type",
+      "typePlaceholder": "E.g. Dry matter",
+      "dailyKg": "Daily amount",
+      "dailyCost": "Daily cost",
+      "submit": "Record diet change",
+      "required": "This field is required"
+    }
   }
 }

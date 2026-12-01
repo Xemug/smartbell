@@ -1,71 +1,59 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+
+import { PASSWORD } from './auth';
+
+/** The fixture herd's owner (smartbell.seed.fixture_herd). */
+export const FIXTURE_OWNER = 'dueno@fixture.smartbell.test';
 
 /**
- * The fixture herd's owner (`uv run python -m smartbell.seed.fixture_herd`). The Auth emulator
- * forgets its accounts on restart, so the owner is (re)made there with a verified email on each
- * run. If the API then answers 409 `email_in_use`, the users row still holds an older emulator
- * uid: set `users.firebase_uid` to NULL for this email and run again.
+ * Makes sure the Auth emulator knows the fixture owner, verified, then signs in through the real
+ * form. The account is created on demand, so this works on a fresh seed. After a dev.sh restart
+ * without reseeding, the owner's row still holds the old firebase_uid: clear it first.
+ * AUTH_EMULATOR is the host:port dev.sh printed (it moves off 9099 when that is taken).
  */
-export const OWNER_EMAIL = 'dueno@fixture.smartbell.test';
-export const OWNER_PASSWORD = 'secreto123';
-
-/** dev.sh prints the emulator's port; E2E_AUTH_EMULATOR_URL overrides the default. */
-const EMULATOR = process.env.E2E_AUTH_EMULATOR_URL ?? 'http://127.0.0.1:9099';
-const PROJECT = 'demo-smartbell';
-const toolkit = `${EMULATOR}/identitytoolkit.googleapis.com/v1`;
-
-interface EmulatorAuth {
-  idToken: string;
-  localId: string;
-}
-
-async function emulatorSignIn(request: APIRequestContext): Promise<EmulatorAuth | null> {
-  const response = await request.post(`${toolkit}/accounts:signInWithPassword?key=fake`, {
-    data: { email: OWNER_EMAIL, password: OWNER_PASSWORD, returnSecureToken: true },
+export async function signInAsFixtureOwner(page: Page): Promise<void> {
+  const host = process.env.AUTH_EMULATOR ?? '127.0.0.1:9099';
+  const base = `http://${host}/identitytoolkit.googleapis.com/v1`;
+  const signUp = await page.request.post(`${base}/accounts:signUp?key=fake`, {
+    data: { email: FIXTURE_OWNER, password: PASSWORD, returnSecureToken: true },
   });
-  return response.ok() ? ((await response.json()) as EmulatorAuth) : null;
+  if (signUp.ok()) {
+    const { localId } = (await signUp.json()) as { localId: string };
+    await page.request.post(`${base}/projects/demo-smartbell/accounts:update`, {
+      headers: { Authorization: 'Bearer owner' },
+      data: { localId, emailVerified: true },
+    });
+  }
+  await page.goto('/entrar');
+  await page.getByLabel('Correo electrónico').fill(FIXTURE_OWNER);
+  await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await expect(page).not.toHaveURL(/\/entrar$/);
 }
 
 /** The headers the API wants from the fixture owner: his token and the fixture ranch. */
 export type OwnerHeaders = Record<string, string>;
 
-/** The fixture owner's API headers, making the emulator account (verified) if it is missing. */
-export async function fixtureOwnerHeaders(request: APIRequestContext): Promise<OwnerHeaders> {
-  let auth = await emulatorSignIn(request);
-  if (!auth) {
-    const made = await request.post(`${toolkit}/accounts:signUp?key=fake`, {
-      data: { email: OWNER_EMAIL, password: OWNER_PASSWORD, returnSecureToken: true },
-    });
-    expect(made.ok(), await made.text()).toBe(true);
-    const { localId } = (await made.json()) as EmulatorAuth;
-    const verified = await request.post(`${toolkit}/projects/${PROJECT}/accounts:update`, {
-      headers: { Authorization: 'Bearer owner' },
-      data: { localId, emailVerified: true },
-    });
-    expect(verified.ok(), await verified.text()).toBe(true);
-    auth = await emulatorSignIn(request);
-  }
-  if (!auth) throw new Error('the fixture owner could not sign in on the emulator');
-  const token = auth.idToken;
-  // Links the emulator account to the seeded owner (the app does this on its first load).
-  const session = await request.post('/api/auth/session', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+/**
+ * Signs the fixture owner in (signInAsFixtureOwner) and returns his API headers, for specs that
+ * also call the API directly. The emulator account exists after the sign-in, so this only asks it
+ * for a token, then links it the way the app does on its first load.
+ */
+export async function logInAsFixtureOwner(page: Page): Promise<OwnerHeaders> {
+  await signInAsFixtureOwner(page);
+  const host = process.env.AUTH_EMULATOR ?? '127.0.0.1:9099';
+  const signIn = await page.request.post(
+    `http://${host}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`,
+    { data: { email: FIXTURE_OWNER, password: PASSWORD, returnSecureToken: true } },
+  );
+  expect(signIn.ok(), await signIn.text()).toBe(true);
+  const { idToken } = (await signIn.json()) as { idToken: string };
+  const auth = { Authorization: `Bearer ${idToken}` };
+  const session = await page.request.post('/api/auth/session', { headers: auth });
   expect(session.ok(), `POST /api/auth/session: ${await session.text()}`).toBe(true);
-  const me = await request.get('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+  const me = await page.request.get('/api/auth/me', { headers: auth });
   const { ranches } = (await me.json()) as { ranches: { id: string; name: string }[] };
   const ranch = ranches.find((r) => r.name === 'Rancho Fixture');
   if (!ranch) throw new Error('the fixture owner has no Rancho Fixture: seed the fixture herd');
-  return { Authorization: `Bearer ${token}`, 'x-ranch-id': ranch.id };
-}
-
-/** Signs the fixture owner in through the real form. */
-export async function logInAsFixtureOwner(page: Page): Promise<OwnerHeaders> {
-  const headers = await fixtureOwnerHeaders(page.request);
-  await page.goto('/entrar');
-  await page.getByLabel('Correo electrónico').fill(OWNER_EMAIL);
-  await page.getByLabel('Contraseña', { exact: true }).fill(OWNER_PASSWORD);
-  await page.getByRole('button', { name: 'Ingresar' }).click();
-  await expect(page).not.toHaveURL(/\/entrar$/);
-  return headers;
+  return { ...auth, 'x-ranch-id': ranch.id };
 }
