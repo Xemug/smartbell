@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 
 import type { AnimalDetail } from '../animals/profile/api';
 import type { EventKind } from './eventTypes';
+import { DietChangeForm } from './diet/DietChangeForm';
 import { HeatPrompt } from './heat/HeatPrompt';
 import { PregnancyFlow } from './pregnancy/PregnancyFlow';
 import type { EventCreate } from './useRecordEvent';
@@ -33,6 +34,7 @@ export interface EventFlow {
 export const EVENT_FLOWS: Partial<Record<EventKind, EventFlow>> = {
   HEAT: { titleKey: 'events.titles.HEAT', Component: HeatPrompt },
   PREGNANCY_CHECK: { titleKey: 'events.titles.PREGNANCY_CHECK', Component: PregnancyFlow },
+  DIET_CHANGE: { titleKey: 'events.titles.DIET_CHANGE', Component: DietChangeForm },
 };
 
 export const hasFlow = (kind: EventKind) => Boolean(EVENT_FLOWS[kind]);

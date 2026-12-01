@@ -839,7 +839,8 @@
         "costo": "Cost",
         "fecha": "Date"
       },
-      "empty": "No diet changes yet."
+      "empty": "No diet changes yet.",
+      "record": "Record diet change"
     },
     "bitacora": {
       "label": "Event log",
@@ -1255,7 +1256,8 @@
     },
     "titles": {
       "HEAT": "Heat record",
-      "PREGNANCY_CHECK": "Pregnancy check"
+      "PREGNANCY_CHECK": "Pregnancy check",
+      "DIET_CHANGE": "Diet change record"
     },
     "heat": {
       "intro": "You are about to record a heat event ({{kind}} {{id}}).",
@@ -1297,8 +1299,6 @@
       "descriptionMissing": "Describe how it was diagnosed that she is not pregnant",
       "changes": "Changes due to pregnancy:",
       "diet": "Diet",
-      "dietValue": "New diet",
-      "dietPlaceholder": "What is the new diet?",
       "group": "Potrero",
       "groupValue": "New potrero",
       "groupPlaceholder": "Pick a potrero",
@@ -1314,6 +1314,30 @@
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
     "connectionError": "Connection failed, try again later",
-    "changesFailed": "{{what}}, but the diet or potrero changes were not saved. Record them from her profile."
+    "changesFailed": "{{what}}, but the diet or potrero changes were not saved. Record them from her profile.",
+    "diet": {
+      "since": "Diet start date",
+      "reason": "Reason for the diet change",
+      "reasonPlaceholder": "Select",
+      "reasons": {
+        "ETAPA_REPRODUCTIVA": "Reproductive stage",
+        "ENFERMEDAD": "Illness",
+        "TRATAMIENTO": "Medical treatment",
+        "OTRA": "Other"
+      },
+      "description": "New diet description",
+      "descriptionPlaceholder": "Short description",
+      "descriptionHint": "What is the diet like?",
+      "steps": {
+        "change": "Diet change",
+        "details": "Diet details"
+      },
+      "type": "Diet type",
+      "typePlaceholder": "E.g. Dry matter",
+      "dailyKg": "Daily amount",
+      "dailyCost": "Daily cost",
+      "submit": "Record diet change",
+      "required": "This field is required"
+    }
   }
 }

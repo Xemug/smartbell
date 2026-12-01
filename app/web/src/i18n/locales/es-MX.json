@@ -839,7 +839,8 @@
         "costo": "Costo",
         "fecha": "Fecha"
       },
-      "empty": "Aún no hay cambios de dieta."
+      "empty": "Aún no hay cambios de dieta.",
+      "record": "Registrar cambio de dieta"
     },
     "bitacora": {
       "label": "Bitácora de eventos",
@@ -1255,7 +1256,8 @@
     },
     "titles": {
       "HEAT": "Registro de celo",
-      "PREGNANCY_CHECK": "Registro de preñez"
+      "PREGNANCY_CHECK": "Registro de preñez",
+      "DIET_CHANGE": "Registro de cambio de dieta"
     },
     "heat": {
       "intro": "Estás a punto de registrar un evento de celo ({{kind}} {{id}}).",
@@ -1297,8 +1299,6 @@
       "descriptionMissing": "Describe cómo se diagnosticó que no quedó preñada",
       "changes": "Cambios por preñez:",
       "diet": "Dieta",
-      "dietValue": "Nueva dieta",
-      "dietPlaceholder": "¿Cómo es la nueva dieta?",
       "group": "Potrero",
       "groupValue": "Nuevo potrero",
       "groupPlaceholder": "Selecciona un potrero",
@@ -1314,6 +1314,30 @@
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
     "connectionError": "Falla de conexión, intenta más tarde",
-    "changesFailed": "{{what}}, pero no se guardaron los cambios de dieta o potrero. Regístralos desde su perfil."
+    "changesFailed": "{{what}}, pero no se guardaron los cambios de dieta o potrero. Regístralos desde su perfil.",
+    "diet": {
+      "since": "Fecha inicio dieta",
+      "reason": "Razón cambio de dieta",
+      "reasonPlaceholder": "Selecciona",
+      "reasons": {
+        "ETAPA_REPRODUCTIVA": "Etapa reproductiva",
+        "ENFERMEDAD": "Enfermedad",
+        "TRATAMIENTO": "Tratamiento médico",
+        "OTRA": "Otra"
+      },
+      "description": "Descripción nueva dieta",
+      "descriptionPlaceholder": "Breve descripción",
+      "descriptionHint": "¿Cómo es la dieta?",
+      "steps": {
+        "change": "Cambio de dieta",
+        "details": "Detalle de la dieta"
+      },
+      "type": "Tipo de dieta",
+      "typePlaceholder": "Ej. Materia Seca",
+      "dailyKg": "Cantidad diaria",
+      "dailyCost": "Costo diario",
+      "submit": "Registrar cambio de dieta",
+      "required": "Este campo es obligatorio"
+    }
   }
 }

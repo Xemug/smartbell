@@ -238,6 +238,11 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
                 onTabChange={(next) => setParams(filterParams(filter, next), { replace: true })}
                 filter={filter}
                 onFilterChange={(next) => setParams(filterParams(next, tab), { replace: true })}
+                onRecordDiet={
+                  active && can('EVENTS_RECORD') && !semenOnly(animal)
+                    ? () => void launcher.openEvent(animal.id, 'DIET_CHANGE')
+                    : null
+                }
               />
             )}
           </section>
