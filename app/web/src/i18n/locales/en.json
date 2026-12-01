@@ -792,7 +792,7 @@
       "calving": "Expected calving {{window}}.",
       "calvingLate": "Calving was expected {{window}} and hasn't been recorded.",
       "pregnancyCheck": "Check pregnancy {{window}}.",
-      "heat": "Expected heat {{window}}."
+      "heat": "Next heat {{window}}."
     },
     "eliminar": "Delete",
     "registros": "Records",
@@ -1259,6 +1259,7 @@
     },
     "titles": {
       "HEAT": "Heat record",
+      "PREGNANCY_CHECK": "Pregnancy check",
       "DIET_CHANGE": "Diet change record"
     },
     "heat": {
@@ -1267,6 +1268,44 @@
       "notObserved": "No heat",
       "confirm": "Yes, confirm",
       "confirmSoon": "The full heat record is coming soon."
+    },
+    "pregnancy": {
+      "intro": "The {{kind}} <b>{{id}}</b> is within the estimated days for a <b>pregnancy</b> check.",
+      "question": "Do you want to confirm her pregnancy?",
+      "no": "Not pregnant",
+      "yes": "Confirm",
+      "confirming": {
+        "POSITIVE": "The {{kind}} <b>{{id}}</b>: you confirm she <b>is</b> pregnant.",
+        "NEGATIVE": "The {{kind}} <b>{{id}}</b>: you confirm she is <b>not</b> pregnant."
+      },
+      "methodQuestion": "Which method did you use for the diagnosis?",
+      "methods": {
+        "TACTO": "Palpation",
+        "ULTRASONIDO": "Ultrasound"
+      },
+      "diagnosis": "Diagnosis to record",
+      "diagnoses": {
+        "POSITIVE": "Successful conception",
+        "NEGATIVE": "Unsuccessful conception"
+      },
+      "date": "Diagnosis date",
+      "dateMissing": "Enter the diagnosis date",
+      "descriptionLabel": "Description",
+      "description": {
+        "POSITIVE": "Diagnosed by {{method}} that conception was successful",
+        "NEGATIVE": "Diagnosed by {{method}} that conception did not take"
+      },
+      "placeholder": {
+        "POSITIVE": "How was the pregnancy diagnosed?",
+        "NEGATIVE": "How was it diagnosed that she is not pregnant?"
+      },
+      "descriptionMissing": "Describe how it was diagnosed that she is not pregnant",
+      "changes": "Changes due to pregnancy:",
+      "diet": "Diet",
+      "group": "Potrero",
+      "groupValue": "New potrero",
+      "groupPlaceholder": "Pick a potrero",
+      "submit": "Record diagnosis"
     },
     "recorded": {
       "HEAT": "Heat recorded",
@@ -1278,6 +1317,7 @@
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
     "connectionError": "Connection failed, try again later",
+    "changesFailed": "{{what}}, but the diet or potrero changes were not saved. Record them from her profile.",
     "diet": {
       "since": "Diet start date",
       "reason": "Reason for the diet change",
