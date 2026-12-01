@@ -5,16 +5,19 @@ import { Button } from '../../../ui/Button';
 import { Checkbox } from '../../../ui/Checkbox';
 import { DateField } from '../../../ui/DateField';
 import { iconChevronLeft } from '../../../ui/icons/glyphs';
+import { NumberField } from '../../../ui/NumberField';
 import { Select } from '../../../ui/Select';
 import { Stepper } from '../../../ui/Stepper';
 import { TextArea } from '../../../ui/TextArea';
 import { TextField } from '../../../ui/TextField';
 import { useGroupList } from '../../groups/api';
 import { groupName, movableGroups } from '../../groups/labels';
+import { MAX_TEXT, type DietChangeValues } from '../diet/dietChange';
 import { today } from '../eventTypes';
 import type { EventFlowProps } from '../flows';
 import {
   blocker,
+  NO_DIET,
   pregnancyBodies,
   type PregnancyForm,
   type PregnancyMethod,
@@ -22,7 +25,7 @@ import {
 } from './pregnancyModel';
 
 const STEPS = 3;
-const DESCRIPTION_MAX = 500;
+const DESCRIPTION_MAX = MAX_TEXT;
 
 function BackButton({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation();
@@ -33,15 +36,68 @@ function BackButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** "Cambios por preñez": a box per change; ticking it turns its field on and makes it required. */
+/** The diet change form's fields (features/events/diet), minus the reason and start date. */
+function DietSection({
+  diet,
+  setDiet,
+  missing,
+}: {
+  diet: DietChangeValues;
+  setDiet: (patch: Partial<DietChangeValues>) => void;
+  missing: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <TextArea
+        className="col-span-full"
+        label={t('events.diet.description')}
+        placeholder={t('events.diet.descriptionPlaceholder')}
+        hint={missing ? undefined : t('events.diet.descriptionHint')}
+        value={diet.diet}
+        onChange={(e) => setDiet({ diet: e.target.value })}
+        maxLength={MAX_TEXT}
+        rows={2}
+        required
+        error={missing ? t('events.diet.required') : undefined}
+      />
+      <TextField
+        className="col-span-full"
+        label={t('events.diet.type')}
+        placeholder={t('events.diet.typePlaceholder')}
+        value={diet.dietType}
+        onChange={(e) => setDiet({ dietType: e.target.value })}
+        maxLength={MAX_TEXT}
+      />
+      <NumberField
+        label={t('events.diet.dailyKg')}
+        value={diet.dailyKg}
+        onChange={(dailyKg) => setDiet({ dailyKg })}
+        decimals={2}
+        unit="kg"
+      />
+      <NumberField
+        label={t('events.diet.dailyCost')}
+        value={diet.dailyCost}
+        onChange={(dailyCost) => setDiet({ dailyCost })}
+        decimals={2}
+        unit="$"
+      />
+    </div>
+  );
+}
+
+/** "Cambios por preñez": a box per change; ticking it turns its fields on and makes them required. */
 function PregnancyChanges({
   animalGroupId,
   form,
   update,
+  dietMissing,
 }: {
   animalGroupId: string | null;
   form: PregnancyForm;
   update: (patch: Partial<PregnancyForm>) => void;
+  dietMissing: boolean;
 }) {
   const { t } = useTranslation();
   const groups = useGroupList();
@@ -57,20 +113,19 @@ function PregnancyChanges({
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-2 type-label-md">{t('events.pregnancy.changes')}</legend>
+      <Checkbox
+        label={t('events.pregnancy.diet')}
+        value={form.dietOn}
+        onChange={(dietOn) => update({ dietOn, ...(dietOn ? {} : { diet: NO_DIET }) })}
+      />
+      {form.dietOn && (
+        <DietSection
+          diet={form.diet}
+          setDiet={(patch) => update({ diet: { ...form.diet, ...patch } })}
+          missing={dietMissing}
+        />
+      )}
       <div className="grid grid-cols-[7rem_1fr] items-center gap-3">
-        <Checkbox
-          label={t('events.pregnancy.diet')}
-          value={form.dietOn}
-          onChange={(dietOn) => update({ dietOn, ...(dietOn ? {} : { diet: '' }) })}
-        />
-        <TextField
-          aria-label={t('events.pregnancy.dietValue')}
-          placeholder={t('events.pregnancy.dietPlaceholder')}
-          disabled={!form.dietOn}
-          maxLength={DESCRIPTION_MAX}
-          value={form.diet}
-          onChange={(e) => update({ diet: e.target.value })}
-        />
         <Checkbox
           label={t('events.pregnancy.group')}
           value={form.groupOn}
@@ -104,7 +159,7 @@ export function PregnancyFlow({ animal, record, recording, setDirty, cancel }: E
     date: today(),
     description: '',
     dietOn: false,
-    diet: '',
+    diet: NO_DIET,
     groupOn: false,
     groupId: '',
   });
@@ -221,7 +276,12 @@ export function PregnancyFlow({ animal, record, recording, setDirty, cancel }: E
         error={blocked === 'description' ? t('events.pregnancy.descriptionMissing') : undefined}
       />
       {form.result === 'POSITIVE' && (
-        <PregnancyChanges animalGroupId={animal.group_id} form={form} update={update} />
+        <PregnancyChanges
+          animalGroupId={animal.group_id}
+          form={form}
+          update={update}
+          dietMissing={blocked === 'diet'}
+        />
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackButton onClick={() => setStep(1)} />

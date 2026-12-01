@@ -26,7 +26,7 @@ Produces GESTANTE cows and calving alerts.
 ## Approach
 
 Before building, open every linked frame with the Figma MCP (`get_screenshot`; load the figma:figma-design-to-code skill before `get_design_context`). Use only components from `app/web/src/ui` and tokens from the design-system cards; Spanish copy goes in the es-MX i18n catalog. Build the mobile layout (<960px) and the web layout (≥960px) in the same route.
-Per event-flows 1.14 and mobile-core D9. Positive → banner "Parto estimado entre…"; negative → "Próximo celo entre…". Optional diet/group checkboxes make their field required: Potrero is a dropdown; Dieta is a text field until a diet catalog exists (revised 2026-11-28 by the orchestrator, see Grooming notes; the frame's "Tipo de dieta" dropdown has no options anywhere, and PR #46's diet type is free text too).
+Per event-flows 1.14 and mobile-core D9. Positive → banner "Parto estimado entre…"; negative → "Próximo celo entre…". Optional diet/group checkboxes make their fields required: Potrero is a dropdown of her potreros; Dieta opens the diet change form's fields (PR #46, `features/events/diet/`), whose new diet is required. Its diet type is free text there too, as no diet catalog exists (orchestrator's call, 2026-11-28; see Grooming notes).
 
 ## Grooming notes (2026-11-28)
 
@@ -41,13 +41,13 @@ Per event-flows 1.14 and mobile-core D9. Positive → banner "Parto estimado ent
   through `record([check, ...changes])`. If a change fails after the check is in, the save counts
   as done (no retry, which could record the check twice) and the snackbar says to record the
   change from her profile.
-- **Dieta is a text field for now (orchestrator's call, option B).** The frames never show the
-  options (event-flows 1.3 "Diet options: not visible"), `DIET_CHANGE.diet` is free text and the
-  ranch has no diet catalog, so no endpoint was added for one. Potrero is a dropdown of the cow
-  potreros she can be moved to (not AUTO ones, not her current one).
-  **Follow-up:** once PR #46 (diet change, `features/events/diet/dietChange.ts`) merges, reuse its
-  fields and validation for this Dieta section so the two forms match; the dropdown the design
-  implies waits for a diet catalog.
+- **Dieta reuses the diet change form (PR #46).** Ticking it shows that form's fields: Descripción
+  nueva dieta (required), Tipo de dieta, Cantidad diaria and Costo diario (optional). It uses that
+  form's validation and `dietChangeBody`, with reason `ETAPA_REPRODUCTIVA` and the diagnosis date as
+  the start. No dropdown: the frames never show diet options, the inventory calls diet type a "free
+  list" (v4-animal-registration-profile §1.14), and the orchestrator chose free text with no new
+  endpoint. If #51's shared `DietFields.tsx` lands, swap this section to it.
+  Potrero is a dropdown of the cow potreros she can be moved to (not AUTO ones, not her current one).
 - **Banner copy.** The profile's heat banner now reads "Próximo celo entre…" as in every event-flow
   frame (it was "Celo estimado entre…", a cow-profile assumption). Positive gives "Parto estimado
   entre…" from the existing calving banner.

@@ -1,3 +1,4 @@
+import { dietChangeBody, EMPTY, stepOneErrors, type DietChangeValues } from '../diet/dietChange';
 import type { EventCreate } from '../useRecordEvent';
 
 export type PregnancyResult = 'POSITIVE' | 'NEGATIVE';
@@ -12,17 +13,31 @@ export interface PregnancyForm {
   description: string;
   /** "Cambios por preñez": each box, once checked, needs its value. Positive results only. */
   dietOn: boolean;
-  diet: string;
+  /** The diet change form's fields (features/events/diet). Its reason and start date are not
+   * asked: a pregnancy is the reproductive stage, and the diet starts on the diagnosis date. */
+  diet: DietChangeValues;
   groupOn: boolean;
   groupId: string;
 }
 
 /** Why "Registrar diagnóstico" is disabled, or null when the form can be saved. A negative result
  * is the one diagnosis whose description is required (event-flows 1.14). */
+/** A fresh diet section: the diet form's empty values. */
+export const NO_DIET: DietChangeValues = EMPTY;
+
+/** The diet change this diagnosis brings, as the diet change form would have it. */
+const dietValues = (form: PregnancyForm): DietChangeValues => ({
+  ...form.diet,
+  reason: 'ETAPA_REPRODUCTIVA',
+  since: form.date,
+});
+
 export function blocker(form: PregnancyForm): 'date' | 'description' | 'diet' | 'group' | null {
   if (!form.date) return 'date';
   if (form.result === 'NEGATIVE' && form.description.trim() === '') return 'description';
-  if (form.result === 'POSITIVE' && form.dietOn && form.diet.trim() === '') return 'diet';
+  // The diet form's own rules: the new diet is required, its details are not.
+  if (form.result === 'POSITIVE' && form.dietOn && stepOneErrors(dietValues(form)).diet)
+    return 'diet';
   if (form.result === 'POSITIVE' && form.groupOn && !form.groupId) return 'group';
   return null;
 }
@@ -45,11 +60,7 @@ export function pregnancyBodies(form: PregnancyForm): EventCreate[] {
     },
   ];
   if (form.result !== 'POSITIVE') return bodies;
-  if (form.dietOn && form.diet.trim())
-    bodies.push({
-      occurred_on: form.date,
-      payload: { type: 'DIET_CHANGE', reason: 'ETAPA_REPRODUCTIVA', diet: form.diet.trim() },
-    });
+  if (form.dietOn) bodies.push(dietChangeBody(dietValues(form)));
   if (form.groupOn && form.groupId)
     bodies.push({
       occurred_on: form.date,

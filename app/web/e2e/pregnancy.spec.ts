@@ -33,7 +33,8 @@ test('cow 00006: a positive check makes her Gestante (web)', async ({ page }, in
     'Se diagnosticó por tacto que la concepción fue exitosa',
   );
   await dialog.getByRole('checkbox', { name: 'Dieta' }).click();
-  await dialog.getByRole('textbox', { name: 'Nueva dieta' }).fill('Gestación');
+  await dialog.getByLabel(/Descripción nueva dieta/).fill('Gestación');
+  await dialog.getByLabel('Tipo de dieta').fill('Materia Seca');
   await dialog.getByRole('button', { name: 'Registrar diagnóstico' }).click();
 
   await expect(page.getByText('Preñez registrada')).toBeVisible();

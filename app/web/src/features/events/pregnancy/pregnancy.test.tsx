@@ -10,6 +10,7 @@ import { detail } from '../../animals/profile/testData';
 import { launcherEntries } from '../eventTypes';
 import { EventWizard } from '../EventWizard';
 import { hasFlow } from '../flows';
+import { EMPTY } from '../diet/dietChange';
 import { blocker, pregnancyBodies, type PregnancyForm } from './pregnancyModel';
 
 const TODAY = new Date(2026, 10, 26, 9);
@@ -102,7 +103,7 @@ describe('the pregnancy diagnosis model', () => {
     date: '2026-11-26',
     description: '  Por tacto  ',
     dietOn: true,
-    diet: 'Gestación',
+    diet: { ...EMPTY, diet: 'Gestación', dietType: 'Materia Seca', dailyKg: '12.5' },
     groupOn: true,
     groupId: ALTA,
   };
@@ -120,7 +121,14 @@ describe('the pregnancy diagnosis model', () => {
       },
       {
         occurred_on: '2026-11-26',
-        payload: { type: 'DIET_CHANGE', reason: 'ETAPA_REPRODUCTIVA', diet: 'Gestación' },
+        payload: {
+          type: 'DIET_CHANGE',
+          reason: 'ETAPA_REPRODUCTIVA',
+          diet: 'Gestación',
+          diet_type: 'Materia Seca',
+          daily_kg: 12.5,
+          daily_cost: null,
+        },
       },
       { occurred_on: '2026-11-26', payload: { type: 'GROUP_CHANGE', to_group_id: ALTA } },
     ]);
@@ -134,7 +142,9 @@ describe('the pregnancy diagnosis model', () => {
     expect(blocker(form)).toBeNull();
     expect(blocker({ ...form, description: ' ' })).toBeNull();
     expect(blocker({ ...form, result: 'NEGATIVE', description: ' ' })).toBe('description');
-    expect(blocker({ ...form, diet: '' })).toBe('diet');
+    expect(blocker({ ...form, diet: { ...form.diet, diet: ' ' } })).toBe('diet');
+    // The diet's details are optional, as in the diet change form.
+    expect(blocker({ ...form, diet: { ...EMPTY, diet: 'Gestación' } })).toBeNull();
     expect(blocker({ ...form, groupId: '' })).toBe('group');
     expect(blocker({ ...form, date: '' })).toBe('date');
   });
@@ -168,8 +178,10 @@ describe('Registro de preñez', () => {
     // A ticked box needs its value before the form can be saved.
     await userEvent.click(screen.getByRole('checkbox', { name: 'Dieta' }));
     expect(submit).toBeDisabled();
-    await userEvent.type(screen.getByRole('textbox', { name: 'Nueva dieta' }), 'Gestación');
+    expect(screen.getByText('Este campo es obligatorio')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Descripción nueva dieta/), 'Gestación');
     expect(submit).toBeEnabled();
+    await userEvent.type(screen.getByLabelText('Tipo de dieta'), 'Materia Seca');
     await userEvent.click(screen.getByRole('checkbox', { name: 'Potrero' }));
     expect(submit).toBeDisabled();
     await userEvent.click(screen.getByRole('combobox', { name: 'Nuevo potrero' }));
@@ -195,7 +207,14 @@ describe('Registro de preñez', () => {
       },
       {
         occurred_on: '2026-11-26',
-        payload: { type: 'DIET_CHANGE', reason: 'ETAPA_REPRODUCTIVA', diet: 'Gestación' },
+        payload: {
+          type: 'DIET_CHANGE',
+          reason: 'ETAPA_REPRODUCTIVA',
+          diet: 'Gestación',
+          diet_type: 'Materia Seca',
+          daily_kg: null,
+          daily_cost: null,
+        },
       },
       { occurred_on: '2026-11-26', payload: { type: 'GROUP_CHANGE', to_group_id: ALTA } },
     ]);
@@ -253,7 +272,7 @@ describe('Registro de preñez', () => {
     await click('Confirmar');
     await click('Tacto');
     await userEvent.click(screen.getByRole('checkbox', { name: 'Dieta' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Nueva dieta' }), 'Gestación');
+    await userEvent.type(screen.getByLabelText(/Descripción nueva dieta/), 'Gestación');
     failPost = 2;
     await click('Registrar diagnóstico');
     // The check is on the server: retrying could record it twice, so the form closes.
