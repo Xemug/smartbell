@@ -9,7 +9,13 @@ import { detail } from '../../animals/profile/testData';
 import { launcherEntries } from '../eventTypes';
 import { EventWizard } from '../EventWizard';
 import { hasFlow } from '../flows';
-import { dietChangeBody, isDirty, stepOneErrors, type DietChangeValues } from './dietChange';
+import {
+  dietChangeBody,
+  dietValuesOf,
+  isDirty,
+  stepOneErrors,
+  type DietChangeValues,
+} from './dietChange';
 
 const TODAY = new Date(2026, 10, 26, 9);
 let posts: unknown[];
@@ -95,6 +101,22 @@ describe('the diet change model', () => {
     ).toMatchObject({ diet_type: 'Materia Seca', daily_kg: 10, daily_cost: 45.5 });
     // A lone "." is no amount, not NaN.
     expect(dietChangeBody({ ...filled, dailyKg: '.' }).payload).toMatchObject({ daily_kg: null });
+  });
+
+  it('reads a recorded diet change back for editing, and sends it back unchanged', () => {
+    const payload = { reason: 'OTRA', diet: 'Silo', diet_type: null, daily_kg: 5, daily_cost: 30 };
+    const values = dietValuesOf('2026-11-20', payload);
+    expect(values).toEqual({
+      since: '2026-11-20',
+      reason: 'OTRA',
+      diet: 'Silo',
+      dietType: '',
+      dailyKg: '5',
+      dailyCost: '30',
+    });
+    expect(dietChangeBody(values).payload).toEqual({ type: 'DIET_CHANGE', ...payload });
+    // An unknown reason (an older payload) has to be picked again.
+    expect(dietValuesOf('2026-11-20', { reason: 'VIEJA', diet: 'Silo' }).reason).toBe('');
   });
 
   it('counts only what the user entered as unsaved data', () => {
