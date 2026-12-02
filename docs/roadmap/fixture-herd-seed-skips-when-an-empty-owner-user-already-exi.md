@@ -27,13 +27,15 @@ wastes a test session and looks like a product bug.
 
 ## Approach
 
-- "Seeded" now means the fixture owner owns a ranch named **Rancho Fixture**.
-- If the owner row exists without it, the seed adopts that row (keeping its `firebase_uid`, so the
+- "Seeded" now means the fixture owner owns a ranch with animals (so renaming Rancho Fixture
+  doesn't make a second seed build a second herd).
+- If the owner exists without one, the seed adopts that row (keeping its `firebase_uid`, so the
   open browser session keeps working) instead of skipping.
-- Assumption (no orchestrator question needed; dev-only and reversible by reseeding): it deletes
-  the adopted owner's ranches that hold no animals. Otherwise the web app, which defaults to the
-  oldest ranch (`ActiveRanchProvider`, `ranches[0]`), would still land on the empty "Mi rancho".
-  Ranch children cascade in Postgres (`ondelete="CASCADE"`).
+- Assumption (dev-only, reversible by reseeding): it deletes the adopted owner's ranches that are
+  untouched since sign-up, meaning no row in any ranch-scoped table except their settings and
+  the owner's own membership. Otherwise the web app, which defaults to the oldest ranch
+  (`ActiveRanchProvider`, `ranches[0]`), would still land on the empty "Mi rancho". A ranch with
+  any data or another member is kept.
 
 ## Effort
 
@@ -43,6 +45,7 @@ S — one function and one test.
 
 - [x] Seeding after a stale session created the owner seeds the herd into Rancho Fixture, owned by
       that same user, and it is the owner's only ranch.
-- [x] Seeding twice still changes nothing.
+- [x] Seeding twice still changes nothing, even after Rancho Fixture is renamed.
+- [x] An adopted owner's ranches that hold data or other members are kept.
 - [ ] After a DB reset with a browser still open as dueno@fixture, running the seed then reloading
       shows the herd (human)
