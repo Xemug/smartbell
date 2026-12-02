@@ -156,7 +156,11 @@ async def sync_ranch_rules(session: AsyncSession, ranch_id: uuid.UUID, today: dt
     An open rule task is carried to `today`, so it stays on top of the list instead of sinking
     into the past. The ranch row is locked first, so two reads never add the same task twice.
     """
-    await session.execute(select(Ranch.id).where(Ranch.id == ranch_id).with_for_update())
+    # FOR NO KEY UPDATE: it doesn't wait on, nor block, the KEY SHARE locks that inserting rows
+    # that point at the ranch takes (events, alerts, tasks), so it can't deadlock the daily job.
+    await session.execute(
+        select(Ranch.id).where(Ranch.id == ranch_id).with_for_update(key_share=True)
+    )
     existing = await _rule_tasks(session, ranch_id)
     declared = await session.scalar(
         select(RanchSettings.target_cow_count).where(RanchSettings.ranch_id == ranch_id)
@@ -210,10 +214,23 @@ async def sync_ranch_rules(session: AsyncSession, ranch_id: uuid.UUID, today: dt
     elif buy is None and not has_plan:
         add(TaskKind.BUY_PLAN, TaskSource.PROMO, BUY_PLAN_TITLE)
 
-    first = _open(existing.get(TaskKind.FIRST_EVENT, []))
+    first_rows = existing.get(TaskKind.FIRST_EVENT, [])
+    first = _open(first_rows)
     if first is not None and first_event is not None:
         _close_by_rule(first, RULE_FIRST_EVENT, first_event)
-    elif TaskKind.FIRST_EVENT not in existing and cows and first_event is None:
+    elif first is not None and first.animal_id not in {cow.id for cow in cows}:
+        # Its cow left the ranch: point it at the first cow still there, or drop it until the
+        # next one is registered.
+        if cows:
+            first.animal_id = cows[0].id
+            first.title = FIRST_EVENT_TITLE.format(id=cows[0].control_id)
+        else:
+            first.status = TaskStatus.DELETED
+    elif (
+        not any(row.status is not TaskStatus.DELETED for row in first_rows)
+        and cows
+        and first_event is None
+    ):
         add(
             TaskKind.FIRST_EVENT,
             TaskSource.SYSTEM,
@@ -338,6 +355,7 @@ async def create_task(session: AsyncSession, ranch_id: uuid.UUID, fields: Manual
         animal_id=fields.animal_id,
         assignee_user_id=fields.assignee_user_id,
         notes=fields.notes,
+        recurrence_day=_recurrence_day(fields.due_date, fields.frequency),
         status=TaskStatus.OPEN,
     )
     session.add(task)
@@ -358,11 +376,18 @@ async def update_task(
     """Edit an open manual task: only the fields in `changes`."""
     task = await get_task(session, ranch_id, task_id)
     _editable(task)
-    animal_id = changes.get("animal_id", task.animal_id)
-    assignee = changes.get("assignee_user_id", task.assignee_user_id)
-    await _check_refs(session, ranch_id, animal_id, assignee)  # type: ignore[arg-type]
+    # Only what the edit names is checked: a task whose cow was since sold, or whose assignee
+    # left, can still be renamed.
+    await _check_refs(
+        session,
+        ranch_id,
+        changes.get("animal_id"),  # type: ignore[arg-type]
+        changes.get("assignee_user_id"),  # type: ignore[arg-type]
+    )
     for name, value in changes.items():
         setattr(task, name, value)
+    if "due_date" in changes or "frequency" in changes:
+        task.recurrence_day = _recurrence_day(task.due_date, task.frequency)
     await session.flush()
     return task
 
@@ -380,28 +405,38 @@ async def delete_task(session: AsyncSession, ranch_id: uuid.UUID, task_id: uuid.
 # --- Completion ----------------------------------------------------------------------------------
 
 
-def _add_months(day: dt.date, months: int) -> dt.date:
-    index = day.month - 1 + months
-    year, month = day.year + index // 12, index % 12 + 1
-    last = calendar.monthrange(year, month)[1]
-    return day.replace(year=year, month=month, day=min(day.day, last))
+def _recurrence_day(due: dt.date, frequency: TaskFrequency) -> int | None:
+    return due.day if frequency is TaskFrequency.MONTHLY else None
 
 
-def next_due(due: dt.date, frequency: TaskFrequency, today: dt.date) -> dt.date | None:
-    """The next instance's date: one step after `due`, stepping on until it is after today, so
-    completing an overdue daily task doesn't leave a pile of past ones."""
+def _month_on(year: int, month: int, day: int) -> dt.date:
+    return dt.date(year, month, min(day, calendar.monthrange(year, month)[1]))
+
+
+def next_due(
+    due: dt.date, frequency: TaskFrequency, today: dt.date, day: int | None = None
+) -> dt.date | None:
+    """The next instance's date: the first step after `due` that is also after today, so
+    completing an overdue task doesn't leave a pile of past ones. A monthly series keeps its day
+    of the month (`day`, else `due`'s), clamped to short months. None past the calendar's end."""
     if frequency is TaskFrequency.ONCE:
         return None
-    step = 1
-    while True:
+    try:
         if frequency is TaskFrequency.MONTHLY:
-            following = _add_months(due, step)
-        else:
-            days = 1 if frequency is TaskFrequency.DAILY else 7
-            following = due + dt.timedelta(days=days * step)
-        if following > today:
-            return following
-        step += 1
+            anchor = day or due.day
+            months = due.year * 12 + due.month  # year * 12 + (month - 1) of the month after `due`
+            if today >= due:
+                months = max(months, today.year * 12 + today.month - 1)
+            while True:
+                following = _month_on(months // 12, months % 12 + 1, anchor)
+                if following > due and following > today:
+                    return following
+                months += 1
+        step = 1 if frequency is TaskFrequency.DAILY else 7
+        behind = max((today - due).days, 0)
+        return due + dt.timedelta(days=(behind // step + 1) * step)
+    except (OverflowError, ValueError):
+        return None
 
 
 @dataclass(frozen=True)
@@ -448,6 +483,9 @@ async def complete_task(
         raise TaskLocked("no_animal")
     if task.kind in RULE_KINDS and event is None:
         raise TaskLocked("closes_on_rule")
+    if task.kind is TaskKind.FIRST_EVENT and event is not None:
+        if event.payload.type in BOOKKEEPING_EVENTS:
+            raise TaskLocked("not_a_first_event")
 
     written: events.Written | None = None
     if event is not None and task.animal_id is not None:
@@ -475,7 +513,7 @@ async def complete_task(
         task.linked_event_id = written.event.id
 
     next_task: Task | None = None
-    following = next_due(task.due_date, task.frequency, today)
+    following = next_due(task.due_date, task.frequency, today, task.recurrence_day)
     if task.source is TaskSource.MANUAL and following is not None:
         next_task = Task(
             ranch_id=task.ranch_id,
@@ -488,6 +526,7 @@ async def complete_task(
             animal_id=task.animal_id,
             assignee_user_id=task.assignee_user_id,
             notes=task.notes,
+            recurrence_day=task.recurrence_day,
             status=TaskStatus.OPEN,
         )
         session.add(next_task)

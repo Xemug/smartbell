@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from smartbell.enums import (
     AlertKind,
     AlertStatus,
+    AnimalStatus,
+    RemovalReason,
     Role,
     TaskCategory,
     TaskFrequency,
@@ -22,7 +24,7 @@ from smartbell.enums import (
     TaskStatus,
 )
 from smartbell.jobs.daily import run_ranch
-from smartbell.models import Alert, Membership, RanchSettings, Task
+from smartbell.models import Alert, Animal, Membership, RanchSettings, Task
 from smartbell.routes.animals import get_today
 from smartbell.services.tasks import next_due
 from tests.conftest import Account, add_member, give_pro, sign_up
@@ -481,3 +483,99 @@ async def test_the_daily_job_runs_the_rules_too(tenant_db: AsyncSession, owner: 
         )
     )
     assert {TaskKind.ONBOARDING_TUTORIAL, TaskKind.REGISTER_ANIMALS, TaskKind.BUY_PLAN} <= kinds
+
+
+# --- Review fixes --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("due", "day", "today", "expected"),
+    [
+        (dt.date(2027, 1, 31), 31, dt.date(2027, 1, 31), dt.date(2027, 2, 28)),
+        (dt.date(2027, 2, 28), 31, dt.date(2027, 2, 28), dt.date(2027, 3, 31)),
+        (dt.date(2027, 2, 28), 30, dt.date(2027, 2, 28), dt.date(2027, 3, 30)),
+        (dt.date(2026, 1, 31), 31, dt.date(2026, 6, 10), dt.date(2026, 6, 30)),
+    ],
+)
+def test_a_monthly_series_keeps_its_day(
+    due: dt.date, day: int, today: dt.date, expected: dt.date
+) -> None:
+    assert next_due(due, TaskFrequency.MONTHLY, today, day) == expected
+
+
+def test_next_due_survives_the_calendars_ends() -> None:
+    assert next_due(dt.date.max, TaskFrequency.DAILY, TODAY) is None
+    assert next_due(dt.date.min, TaskFrequency.DAILY, TODAY) == TODAY + dt.timedelta(days=1)
+
+
+async def test_a_monthly_task_on_the_31st_comes_back_to_the_31st(
+    tenant_api: AsyncClient, tenant_app: FastAPI, owner: Account
+) -> None:
+    created = await manual(tenant_api, owner, frequency="MONTHLY", due_date="2027-01-31")
+    tenant_app.dependency_overrides[get_today] = lambda: dt.date(2027, 1, 31)
+    feb = (
+        await tenant_api.post(
+            f"/api/tasks/{created['id']}/complete", headers=owner.headers(), json={}
+        )
+    ).json()["next_task"]
+    tenant_app.dependency_overrides[get_today] = lambda: dt.date(2027, 2, 28)
+    mar = (
+        await tenant_api.post(f"/api/tasks/{feb['id']}/complete", headers=owner.headers(), json={})
+    ).json()["next_task"]
+    assert (feb["due_date"], mar["due_date"]) == ("2027-02-28", "2027-03-31")
+
+
+async def test_a_task_whose_cow_left_can_still_be_renamed(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    created = await manual(tenant_api, owner, animal_id=str(cow))
+    animal = await tenant_db.get_one(Animal, cow)
+    animal.status = AnimalStatus.REMOVED
+    animal.removed_reason = RemovalReason.VENTA_RASTRO
+    await tenant_db.commit()
+
+    renamed = await tenant_api.patch(
+        f"/api/tasks/{created['id']}", headers=owner.headers(), json={"title": "Nuevo"}
+    )
+    pointed = await tenant_api.patch(
+        f"/api/tasks/{created['id']}", headers=owner.headers(), json={"animal_id": str(cow)}
+    )
+
+    assert renamed.status_code == 200, renamed.text
+    assert pointed.status_code == 422
+
+
+async def test_first_event_follows_the_first_cow_still_on_the_ranch(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    first = await new_cow(tenant_api, owner, "0001")
+    await listed(tenant_api, owner)
+    second = await new_cow(tenant_api, owner, "0002")
+    animal = await tenant_db.get_one(Animal, first)
+    animal.status = AnimalStatus.REMOVED
+    animal.removed_reason = RemovalReason.VENTA_RASTRO
+    await tenant_db.commit()
+
+    rows = {row["kind"]: row for row in await listed(tenant_api, owner)}
+
+    assert rows["FIRST_EVENT"]["animal_id"] == str(second)
+    assert rows["FIRST_EVENT"]["title"] == "Registrar primer evento de mi primer vaca - 0002"
+
+
+async def test_first_event_refuses_a_bookkeeping_event(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    await new_cow(tenant_api, owner, "0001")
+    rows = {row["kind"]: row for row in await listed(tenant_api, owner)}
+    event = {
+        "occurred_on": TODAY.isoformat(),
+        "payload": {"type": "GROUP_CHANGE", "group_id": str(uuid.uuid4())},
+    }
+    response = await tenant_api.post(
+        f"/api/tasks/{rows['FIRST_EVENT']['id']}/complete",
+        headers=owner.headers(),
+        json={"event": event},
+    )
+    assert response.status_code in (409, 422), response.text
+    assert "FIRST_EVENT" in await _kinds(tenant_api, owner)
