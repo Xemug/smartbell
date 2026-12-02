@@ -1,0 +1,481 @@
+"""The tasks engine (`tasks-engine`): automatic tasks from alerts, the onboarding and promo rules,
+manual and recurring tasks, completion and the §3.3 display order. Time is frozen."""
+
+import datetime as dt
+import uuid
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from smartbell.enums import (
+    AlertKind,
+    AlertStatus,
+    Role,
+    TaskCategory,
+    TaskFrequency,
+    TaskKind,
+    TaskSource,
+    TaskStatus,
+)
+from smartbell.jobs.daily import run_ranch
+from smartbell.models import Alert, Membership, RanchSettings, Task
+from smartbell.routes.animals import get_today
+from smartbell.services.tasks import next_due
+from tests.conftest import Account, add_member, give_pro, sign_up
+
+TODAY = dt.date(2026, 11, 3)
+
+
+@pytest.fixture(autouse=True)
+def pinned_today(tenant_app: FastAPI) -> None:
+    tenant_app.dependency_overrides[get_today] = lambda: TODAY
+
+
+@pytest.fixture
+async def owner(tenant_api: AsyncClient) -> Account:
+    return await sign_up(tenant_api, "owner")
+
+
+async def new_cow(api: AsyncClient, account: Account, control_id: str, **fields: Any) -> uuid.UUID:
+    body = {
+        "control_id": control_id,
+        "birth_date": "2022-01-15",
+        "last_calving_date": "2026-06-01",
+        "lactation_number": 2,
+    } | fields
+    response = await api.post("/api/animals", headers=account.headers(), json=body)
+    assert response.status_code == 201, response.text
+    return uuid.UUID(response.json()["id"])
+
+
+async def heat_alert(db: AsyncSession, cow: uuid.UUID) -> Alert:
+    rows = await db.scalars(
+        select(Alert)
+        .where(Alert.animal_id == cow, Alert.kind == AlertKind.HEAT)
+        .order_by(Alert.window_start)
+        .execution_options(populate_existing=True)
+    )
+    return next(iter(rows))
+
+
+async def listed(api: AsyncClient, account: Account, **params: str) -> list[dict[str, Any]]:
+    response = await api.get("/api/tasks", headers=account.headers(), params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def manual(api: AsyncClient, account: Account, **fields: Any) -> dict[str, Any]:
+    body = {"title": "Hacer inventario de farmacia", "due_date": TODAY.isoformat()} | fields
+    response = await api.post("/api/tasks", headers=account.headers(), json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+# --- Automatic tasks from alerts -----------------------------------------------------------------
+
+
+async def test_a_heat_alert_produces_one_observe_task_and_no_entro_negates_it(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    heat = await heat_alert(tenant_db, cow)
+    # The daily job twice: still one open task for the alert.
+    for _ in range(2):
+        await run_ranch(tenant_db, owner.ranch_id, TODAY)
+        await tenant_db.commit()
+
+    window = {"from": heat.window_start.isoformat(), "to": heat.window_start.isoformat()}
+    heat_tasks = [t for t in await listed(tenant_api, owner, **window) if t["alert_id"]]
+    heat_tasks = [t for t in heat_tasks if t["alert_id"] == str(heat.id)]
+    assert len(heat_tasks) == 1
+    [task] = heat_tasks
+    assert (task["kind"], task["title"], task["category"], task["animal_control_id"]) == (
+        "HEAT_OBSERVE",
+        "Observar el celo de vaca 0100",
+        "REPRODUCCION",
+        "0100",
+    )
+
+    response = await tenant_api.post(
+        f"/api/tasks/{task['id']}/complete", headers=owner.headers(), json={"negated": True}
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["task"]["status"], body["task"]["completed_by"]) == ("DONE", str(owner.user_id))
+    heat = await heat_alert(tenant_db, cow)
+    assert (heat.status, heat.resolved_by) == (AlertStatus.NEGATED, owner.user_id)
+    again = await tenant_api.post(
+        f"/api/tasks/{task['id']}/complete", headers=owner.headers(), json={}
+    )
+    assert (again.status_code, again.json()["detail"]) == (409, "closed")
+
+
+async def test_completing_a_heat_task_with_its_event_records_and_links_it(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    heat = await heat_alert(tenant_db, cow)
+    task_id = await tenant_db.scalar(select(Task.id).where(Task.alert_id == heat.id))
+    event = {
+        "occurred_on": TODAY.isoformat(),
+        "payload": {"type": "HEAT", "outcome": "NOT_INSEMINATED", "clean": True},
+    }
+
+    response = await tenant_api.post(
+        f"/api/tasks/{task_id}/complete", headers=owner.headers(), json={"event": event}
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    event_id = body["event"]["event"]["id"]
+    assert body["task"]["status"] == "DONE"
+    assert body["task"]["linked_event_id"] == event_id
+    heat = await heat_alert(tenant_db, cow)
+    assert heat.status is not AlertStatus.PENDING
+    assert str(heat.resulting_event_id) == event_id
+
+
+async def test_resolving_the_alert_closes_its_task(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    heat = await heat_alert(tenant_db, cow)
+
+    response = await tenant_api.post(
+        f"/api/alerts/{heat.id}/resolve", headers=owner.headers(), json={"status": "CONFIRMED"}
+    )
+
+    assert response.status_code == 200, response.text
+    task = await tenant_db.scalar(
+        select(Task).where(Task.alert_id == heat.id).execution_options(populate_existing=True)
+    )
+    assert task is not None and task.status is TaskStatus.DONE
+
+
+async def test_completing_an_alert_task_needs_events_record(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    heat = await heat_alert(tenant_db, cow)
+    task_id = await tenant_db.scalar(select(Task.id).where(Task.alert_id == heat.id))
+    viewer = await sign_up(tenant_api, "viewer")
+    tenant_db.add(
+        Membership(
+            user_id=viewer.user_id,
+            ranch_id=owner.ranch_id,
+            role=Role.TECNICO_CAMPO,
+            permissions=["ANIMALS_VIEW"],
+        )
+    )
+    await tenant_db.commit()
+
+    response = await tenant_api.post(
+        f"/api/tasks/{task_id}/complete",
+        headers=viewer.headers(owner.ranch_id),
+        json={"negated": True},
+    )
+
+    assert response.status_code == 403
+    assert (await heat_alert(tenant_db, cow)).status is AlertStatus.PENDING
+
+
+# --- Manual and recurring tasks ------------------------------------------------------------------
+
+
+async def test_completing_a_daily_task_creates_tomorrows_instance(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    created = await manual(tenant_api, owner, frequency="DAILY", notes="Antes de las 8")
+
+    response = await tenant_api.post(
+        f"/api/tasks/{created['id']}/complete", headers=owner.headers(), json={}
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["task"]["status"] == "DONE"
+    following = body["next_task"]
+    assert following["due_date"] == (TODAY + dt.timedelta(days=1)).isoformat()
+    assert (
+        following["title"],
+        following["frequency"],
+        following["notes"],
+        following["status"],
+    ) == (
+        created["title"],
+        "DAILY",
+        "Antes de las 8",
+        "OPEN",
+    )
+    tomorrow = (TODAY + dt.timedelta(days=1)).isoformat()
+    ids = [t["id"] for t in await listed(tenant_api, owner, **{"from": tomorrow, "to": tomorrow})]
+    assert following["id"] in ids
+
+
+async def test_a_one_off_task_has_no_next_instance(tenant_api: AsyncClient, owner: Account) -> None:
+    created = await manual(tenant_api, owner)
+    response = await tenant_api.post(
+        f"/api/tasks/{created['id']}/complete", headers=owner.headers(), json={}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["next_task"] is None
+
+
+@pytest.mark.parametrize(
+    ("due", "frequency", "expected"),
+    [
+        (TODAY, TaskFrequency.DAILY, TODAY + dt.timedelta(days=1)),
+        (TODAY - dt.timedelta(days=3), TaskFrequency.DAILY, TODAY + dt.timedelta(days=1)),
+        (TODAY + dt.timedelta(days=2), TaskFrequency.DAILY, TODAY + dt.timedelta(days=3)),
+        (TODAY, TaskFrequency.WEEKLY, TODAY + dt.timedelta(days=7)),
+        (dt.date(2026, 10, 31), TaskFrequency.MONTHLY, dt.date(2026, 11, 30)),
+        (dt.date(2026, 12, 15), TaskFrequency.MONTHLY, dt.date(2027, 1, 15)),
+        (TODAY, TaskFrequency.ONCE, None),
+    ],
+)
+def test_next_due(due: dt.date, frequency: TaskFrequency, expected: dt.date | None) -> None:
+    assert next_due(due, frequency, TODAY) == expected
+
+
+async def test_manual_tasks_edit_and_delete_but_automatic_ones_do_not(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    created = await manual(tenant_api, owner, animal_id=str(cow), category="SALUD")
+    url = f"/api/tasks/{created['id']}"
+
+    edited = await tenant_api.patch(
+        url, headers=owner.headers(), json={"title": "Revisar pezuñas", "notes": None}
+    )
+    cleared = await tenant_api.patch(url, headers=owner.headers(), json={"title": None})
+    deleted = await tenant_api.delete(url, headers=owner.headers())
+    again = await tenant_api.delete(url, headers=owner.headers())
+
+    assert edited.status_code == 200, edited.text
+    assert (edited.json()["title"], edited.json()["animal_control_id"]) == (
+        "Revisar pezuñas",
+        "0100",
+    )
+    assert cleared.status_code == 422
+    assert (deleted.status_code, deleted.json()["status"]) == (200, "DELETED")
+    assert again.status_code == 409
+    heat = await heat_alert(tenant_db, cow)
+    auto_id = await tenant_db.scalar(select(Task.id).where(Task.alert_id == heat.id))
+    refused = await tenant_api.delete(f"/api/tasks/{auto_id}", headers=owner.headers())
+    assert (refused.status_code, refused.json()["detail"]) == (409, "not_manual")
+
+
+async def test_tasks_stay_on_their_ranch(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    other = await sign_up(tenant_api, "other")
+    foreign_cow = await new_cow(tenant_api, other, "9999")
+    stranger = await sign_up(tenant_api, "stranger")
+    theirs = await manual(tenant_api, other)
+
+    bad_animal = await tenant_api.post(
+        "/api/tasks",
+        headers=owner.headers(),
+        json={"title": "x", "due_date": TODAY.isoformat(), "animal_id": str(foreign_cow)},
+    )
+    bad_assignee = await tenant_api.post(
+        "/api/tasks",
+        headers=owner.headers(),
+        json={
+            "title": "x",
+            "due_date": TODAY.isoformat(),
+            "assignee_user_id": str(stranger.user_id),
+        },
+    )
+    read = await tenant_api.get(f"/api/tasks/{theirs['id']}", headers=owner.headers())
+    complete = await tenant_api.post(
+        f"/api/tasks/{theirs['id']}/complete", headers=owner.headers(), json={}
+    )
+
+    assert [bad_animal.status_code, bad_assignee.status_code] == [422, 422]
+    assert [read.status_code, complete.status_code] == [404, 404]
+    assert theirs["id"] not in [t["id"] for t in await listed(tenant_api, owner)]
+
+
+async def test_a_task_can_be_assigned_to_a_member(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    vet = await sign_up(tenant_api, "vet")
+    await add_member(tenant_db, vet, owner.ranch_id, Role.MEDICO)
+    created = await manual(tenant_api, owner, assignee_user_id=str(vet.user_id))
+    assert created["assignee_user_id"] == str(vet.user_id)
+
+
+# --- Display order (§3.3) ------------------------------------------------------------------------
+
+
+async def test_within_a_day_health_then_reproduction_then_user_tasks(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    day = TODAY + dt.timedelta(days=200)  # Past every alert the sign-up opens.
+
+    def task(kind: TaskKind, source: TaskSource, title: str, **fields: Any) -> Task:
+        return Task(
+            ranch_id=owner.ranch_id, source=source, kind=kind, title=title, due_date=day, **fields
+        )
+
+    tenant_db.add_all(
+        [
+            task(TaskKind.MANUAL, TaskSource.MANUAL, "A recurring", frequency=TaskFrequency.DAILY),
+            task(TaskKind.MANUAL, TaskSource.MANUAL, "A user task"),
+            task(TaskKind.HEAT_OBSERVE, TaskSource.AUTOMATIC, "Observar el celo"),
+            task(TaskKind.CALVING_OBSERVE, TaskSource.AUTOMATIC, "Observar parto"),
+            task(TaskKind.HEALTH_FOLLOWUP, TaskSource.AUTOMATIC, "Seguimiento"),
+            task(TaskKind.REGISTER_ANIMALS, TaskSource.SYSTEM, "Registrar mis vacas"),
+        ]
+    )
+    # The day before, so date beats priority.
+    tenant_db.add(
+        Task(
+            ranch_id=owner.ranch_id,
+            source=TaskSource.MANUAL,
+            kind=TaskKind.MANUAL,
+            title="Yesterday's user task",
+            due_date=day - dt.timedelta(days=1),
+            category=TaskCategory.OTRA,
+        )
+    )
+    await tenant_db.commit()
+
+    rows = await listed(
+        tenant_api,
+        owner,
+        **{"from": (day - dt.timedelta(days=1)).isoformat(), "to": day.isoformat()},
+    )
+
+    assert [row["title"] for row in rows] == [
+        "Yesterday's user task",
+        "Registrar mis vacas",
+        "Seguimiento",
+        "Observar el celo",
+        "Observar parto",
+        "A user task",
+        "A recurring",
+    ]
+    assert [row["priority"] for row in rows] == [3, 0, 1, 2, 2, 3, 4]
+
+
+async def test_the_onboarding_and_promo_tasks_lead_and_trail_today(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    manual_task = await manual(tenant_api, owner)
+    today = TODAY.isoformat()
+
+    rows = await listed(tenant_api, owner, **{"from": today, "to": today})
+
+    kinds = [row["kind"] for row in rows]
+    assert kinds[:2] == ["ONBOARDING_TUTORIAL", "REGISTER_ANIMALS"]
+    assert kinds[-1] == "BUY_PLAN" and rows[-1]["promo"] is True
+    assert manual_task["id"] in [row["id"] for row in rows]
+
+
+# --- Onboarding and promo rules ------------------------------------------------------------------
+
+
+async def _declare(db: AsyncSession, account: Account, cows: int) -> None:
+    settings = await db.get_one(RanchSettings, account.ranch_id)
+    settings.target_cow_count = cows
+    await db.commit()
+
+
+async def _kinds(api: AsyncClient, account: Account) -> list[str]:
+    return [row["kind"] for row in await listed(api, account)]
+
+
+async def test_register_animals_disappears_once_registered_cows_reach_the_declared_count(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    await _declare(tenant_db, owner, 2)
+    assert "REGISTER_ANIMALS" in await _kinds(tenant_api, owner)
+
+    await new_cow(tenant_api, owner, "0100")
+    assert "REGISTER_ANIMALS" in await _kinds(tenant_api, owner)
+
+    await new_cow(tenant_api, owner, "0101")
+    assert "REGISTER_ANIMALS" not in await _kinds(tenant_api, owner)
+    done = await tenant_db.scalar(
+        select(Task).where(Task.ranch_id == owner.ranch_id, Task.kind == TaskKind.REGISTER_ANIMALS)
+    )
+    assert done is not None
+    assert (done.status, done.completion_rule) == (
+        TaskStatus.DONE,
+        "registered_ge_declared_or_plan",
+    )
+    # Reading again doesn't bring it back.
+    assert "REGISTER_ANIMALS" not in await _kinds(tenant_api, owner)
+
+
+async def test_a_plan_closes_register_animals_and_buy_plan(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    await _declare(tenant_db, owner, 10)
+    assert {"REGISTER_ANIMALS", "BUY_PLAN"} <= set(await _kinds(tenant_api, owner))
+
+    await give_pro(tenant_db, owner)
+
+    assert {"REGISTER_ANIMALS", "BUY_PLAN"}.isdisjoint(await _kinds(tenant_api, owner))
+
+
+async def test_rule_tasks_refuse_a_click_but_the_tutorial_takes_one(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    rows = {row["kind"]: row for row in await listed(tenant_api, owner)}
+
+    def complete(kind: str) -> Any:
+        return tenant_api.post(
+            f"/api/tasks/{rows[kind]['id']}/complete", headers=owner.headers(), json={}
+        )
+
+    for kind in ("REGISTER_ANIMALS", "BUY_PLAN"):
+        refused = await complete(kind)
+        assert (refused.status_code, refused.json()["detail"]) == (409, "closes_on_rule")
+    tutorial = await complete("ONBOARDING_TUTORIAL")
+    assert tutorial.status_code == 200, tutorial.text
+    # Once done, it isn't made again.
+    assert "ONBOARDING_TUTORIAL" not in await _kinds(tenant_api, owner)
+
+
+async def test_first_event_appears_with_the_first_cow_and_closes_with_an_event(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    assert "FIRST_EVENT" not in await _kinds(tenant_api, owner)
+    # Registering her writes an ALTA, which doesn't count as her first event.
+    cow = await new_cow(tenant_api, owner, "0100", last_calving_date=None, lactation_number=None)
+    rows = {row["kind"]: row for row in await listed(tenant_api, owner)}
+    first = rows["FIRST_EVENT"]
+    assert first["title"] == "Registrar primer evento de mi primer vaca - 0100"
+    assert first["animal_id"] == str(cow)
+
+    event = {
+        "occurred_on": TODAY.isoformat(),
+        "payload": {"type": "HEAT", "outcome": "NOT_OBSERVED"},
+        "description": "No se vio",
+    }
+    response = await tenant_api.post(
+        f"/api/tasks/{first['id']}/complete", headers=owner.headers(), json={"event": event}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["task"]["completion_rule"] == "ranch_has_event"
+    assert "FIRST_EVENT" not in await _kinds(tenant_api, owner)
+
+
+async def test_the_daily_job_runs_the_rules_too(tenant_db: AsyncSession, owner: Account) -> None:
+    await run_ranch(tenant_db, owner.ranch_id, TODAY)
+    await tenant_db.commit()
+    kinds = set(
+        await tenant_db.scalars(
+            select(Task.kind).where(Task.ranch_id == owner.ranch_id, Task.status == TaskStatus.OPEN)
+        )
+    )
+    assert {TaskKind.ONBOARDING_TUTORIAL, TaskKind.REGISTER_ANIMALS, TaskKind.BUY_PLAN} <= kinds

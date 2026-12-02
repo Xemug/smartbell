@@ -33,7 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from smartbell.domain.repro import EventFact, project
 from smartbell.models import Animal, Event, Ranch, RanchSettings
-from smartbell.services import alert_sync, alerts, groups
+from smartbell.services import alert_sync, alerts, groups, tasks
 from smartbell.services.animals import RANCH_TIMEZONE
 from smartbell.services.projection import animal_facts, event_fact, repro_settings, write_projection
 
@@ -87,6 +87,7 @@ async def run_ranch(session: AsyncSession, ranch_id: uuid.UUID, today: dt.date) 
         await alerts.sync_vaccines(session, animal, projection, vaccines, events, today)
     expired = await alerts.advance(session, ranch_id, today)
     regrouped = await groups.reevaluate_ranch(session, ranch_id, today)
+    await tasks.sync_ranch_rules(session, ranch_id, today)
     return RanchRun(
         ranch_id=ranch_id,
         today=today,

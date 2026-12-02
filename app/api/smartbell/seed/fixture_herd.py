@@ -47,9 +47,6 @@ from smartbell.enums import (
     Role,
     ServiceMethod,
     Sex,
-    TaskCategory,
-    TaskKind,
-    TaskSource,
     TreatmentFollowupOutcome,
     TreatmentType,
     VaccinationPlanStatus,
@@ -72,6 +69,7 @@ from smartbell.models import (
     VaccinationPlan,
     derive_kind,
 )
+from smartbell.services.alert_sync import alert_task
 from smartbell.services.projection import reproject_ranch
 from smartbell.settings import get_settings
 
@@ -219,8 +217,6 @@ class Herd:
                 AlertKind.PREGNANCY_CHECK,
                 check_start,
                 check_end,
-                TaskKind.PREG_CONFIRM,
-                TaskCategory.REPRODUCCION,
             )
         return on
 
@@ -249,16 +245,12 @@ class Herd:
                 AlertKind.DRY_OFF,
                 dry_off,
                 dry_off,
-                TaskKind.DRY_OFF,
-                TaskCategory.REPRODUCCION,
             )
         self.work(
             cow,
             AlertKind.CALVING,
             expected - dt.timedelta(days=self.window_side),
             expected + dt.timedelta(days=self.window_side),
-            TaskKind.CALVING_OBSERVE,
-            TaskCategory.REPRODUCCION,
         )
 
     def heat_due(self, cow: Animal, days_since_heat: int, outcome: HeatOutcome) -> None:
@@ -277,8 +269,6 @@ class Herd:
             AlertKind.HEAT,
             center - dt.timedelta(days=self.window_side),
             center + dt.timedelta(days=self.window_side),
-            TaskKind.HEAT_OBSERVE,
-            TaskCategory.REPRODUCCION,
         )
 
     def work(
@@ -287,8 +277,6 @@ class Herd:
         kind: AlertKind,
         start: dt.date,
         end: dt.date,
-        task_kind: TaskKind,
-        category: TaskCategory,
     ) -> None:
         alert = Alert(
             id=uuid.uuid4(),
@@ -299,18 +287,7 @@ class Herd:
             window_end=end,
         )
         self.alerts.append(alert)
-        self.tasks.append(
-            Task(
-                ranch_id=self.ranch_id,
-                source=TaskSource.AUTOMATIC,
-                kind=task_kind,
-                title=f"{task_kind.value} {animal.control_id}",
-                due_date=start,
-                category=category,
-                animal_id=animal.id,
-                alert_id=alert.id,
-            )
-        )
+        self.tasks.append(alert_task(alert, animal.control_id))
 
     def treatment(self, days_ago: int, kind: TreatmentType, **fields: Any) -> dict[str, Any]:
         return {
@@ -358,8 +335,6 @@ def prototype_cows(herd: Herd, bull: Animal) -> None:
         AlertKind.HEALTH,
         herd.ago(5),
         sick.milk_withdrawal_until,
-        TaskKind.MILK_WITHDRAWAL,
-        TaskCategory.SALUD,
     )
 
     delayed = herd.cow()  # 00002: the expected calving has already passed.
