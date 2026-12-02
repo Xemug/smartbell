@@ -21,12 +21,21 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from smartbell.enums import AnimalStatus, EventType, MilkDestination, RemovalReason, Role
-from smartbell.models import Animal, Event, Membership, MilkCowLog, MilkHerdLog
+from smartbell.enums import (
+    AnimalStatus,
+    BullAvailability,
+    EventType,
+    GroupPreset,
+    MilkDestination,
+    RemovalReason,
+    Role,
+)
+from smartbell.models import Animal, Event, Group, Membership, MilkCowLog, MilkHerdLog
 from smartbell.routes.animals import get_today
+from smartbell.services.groups import ensure_general
 from tests.conftest import Account, RanchPair, add_member, sign_up
 
 TODAY = dt.date(2026, 11, 20)
@@ -254,13 +263,15 @@ async def test_a_diet_type_keeps_diets_apart(
 async def test_potreros_use_each_days_group(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account, herd: dict[str, uuid.UUID]
 ) -> None:
-    current_of_d = await tenant_db.scalar(
-        Animal.__table__.select().with_only_columns(Animal.group_id).where(Animal.id == herd["D"])
+    general = await tenant_db.scalar(
+        select(Group.id).where(
+            Group.ranch_id == owner.ranch_id, Group.preset == GroupPreset.GENERAL
+        )
     )
     w1, w2 = (await get(tenant_api, owner, **W1))["buckets"]
 
     rows = {row["group_id"]: row for row in w1["potreros"]}
-    assert set(rows) == {str(herd["P1"]), str(current_of_d) if current_of_d else None}
+    assert set(rows) == {str(herd["P1"]), str(general) if general else None}
     p1 = rows[str(herd["P1"])]
     assert (p1["name"], p1["avg_animals"], p1["avg_daily_cost"]) == ("Potrero 1", "4.00", "118.57")
     assert (p1["avg_animals_without_diet"], p1["avg_animals_without_cost"]) == ("0.43", "1.00")
@@ -392,3 +403,65 @@ async def test_another_ranch_sees_none_of_the_herd(
     )
     assert bucket["diets"] == [] and bucket["cost_per_liter"] is None
     assert probe.status_code == 404 and probe.json()["detail"] == "group_not_found"
+
+
+async def test_general_holds_animals_with_no_group_and_unrecorded_moves(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account, herd: dict[str, uuid.UUID]
+) -> None:
+    general = await ensure_general(tenant_db, owner.ranch_id)
+    # D has no group; A is sent back to General from her profile, which writes no event.
+    await tenant_db.execute(update(Animal).where(Animal.id == herd["D"]).values(group_id=None))
+    await tenant_db.execute(
+        update(Animal).where(Animal.id == herd["A"]).values(group_id=general.id)
+    )
+    await tenant_db.commit()
+
+    (past,) = (
+        await get(tenant_api, owner, granularity="WEEK", start="2026-11-02", end="2026-11-02")
+    )["buckets"]
+    (now,) = (
+        await get(tenant_api, owner, granularity="DAY", start="2026-11-20", end="2026-11-20")
+    )["buckets"]
+    general_only = await get(
+        tenant_api,
+        owner,
+        granularity="DAY",
+        start="2026-11-20",
+        end="2026-11-20",
+        group_id=str(general.id),
+    )
+
+    def rows(bucket: Any) -> dict[Any, tuple[str, str]]:
+        return {
+            row["name"]: (row["avg_animals"], row["avg_daily_cost"]) for row in bucket["potreros"]
+        }
+
+    assert rows(past) == {"General": ("1.00", "0.00"), "Potrero 1": ("4.00", "118.57")}
+    assert rows(now) == {
+        "General": ("2.00", "50.00"),  # D, and A from today
+        "Potrero 1": ("1.00", "50.00"),  # B
+        "Potrero 2": ("1.00", "0.00"),  # C
+    }
+    assert general_only["buckets"][0]["avg_animals"] == "2.00"
+
+
+async def test_semen_only_bulls_are_not_on_the_ranch(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account, herd: dict[str, uuid.UUID]
+) -> None:
+    bull = await tenant_api.post(
+        "/api/animals",
+        headers=owner.headers(),
+        json={"control_id": "T1", "birth_date": "2020-01-01", "sex": "MACHO"},
+    )
+    assert bull.status_code == 201, bull.text
+    params = {"granularity": "DAY", "start": "2026-11-20", "end": "2026-11-20"}
+    before = (await get(tenant_api, owner, **params))["buckets"][0]["avg_animals"]
+    await tenant_db.execute(
+        update(Animal)
+        .where(Animal.id == uuid.UUID(bull.json()["id"]))
+        .values(bull_availability=BullAvailability.SEMEN)
+    )
+    await tenant_db.commit()
+    after = (await get(tenant_api, owner, **params))["buckets"][0]["avg_animals"]
+
+    assert (before, after) == ("5.00", "4.00")

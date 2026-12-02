@@ -3,15 +3,17 @@
 Everything is rebuilt from the bitácora, day by day:
 
 - **On the ranch** from the animal's first record (her ALTA, or an earlier back-dated event) until
-  the day of her removal, which no longer counts. Days before she was registered are unknown, so
-  she isn't counted on them.
+  the day of her removal, which no longer counts. Days before her first record are unknown, so
+  she isn't counted on them. Semen-only bulls are never on the ranch.
 - **Her diet** on a day is her latest diet change on or before it: a DIET_CHANGE, or one made
   alongside an ILLNESS or ACCIDENT (the profile's diet history reads both). It holds until the
   next one or her removal.
 - **Her potrero** on a day comes from her moves (GROUP_CHANGE, or one made alongside an illness):
   the last move on or before the day, else where the first move took her from. An animal never
   moved has no history, so her current potrero is used, and the bucket counts her in
-  `avg_animals_group_from_current`.
+  `avg_animals_group_from_current`. When her current potrero isn't where her last move took her
+  (some moves, like back to General from the profile, write no event), the current one holds from
+  today. No group and the ranch's General group are one potrero, General.
 
 Free-text diet names are merged by trimmed, case-insensitive name (and type, when present); the
 spelling used most often names the group.
@@ -34,11 +36,12 @@ from enum import StrEnum
 from itertools import pairwise
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from smartbell.enums import AnimalStatus, EventType, MilkGranularity
+from smartbell.enums import AnimalStatus, BullAvailability, EventType, GroupPreset, MilkGranularity
 from smartbell.models import Animal, Event, Group, MilkCowLog, MilkHerdLog
+from smartbell.services.animals import RANCH_TIMEZONE
 from smartbell.services.milk import bucket_start, check_range, next_bucket
 
 CENTS = Decimal("0.01")
@@ -217,7 +220,11 @@ def _avg(total: Decimal | int, days: int) -> Decimal:
 
 
 async def _histories(
-    session: AsyncSession, ranch_id: uuid.UUID, until: dt.date
+    session: AsyncSession,
+    ranch_id: uuid.UUID,
+    until: dt.date,
+    today: dt.date,
+    general_id: uuid.UUID | None,
 ) -> tuple[
     dict[uuid.UUID, AnimalHistory], dict[DietKey, tuple[str, str | None]], dict[uuid.UUID, str]
 ]:
@@ -227,13 +234,24 @@ async def _histories(
         await session.execute(
             select(
                 Animal.id, Animal.group_id, Animal.status, Animal.removed_at, Animal.created_at
-            ).where(Animal.ranch_id == ranch_id)
+            ).where(
+                Animal.ranch_id == ranch_id,
+                # Semen-only bulls: never on the ranch. NULL availability is every non-bull.
+                or_(
+                    Animal.bull_availability.is_(None),
+                    Animal.bull_availability != BullAvailability.SEMEN,
+                ),
+            )
         )
     ).all()
     events = (
         await session.scalars(
             select(Event)
-            .where(Event.ranch_id == ranch_id, Event.occurred_on <= until)
+            .where(
+                Event.ranch_id == ranch_id,
+                Event.occurred_on <= until,
+                Event.type.in_(DIET_TYPES | GROUP_TYPES | {EventType.REMOVAL}),
+            )
             .order_by(Event.animal_id, Event.occurred_on, Event.created_at, Event.id)
         )
     ).all()
@@ -246,6 +264,9 @@ async def _histories(
             )
         ).all()
     )
+
+    def potrero(group: uuid.UUID | None) -> uuid.UUID | None:
+        return general_id if group is None else group
 
     by_animal: dict[uuid.UUID, list[Event]] = defaultdict(list)
     for event in events:
@@ -285,15 +306,16 @@ async def _histories(
                     if named is not None and details.get(f"{side}_group_name"):
                         deleted_names[named] = details[f"{side}_group_name"]
         if status is AnimalStatus.REMOVED and gone is None and removed_at is not None:
-            gone = removed_at.date()
-        first = first_record.get(animal_id) or created_at.date()
+            gone = removed_at.astimezone(RANCH_TIMEZONE).date()
+        first = first_record.get(animal_id) or created_at.astimezone(RANCH_TIMEZONE).date()
         if moves:
-            group = Timeline(
-                [(day, _uuid(move.get("to_group_id"))) for day, move in moves],
-                _uuid(moves[0][1].get("from_group_id")),
-            )
+            changes = [(day, potrero(_uuid(move.get("to_group_id")))) for day, move in moves]
+            current = potrero(group_id)
+            if status is AnimalStatus.ACTIVE and changes[-1][1] != current:
+                changes.append((max(today, changes[-1][0]), current))
+            group = Timeline(changes, potrero(_uuid(moves[0][1].get("from_group_id"))))
         else:
-            group = Timeline([], group_id)
+            group = Timeline([], potrero(group_id))
         histories[animal_id] = AnimalHistory(
             first=first,
             gone=gone,
@@ -339,7 +361,12 @@ async def overview(
     last_end = next_bucket(bucket_start(end, granularity), granularity) - dt.timedelta(days=1)
     counted_end = min(last_end, today)
 
-    histories, diet_names, deleted_names = await _histories(session, ranch_id, counted_end)
+    general_id = await session.scalar(
+        select(Group.id).where(Group.ranch_id == ranch_id, Group.preset == GroupPreset.GENERAL)
+    )
+    histories, diet_names, deleted_names = await _histories(
+        session, ranch_id, counted_end, today, general_id
+    )
 
     # Each animal's days split where her diet or potrero changes, and again at bucket edges: a
     # run of days with one diet and potrero adds to its bucket in one step.
