@@ -2,6 +2,7 @@
 id: track-cows-in-production-over-time
 title: Track cows in production over time
 summary: Record a daily snapshot of how many cows are lactating (and dry, sick, in withdrawal) per ranch from the daily job, so litres per cow uses the count on each day instead of today's, and show the in-production count over time next to the milk chart.
+verifiedAt: 2026-12-02
 ---
 
 # Track cows in production over time
