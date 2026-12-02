@@ -8,42 +8,49 @@ summary: "tests/test_migrations.py downgrade checks fail on local SQLite runs (s
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+Without `TEST_DATABASE_URL` (Docker down), `app/api/tests/test_migrations.py` fails on SQLite:
+`test_downgrade_base_removes_every_table` and `test_0009_downgrade_drops_the_name_index` die with
+`no such index: uq_groups_ranch_id_lower_name` on 0009's downgrade. CI runs Postgres, so it stays
+green. Workers then can't tell a real failure from this known one.
+
+**Root cause (groomed 2026-12-02):** the breakage comes from 0010, not 0009. On SQLite,
+`0010_bull_groups.py`'s `batch_alter_table("groups")` rebuilds the table from reflection
+(copy-and-move). Reflection can't see the expression index `(ranch_id, lower(name))` that 0009
+created ("Skipped unsupported reflection of expression-based index"), so the rebuild silently drops
+it. At head the SQLite schema has no case-insensitive name uniqueness, and 0009's downgrade then
+tries to drop an index that's gone. Postgres alters in place, so it's unaffected.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+A red local suite hides real regressions, and the test DB at head was quietly missing a constraint
+the app relies on (one potrero name per ranch).
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/api/migrations/versions/0010_bull_groups.py`: re-creates the index after each batch rebuild,
+  on SQLite only.
+- `app/api/tests/test_migrations.py`: regression test.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+Fix the cause, don't skip the tests: after the batch block in both `upgrade()` and `downgrade()`
+of 0010, re-create `uq_groups_ranch_id_lower_name` when the dialect is SQLite. The Postgres path is
+unchanged, so production (already at 0010) is unaffected and nothing re-runs there. A future batch
+migration on `groups` will need the same treatment; the 0010 docstring says why.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S: one migration and one test.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [x] `uv run pytest tests/test_migrations.py` passes on SQLite (no `TEST_DATABASE_URL`).
+- [x] `test_group_names_stay_unique_through_0010` fails without the fix and passes with it; it
+  checks that a case-insensitive duplicate name is refused at head and after downgrading to 0009,
+  on both backends.
+- [ ] CI (Postgres) is green.
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+`env -u TEST_DATABASE_URL uv run pytest app/api/tests/test_migrations.py` from `app/api` stays
+green. Any new `batch_alter_table("groups")` must keep the `lower(name)` index on SQLite.

@@ -230,3 +230,54 @@ async def test_0009_downgrade_drops_the_name_index(db_conn: AsyncConnection) -> 
 
     indexes = await db_conn.run_sync(lambda c: inspect(c).get_indexes("groups"))
     assert "uq_groups_ranch_id_lower_name" not in {index["name"] for index in indexes}
+
+
+CREATED_AT = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)  # SQLite has no now() for the server default
+
+
+def _new_id(db_backend: str) -> object:
+    """A fresh id SQLite can bind: it stores UUIDs as strings and can't bind uuid.UUID."""
+    new_id = uuid.uuid4()
+    return new_id if db_backend == "postgresql" else str(new_id)
+
+
+async def _insert_group(
+    db_conn: AsyncConnection, db_backend: str, ranch_id: object, name: str
+) -> None:
+    await db_conn.execute(
+        text(
+            "INSERT INTO groups (id, ranch_id, name, type, selection, created_at)"
+            " VALUES (:id, :ranch, :name, 'CUSTOM', 'MANUAL', :created_at)"
+        ),
+        {"id": _new_id(db_backend), "ranch": ranch_id, "name": name, "created_at": CREATED_AT},
+    )
+
+
+async def test_group_names_stay_unique_through_0010(
+    db_conn: AsyncConnection, db_backend: str
+) -> None:
+    """0010 rebuilds `groups` on SQLite; 0009's lower(name) index must survive it both ways."""
+    await db_conn.run_sync(_upgrade_head)
+    owner_id, ranch_id = _new_id(db_backend), _new_id(db_backend)
+    await db_conn.execute(
+        text(
+            "INSERT INTO users (id, first_name, email, created_at)"
+            " VALUES (:id, 'Ana', 'ana@example.com', :created_at)"
+        ),
+        {"id": owner_id, "created_at": CREATED_AT},
+    )
+    await db_conn.execute(
+        text(
+            "INSERT INTO ranches (id, name, owner_user_id, created_at)"
+            " VALUES (:id, 'El Roble', :owner, :created_at)"
+        ),
+        {"id": ranch_id, "owner": owner_id, "created_at": CREATED_AT},
+    )
+    await _insert_group(db_conn, db_backend, ranch_id, "Lote")
+
+    for revision in ("head", "0009"):
+        if revision == "0009":
+            await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0009"))
+        with pytest.raises(IntegrityError):
+            async with db_conn.begin_nested():
+                await _insert_group(db_conn, db_backend, ranch_id, "lOtE")
