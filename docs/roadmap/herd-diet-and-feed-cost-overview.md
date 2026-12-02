@@ -50,13 +50,32 @@ need to test screens. A later card builds the screens on this API.
   done, ask the Planner before you merge main. Don't create the table yourself.
 - **Out of scope:** screens, and a diet catalog.
 
+## Decisions made while building (2026-12-02)
+
+- **`herd_daily_counts` is not read.** The per-diet and per-potrero counts need each animal's
+  state per day anyway, so the overview rebuilds presence from the bitácora. This removes the merge
+  dependency on `track-cows-in-production-over-time` (spec said "reads"; nothing else depended on it).
+- **Diet changes also come from ILLNESS and ACCIDENT** (`payload.diet_change`), as the profile's diet
+  history already reads them. Potrero moves likewise come from GROUP_CHANGE and `payload.group_change`.
+- **Animals, not only cows:** every animal on the ranch that day counts (feed is for every mouth).
+  An animal is on the ranch from her first record (ALTA or an earlier back-dated event) until her
+  removal day, which no longer counts. Days before registration are unknown and not counted.
+- **Potrero as of a day:** last move on or before it, else the first move's `from_group_id`. An
+  animal never moved uses her current group and is counted in `avg_animals_group_from_current`.
+- **Averages** are per counted day (days of the bucket up to today), so counts can be fractional.
+  Animals with no diet, no cost or no kg are counted separately.
+- **Cost per litre** = feed cost on days with a milk log ÷ those litres; null without milk.
+  Herd-wide litres come from the herd log; with `group_id` they come from the per-cow logs of the
+  potrero's animals that day (`liters_source`). Another ranch's `group_id` is a 404.
+- Defaults: `granularity=WEEK`, `end=today`, `start=end − 12 weeks`; ranges capped as `/milk/summary`.
+
 ## Effort
 
 S–M: one aggregate service and one endpoint, with thorough tests.
 
 ## Acceptance
 
-- [ ] The overview returns diets in use with cow counts per bucket, with free-text variants of one diet merged (test).
-- [ ] Daily feed cost, daily kg, litres and cost per litre are correct on a hand-built fixture, including cows with no cost and buckets with no milk log.
-- [ ] The potrero breakdown and the `group_id` filter work, and permission and ranch scoping are tested.
+- [x] The overview returns diets in use with cow counts per bucket, with free-text variants of one diet merged (test).
+- [x] Daily feed cost, daily kg, litres and cost per litre are correct on a hand-built fixture, including cows with no cost and buckets with no milk log.
+- [x] The potrero breakdown and the `group_id` filter work, and permission and ranch scoping are tested.
 - [ ] CI is green.

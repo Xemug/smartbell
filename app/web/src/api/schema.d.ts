@@ -706,6 +706,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/diet/overview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Overview
+     * @description History ending `end` (today by default), from `start` (twelve weeks before by default).
+     *     `group_id` narrows it to one potrero; another ranch's potrero is a 404.
+     */
+    get: operations['overview_api_diet_overview_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me': {
     parameters: {
       query?: never;
@@ -1460,6 +1481,47 @@ export interface components {
       | 'DESTETADO'
       | 'NOVILLO'
       | 'TORO';
+    /** DietBucket */
+    DietBucket: {
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Days Counted */
+      days_counted: number;
+      /** Avg Animals */
+      avg_animals: string | null;
+      /** Avg Animals Without Diet */
+      avg_animals_without_diet: string | null;
+      /** Avg Animals Without Cost */
+      avg_animals_without_cost: string | null;
+      /** Avg Animals Without Kg */
+      avg_animals_without_kg: string | null;
+      /** Avg Animals Group From Current */
+      avg_animals_group_from_current: string | null;
+      /** Avg Daily Cost */
+      avg_daily_cost: string | null;
+      /** Avg Daily Kg */
+      avg_daily_kg: string | null;
+      /** Total Liters */
+      total_liters: string;
+      /** Days With Milk */
+      days_with_milk: number;
+      /** Avg Daily Liters */
+      avg_daily_liters: string | null;
+      /** Cost Per Liter */
+      cost_per_liter: string | null;
+      /** Diets */
+      diets: components['schemas']['DietInUse'][];
+      /** Potreros */
+      potreros: components['schemas']['PotreroFeed'][];
+    };
     /** DietChangeDetails */
     DietChangeDetails: {
       reason: components['schemas']['DietChangeReason'];
@@ -1494,6 +1556,42 @@ export interface components {
      * @enum {string}
      */
     DietChangeReason: 'ETAPA_REPRODUCTIVA' | 'ENFERMEDAD' | 'TRATAMIENTO' | 'OTRA';
+    /** DietInUse */
+    DietInUse: {
+      /** Diet */
+      diet: string;
+      /** Diet Type */
+      diet_type: string | null;
+      /** Avg Animals */
+      avg_animals: string;
+      /** Avg Daily Cost */
+      avg_daily_cost: string;
+      /** Avg Daily Kg */
+      avg_daily_kg: string;
+      /** Avg Animals Without Cost */
+      avg_animals_without_cost: string;
+      /** Avg Animals Without Kg */
+      avg_animals_without_kg: string;
+    };
+    /** DietOverview */
+    DietOverview: {
+      granularity: components['schemas']['MilkGranularity'];
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Group Id */
+      group_id: string | null;
+      liters_source: components['schemas']['LitersSource'];
+      /** Buckets */
+      buckets: components['schemas']['DietBucket'][];
+    };
     /**
      * DrugPresentation
      * @enum {string}
@@ -2022,6 +2120,11 @@ export interface components {
       liters_per_cow: string | null;
     };
     /**
+     * LitersSource
+     * @enum {string}
+     */
+    LitersSource: 'HERD_LOG' | 'COW_LOGS';
+    /**
      * MedicalTreatmentKind
      * @enum {string}
      */
@@ -2195,6 +2298,23 @@ export interface components {
       latitude: number;
       /** Longitude */
       longitude: number;
+    };
+    /** PotreroFeed */
+    PotreroFeed: {
+      /** Group Id */
+      group_id: string | null;
+      /** Name */
+      name: string | null;
+      /** Avg Animals */
+      avg_animals: string;
+      /** Avg Daily Cost */
+      avg_daily_cost: string;
+      /** Avg Daily Kg */
+      avg_daily_kg: string;
+      /** Avg Animals Without Diet */
+      avg_animals_without_diet: string;
+      /** Avg Animals Without Cost */
+      avg_animals_without_cost: string;
     };
     /**
      * PregnancyCheckMethod
@@ -4286,6 +4406,42 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MilkSummary'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  overview_api_diet_overview_get: {
+    parameters: {
+      query?: {
+        granularity?: components['schemas']['MilkGranularity'];
+        start?: string | null;
+        end?: string | null;
+        group_id?: string | null;
+      };
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DietOverview'];
         };
       };
       /** @description Validation Error */
