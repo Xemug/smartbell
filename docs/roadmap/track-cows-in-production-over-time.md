@@ -63,9 +63,13 @@ test anything on screen; the chart lands in `milk-screens`.
   today's count.
 - **`GET /api/herd/counts`** returns per bucket `days_recorded`, `average` (each count averaged
   over recorded days, null when none) and `last_date` / `last` (the last recorded day's counts).
+- **End-of-day rows, corrected nightly:** a day's row is its state at the end of that day. The
+  daily job writes today's row, then re-folds the last 35 days from the events and overwrites
+  them, so back-dated events and anything recorded after 05:00 are picked up. Readers count
+  *today* live from the projection, not from the morning's row. Older days are not re-folded.
 - **Backfill** (`python -m smartbell.jobs.backfill_herd_counts`) replays each animal's events with
   the repro engine up to each day. It never overwrites an existing row. It leaves a day empty when
-  any animal born by then was registered after it, uses today's bull availability, skips
+  any female (or male old enough to be a bull) born by then was registered after it, uses today's bull availability, skips
   registration errors, and starts at the ranch's first registration. Limits are in the module
   docstring.
 

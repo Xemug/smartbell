@@ -7,8 +7,9 @@ yesterday (or `--end`) that has no row yet gets one: each animal's events are fo
 day by the same repro engine the daily job runs, so calvings start lactations, dry-off dates end
 them, treatments open withdrawals and removals take animals off the herd.
 
-It is safe to run again: a day that already has a row keeps it, so a second run writes nothing,
-and the daily job's own rows are never replaced by a reconstruction.
+It is safe to run again: a day that already has a row keeps it, so a second run writes nothing.
+(The daily job itself re-folds the last 35 days every night, the same way, to pick up events
+entered late; older days keep what was written.)
 
 Limits: what it can't know it leaves empty rather than guess.
 - A day is left empty when any animal already born that day was registered after it. Before her

@@ -333,8 +333,8 @@ async def test_litres_per_cow_divide_by_each_periods_lactating_count(
     await herd_log(tenant_api, owner, dt.date(2026, 11, 2), "100")
     await put_row(tenant_db, owner.ranch_id, dt.date(2026, 11, 2), lactating=5)
     await herd_log(tenant_api, owner, dt.date(2026, 11, 3), "100")
-    await herd_log(tenant_api, owner, TODAY, "120")
-    await put_row(tenant_db, owner.ranch_id, TODAY, lactating=3)
+    await herd_log(tenant_api, owner, dt.date(2026, 11, 19), "120")
+    await put_row(tenant_db, owner.ranch_id, dt.date(2026, 11, 19), lactating=3)
 
     monthly = await summary(
         tenant_api, owner, granularity="MONTH", start="2026-10-01", end="2026-11-20"
@@ -344,13 +344,13 @@ async def test_litres_per_cow_divide_by_each_periods_lactating_count(
     october, november = monthly["buckets"]
     assert (october["avg_lactating_cows"], october["lactating_fallback_days"]) == ("10.00", 0)
     assert october["avg_liters_per_cow"] == "20.00"  # 200 L a day ÷ 10 cows, not ÷ 4.
-    # Nov 2 (5 cows), Nov 3 (no count: today's 4) and Nov 20 (3): 4 cows on average.
+    # Nov 2 (5 cows), Nov 3 (no count: today's 4) and Nov 19 (3): 4 cows on average.
     assert (november["avg_lactating_cows"], november["lactating_fallback_days"]) == ("4.00", 1)
     assert november["avg_daily_liters"] == "106.67"
     assert november["avg_liters_per_cow"] == "26.67"
     # The KPI tile divides the latest day by that day's count.
     assert monthly["latest"] == {
-        "date": "2026-11-20",
+        "date": "2026-11-19",
         "total_liters": "120.00",
         "liters_per_cow": "40.00",
         "lactating_cows": 3,
@@ -426,8 +426,9 @@ async def test_counts_come_in_the_milk_summarys_buckets(
         assert body["buckets"][1]["last"] is None
     if granularity == "MONTH":
         november = by_start["2026-11-01"]
-        assert november["days_recorded"] == 3
-        assert november["average"]["lactating"] == "5.67"
+        # Three recorded days plus today, counted live (no cows registered here).
+        assert november["days_recorded"] == 4
+        assert november["average"]["lactating"] == "4.25"
 
 
 async def test_counts_default_to_the_last_week_and_refuse_bad_ranges(
@@ -478,14 +479,14 @@ async def test_counts_stay_in_their_ranch(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:
     neighbour = await sign_up(tenant_api, "neighbour")
-    await put_row(tenant_db, owner.ranch_id, TODAY, lactating=12)
+    await put_row(tenant_db, owner.ranch_id, TODAY - dt.timedelta(days=1), lactating=12)
 
     mine = await counts(tenant_api, owner.headers())
     theirs = await counts(tenant_api, neighbour.headers())
     probing = await counts(tenant_api, neighbour.headers(owner.ranch_id))
 
-    assert mine.json()["buckets"][-1]["last"]["lactating"] == 12
-    assert all(b["days_recorded"] == 0 for b in theirs.json()["buckets"])
+    assert mine.json()["buckets"][-2]["last"]["lactating"] == 12
+    assert all(b["last"] is None or b["last"]["lactating"] == 0 for b in theirs.json()["buckets"])
     assert probing.status_code in (403, 404)
 
 
@@ -503,3 +504,62 @@ async def test_deleting_a_ranch_takes_its_counts(
 def test_herd_counts_values_cover_every_column() -> None:
     assert tuple(HerdCounts().values()) == herd_counts.COUNT_NAMES
     assert set(herd_counts.COUNT_NAMES) <= set(HerdDailyCount.__table__.columns.keys())
+
+
+# --- Corrections: late events, today, late calves ------------------------------------------------
+
+
+async def test_the_job_corrects_past_days_after_a_back_dated_event(
+    tenant_app: FastAPI, tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    on(tenant_app, day(1))
+    heifer = await pregnant(tenant_api, owner, "Primeriza", HEIFER_SERVED, birth_date="2024-12-01")
+    for n in range(1, 13):
+        await run_ranch(tenant_db, owner.ranch_id, day(n))
+        await tenant_db.commit()
+    assert (await rows_of(tenant_db, owner.ranch_id))[FIRST_CALVING].lactating == 0
+
+    # On day 12 the calving of day 10 is entered; the next morning's job corrects days 10-11.
+    on(tenant_app, day(12))
+    await event(
+        tenant_api, owner, heifer, FIRST_CALVING, {"type": "CALVING", "calf_registered": False}
+    )
+    await run_ranch(tenant_db, owner.ranch_id, day(13))
+    await tenant_db.commit()
+
+    recorded = await rows_of(tenant_db, owner.ranch_id)
+    assert [recorded[day(n)].lactating for n in range(8, 14)] == [0, 0, 1, 1, 1, 1]
+    assert recorded[day(9)].heifers == 1 and recorded[day(10)].heifers == 0
+
+
+async def test_today_is_counted_live(
+    tenant_app: FastAPI, tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    on(tenant_app, TODAY)
+    await cow(tenant_api, owner, "A")
+    await put_row(tenant_db, owner.ranch_id, TODAY, lactating=9)  # The morning's snapshot.
+    await herd_log(tenant_api, owner, TODAY, "30")
+
+    milk = await summary(tenant_api, owner)
+    herd = (await counts(tenant_api, owner.headers())).json()
+
+    # One cow lactating now, whatever the snapshot said.
+    assert milk["latest"]["lactating_cows"] == 1
+    assert milk["latest"]["liters_per_cow"] == "30.00"
+    assert milk["buckets"][-1]["avg_lactating_cows"] == "1.00"
+    assert herd["buckets"][-1]["last"]["lactating"] == 1
+
+
+async def test_a_calf_registered_late_does_not_empty_the_days_before(
+    tenant_app: FastAPI, tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    on(tenant_app, day(1))
+    await cow(tenant_api, owner, "A")
+    on(tenant_app, day(5))
+    await animal(tenant_api, owner, "Becerro", sex="MACHO", birth_date=day(2).isoformat())
+
+    result = await herd_counts.backfill(tenant_db, owner.ranch_id, day(6))
+    await tenant_db.commit()
+
+    assert (result.written, result.unknown) == (5, 0)
+    assert all(c.lactating == 1 for c in (await rows_of(tenant_db, owner.ranch_id)).values())

@@ -27,8 +27,9 @@ COUNT_COLUMNS = (
 
 
 class HerdDailyCount(Base):
-    """One row per ranch per day. The daily job overwrites today's; the backfill never
-    overwrites a row that exists."""
+    """One row per ranch per day: the herd at the end of that day. The daily job writes today's
+    from the projection and re-folds the last weeks from the events (overwriting them); the
+    backfill only fills days that have no row. Today itself is read live, not from here."""
 
     __tablename__ = "herd_daily_counts"
     __table_args__ = (

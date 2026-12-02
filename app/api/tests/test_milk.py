@@ -441,7 +441,7 @@ async def test_summary_defaults_to_last_week_by_day_with_the_kpi(
         "total_liters": "600.00",
         "liters_per_cow": "300.00",
         "lactating_cows": 2,
-        "lactating_fallback": True,  # No daily count yet: today's lactating cows.
+        "lactating_fallback": False,  # Today is counted live.
     }
 
 

@@ -1,7 +1,8 @@
 """How many cows are in production, day by day (`track-cows-in-production-over-time`).
 
 The animals table holds only today's projection, so the daily job writes one `herd_daily_counts`
-row per ranch per day (`record_day`). Milk summaries divide a day's litres by that day's
+row per ranch per day (`record_day`) and re-folds the last weeks from the events
+(`refresh_recent`). Milk summaries divide a day's litres by that day's
 `lactating`, `/herd/counts` returns the counts in the milk screens' buckets, and the backfill
 (`backfill`) rebuilds past days from the events where they allow it.
 
@@ -34,6 +35,7 @@ from smartbell.enums import (
     LactationState,
     MilkGranularity,
     RemovalReason,
+    Sex,
 )
 from smartbell.models import Animal, Event, HerdDailyCount, RanchSettings, derive_kind
 from smartbell.services.animals import RANCH_TIMEZONE
@@ -41,6 +43,8 @@ from smartbell.services.milk import bucket_start, check_range, dialect_insert, n
 from smartbell.services.projection import animal_facts, event_fact, repro_settings
 
 AVG = Decimal("0.01")
+# How many past days the daily job re-folds each night, to pick up events entered late.
+RECENT_DAYS = 35
 
 
 @dataclass(frozen=True)
@@ -127,10 +131,12 @@ async def buckets(
     granularity: MilkGranularity,
     start: dt.date,
     end: dt.date,
+    today: dt.date | None = None,
 ) -> list[CountBucket]:
     """The counts in the same calendar buckets as `/milk/summary`: whole periods, the first and
     last possibly reaching outside the range, every bucket present. Days without a row are left
-    out of the averages, never filled in."""
+    out of the averages, never filled in. Today (when given and in range) is counted live from
+    the projection, so it includes what was recorded after the morning's snapshot."""
     check_range(start, end, granularity)
     first = bucket_start(start, granularity)
     last_end = next_bucket(bucket_start(end, granularity), granularity) - dt.timedelta(days=1)
@@ -141,9 +147,14 @@ async def buckets(
             .order_by(HerdDailyCount.day)
         )
     ).all()
-    by_bucket: dict[dt.date, list[HerdDailyCount]] = defaultdict(list)
-    for row in rows:
-        by_bucket[bucket_start(row.day, granularity)].append(row)
+    by_day = {
+        row.day: HerdCounts(**{name: getattr(row, name) for name in COUNT_NAMES}) for row in rows
+    }
+    if today is not None and first <= today <= last_end:
+        by_day[today] = await count_day(session, ranch_id, today)
+    by_bucket: dict[dt.date, list[tuple[dt.date, HerdCounts]]] = defaultdict(list)
+    for day in sorted(by_day):
+        by_bucket[bucket_start(day, granularity)].append((day, by_day[day]))
 
     result: list[CountBucket] = []
     cursor = first
@@ -154,17 +165,19 @@ async def buckets(
         last = None
         if days:
             averages = {
-                name: (Decimal(sum(getattr(row, name) for row in days)) / len(days)).quantize(AVG)
+                name: (
+                    Decimal(sum(getattr(counts, name) for _, counts in days)) / len(days)
+                ).quantize(AVG)
                 for name in COUNT_NAMES
             }
-            last = HerdCounts(*(getattr(days[-1], name) for name in COUNT_NAMES))
+            last = days[-1][1]
         result.append(
             CountBucket(
                 start=cursor,
                 end=following - dt.timedelta(days=1),
                 days_recorded=len(days),
                 averages=averages,
-                last_day=days[-1].day if days else None,
+                last_day=days[-1][0] if days else None,
                 last=last,
             )
         )
@@ -206,8 +219,12 @@ def history_of(animal: Animal, events: Iterable[Event]) -> AnimalHistory | None:
     return AnimalHistory(animal, facts, registered_on, removed_on)
 
 
+def _kind(animal: Animal, projection: Projection) -> AnimalKind:
+    return derive_kind(animal.sex, projection.development_stage, has_calved=projection.has_calved)
+
+
 def _tally(counts: dict[str, int], animal: Animal, projection: Projection, day: dt.date) -> None:
-    kind = derive_kind(animal.sex, projection.development_stage, has_calved=projection.has_calved)
+    kind = _kind(animal, projection)
     if kind is AnimalKind.VACA:
         counts["active_cows"] += 1
         if projection.lactation_state is LactationState.LACTANDO:
@@ -228,19 +245,24 @@ def _tally(counts: dict[str, int], animal: Animal, projection: Projection, day: 
 def rebuild_day(
     herd: Sequence[AnimalHistory], settings: ReproSettings, day: dt.date
 ) -> HerdCounts | None:
-    """The counts on a past `day`, folding each animal's events up to it. None when the day can't
-    be known: an animal already born that day was registered after it, so where it was and what
-    state it was in are unknown (it may have been bought, or its declared state may be newer)."""
+    """The counts at the end of a past `day`, folding each animal's events dated up to it (an
+    animal removed that day no longer counts). None when the day can't be known: a female, or a
+    male old enough to be a bull, already born that day was registered after it, so where she was
+    and what state she was in are unknown (she may have been bought, or her declared state may be
+    newer). A calf or steer registered late can't change any count, so he doesn't block the day."""
     counts = dict.fromkeys(COUNT_NAMES, 0)
     for entry in herd:
         animal = entry.animal
         if animal.birth_date > day:
             continue  # Not born yet.
-        if entry.registered_on > day:
-            return None
         if entry.removed_on is not None and entry.removed_on <= day:
             continue
         projection = project(animal_facts(animal), entry.events, settings, day)
+        if entry.registered_on > day:
+            # Unknown, unless it couldn't have counted anyway: a calf or steer.
+            if animal.sex is Sex.HEMBRA or _kind(animal, projection) is AnimalKind.TORO:
+                return None
+            continue
         if projection.removed:
             continue
         _tally(counts, animal, projection, day)
@@ -257,16 +279,9 @@ class BackfillResult:
     unknown: int  # Days left empty: see `rebuild_day`.
 
 
-async def backfill(
-    session: AsyncSession,
-    ranch_id: uuid.UUID,
-    today: dt.date,
-    start: dt.date | None = None,
-    end: dt.date | None = None,
-) -> BackfillResult:
-    """Rebuild the ranch's past days, from its first registration (or `start`) to yesterday (or
-    `end`). A day that already has a row keeps it, so running it twice writes nothing the second
-    time, and the daily job's rows are never replaced by a reconstruction. The caller commits."""
+async def _load_herd(
+    session: AsyncSession, ranch_id: uuid.UUID
+) -> tuple[ReproSettings, list[AnimalHistory]]:
     settings = repro_settings(await session.get_one(RanchSettings, ranch_id))
     animals = list(await session.scalars(select(Animal).where(Animal.ranch_id == ranch_id)))
     events: dict[uuid.UUID, list[Event]] = defaultdict(list)
@@ -277,6 +292,47 @@ async def backfill(
         for animal in animals
         if (entry := history_of(animal, events.get(animal.id, []))) is not None
     ]
+    return settings, herd
+
+
+def _row(ranch_id: uuid.UUID, day: dt.date, counts: HerdCounts) -> dict[str, object]:
+    return {"id": uuid.uuid4(), "ranch_id": ranch_id, "day": day, **counts.values()}
+
+
+async def refresh_recent(
+    session: AsyncSession, ranch_id: uuid.UUID, today: dt.date, days: int = RECENT_DAYS
+) -> int:
+    """Re-fold the last `days` days before today from the events and overwrite their rows, so an
+    event entered late (back-dating is allowed) or after the morning's snapshot corrects them. A
+    day that can't be rebuilt (see `rebuild_day`) keeps its row. Returns the rows written. The
+    daily job calls it; the caller commits."""
+    settings, herd = await _load_herd(session, ranch_id)
+    rows = []
+    for back in range(days, 0, -1):
+        day = today - dt.timedelta(days=back)
+        counts = rebuild_day(herd, settings, day)
+        if counts is not None and any(entry.registered_on <= day for entry in herd):
+            rows.append(_row(ranch_id, day, counts))
+    if rows:
+        statement = dialect_insert(session, HerdDailyCount).values(rows)
+        excluded = {name: getattr(statement.excluded, name) for name in COUNT_NAMES}
+        await session.execute(
+            statement.on_conflict_do_update(index_elements=["ranch_id", "day"], set_=excluded)
+        )
+    return len(rows)
+
+
+async def backfill(
+    session: AsyncSession,
+    ranch_id: uuid.UUID,
+    today: dt.date,
+    start: dt.date | None = None,
+    end: dt.date | None = None,
+) -> BackfillResult:
+    """Rebuild the ranch's past days, from its first registration (or `start`) to yesterday (or
+    `end`). A day that already has a row keeps it, so running it twice writes nothing the second
+    time. The caller commits."""
+    settings, herd = await _load_herd(session, ranch_id)
 
     yesterday = today - dt.timedelta(days=1)
     floor = min((entry.registered_on for entry in herd), default=None)
@@ -303,9 +359,7 @@ async def backfill(
             if counts is None:
                 unknown += 1
             else:
-                rows.append(
-                    {"id": uuid.uuid4(), "ranch_id": ranch_id, "day": day, **counts.values()}
-                )
+                rows.append(_row(ranch_id, day, counts))
         day += dt.timedelta(days=1)
     for chunk in range(0, len(rows), 500):
         statement = dialect_insert(session, HerdDailyCount).values(rows[chunk : chunk + 500])

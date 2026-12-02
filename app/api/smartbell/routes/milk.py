@@ -187,7 +187,7 @@ async def summary(
         milk.check_dates(start=start, end=end)
         end = end or today
         start = start or end - dt.timedelta(days=6)
-        result = await milk.summary(session, ctx.ranch_id, granularity, start, end)
+        result = await milk.summary(session, ctx.ranch_id, granularity, start, end, today)
     except FieldError as error:
         raise _field_error(error) from error
     latest = (

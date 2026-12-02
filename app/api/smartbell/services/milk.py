@@ -18,6 +18,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import (
+    AnimalKind,
     AnimalStatus,
     LactationState,
     MilkDestination,
@@ -356,7 +357,7 @@ async def lactating_cows(session: AsyncSession, ranch_id: uuid.UUID) -> int:
         .where(
             Animal.ranch_id == ranch_id,
             Animal.status == AnimalStatus.ACTIVE,
-            Animal.sex == Sex.HEMBRA,
+            Animal.kind == AnimalKind.VACA,  # The same rule as the daily herd counts.
             Animal.lactation_state == LactationState.LACTANDO,
         )
     )
@@ -412,6 +413,7 @@ async def summary(
     granularity: MilkGranularity,
     start: dt.date,
     end: dt.date,
+    today: dt.date | None = None,
 ) -> Summary:
     """Production history in buckets covering `start`..`end`, plus the latest day's KPI.
 
@@ -442,6 +444,8 @@ async def summary(
     ).all()
 
     recorded = await lactating_by_day(session, ranch_id, first, last_end)
+    if today is not None:
+        recorded[today] = cows  # Today is counted live, after the morning's snapshot.
 
     herd_by_bucket: dict[dt.date, list[Decimal]] = defaultdict(list)
     cows_by_bucket: dict[dt.date, list[int | None]] = defaultdict(list)
@@ -500,8 +504,12 @@ async def summary(
     )
     latest_cows = None
     if latest is not None:
-        latest_cows = (await lactating_by_day(session, ranch_id, latest.date, latest.date)).get(
-            latest.date
+        latest_cows = (
+            cows
+            if latest.date == today
+            else (await lactating_by_day(session, ranch_id, latest.date, latest.date)).get(
+                latest.date
+            )
         )
     latest_fallback = latest is not None and latest_cows is None
     if latest is not None and latest_cows is None:

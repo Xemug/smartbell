@@ -40,7 +40,7 @@ async def counts(
         milk.check_dates(start=start, end=end)
         end = end or today
         start = start or end - dt.timedelta(days=6)
-        result = await herd_counts.buckets(session, ctx.ranch_id, granularity, start, end)
+        result = await herd_counts.buckets(session, ctx.ranch_id, granularity, start, end, today)
     except FieldError as error:
         raise HTTPException(
             error.status, detail=[{"loc": list(error.loc), "type": error.code, "msg": error.msg}]

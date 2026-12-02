@@ -11,7 +11,9 @@ Every ranch, once a day at 05:00 ranch time:
 4. re-apply every AUTO group's rule (`groups.reevaluate_ranch`): cows age and calve without
    anyone editing them, so membership follows the projection just written;
 5. record the day's herd counts (`herd_counts.record_day`): cows lactating, dry, sick and in
-   withdrawal, heifers and bulls, from the projection just written. An upsert per ranch and day.
+   withdrawal, heifers and bulls, from the projection just written; then re-fold the last weeks
+   from the events (`herd_counts.refresh_recent`), so a day's row ends up as its end-of-day
+   state, including events entered late. Upserts per ranch and day.
 
 Every step is idempotent, so a second run on the same day changes nothing, and a ranch that
 fails is logged and skipped without stopping the others.
@@ -91,6 +93,7 @@ async def run_ranch(session: AsyncSession, ranch_id: uuid.UUID, today: dt.date) 
     regrouped = await groups.reevaluate_ranch(session, ranch_id, today)
     await session.flush()  # The counts read the projection back with SQL.
     await herd_counts.record_day(session, ranch_id, today)
+    await herd_counts.refresh_recent(session, ranch_id, today)
     return RanchRun(
         ranch_id=ranch_id,
         today=today,
