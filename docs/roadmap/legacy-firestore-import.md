@@ -62,6 +62,13 @@ uv run python -m smartbell.legacy_firestore import /secure/dir --dry-run
 uv run python -m smartbell.legacy_firestore import /secure/dir [--revenuecat]
 ```
 
+After a real import, run `uv run python -m smartbell.jobs.backfill_herd_counts` (from #55) so the
+past daily cow counts get filled.
+
+- **Migration number:** this branch's migration is `0011_legacy_import` while main ends at 0010.
+  Once #55 (`0011` herd_daily_counts) and tasks-engine (`0012`) land, it becomes
+  `0013_legacy_import` with `down_revision = "0012"` when main is merged in (planner, 2026-12-02).
+
 - `read` is the only step that talks to Firebase. It calls only `collection().stream()` and
   `collection_group().stream()` with application default credentials, so it needs a read-only
   identity (`roles/datastore.viewer`). It creates nothing in the cloud. The folder holds emails and
