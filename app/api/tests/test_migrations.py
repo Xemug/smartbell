@@ -275,9 +275,12 @@ async def test_group_names_stay_unique_through_0010(
     )
     await _insert_group(db_conn, db_backend, ranch_id, "Lote")
 
-    for revision in ("head", "0009"):
-        if revision == "0009":
-            await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0009"))
-        with pytest.raises(IntegrityError):
-            async with db_conn.begin_nested():
-                await _insert_group(db_conn, db_backend, ranch_id, "lOtE")
+    with pytest.raises(IntegrityError):  # at head
+        async with db_conn.begin_nested():
+            await _insert_group(db_conn, db_backend, ranch_id, "lOtE")
+
+    await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0009"))
+
+    with pytest.raises(IntegrityError):  # after 0010's downgrade rebuilt the table again
+        async with db_conn.begin_nested():
+            await _insert_group(db_conn, db_backend, ranch_id, "lOtE")

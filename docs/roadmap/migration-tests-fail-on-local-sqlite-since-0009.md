@@ -52,5 +52,5 @@ S: one migration and one test.
 
 ## Verify
 
-`env -u TEST_DATABASE_URL uv run pytest app/api/tests/test_migrations.py` from `app/api` stays
+`env -u TEST_DATABASE_URL uv run pytest tests/test_migrations.py` from `app/api` stays
 green. Any new `batch_alter_table("groups")` must keep the `lower(name)` index on SQLite.
