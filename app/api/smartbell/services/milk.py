@@ -25,7 +25,7 @@ from smartbell.enums import (
     MilkWarning,
     Sex,
 )
-from smartbell.models import Animal, MilkCowLog, MilkHerdLog
+from smartbell.models import Animal, HerdDailyCount, MilkCowLog, MilkHerdLog
 from smartbell.services.animals import AnimalNotFound, AnimalRemoved, FieldError, get_animal
 
 CENTS = Decimal("0.01")
@@ -52,7 +52,7 @@ def _log_date(day: dt.date | None, today: dt.date) -> dt.date:
     return day
 
 
-def _insert(session: AsyncSession, model: type[Any]) -> Any:
+def dialect_insert(session: AsyncSession, model: type[Any]) -> Any:
     """The dialect's INSERT, which has `on_conflict_do_update` on both PostgreSQL and SQLite."""
     dialect = session.get_bind().dialect.name
     return (postgresql.insert if dialect == "postgresql" else sqlite.insert)(model)
@@ -75,7 +75,7 @@ async def put_herd_log(
 ) -> MilkHerdLog:
     """Logs the herd's total for a day, overwriting that day's log if there is one."""
     day = _log_date(day, today)
-    statement = _insert(session, MilkHerdLog).values(
+    statement = dialect_insert(session, MilkHerdLog).values(
         id=uuid.uuid4(), ranch_id=ranch_id, date=day, total_liters=total_liters, entered_by=user_id
     )
     statement = statement.on_conflict_do_update(
@@ -206,7 +206,7 @@ async def put_cow_logs(
         )
     )
     # An upsert too, as a backstop to the lock above.
-    statement = _insert(session, MilkCowLog).values(
+    statement = dialect_insert(session, MilkCowLog).values(
         [
             {
                 "id": uuid.uuid4(),
@@ -363,7 +363,19 @@ async def lactating_cows(session: AsyncSession, ranch_id: uuid.UUID) -> int:
     return count or 0
 
 
-def per_cow(liters: Decimal, cows: int) -> Decimal | None:
+async def lactating_by_day(
+    session: AsyncSession, ranch_id: uuid.UUID, first: dt.date, last: dt.date
+) -> dict[dt.date, int]:
+    """The recorded `lactating` of each day between two days (inclusive) that has a record."""
+    rows = await session.execute(
+        select(HerdDailyCount.day, HerdDailyCount.lactating).where(
+            HerdDailyCount.ranch_id == ranch_id, HerdDailyCount.day.between(first, last)
+        )
+    )
+    return {day: lactating for day, lactating in rows}
+
+
+def per_cow(liters: Decimal, cows: int | Decimal) -> Decimal | None:
     return _round(liters / cows) if cows else None
 
 
@@ -376,6 +388,10 @@ class BucketTotals:
     avg_daily_liters: Decimal | None
     avg_liters_per_cow: Decimal | None
     by_destination: dict[MilkDestination, Decimal]
+    # The cows the per-cow value divides by: the recorded `lactating` averaged over the logged
+    # days, today's count standing in for the days with no record (`lactating_fallback_days`).
+    avg_lactating_cows: Decimal | None = None
+    lactating_fallback_days: int = 0
 
 
 @dataclass(frozen=True)
@@ -384,6 +400,10 @@ class Summary:
     latest: MilkHerdLog | None
     latest_per_cow: Decimal | None
     buckets: list[BucketTotals]
+    # The cows the latest day's per-cow value divides by, and whether that was today's count
+    # because the day has no record.
+    latest_lactating_cows: int | None = None
+    latest_lactating_fallback: bool = False
 
 
 async def summary(
@@ -397,7 +417,9 @@ async def summary(
 
     Buckets are whole calendar periods (a Monday-start week, a month…), so the first and last may
     reach outside the range; every bucket in between is present, empty ones with zeros. Litres
-    per cow divide by the cows lactating today: the projection keeps no history of that count.
+    per cow divide the average daily litres by the cows lactating on the logged days, as the daily
+    job recorded them in `herd_daily_counts`; a logged day with no record counts today's lactating
+    cows instead, and the bucket says how many days did.
     """
     check_range(start, end, granularity)
     cows = await lactating_cows(session, ranch_id)
@@ -419,9 +441,13 @@ async def summary(
         )
     ).all()
 
+    recorded = await lactating_by_day(session, ranch_id, first, last_end)
+
     herd_by_bucket: dict[dt.date, list[Decimal]] = defaultdict(list)
+    cows_by_bucket: dict[dt.date, list[int | None]] = defaultdict(list)
     for day, liters in herd:
         herd_by_bucket[bucket_start(day, granularity)].append(Decimal(liters))
+        cows_by_bucket[bucket_start(day, granularity)].append(recorded.get(day))
     destinations: dict[dt.date, dict[MilkDestination, Decimal]] = defaultdict(
         lambda: {destination: Decimal(0) for destination in MilkDestination}
     )
@@ -437,6 +463,13 @@ async def summary(
         days = herd_by_bucket.get(cursor, [])
         total = sum(days, Decimal(0))
         average = total / len(days) if days else None
+        day_cows = cows_by_bucket.get(cursor, [])
+        fallback_days = sum(1 for count in day_cows if count is None)
+        avg_cows = (
+            Decimal(sum(cows if count is None else count for count in day_cows)) / len(day_cows)
+            if day_cows
+            else None
+        )
         buckets.append(
             BucketTotals(
                 start=cursor,
@@ -444,11 +477,17 @@ async def summary(
                 total_liters=_round(total),
                 days_logged=len(days),
                 avg_daily_liters=_round(average) if average is not None else None,
-                avg_liters_per_cow=per_cow(average, cows) if average is not None else None,
+                avg_liters_per_cow=(
+                    per_cow(average, avg_cows)
+                    if average is not None and avg_cows is not None
+                    else None
+                ),
                 by_destination={
                     destination: _round(liters)
                     for destination, liters in destinations[cursor].items()
                 },
+                avg_lactating_cows=_round(avg_cows) if avg_cows is not None else None,
+                lactating_fallback_days=fallback_days,
             )
         )
         cursor = following
@@ -459,9 +498,23 @@ async def summary(
         .order_by(MilkHerdLog.date.desc())
         .limit(1)
     )
+    latest_cows = None
+    if latest is not None:
+        latest_cows = (await lactating_by_day(session, ranch_id, latest.date, latest.date)).get(
+            latest.date
+        )
+    latest_fallback = latest is not None and latest_cows is None
+    if latest is not None and latest_cows is None:
+        latest_cows = cows
     return Summary(
         lactating_cows=cows,
         latest=latest,
-        latest_per_cow=per_cow(latest.total_liters, cows) if latest is not None else None,
+        latest_per_cow=(
+            per_cow(latest.total_liters, latest_cows)
+            if latest is not None and latest_cows is not None
+            else None
+        ),
         buckets=buckets,
+        latest_lactating_cows=latest_cows,
+        latest_lactating_fallback=latest_fallback,
     )
