@@ -33,7 +33,7 @@ MAX_RANGE_DAYS = 366 * 2
 
 def _invalid(field: str, code: str, msg: str) -> HTTPException:
     return HTTPException(
-        status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
         detail=[{"loc": ["query", field], "type": code, "msg": msg}],
     )
 
