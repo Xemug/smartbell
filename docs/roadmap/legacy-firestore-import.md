@@ -18,7 +18,7 @@ It lets the new app ship as an update under the same bundle id, without data los
 
 ## What it touches
 
-`app/api/alembic/legacy_firestore/*` (read-only Firestore reader, mappers, dry-run report).
+`app/api/smartbell/legacy_firestore/*` (read-only Firestore reader, mappers, potrero naming, dry-run report), migration `0011` (`legacy_import_map`, `milk_prices`, `animals.legacy_siniiga`, `ranches.has_siniiga_numbers`). The spec first said `app/api/alembic/…`; the repo's Alembic folder is `migrations/` and holds schema changes only, so the import is a package of the API.
 
 **Figma:** n/a (no UI)
 **Inventory:** spikes/flutterflow-audit.md §2, §8 (files in `docs/design-inventory/`, except `domain-model.md` in `docs/`). Domain rules: `docs/domain-model.md` (§7 overrides earlier sections). Reconciliation: `docs/reconciliation-v4.md`. Screen index: `docs/screen-inventory.md`.
@@ -53,14 +53,63 @@ one ranch at a time:
    plain Spanish that support can pass on: «Rancho X: el potrero "Secas" se importó como
    "Secas (2)" porque ya había uno con ese nombre.»
 
+### How to run it (builder, 2026-12-02)
+
+```
+cd app/api
+uv run python -m smartbell.legacy_firestore read --out /secure/dir   # read-only credential only
+uv run python -m smartbell.legacy_firestore import /secure/dir --dry-run
+uv run python -m smartbell.legacy_firestore import /secure/dir [--revenuecat]
+```
+
+- `read` is the only step that talks to Firebase. It calls only `collection().stream()` and
+  `collection_group().stream()` with application default credentials, so it needs a read-only
+  identity (`roles/datastore.viewer`). It creates nothing in the cloud. The folder holds emails and
+  phones, so keep it on an encrypted disk and delete it afterwards.
+- `import` runs against `DATABASE_URL`, local or staging. It refuses a production `ENV` unless
+  `--production-approved` is passed, which needs the founder's OK. A dry run does the whole import
+  in one transaction and rolls it back, so its counts and renames match the real run's.
+- The report gives counts, dropdown values and document ids. People appear as `user-<hash>` tags,
+  never as an email, phone or name.
+
+### Decisions and assumptions (builder, 2026-12-02; open to change)
+
+- **Idempotency:** `legacy_import_map` keeps (collection, doc id) → row. A re-run skips mapped
+  documents and leaves their rows alone, including edits made in the new app. A row the owner has
+  since deleted stays deleted, along with anything that hung off it.
+- **Herd milk:** `total_liters` = tank + calves + antibiotics. Several logs on one day are added
+  up (taken as separate milkings), and the report counts those days. A day the new app already
+  logged keeps the new app's value, and the report lists it. The per-destination split survives
+  only in the per-cow logs (`milk_cow_logs`); MilkHerdLog has no destination columns.
+- **Milk prices:** new `milk_prices` table (ranch, effective_on, price_per_liter). With two
+  prices on one day, the later one wins.
+- **Users:** keyed by Firebase uid. A user already signed in to the new app is linked, not
+  duplicated. A user with no email, or whose email belongs to another account, is skipped and
+  reported. `premium` is ignored: with `--revenuecat`, Pro comes from RevenueCat's live state
+  (`services.revenuecat.import_pro_entitlement`). Note that RevenueCat's v1 GET creates a
+  customer record for an unknown id.
+- **Members:** only `workesList` entries become memberships. A non-owner listed as "Dueño"
+  imports as Admin and is reported. Foreman/Encargado doesn't map, so it imports as Nutriólogo.
+- **Animals:** an unmapped breed imports as OTRA, an unmapped crossbreed level as FB, an
+  unmapped stage as AUTO. A duplicate internal ID gets " (2)". A missing birthday uses the
+  creation date. "Data error at log" leftovers are skipped. An unmapped removal reason imports as
+  VENTA_OTRO_RANCHO, which keeps the SINIIGA free. `LastCalving` becomes a CALVING event and
+  `LactatingCycle` the declared lactations, so the repro engine projects the lactation. Grandparent
+  refs, `DIM_Cow`, `Healthy` and height are dropped. Photos keep their old URL (no storage copy).
+- **Potreros, rule 3:** a preset-named potrero becomes the preset only if the ranch doesn't have
+  that preset yet. Otherwise it is an ordinary name under rules 1 and 4. Only "General" merges.
+  The preset keeps the farmer's name ("Secas"), so a second "Secas" becomes "Secas (2)".
+- **Left behind:** `Cows_In_Production_change` and the unused collections are counted, not
+  imported. Alerts and tasks for imported animals come from the next daily job.
+
 ## Effort
 
 M.
 
 ## Acceptance
 
-- [ ] A dry run against a Firestore export prints counts per collection and the unmapped values.
-- [ ] A re-run creates no duplicates.
-- [ ] Potrero names follow the five rules above, and the report lists every rename and merge.
+- [x] A dry run against a Firestore export prints counts per collection and the unmapped values.
+- [x] A re-run creates no duplicates.
+- [x] Potrero names follow the five rules above, and the report lists every rename and merge.
 - [ ] A migrated test user sees the same animals and milk history in the new app (human).
 - [ ] Tests for the new code pass in CI.
