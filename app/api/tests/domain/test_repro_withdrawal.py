@@ -48,6 +48,11 @@ def test_with_no_stated_value_and_no_default_the_maximum_applies(kind: Treatment
     assert withdrawal_days(make(type=kind)) == MAX_WITHDRAWAL_DAYS == 42
 
 
+def test_surgery_takes_the_withdrawal_of_the_drug_given_with_it() -> None:
+    assert withdrawal_days(make(type=T.QUIRURGICO, also_type=T.CORTICOIDE)) == 21
+    assert withdrawal_days(make(type=T.QUIRURGICO, also_type=T.ANTIINFLAMATORIO)) == 42
+
+
 def test_what_the_user_entered_wins() -> None:
     assert withdrawal_days(make(type=T.QUIRURGICO, withdrawal_days=7)) == 7
     assert withdrawal_days(make(type=T.CORTICOIDE, withdrawal_days=0)) == 0

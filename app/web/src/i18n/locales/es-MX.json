@@ -789,10 +789,11 @@
       "sickToday": "Esta {{noun}} se declaró enferma. Evita ordeñar para producción.",
       "sick_one": "Esta {{noun}} lleva {{count}} día enferma. Evita ordeñar para producción.",
       "sick_other": "Esta {{noun}} lleva {{count}} días enferma. Evita ordeñar para producción.",
+      "withdrawal": "Esta {{noun}} está en tratamiento y fuera de producción hasta el {{date}}. Evita ordeñar para producción.",
       "calving": "Parto estimado {{window}}.",
       "calvingLate": "El parto se esperaba {{window}} y aún no se registra.",
       "pregnancyCheck": "Confirma preñez {{window}}.",
-      "heat": "Celo estimado {{window}}.",
+      "heat": "Próximo celo {{window}}.",
       "calfPending": "La vaquilla del parto del {{date}} no está registrada."
     },
     "eliminar": "Eliminar",
@@ -840,7 +841,9 @@
         "costo": "Costo",
         "fecha": "Fecha"
       },
-      "empty": "Aún no hay cambios de dieta."
+      "empty": "Aún no hay cambios de dieta.",
+      "record": "Registrar cambio de dieta",
+      "deleteRow": "Eliminar cambio de dieta del {{date}}"
     },
     "bitacora": {
       "label": "Bitácora de eventos",
@@ -888,11 +891,6 @@
         "ANTICIPADO": "Parto exitoso anticipado",
         "RETRASADO": "Parto exitoso retrasado"
       },
-      "calvingNoCalf": {
-        "ESPERADO": "Parto exitoso esperado, sin registro de vaquilla parida",
-        "ANTICIPADO": "Parto exitoso anticipado, sin registro de vaquilla parida",
-        "RETRASADO": "Parto exitoso retrasado, sin registro de vaquilla parida"
-      },
       "abortion": {
         "NATURAL": "Aborto natural",
         "INDUCIDO": "Aborto inducido"
@@ -908,7 +906,12 @@
       "GROUP_CHANGE": "Cambio de potrero",
       "VACCINATION": "Vacuna aplicada",
       "weight": "Pesaje: {{kg}} Kg",
-      "removal": "Baja: {{reason}}"
+      "removal": "Baja: {{reason}}",
+      "calvingNoCalf": {
+        "ESPERADO": "Parto exitoso esperado, sin registro de vaquilla parida",
+        "ANTICIPADO": "Parto exitoso anticipado, sin registro de vaquilla parida",
+        "RETRASADO": "Parto exitoso retrasado, sin registro de vaquilla parida"
+      }
     },
     "illnesses": {
       "MASTITIS": "Mastitis",
@@ -942,7 +945,9 @@
       "placeholder": "¿Qué pasó?",
       "locked": "Los eventos de reproducción, alta y baja no se pueden eliminar.",
       "saved": "Comentario guardado",
-      "saveError": "No pudimos guardar el comentario. Intenta de nuevo."
+      "saveError": "No pudimos guardar el comentario. Intenta de nuevo.",
+      "dietSaved": "Cambio de dieta actualizado",
+      "dietSaveError": "No pudimos guardar los cambios. Intenta de nuevo."
     },
     "deleteEvent": {
       "title": "Eliminar evento en bitácora",
@@ -1262,14 +1267,156 @@
     },
     "titles": {
       "HEAT": "Registro de celo",
+      "PREGNANCY_CHECK": "Registro de preñez",
+      "DIET_CHANGE": "Registro de cambio de dieta",
       "CALVING": "Registro de parto"
     },
     "heat": {
-      "intro": "Estás a punto de registrar un evento de celo ({{kind}} {{id}}).",
-      "question": "¿Este animal entró o no en un periodo de celo?",
-      "notObserved": "No entró",
-      "confirm": "Sí, confirmar",
-      "confirmSoon": "El registro completo del celo estará disponible pronto."
+      "questions": {
+        "prompt": {
+          "context": "La {{noun}} <b>{{id}}</b> está dentro de los días estimados para celo.",
+          "ask": "¿Quieres confirmar celo?",
+          "yes": "Confirmar",
+          "no": "No entró en celo"
+        },
+        "clean": {
+          "context": "Estás registrando que la {{noun}} <b>{{id}}</b> entró en celo.",
+          "ask": "¿Fue este un celo limpio?",
+          "yes": "Sí",
+          "no": "No"
+        },
+        "inseminated": {
+          "context": "La {{noun}} <b>{{id}}</b> entró en celo y este fue limpio.",
+          "ask": "¿La inseminaste?",
+          "yes": "Sí",
+          "no": "No"
+        },
+        "vwp": {
+          "context": "La {{noun}} <b>{{id}}</b> entró en celo, este fue limpio y no la inseminaste.",
+          "ask": "¿Se encuentra en periodo de espera voluntario?",
+          "yes": "Sí",
+          "no": "No"
+        },
+        "treated": {
+          "context": "La {{noun}} <b>{{id}}</b> entró en celo y este no fue limpio.",
+          "ask": "¿Se le dio tratamiento?",
+          "yes": "Sí",
+          "no": "No"
+        }
+      },
+      "window": {
+        "inside": "Próximo celo {{window}}.",
+        "none": "No tiene días estimados de celo.",
+        "moves": "Al registrar este celo se calculan sus siguientes días estimados."
+      },
+      "missed": {
+        "title": "<b>Recuerda</b> que es importante que insemines las vacas que hayas observado en celo",
+        "body": "Nos informas que la {{noun}} <b>{{id}}</b> tuvo un celo que fue limpio y <b>no</b> la inseminaste.",
+        "losses": "Recuerda que cada celo es una oportunidad para inseminar tus vacas, y no hacerlo representa pérdidas importantes.",
+        "ok": "Entendido"
+      },
+      "treatmentTitle": "Tratamiento del celo sucio",
+      "form": {
+        "diagnosis": "Diagnóstico a registrar",
+        "date": "Fecha diagnóstico",
+        "description": "Descripción",
+        "register": "Registrar diagnóstico"
+      },
+      "outcomes": {
+        "NOT_OBSERVED": {
+          "diagnosis": "No entró en celo",
+          "description": "Se observó que la vaca no entró en celo en el periodo esperado",
+          "placeholder": "¿Sucedió el celo?"
+        },
+        "INSEMINATED": {
+          "diagnosis": "Se inseminó a la vaca correctamente",
+          "description": "Se observó que entrara en celo en el periodo esperado, el celo fue limpio y se inseminó a la vaca",
+          "placeholder": "Recuerda que es importante dejar notas sobre los celos identificados y las inseminaciones realizadas"
+        },
+        "VWP": {
+          "diagnosis": "No se inseminó por periodo de espera",
+          "description": "Se observó que entrara en celo en el periodo esperado, el celo fue limpio pero no se inseminó a la vaca debido a que está en periodo de espera",
+          "placeholder": "Recuerda registrar detalles sobre los celos en periodo de espera"
+        },
+        "NOT_INSEMINATED": {
+          "diagnosis": "No se inseminó",
+          "description": "",
+          "placeholder": "¿Por qué no se inseminó? Ej.: No había semen disponible de los toros recomendados"
+        },
+        "DIRTY_MEDICATED": {
+          "diagnosis": "Celo sucio con medicación",
+          "description": "Se observó que entrara en celo en el periodo esperado, pero el celo fue sucio, se le aplicó el tratamiento correspondiente",
+          "placeholder": "Recuerda registrar qué tratamiento se le dio a la vaca cuando presenta un celo sucio y se trata"
+        },
+        "DIRTY_NOT_MEDICATED": {
+          "diagnosis": "Celo sucio sin medicación",
+          "description": "Se observó que entrara en celo en el periodo esperado, pero el celo fue sucio, se decidió no dar medicación",
+          "placeholder": "Recuerda que se debe medicar a la vaca cuando presenta un celo sucio"
+        }
+      },
+      "bull": {
+        "title": "Toro para inseminación o monta",
+        "search": "Buscar toro",
+        "searchPlaceholder": "ID o nombre del toro",
+        "label": "Toro utilizado para la inseminación o monta",
+        "placeholder": "Seleccionar toro utilizado",
+        "none": "Aún no hay toros registrados. Agrega uno.",
+        "notFound": "No encontramos toros con esa búsqueda",
+        "loadError": "No pudimos cargar los toros",
+        "required": "Selecciona el toro utilizado",
+        "add": "Agregar toro",
+        "addTitle": "Toro utilizado para la inseminación o monta",
+        "name": "Nombre",
+        "controlId": "ID control interno",
+        "birthDate": "Fecha de nacimiento",
+        "siniiga": "ID SINIIGA (opcional)",
+        "register": "Registrar toro",
+        "addError": "No pudimos registrar el toro. Intenta de nuevo."
+      },
+      "method": {
+        "label": "Tipo de servicio",
+        "IA": "Inseminación artificial",
+        "MONTA": "Monta natural",
+        "semenOnly": "Este toro solo está disponible como semen: el servicio es por inseminación."
+      }
+    },
+    "pregnancy": {
+      "intro": "La {{kind}} <b>{{id}}</b> está dentro de los días estimados para diagnóstico de <b>gestación</b>.",
+      "question": "¿Quieres confirmar su preñez?",
+      "no": "No está preñada",
+      "yes": "Confirmar",
+      "confirming": {
+        "POSITIVE": "La {{kind}} <b>{{id}}</b>: confirmas que <b>sí</b> quedó preñada.",
+        "NEGATIVE": "La {{kind}} <b>{{id}}</b>: confirmas que <b>no</b> quedó preñada."
+      },
+      "methodQuestion": "¿Qué método usaste para el diagnóstico?",
+      "methods": {
+        "TACTO": "Tacto",
+        "ULTRASONIDO": "Ultrasonido"
+      },
+      "diagnosis": "Diagnóstico a registrar",
+      "diagnoses": {
+        "POSITIVE": "Concepción exitosa",
+        "NEGATIVE": "Concepción no exitosa"
+      },
+      "date": "Fecha diagnóstico",
+      "dateMissing": "Registra la fecha del diagnóstico",
+      "descriptionLabel": "Descripción",
+      "description": {
+        "POSITIVE": "Se diagnosticó por {{method}} que la concepción fue exitosa",
+        "NEGATIVE": "Se diagnosticó por {{method}} que no se logró la concepción"
+      },
+      "placeholder": {
+        "POSITIVE": "¿Cómo se diagnosticó la preñez?",
+        "NEGATIVE": "¿Cómo se diagnosticó que no quedó preñada?"
+      },
+      "descriptionMissing": "Describe cómo se diagnosticó que no quedó preñada",
+      "changes": "Cambios por preñez:",
+      "diet": "Dieta",
+      "group": "Potrero",
+      "groupValue": "Nuevo potrero",
+      "groupPlaceholder": "Selecciona un potrero",
+      "submit": "Registrar diagnóstico"
     },
     "recorded": {
       "HEAT": "Celo registrado",
@@ -1281,6 +1428,31 @@
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
     "connectionError": "Falla de conexión, intenta más tarde",
+    "changesFailed": "{{what}}, pero no se guardaron los cambios de dieta o potrero. Regístralos desde su perfil.",
+    "diet": {
+      "since": "Fecha inicio dieta",
+      "reason": "Razón cambio de dieta",
+      "reasonPlaceholder": "Selecciona",
+      "reasons": {
+        "ETAPA_REPRODUCTIVA": "Etapa reproductiva",
+        "ENFERMEDAD": "Enfermedad",
+        "TRATAMIENTO": "Tratamiento médico",
+        "OTRA": "Otra"
+      },
+      "description": "Descripción nueva dieta",
+      "descriptionPlaceholder": "Breve descripción",
+      "descriptionHint": "¿Cómo es la dieta?",
+      "steps": {
+        "change": "Cambio de dieta",
+        "details": "Detalle de la dieta"
+      },
+      "type": "Tipo de dieta",
+      "typePlaceholder": "Ej. Materia Seca",
+      "dailyKg": "Cantidad diaria",
+      "dailyCost": "Costo diario",
+      "submit": "Registrar cambio de dieta",
+      "required": "Este campo es obligatorio"
+    },
     "calving": {
       "intro": "Estás confirmando el parto de la {{kind}} {{id}}.",
       "question": "¿Quieres registrar el parto?",

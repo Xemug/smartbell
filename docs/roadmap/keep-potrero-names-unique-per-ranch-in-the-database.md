@@ -122,19 +122,21 @@ is idle.
 
 ## Acceptance
 
-- [ ] The `groups` table has a unique index on `(ranch_id, lower(name))`. Inserting "lote 3" next
+- [x] The `groups` table has a unique index on `(ranch_id, lower(name))`. Inserting "lote 3" next
       to "Lote 3" in the same ranch fails at the database. The same name in another ranch works.
-- [ ] A test that skips the pre-check (or runs two creates at once) gets 409 `group_name_taken`
+      (`uq_groups_ranch_id_lower_name`, migration 0009, `test_0009_renames_duplicate_group_names_then_refuses_new_ones`.)
+- [x] A test that skips the pre-check (or runs two creates at once) gets 409 `group_name_taken`
       with the existing potrero's name, not a 500. The same holds for a rename.
-- [ ] Creating or renaming into a taken name shows «Ya hay un potrero llamado «X» en este rancho.
+      (`test_a_name_taken_after_the_check_is_409_not_500`, `test_concurrent_creates_with_one_name_make_one_group`.)
+- [x] Creating or renaming into a taken name shows «Ya hay un potrero llamado «X» en este rancho.
       Elige otro nombre.» under the name field, with the typed text kept. Covered by
       `groups.test.tsx`.
 - [ ] The migration upgrades and downgrades cleanly on a copy of staging data.
-- [ ] `legacy-firestore-import.md` lists the five import rules above.
-- [ ] Try to create a potrero with the name of one that already exists, in different
+- [x] `legacy-firestore-import.md` lists the five import rules above.
+- [x] Try to create a potrero with the name of one that already exists, in different
       capitalisation, on phone and on computer. The message names the existing potrero and is
-      clear (human).
-- [ ] Tests for the new code pass in CI.
+      clear (human). (Founder: "message OK", 2026-11-30.)
+- [x] Tests for the new code pass in CI. (PR #43: api, web, scripts, legacy-firebase green.)
 
 ## Verify
 

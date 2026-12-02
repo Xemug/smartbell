@@ -108,20 +108,24 @@ export function useForgetAnimal() {
     });
 }
 
-export function useEditEventComments(animalId: string) {
+export type EventUpdate = components['schemas']['EventUpdate'];
+
+/** Changes a recorded event: its comment, or for a diet change its date and payload too. */
+export function useEditEvent(animalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ eventId, comments }: { eventId: string; comments: string | null }) => {
+    mutationFn: async ({ eventId, body }: { eventId: string; body: EventUpdate }) => {
       const { data, error, response } = await api.PATCH(
         '/api/animals/{animal_id}/events/{event_id}',
         {
           params: { path: { animal_id: animalId, event_id: eventId } },
-          body: { comments },
+          body,
         },
       );
       if (!data) fail(error, response);
       return data;
     },
+    // Her profile and lists: a new date or diet can change what they show.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: animalKeys.all }),
   });
 }

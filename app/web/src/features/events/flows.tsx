@@ -3,14 +3,17 @@ import type { ComponentType } from 'react';
 import type { AnimalDetail } from '../animals/profile/api';
 import { CalvingFlow } from './calving/CalvingFlow';
 import type { EventKind } from './eventTypes';
-import { HeatPrompt } from './heat/HeatPrompt';
+import { DietChangeForm } from './diet/DietChangeForm';
+import { HeatFlow } from './heat/HeatFlow';
+import { PregnancyFlow } from './pregnancy/PregnancyFlow';
 import type { EventCreate } from './useRecordEvent';
 
 /** What EventWizard hands each flow. The shell owns the surface, the guard and the save. */
 export interface EventFlowProps {
   animal: AnimalDetail;
-  /** Saves the event. On success the shell shows the snackbar, refreshes and closes. */
-  record: (body: EventCreate) => void;
+  /** Saves the event, or the event and its follow-ups in order (a diet or potrero change). On
+   * success the shell shows the event's snackbar, refreshes and closes. */
+  record: (body: EventCreate | EventCreate[]) => void;
   /** True while the save is in flight. */
   recording: boolean;
   /** Tell the shell the user has entered something, so leaving asks first. */
@@ -32,7 +35,9 @@ export interface EventFlow {
  * as "Disponible pronto" in the launcher.
  */
 export const EVENT_FLOWS: Partial<Record<EventKind, EventFlow>> = {
-  HEAT: { titleKey: 'events.titles.HEAT', Component: HeatPrompt },
+  HEAT: { titleKey: 'events.titles.HEAT', Component: HeatFlow },
+  PREGNANCY_CHECK: { titleKey: 'events.titles.PREGNANCY_CHECK', Component: PregnancyFlow },
+  DIET_CHANGE: { titleKey: 'events.titles.DIET_CHANGE', Component: DietChangeForm },
   CALVING: { titleKey: 'events.titles.CALVING', Component: CalvingFlow },
 };
 

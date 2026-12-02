@@ -31,6 +31,7 @@ export interface ProfileBanner {
     | 'removed'
     | 'sickToday'
     | 'sick'
+    | 'withdrawal'
     | 'calvingLate'
     | 'calving'
     | 'pregnancyCheck'
@@ -70,6 +71,15 @@ export function profileBanners(animal: AnimalDetail, today: Date): ProfileBanner
         : { key: 'sickToday', tone: 'error', params: { noun } },
     );
   }
+  // Treated but not sick (a dirty heat's treatment, §3.14): her milk is still out of production
+  // until the withdrawal ends. A sick animal's banner already says not to milk her.
+  const withdrawal = animal.milk_withdrawal_until;
+  if (!animal.is_sick && withdrawal && withdrawal >= format(today, 'yyyy-MM-dd'))
+    banners.push({
+      key: 'withdrawal',
+      tone: 'error',
+      params: { noun, date: longDate(withdrawal) },
+    });
   const { calving, pregnancy_check: check, next_heat: heat } = animal.projection;
   if (calving) {
     const late = differenceInCalendarDays(today, parseISO(calving.end)) > 0;
@@ -135,10 +145,13 @@ export interface Diet {
   dailyCost: number | null;
   since: string;
   eventId: string;
+  /** A DIET_CHANGE of its own; false for one made alongside an illness or accident, which goes
+   * with that event (deleting it would delete the illness too). */
+  own: boolean;
 }
 
 /** The diet details an event carries: its own (DIET_CHANGE) or one made alongside an illness. */
-function dietOf(event: AnimalEvent): Omit<Diet, 'since' | 'eventId'> | null {
+export function dietOf(event: AnimalEvent): Omit<Diet, 'since' | 'eventId' | 'own'> | null {
   const details =
     event.type === 'DIET_CHANGE'
       ? event.payload
@@ -156,7 +169,16 @@ function dietOf(event: AnimalEvent): Omit<Diet, 'since' | 'eventId'> | null {
 export function dietHistory(events: AnimalEvent[]): Diet[] {
   return events.flatMap((event) => {
     const diet = dietOf(event);
-    return diet ? [{ ...diet, since: event.occurred_on, eventId: event.id }] : [];
+    return diet
+      ? [
+          {
+            ...diet,
+            since: event.occurred_on,
+            eventId: event.id,
+            own: event.type === 'DIET_CHANGE',
+          },
+        ]
+      : [];
   });
 }
 

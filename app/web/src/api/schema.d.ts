@@ -2421,6 +2421,7 @@ export interface components {
     /** Treatment */
     Treatment: {
       type: components['schemas']['TreatmentType'];
+      also_type?: components['schemas']['TreatmentType'] | null;
       corticoid_subtype?: components['schemas']['CorticoidSubtype'] | null;
       presentation: components['schemas']['DrugPresentation'];
       /**

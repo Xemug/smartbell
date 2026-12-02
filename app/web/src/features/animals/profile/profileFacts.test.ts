@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 import { describe, expect, it } from 'vitest';
 
 import type { AnimalDetail } from './api';
@@ -33,6 +34,32 @@ describe('windowText', () => {
     expect(windowText('2026-12-28', '2027-01-03')).toBe(
       'entre el 28 de diciembre de 2026 y el 3 de enero de 2027',
     );
+  });
+});
+
+describe('the milk withdrawal banner', () => {
+  it('says a treated, healthy cow is out of production until her withdrawal ends', () => {
+    const banners = profileBanners(detail({ milk_withdrawal_until: '2026-12-09' }), TODAY);
+    expect(banners).toEqual([
+      {
+        key: 'withdrawal',
+        tone: 'error',
+        params: { noun: expect.any(String), date: '9 de diciembre de 2026' },
+      },
+    ]);
+  });
+  it('still shows on the last day, and is gone once it has passed', () => {
+    const day = format(TODAY, 'yyyy-MM-dd');
+    expect(keys(detail({ milk_withdrawal_until: day }))).toEqual(['withdrawal']);
+    expect(keys(detail({ milk_withdrawal_until: '2020-01-01' }))).toEqual([]);
+  });
+  it('leaves it to the sick banner when she is sick', () => {
+    const cow = detail({
+      is_sick: true,
+      sick_since: '2026-11-21',
+      milk_withdrawal_until: '2026-12-09',
+    });
+    expect(keys(cow)).toEqual(['sick']);
   });
 });
 

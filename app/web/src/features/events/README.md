@@ -37,6 +37,9 @@ pieces here, so each flow only draws its own steps.
    Use `ui/Wizard` for multi-step forms and one question per step for decision trees.
 2. Call `setDirty(true)` as soon as the user enters something, and `record(body)` with the
    `EventCreate` body to save. Do not show snackbars or close yourself: the shell does both.
+   A flow whose form also changes diet or potrero passes `record([event, ...changes])`: they
+   are posted in order. Once the event is in, a failed change does not reopen the form (a retry
+   could record the event twice): the save counts as done and the snackbar names what failed.
 3. Register it in `EVENT_FLOWS` (`flows.tsx`) with its title key. The launcher entry turns on.
 
 ## From a task
@@ -48,11 +51,34 @@ registrado"), since no profile is behind it. The tasks screen does not exist yet
 `tasks-home` wires its automatic tasks to this later. `events.test.tsx` covers it with a
 stand-in task.
 
-## The heat prompt
+## The diet change
 
-The only flow so far is the heat task's prompt (v4-onboarding-dashboard-tasks §1.12):
-"No entró" records `HEAT` with outcome `NOT_OBSERVED`. "Sí, confirmar" is disabled until the
-`heat-flow` card adds the decision tree behind it.
+`diet/DietChangeForm.tsx` (event-flows 1.7, mobile-core D5): step 1 asks the start date, the
+reason and the new diet; step 2 the optional type, kg/day and cost/day the diet history shows.
+It opens from the Salud card's Cambio de dieta and from the diet history's Registrar cambio de
+dieta. The 120-DIM task should open it with `openEvent(animalId, 'DIET_CHANGE', taskId)`.
+
+## The heat flow
+
+`heat/` holds the heat decision tree (event-flows 1.13, mobile-core D8). `heatTree.ts` is the
+tree, the "Paso N de M" counts and the HEAT payload of each outcome (pure, unit-tested);
+`HeatFlow.tsx` draws one question per step and then the outcome's diagnosis form.
+
+| Path                                                         | Outcome                 |
+| ------------------------------------------------------------ | ----------------------- |
+| No entró en celo                                             | ① `NOT_OBSERVED`        |
+| Confirmar → limpio → no inseminada → en periodo de espera    | ② `VWP`                 |
+| … → no en periodo de espera → warning "cada celo…" Entendido | ③ `NOT_INSEMINATED`     |
+| Confirmar → sucio → con tratamiento (TreatmentFields)        | ④ `DIRTY_MEDICATED`     |
+| Confirmar → sucio → sin tratamiento                          | ⑤ `DIRTY_NOT_MEDICATED` |
+| Confirmar → limpio → inseminada (toro + IA o monta)          | ⑦ `INSEMINATED`         |
+
+- Each form has Fecha diagnóstico (today, never later) and an optional, prefilled Descripción.
+- The prompt says her estimated heat days and that recording a heat works out the next ones.
+- ⑦'s bull picker (`BullPicker.tsx`) searches the ranch's bulls; Agregar toro registers one
+  inline and comes back with him picked. A semen-only bull serves by IA only (the API refuses a
+  MONTA with him).
+- ④ uses `treatment/TreatmentFields`, owned by health-flows.
 
 ## The calving flow
 
