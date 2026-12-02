@@ -88,8 +88,15 @@ COW_MILK_DESTINATIONS = {
 # The removal reason for one that doesn't map: a sale to another ranch keeps the SINIIGA free
 # for the buyer, where death or slaughter would retire it for good (§7.7).
 UNMAPPED_REMOVAL = RemovalReason.VENTA_OTRO_RANCHO
-# The map's target for a price another price of the same day replaced: seen, but no row.
+# The map's target for a document seen but with no row of its own: a price another price of the
+# same day replaced, or a move into the potrero the cow was already in.
 SUPERSEDED = uuid.UUID(int=0)
+# The largest value each column holds (Numeric precision), after rounding.
+MAX_HERD_LITERS = Decimal("99999999.99")
+MAX_COW_LITERS = Decimal("99999.99")
+MAX_PRICE = Decimal("999999.99")
+MAX_KG = 99999.9
+MAX_COUNT = 1_000_000
 
 
 def ref_id(value: Any) -> str | None:
@@ -305,7 +312,10 @@ class Importer:
             self.session.add_all(
                 [
                     RanchSettings(
-                        ranch_id=ranch.id, target_cow_count=int(declared) if declared else None
+                        ranch_id=ranch.id,
+                        target_cow_count=int(declared)
+                        if declared and declared <= MAX_COUNT
+                        else None,
                     ),
                     Membership(
                         user_id=owner,
@@ -427,7 +437,11 @@ class Importer:
         counts: Counter[str] = Counter()
         for collection in ("Cows", "Bulls"):
             for doc in self.export[collection]:
-                if (collection, doc.id) in self.map or self._removal(doc, collection, quiet=True):
+                if (
+                    (collection, doc.id) in self.map
+                    or ref_id(doc.data.get("ranch_id")) not in self.ranches
+                    or self._removal(doc, collection, quiet=True)
+                ):
                     continue
                 number_ = parse_siniiga(doc.data.get("SINIIGA"))
                 if number_:
@@ -575,7 +589,9 @@ class Importer:
                 f"{collection} {doc.id}: SINIIGA held by another active animal; kept aside."
             )
 
-        lactations = int(number(data.get("LactatingCycle")) or 0) if sex is Sex.HEMBRA else 0
+        lactations = (
+            int(min(number(data.get("LactatingCycle")) or 0, 30)) if sex is Sex.HEMBRA else 0
+        )
         last_calving = day(data.get("LastCalving")) if sex is Sex.HEMBRA else None
         if last_calving is not None and not birth < last_calving <= self.today:
             last_calving = None
@@ -588,6 +604,23 @@ class Importer:
         group_id = self.groups.get(ref_id(data.get("groups")) or "") if sex is Sex.HEMBRA else None
         photo = clean(data.get("image") or data.get("imgage"))
         removed_at = data.get("DeleteAt") if isinstance(data.get("DeleteAt"), dt.datetime) else None
+        if removal and removed_at is None:
+            # The last date the live app knew of it, not the import's: old removals stay old.
+            removed_at = next(
+                (
+                    value
+                    for value in (
+                        data.get("updated_time"),
+                        data.get("created_time"),
+                        doc.create_time,
+                    )
+                    if isinstance(value, dt.datetime)
+                ),
+                None,
+            )
+            self.report.anomaly(
+                f"{collection} {doc.id}: removed with no date; dated {day(removed_at) or 'today'}."
+            )
         animal = Animal(
             id=uuid.uuid4(),
             ranch_id=ranch_id,
@@ -725,12 +758,14 @@ class Importer:
                     value = next(
                         (number(doc.data.get(s)) for s in sources if number(doc.data.get(s))), None
                     )
-                    if value and getattr(animal, column) is None and value < 100_000:
+                    if value and getattr(animal, column) is None and round(value, 1) <= MAX_KG:
                         setattr(animal, column, Decimal(str(round(value, 1))))
                 kg = number(doc.data.get("weight"))
                 on = self._on(doc, "dateTime", animal_id)
                 target = animal_id
-                if kg and on is not None:
+                if kg and kg > MAX_KG:
+                    self.report.anomaly(f"{collection} {doc.id}: weight out of range; dropped.")
+                elif kg and on is not None:
                     event = self._event(
                         animal_id, ranch_id, on, {"type": "WEIGHT", "kg": kg}, self._creator(doc)
                     )
@@ -769,11 +804,24 @@ class Importer:
     async def _group_changes(self) -> None:
         collection = "Group_cow_changes"
         changes = list(self._record_docs(collection, "Cows", "cow_id"))
-        # The live app stored only the destination; the source is the move before it.
-        changes.sort(
-            key=lambda c: (str(c[1]), day(c[0].data.get("group_change_date")) or dt.date.min)
-        )
+
+        def when(doc: Doc) -> dt.date:  # The same day `_on` dates the event with.
+            return day(doc.data.get("group_change_date")) or day(doc.create_time) or dt.date.min
+
+        # The live app stored only the destination; the source is the move before it, starting
+        # from where an earlier run left the cow.
+        changes.sort(key=lambda c: (str(c[1]), when(c[0]), c[0].id))
         last: dict[uuid.UUID, uuid.UUID | None] = {}
+        animal_ids = list({animal_id for _, animal_id, _ in changes})
+        if animal_ids:
+            earlier = await self.session.scalars(
+                select(Event)
+                .where(Event.animal_id.in_(animal_ids), Event.type == EventType.GROUP_CHANGE)
+                .order_by(Event.occurred_on, Event.created_at)
+            )
+            for event in earlier:
+                to_group = event.payload.get("to_group_id")
+                last[event.animal_id] = uuid.UUID(to_group) if to_group else None
         for doc, animal_id, ranch_id in changes:
             to_group = self.groups.get(ref_id(doc.data.get("groups_id")) or "")
             on = self._on(doc, "group_change_date", animal_id)
@@ -782,8 +830,8 @@ class Importer:
                 continue
             from_group = last.get(animal_id)
             last[animal_id] = to_group
-            if from_group == to_group:
-                self._skip(collection)
+            if from_group == to_group:  # A move into the potrero she was in: nothing to record.
+                self._remember(collection, doc.id, SUPERSEDED, created=False)
                 continue
             payload = {"type": "GROUP_CHANGE", "to_group_id": str(to_group)}
             if from_group is not None:
@@ -809,36 +857,43 @@ class Importer:
                 continue
             days[(ranch_id, on)].append(doc)
         several = 0
-        imported = set(self.map.values())
         for (ranch_id, on), docs in sorted(
             days.items(), key=lambda item: (str(item[0][0]), item[0][1])
         ):
-            total = sum(number(doc.data.get(f)) or 0 for doc in docs for f in COW_MILK_DESTINATIONS)
-            several += len(docs) > 1
-            row = await self.session.scalar(
-                select(MilkHerdLog).where(MilkHerdLog.ranch_id == ranch_id, MilkHerdLog.date == on)
+            total = liters(
+                sum(number(doc.data.get(f)) or 0 for doc in docs for f in COW_MILK_DESTINATIONS)
             )
-            if row is not None and row.id not in imported:
+            several += len(docs) > 1
+            name = self.ranch_names[ranch_id]
+            if total > MAX_HERD_LITERS:
                 for _ in docs:
                     self._skip(HERD_MILK)
                 self.report.anomaly(
-                    f"{HERD_MILK}: {self.ranch_names[ranch_id]} {on} was already logged in the new"
-                    " app; kept that one."
+                    f"{HERD_MILK}: {name} {on} has {total} L; out of range, skipped."
                 )
                 continue
-            if row is None:
-                row = MilkHerdLog(
-                    id=uuid.uuid4(),
-                    ranch_id=ranch_id,
-                    date=on,
-                    total_liters=Decimal(0),
-                    entered_by=self.users.get(ref_id(docs[-1].data.get("user_id")) or ""),
+            row = await self.session.scalar(
+                select(MilkHerdLog.id).where(
+                    MilkHerdLog.ranch_id == ranch_id, MilkHerdLog.date == on
                 )
-                self.session.add(row)
-                imported.add(row.id)
-            row.total_liters += liters(total)
+            )
+            if row is not None:  # Logged in the new app, or by an earlier run: never changed.
+                for _ in docs:
+                    self._skip(HERD_MILK)
+                self.report.anomaly(
+                    f"{HERD_MILK}: {name} {on} already has a log in the new app; kept that one."
+                )
+                continue
+            log = MilkHerdLog(
+                id=uuid.uuid4(),
+                ranch_id=ranch_id,
+                date=on,
+                total_liters=total,
+                entered_by=self.users.get(ref_id(docs[-1].data.get("user_id")) or ""),
+            )
+            self.session.add(log)
             for doc in docs:
-                self._remember(HERD_MILK, doc.id, row.id)
+                self._remember(HERD_MILK, doc.id, log.id)
         if several:
             self.report.anomaly(
                 f"{HERD_MILK}: {several} days had several logs; their litres were added up."
@@ -851,6 +906,7 @@ class Importer:
             defaultdict(list)
         )
         ranch_of: dict[uuid.UUID, uuid.UUID] = {}
+        skipped: set[str] = set()
         for doc, animal_id, ranch_id in list(self._record_docs(collection, "Cows", "cow_id")):
             on = self._on(doc, "dateTime", animal_id)
             if on is None:
@@ -865,36 +921,35 @@ class Importer:
             ]
             for dest, value in amounts:
                 rows[(animal_id, on, dest)].append((doc, value))
-        imported = set(self.map.values())
         for (animal_id, on, dest), parts in rows.items():
+            total = liters(sum(value for _, value in parts))
             row = await self.session.scalar(
-                select(MilkCowLog).where(
+                select(MilkCowLog.id).where(
                     MilkCowLog.animal_id == animal_id,
                     MilkCowLog.date == on,
                     MilkCowLog.destination == dest,
                 )
             )
-            if row is not None and row.id not in imported:
-                self.report.anomaly(
-                    f"{collection}: a cow's {on} {dest} was already logged in the new app;"
-                    " kept that one."
-                )
+            if row is not None or total > MAX_COW_LITERS:
+                why = "already has a log in the new app" if row else f"{total} L is out of range"
+                self.report.anomaly(f"{collection}: a cow's {on} {dest} {why}; skipped.")
+                for doc, _ in parts:
+                    if doc.id not in skipped:
+                        skipped.add(doc.id)
+                        self._skip(collection)
                 continue
-            if row is None:
-                row = MilkCowLog(
-                    id=uuid.uuid4(),
-                    ranch_id=ranch_of[animal_id],
-                    animal_id=animal_id,
-                    date=on,
-                    liters=Decimal(0),
-                    destination=dest,
-                )
-                self.session.add(row)
-                imported.add(row.id)
-            row.liters += liters(sum(value for _, value in parts))
+            log = MilkCowLog(
+                id=uuid.uuid4(),
+                ranch_id=ranch_of[animal_id],
+                animal_id=animal_id,
+                date=on,
+                liters=total,
+                destination=dest,
+            )
+            self.session.add(log)
             for doc, _ in parts:
                 if (collection, doc.id) not in self.map:
-                    self._remember(collection, doc.id, row.id)
+                    self._remember(collection, doc.id, log.id)
         await self.session.flush()
 
     async def _prices(self) -> None:
@@ -913,7 +968,7 @@ class Importer:
                 or when is None
                 or on is None
                 or price is None
-                or price >= 1_000_000
+                or liters(price) > MAX_PRICE
             ):
                 self._skip(
                     collection,
@@ -927,28 +982,24 @@ class Importer:
                 latest[(ranch_id, on)] = (when, doc, liters(price))
             else:
                 self._remember(collection, doc.id, SUPERSEDED, created=False)
-        imported = set(self.map.values())
         for (ranch_id, on), (_, doc, per_liter) in latest.items():
             row = await self.session.scalar(
-                select(MilkPrice).where(
+                select(MilkPrice.id).where(
                     MilkPrice.ranch_id == ranch_id, MilkPrice.effective_on == on
                 )
             )
-            if row is not None and row.id not in imported:
+            if row is not None:  # Set in the new app, or by an earlier run: never changed.
                 self._skip(
                     collection,
                     f"{collection}: {self.ranch_names[ranch_id]} {on} already has a price"
-                    " in the new app.",
+                    " in the new app; kept that one.",
                 )
                 continue
-            if row is None:
-                row = MilkPrice(
-                    id=uuid.uuid4(), ranch_id=ranch_id, effective_on=on, price_per_liter=per_liter
-                )
-                self.session.add(row)
-            else:
-                row.price_per_liter = per_liter  # A later re-run's newer price for an imported day.
-            self._remember(collection, doc.id, row.id)
+            price_row = MilkPrice(
+                id=uuid.uuid4(), ranch_id=ranch_id, effective_on=on, price_per_liter=per_liter
+            )
+            self.session.add(price_row)
+            self._remember(collection, doc.id, price_row.id)
         await self.session.flush()
 
     async def _tasks(self) -> None:
@@ -1001,7 +1052,14 @@ class Importer:
             return
         free_multi = 0
         for uid, count in owned.items():
-            pro = await revenuecat.import_pro_entitlement(self.session, uid, self.fetch_subscriber)
+            try:
+                pro = await revenuecat.import_pro_entitlement(
+                    self.session, uid, self.fetch_subscriber
+                )
+            except revenuecat.RevenueCatUnavailable:
+                # Their ranches stay free until RevenueCat's next webhook or a re-run.
+                self.report.anomaly(f"Pro not checked for {anon(uid)}: RevenueCat didn't answer.")
+                continue
             if count > 1 and not pro:
                 free_multi += 1
         self.report.free_multi_ranch_owners = free_multi
@@ -1016,6 +1074,9 @@ async def run_import(
     fetch_subscriber: revenuecat.FetchSubscriber | None = None,
 ) -> Report:
     """One transaction: committed, or rolled back for a dry run (and on any error)."""
+    if dry_run and fetch_subscriber is not None:
+        # RevenueCat's v1 GET creates a customer for an unknown id: a dry run must change nothing.
+        raise ValueError("A dry run can't ask RevenueCat.")
     report = Report(dry_run=dry_run)
     try:
         await Importer(session, export, report, today, fetch_subscriber).run()

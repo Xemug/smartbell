@@ -23,6 +23,7 @@ from smartbell.enums import (
     Role,
     Sex,
 )
+from smartbell.legacy_firestore.__main__ import _target_allowed
 from smartbell.legacy_firestore.export import Export, file_name
 from smartbell.legacy_firestore.importer import run_import
 from smartbell.legacy_firestore.reader import read
@@ -41,7 +42,7 @@ from smartbell.models import (
     Task,
     User,
 )
-from smartbell.services.revenuecat import Subscriber
+from smartbell.services.revenuecat import RevenueCatUnavailable, Subscriber
 
 TODAY = dt.date(2026, 12, 1)
 
@@ -260,6 +261,38 @@ def legacy_docs() -> list[dict[str, Any]]:
             task_due_date=ts("2026-12-05"),
         ),
         doc("Cows_In_Production_change", "x1", cow_in_production_log_change=30),
+        # Review round 1: each of these once broke a run or a re-run.
+        doc(
+            "Group_cow_changes",
+            "gc3",
+            cow_id=ref("Cows/c1"),
+            groups_id=ref("Groups/g-secas-2"),
+            group_change_date=ts("2026-11-01"),
+        ),
+        doc(
+            "cowProductionPerDay",
+            "cp2",
+            cow_id=ref("Cows/c1"),
+            milk="150000",
+            dateTime=ts("2026-11-02"),
+        ),
+        doc(
+            "Cows",
+            "c7",
+            Cow_Internall_ID="107",
+            Birthday=ts("2018-01-01"),
+            isDead=True,
+            updated_time=ts("2024-02-01"),
+            ranch_id=ref(R1),
+        ),
+        doc(
+            "Cows",
+            "c8",
+            Cow_Internall_ID="108",
+            Birthday=ts("2020-01-01"),
+            SINIIGA="1412345678",
+            ranch_id=ref("Ranches/r-orphan"),
+        ),
     ]
 
 
@@ -280,8 +313,8 @@ async def test_dry_run_prints_counts_and_unmapped_values_and_saves_nothing(
 
     assert await count(session, User) == 0
     assert await count(session, LegacyImportMap) == 0
-    assert report.tally("Cows").read == 6
-    assert report.tally("Cows").created == 5  # c4 was a data error
+    assert report.tally("Cows").read == 8
+    assert report.tally("Cows").created == 6  # c4 was a data error, c8 has no ranch
     assert report.tally("Users").skipped == 1  # no email
     assert "Cows.Breed: 'Cebú' x1" in text
     assert "workesList.rol: 'Foreman' x1" in text
@@ -329,7 +362,7 @@ async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> No
         a.control_id: a
         for a in await session.scalars(select(Animal).where(Animal.ranch_id == ranch.id))
     }
-    assert set(animals) == {"101", "102", "103", "101 (2)", "106", "T1"}  # no 104
+    assert set(animals) == {"101", "102", "103", "101 (2)", "106", "107", "T1"}  # no 104
     cow = animals["101"]
     assert (cow.sex, cow.kind, cow.breed) == (Sex.HEMBRA, AnimalKind.VACA, Breed.HOLSTEIN)
     assert (cow.crossbreed_level, cow.contributing_breed) == (CrossbreedLevel.F4, Breed.JERSEY)
@@ -347,6 +380,11 @@ async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> No
     assert animals["101 (2)"].siniiga is None and animals["106"].siniiga is None
     assert animals["106"].legacy_siniiga == "1599999999"
     assert animals["T1"].sex is Sex.MACHO and animals["T1"].kind is AnimalKind.TORO
+    # A removal with no DeleteAt keeps the live app's last date, not the import's.
+    old_removal = await session.scalar(
+        select(Event).where(Event.animal_id == animals["107"].id, Event.type == EventType.REMOVAL)
+    )
+    assert old_removal is not None and old_removal.occurred_on == dt.date(2024, 2, 1)
 
     events = {
         e.type: e for e in await session.scalars(select(Event).where(Event.animal_id == cow.id))
@@ -372,6 +410,7 @@ async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> No
         )
     )
     assert moves[1].payload["from_group_id"] == str(groups["Lote 1"].id)
+    assert len(moves) == 2  # gc3 moved her into the potrero she was already in
 
     herd = {m.date: m.total_liters for m in await session.scalars(select(MilkHerdLog))}
     # Two logs on 1 Nov (Mexico City days) add up: 325 + 280.
@@ -404,7 +443,7 @@ async def test_a_rerun_creates_no_duplicates(session: AsyncSession, export: Expo
 
     assert {model.__name__: await count(session, model) for model in tables} == before
     assert all(tally.created == 0 for tally in report.tallies.values())
-    assert report.tally("Cows").already == 5
+    assert report.tally("Cows").already == 6
     assert report.potreros == []
 
 
@@ -446,7 +485,7 @@ async def test_rerun_after_go_live_numbers_a_clashing_potrero_and_keeps_new_app_
     assert await session.scalar(select(Animal).where(Animal.control_id == "106")) is None
     day = await session.scalar(select(MilkHerdLog).where(MilkHerdLog.date == dt.date(2026, 11, 3)))
     assert day is not None and day.total_liters == 99
-    assert any("already logged in the new app" in line for line in report.anomalies)
+    assert any("already has a log in the new app" in line for line in report.anomalies)
 
 
 async def test_a_user_who_signed_in_already_is_linked_not_duplicated(
@@ -556,3 +595,93 @@ async def test_the_imported_owner_sees_the_herd_and_milk_history_in_the_api(
         ("2026-11-01", 605.0),
         ("2026-11-02", 310.0),
     }
+
+
+async def test_a_rerun_records_no_new_move_and_starts_from_the_last_imported_potrero(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    first = legacy_docs()
+    await run_import(
+        session, Export(write_export(tmp_path / "a", first)), dry_run=False, today=TODAY
+    )
+    later = [
+        *first,
+        doc(
+            "Group_cow_changes",
+            "gc4",
+            cow_id=ref("Cows/c1"),
+            groups_id=ref("Groups/g-lote"),
+            group_change_date=ts("2026-11-20"),
+        ),
+    ]
+    await run_import(
+        session, Export(write_export(tmp_path / "b", later)), dry_run=False, today=TODAY
+    )
+
+    cow = await session.scalar(select(Animal).where(Animal.control_id == "101"))
+    assert cow is not None
+    moves = list(
+        await session.scalars(
+            select(Event)
+            .where(Event.animal_id == cow.id, Event.type == EventType.GROUP_CHANGE)
+            .order_by(Event.occurred_on)
+        )
+    )
+    secas_2 = await session.scalar(select(Group.id).where(Group.name == "secas (2)"))
+    assert len(moves) == 3
+    assert moves[-1].payload["from_group_id"] == str(secas_2)
+
+
+async def test_out_of_range_values_are_skipped_not_fatal(
+    session: AsyncSession, export: Export
+) -> None:
+    report = await run_import(session, export, dry_run=False, today=TODAY)
+    assert any("out of range" in line for line in report.anomalies)
+    assert report.tally("cowProductionPerDay").skipped == 1
+    assert await count(session, Animal) == 7
+
+
+async def test_a_unique_siniiga_is_kept_when_only_a_skipped_animal_shares_it(
+    session: AsyncSession, export: Export
+) -> None:
+    await run_import(session, export, dry_run=False, today=TODAY)
+    cow = await session.scalar(select(Animal).where(Animal.control_id == "101"))
+    assert cow is not None and cow.siniiga == "MX-00-14-1234-5678"
+
+
+async def test_revenuecat_down_for_one_owner_does_not_lose_the_import(
+    session: AsyncSession, export: Export
+) -> None:
+    async def down(uid: str) -> Subscriber | None:
+        raise RevenueCatUnavailable("RevenueCat returned 503")
+
+    report = await run_import(session, export, dry_run=False, today=TODAY, fetch_subscriber=down)
+    assert await count(session, Animal) == 7
+    assert f"Pro not checked for {anon('uid-owner')}" in "\n".join(report.anomalies)
+
+
+async def test_a_dry_run_refuses_to_ask_revenuecat(session: AsyncSession, export: Export) -> None:
+    async def never(uid: str) -> Subscriber | None:
+        raise AssertionError("asked")
+
+    with pytest.raises(ValueError, match="dry run"):
+        await run_import(session, export, dry_run=True, today=TODAY, fetch_subscriber=never)
+
+
+@pytest.mark.parametrize(
+    ("url", "env", "remote", "approved", "allowed"),
+    [
+        ("postgresql+asyncpg://u@localhost/db", "dev", None, False, True),
+        ("postgresql+asyncpg://u@127.0.0.1/db", "prod", None, False, False),  # proxy to prod
+        ("postgresql+asyncpg://u@127.0.0.1/db", "prod", None, True, True),
+        ("postgresql+asyncpg://u@/db?host=/cloudsql/x", "dev", None, False, False),  # socket
+        ("postgresql+asyncpg://u@staging.db/db", "dev", None, False, False),
+        ("postgresql+asyncpg://u@staging.db/db", "dev", "staging.db", False, True),
+        ("postgresql+asyncpg://u@prod.db/db", "prod", "prod.db", False, False),
+    ],
+)
+def test_the_command_runs_only_on_local_or_named_staging_databases(
+    url: str, env: str, remote: str | None, approved: bool, allowed: bool
+) -> None:
+    refusal = _target_allowed(url, env, remote_host=remote, production_ok=approved)
+    assert (refusal is None) is allowed

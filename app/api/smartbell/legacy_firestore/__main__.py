@@ -14,25 +14,44 @@ from smartbell.services import revenuecat
 from smartbell.services.animals import ranch_today
 from smartbell.settings import get_settings
 
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
-def _target_allowed(database_url: str, env: str, production_ok: bool) -> str | None:
-    """Local or staging only. Production needs the founder's OK, passed as a flag."""
-    host = urlparse(database_url.replace("+asyncpg", "")).hostname or ""
-    if host in LOCAL_HOSTS or production_ok:
-        return None
-    if env == "prod":
+def _target_allowed(
+    database_url: str, env: str, *, remote_host: str | None, production_ok: bool
+) -> str | None:
+    """Local or staging only (the orchestrator's rule 2). Returns why not, or None.
+
+    - ENV=prod always needs --production-approved, which only the founder's OK justifies. A
+      production database reached through a proxy on 127.0.0.1 still says ENV=prod.
+    - Any host but localhost (a socket path, a proxy, staging) must be named with --remote-host,
+      so nobody imports into a remote database by leaving an environment variable behind.
+    """
+    if env == "prod" and not production_ok:
         return (
-            "This database is production. Run against a local or staging database, or pass"
+            "ENV is prod. Run against a local or staging database, or pass"
             " --production-approved once the founder has said yes."
+        )
+    host = urlparse(database_url.replace("+asyncpg", "")).hostname or ""
+    if host not in LOCAL_HOSTS and host != (remote_host or None):
+        return (
+            f"The database is not on this machine (host {host or 'a socket'!r}). If it is"
+            " staging, pass --remote-host with that host."
         )
     return None
 
 
 async def _import(args: argparse.Namespace) -> int:
     settings = get_settings()
-    refusal = _target_allowed(settings.database_url, settings.env, args.production_approved)
+    refusal = _target_allowed(
+        settings.database_url,
+        settings.env,
+        remote_host=args.remote_host,
+        production_ok=args.production_approved,
+    )
+    if args.dry_run and args.revenuecat:
+        refusal = "--revenuecat can't be used with --dry-run: RevenueCat creates customers on read."
+
     if refusal:
         print(refusal, file=sys.stderr)
         return 2
@@ -86,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         help="set Pro from RevenueCat (reads each owner; RevenueCat may create a customer record)",
     )
     imp.add_argument("--production-approved", action="store_true")
+    imp.add_argument("--remote-host", help="the staging database host, said out loud")
     args = parser.parse_args(argv)
     if args.command == "read":
         return _read(args)

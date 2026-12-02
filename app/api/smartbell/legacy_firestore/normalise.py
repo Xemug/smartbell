@@ -7,6 +7,7 @@ the value in the report.
 """
 
 import datetime as dt
+import math
 import re
 import unicodedata
 from enum import StrEnum
@@ -295,6 +296,6 @@ def number(value: Any) -> float | None:
             value = float(value.strip().replace(",", "."))
         except ValueError:
             return None
-    if isinstance(value, int | float) and value >= 0 and value == value:  # NaN != NaN
+    if isinstance(value, int | float) and value >= 0 and math.isfinite(value):
         return float(value)
     return None

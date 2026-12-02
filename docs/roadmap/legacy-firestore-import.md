@@ -66,8 +66,9 @@ uv run python -m smartbell.legacy_firestore import /secure/dir [--revenuecat]
   `collection_group().stream()` with application default credentials, so it needs a read-only
   identity (`roles/datastore.viewer`). It creates nothing in the cloud. The folder holds emails and
   phones, so keep it on an encrypted disk and delete it afterwards.
-- `import` runs against `DATABASE_URL`, local or staging. It refuses a production `ENV` unless
-  `--production-approved` is passed, which needs the founder's OK. A dry run does the whole import
+- `import` runs against `DATABASE_URL`, local or staging. A database not on localhost must be
+  named with `--remote-host` (staging). `ENV=prod` is refused unless `--production-approved` is
+  passed, which needs the founder's OK. `--revenuecat` can't be combined with `--dry-run`. A dry run does the whole import
   in one transaction and rolls it back, so its counts and renames match the real run's.
 - The report gives counts, dropdown values and document ids. People appear as `user-<hash>` tags,
   never as an email, phone or name.
@@ -78,22 +79,26 @@ uv run python -m smartbell.legacy_firestore import /secure/dir [--revenuecat]
   documents and leaves their rows alone, including edits made in the new app. A row the owner has
   since deleted stays deleted, along with anything that hung off it.
 - **Herd milk:** `total_liters` = tank + calves + antibiotics. Several logs on one day are added
-  up (taken as separate milkings), and the report counts those days. A day the new app already
-  logged keeps the new app's value, and the report lists it. The per-destination split survives
+  up (taken as separate milkings), and the report counts those days. An existing herd log, cow
+  log or price for a day is never changed, whether the new app or an earlier run wrote it. A
+  later legacy document for that day is skipped and reported. The per-destination split survives
   only in the per-cow logs (`milk_cow_logs`); MilkHerdLog has no destination columns.
 - **Milk prices:** new `milk_prices` table (ranch, effective_on, price_per_liter). With two
-  prices on one day, the later one wins.
+  prices on one day in the same run, the later one wins.
 - **Users:** keyed by Firebase uid. A user already signed in to the new app is linked, not
   duplicated. A user with no email, or whose email belongs to another account, is skipped and
   reported. `premium` is ignored: with `--revenuecat`, Pro comes from RevenueCat's live state
-  (`services.revenuecat.import_pro_entitlement`). Note that RevenueCat's v1 GET creates a
+  (`services.revenuecat.import_pro_entitlement`). If RevenueCat doesn't answer for an owner, that
+  owner is reported as not checked and the import goes on. Note that RevenueCat's v1 GET creates a
   customer record for an unknown id.
 - **Members:** only `workesList` entries become memberships. A non-owner listed as "Dueño"
   imports as Admin and is reported. Foreman/Encargado doesn't map, so it imports as Nutriólogo.
 - **Animals:** an unmapped breed imports as OTRA, an unmapped crossbreed level as FB, an
   unmapped stage as AUTO. A duplicate internal ID gets " (2)". A missing birthday uses the
   creation date. "Data error at log" leftovers are skipped. An unmapped removal reason imports as
-  VENTA_OTRO_RANCHO, which keeps the SINIIGA free. `LastCalving` becomes a CALVING event and
+  VENTA_OTRO_RANCHO, which keeps the SINIIGA free. A removal with no `DeleteAt` is dated by the
+  live app's last update (reported), never by the import date. A value too big for its column
+  (litres, kilos, price, herd size) is skipped and reported; it doesn't stop the run. `LastCalving` becomes a CALVING event and
   `LactatingCycle` the declared lactations, so the repro engine projects the lactation. Grandparent
   refs, `DIM_Cow`, `Healthy` and height are dropped. Photos keep their old URL (no storage copy).
 - **Potreros, rule 3:** a preset-named potrero becomes the preset only if the ranch doesn't have
