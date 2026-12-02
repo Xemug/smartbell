@@ -65,6 +65,8 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
             onBlur={onBlur}
             aria-label={ariaLabel}
             aria-labelledby={labelId}
+            // The whole choice on hover, since a long one is cut short in the box.
+            title={selected?.label}
             className={cx(
               fieldBox(Boolean(error), disabled),
               inputSizes[size],
@@ -72,10 +74,13 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
               'focus-visible:ring-2 focus-visible:ring-primary',
             )}
           >
-            <RadixSelect.Value placeholder={placeholder}>
-              {selected?.selectedLabel ?? selected?.label}
-            </RadixSelect.Value>
-            <RadixSelect.Icon>
+            {/* One line, ending in "…" when the choice is wider than the box (any Select). */}
+            <span className="min-w-0 flex-1 truncate">
+              <RadixSelect.Value placeholder={placeholder}>
+                {selected?.selectedLabel ?? selected?.label}
+              </RadixSelect.Value>
+            </span>
+            <RadixSelect.Icon className="shrink-0">
               <Icon icon={iconChevronDown} size={20} className="text-secondary-text" />
             </RadixSelect.Icon>
           </RadixSelect.Trigger>

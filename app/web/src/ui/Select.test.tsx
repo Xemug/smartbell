@@ -25,6 +25,15 @@ describe('Select', () => {
     expect(screen.getByRole('combobox', { name: 'Raza' })).toHaveTextContent('Jersey');
   });
 
+  it('keeps a long choice on one line, cut with an ellipsis, and names it whole on hover', () => {
+    const long = 'TORO-2 · Relámpago de la Sierra Madre Occidental (Solo semen)';
+    render(<Select label="Toro" options={[{ value: 'b', label: long }]} value="b" />);
+    const trigger = screen.getByRole('combobox', { name: 'Toro' });
+    expect(trigger).toHaveAttribute('title', long);
+    const box = screen.getByText(long).parentElement;
+    expect(box).toHaveClass('truncate', 'min-w-0', 'flex-1');
+  });
+
   it('opens and picks from the keyboard', async () => {
     const onChange = vi.fn();
     render(<Select label="Raza" options={options} value="" onChange={onChange} />);

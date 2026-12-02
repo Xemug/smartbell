@@ -156,7 +156,7 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
 
   const banners = profileBanners(animal, today).map((banner) => {
     const values: Record<string, string | number> = { ...banner.params };
-    if (banner.key === 'sick' || banner.key === 'sickToday')
+    if (banner.key === 'sick' || banner.key === 'sickToday' || banner.key === 'withdrawal')
       values.noun = t(`profile.kinds.${animal.kind}`).toLowerCase();
     if (banner.key === 'removed') {
       values.reason = animal.removed_reason
