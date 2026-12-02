@@ -65,14 +65,16 @@ async def heat_alert(db: AsyncSession, cow: uuid.UUID) -> Alert:
 async def listed(api: AsyncClient, account: Account, **params: str) -> list[dict[str, Any]]:
     response = await api.get("/api/tasks", headers=account.headers(), params=params)
     assert response.status_code == 200, response.text
-    return response.json()
+    rows: list[dict[str, Any]] = response.json()
+    return rows
 
 
 async def manual(api: AsyncClient, account: Account, **fields: Any) -> dict[str, Any]:
     body = {"title": "Hacer inventario de farmacia", "due_date": TODAY.isoformat()} | fields
     response = await api.post("/api/tasks", headers=account.headers(), json=body)
     assert response.status_code == 201, response.text
-    return response.json()
+    created: dict[str, Any] = response.json()
+    return created
 
 
 # --- Automatic tasks from alerts -----------------------------------------------------------------
