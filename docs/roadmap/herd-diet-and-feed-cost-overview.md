@@ -2,6 +2,7 @@
 id: herd-diet-and-feed-cost-overview
 title: Herd diet and feed cost overview
 summary: A ranch-level view of diet changes over time: which diets are in use and how many cows are on each, daily feed cost (from Costo diario) by potrero/diet, and feed cost per litre against milk production, with a chart by period.
+verifiedAt: 2026-12-02
 ---
 
 # Herd diet and feed cost overview
