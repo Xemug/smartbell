@@ -52,6 +52,23 @@ test anything on screen; the chart lands in `milk-screens`.
   cows per day, so keep its shape stable. Tell the Planner before you change it.
 - Out of scope: any screen.
 
+## Decisions made while building
+
+- **Cow-only counts:** `lactating`, `dry`, `sick` and `in_withdrawal` count active cows
+  (`kind = VACA`) only; `heifers` is `kind = VAQUILLA`, `bulls_on_ranch` is `kind = TORO` and not
+  `SEMEN`. All count ACTIVE animals.
+- **Per-cow divisor:** a bucket's average daily litres ÷ the average `lactating` over the same
+  logged days. New response fields: `Bucket.avg_lactating_cows`, `Bucket.lactating_fallback_days`,
+  `LatestDay.lactating_cows`, `LatestDay.lactating_fallback`. `MilkSummary.lactating_cows` stays
+  today's count.
+- **`GET /api/herd/counts`** returns per bucket `days_recorded`, `average` (each count averaged
+  over recorded days, null when none) and `last_date` / `last` (the last recorded day's counts).
+- **Backfill** (`python -m smartbell.jobs.backfill_herd_counts`) replays each animal's events with
+  the repro engine up to each day. It never overwrites an existing row. It leaves a day empty when
+  any animal born by then was registered after it, uses today's bull availability, skips
+  registration errors, and starts at the ranch's first registration. Limits are in the module
+  docstring.
+
 ## Effort
 
 M: one table, the job step, the summary change, an endpoint and a backfill.
