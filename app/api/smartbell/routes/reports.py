@@ -42,8 +42,9 @@ def _period(start: dt.date | None, end: dt.date | None, today: dt.date) -> Perio
     """Default: the month so far, like a monthly account statement (§3.4)."""
     end = end or today
     start = start or end.replace(day=1)
-    if end > today:
-        raise _invalid("end", "date_in_future", "La fecha no puede ser futura")
+    for field, day in (("end", end), ("start", start)):
+        if day > today:
+            raise _invalid(field, "date_in_future", "La fecha no puede ser futura")
     if start < MIN_START:
         raise _invalid("start", "date_out_of_range", "Fecha fuera de rango")
     if start > end:

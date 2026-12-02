@@ -28,6 +28,7 @@ from smartbell.enums import (
     EventType,
     HeatOutcome,
     RemovalReason,
+    ReproState,
     Sex,
 )
 from tests.domain.factories import SETTINGS, check, illness, served
@@ -398,3 +399,42 @@ def test_period_previous_and_delta() -> None:
     assert delta_pct(5, 4) == 25.0
     assert delta_pct(None, 4) is None
     assert delta_pct(5, 0) is None
+
+
+def test_windows_after_an_animal_left_are_not_expected() -> None:
+    gone = cow("M", "2025-01-01", removal("2026-03-05", RemovalReason.VENTA_RASTRO), lactations=1)
+    windows = (
+        window(gone, AlertKind.HEAT, "2026-03-02"),  # Before she left: expected.
+        window(gone, AlertKind.HEAT, "2026-03-18"),
+        window(gone, AlertKind.CALVING, "2026-03-25"),
+    )
+    report = basic_report((gone,), windows, SETTINGS, P)
+    assert report[KpiKey.HEATS].current.expected == 1
+    assert report[KpiKey.CALVINGS].current.expected == 0
+
+
+def test_a_logged_service_replaces_the_estimated_one_of_a_cow_registered_pregnant() -> None:
+    facts = AnimalFacts(
+        Sex.HEMBRA,
+        d("2021-01-01"),
+        DevelopmentStage.VACA_ADULTA,
+        repro_stage=ReproState.GESTANTE,
+        repro_stage_date=d("2026-03-20"),  # The diagnosis; no service date declared.
+    )
+    pregnant = cow(
+        "N", "2026-03-20", serve("2026-02-01"), lactations=1, last_calving="2025-12-01",
+        facts=facts,
+    )  # fmt: skip
+    march = basic_report((pregnant,), (), SETTINGS, P)
+    assert march[KpiKey.FIRST_SERVICE_CONCEPTION_RATE].current.value == 100.0
+    assert march[KpiKey.SERVICES_PER_CONCEPTION].current.value == 1.0
+    february = basic_report((pregnant,), (), SETTINGS, Q)
+    assert february[KpiKey.SERVICES_PERFORMED].current.value == 1
+    assert february[KpiKey.DAYS_TO_FIRST_SERVICE].current.value == 62.0
+
+
+def test_the_declared_calving_logged_again_is_not_a_zero_day_interval() -> None:
+    again = cow("O", "2026-03-10", calving("2026-03-03"), lactations=2, last_calving="2026-03-03")
+    report = basic_report((again,), (), SETTINGS, P)
+    assert report[KpiKey.CALVING_INTERVAL].current.value is None
+    assert report[KpiKey.CALVINGS].current.value == 0

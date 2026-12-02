@@ -7,7 +7,9 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 
+from smartbell.enums import AlertStatus
 from smartbell.routes.animals import get_today
+from smartbell.services.reports import _dropped
 from tests.conftest import Account, RanchPair, sign_up
 
 TODAY = dt.date(2026, 3, 31)
@@ -147,6 +149,7 @@ async def test_only_culls_never_asked_report_no_data(
     ("params", "field", "code"),
     [
         ({"end": "2026-04-01"}, "end", "date_in_future"),
+        ({"start": "2026-04-01"}, "start", "date_in_future"),
         ({"start": "2026-03-10", "end": "2026-03-01"}, "start", "start_after_end"),
         ({"start": "1999-12-31"}, "start", "date_out_of_range"),
         ({"start": "2023-01-01"}, "start", "range_too_long"),
@@ -176,3 +179,13 @@ async def test_another_ranchs_herd_is_not_counted(
         "/api/reports/basic", headers=ranch_pair.member_b.headers(ranch_pair.ranch_a)
     )
     assert outsider.status_code == 403
+
+
+def test_alerts_dropped_before_their_window_ended_are_not_expected() -> None:
+    end = dt.date(2026, 3, 20)
+    early = dt.datetime(2026, 3, 10, 18, tzinfo=dt.UTC)
+    late = dt.datetime(2026, 3, 22, 12, tzinfo=dt.UTC)
+    assert _dropped(AlertStatus.EXPIRED, end, early)  # Moved or cancelled by an event.
+    assert not _dropped(AlertStatus.EXPIRED, end, late)  # Missed: still expected.
+    assert not _dropped(AlertStatus.CONFIRMED, end, early)
+    assert not _dropped(AlertStatus.PENDING, end, None)

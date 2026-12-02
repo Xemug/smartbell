@@ -201,6 +201,13 @@ def _history(animal: HerdAnimal, settings: ReproSettings) -> _History:
     heat_seen_since_calving = last_calving is None
     pending: _Service | None = None
     pregnant = seed.repro_state in (ReproState.GESTANTE, ReproState.SECA)
+    # Registered pregnant with no service date: the engine estimates one, and a service logged by
+    # the declared date replaces it (repro `estimated_until`). It conceived, settled that day.
+    alta_payload = alta[0].payload if alta else {}
+    declared_on = animal.facts.repro_stage_date
+    estimated_until = (
+        declared_on if pregnant and not alta_payload.get("last_service_date") else None
+    )
     if seed.repro_state is ReproState.SERVIDA and seed.last_service_date is not None:
         pending = _Service(seed.last_service_date, service_number, None, seeded=True)
 
@@ -224,7 +231,14 @@ def _history(animal: HerdAnimal, settings: ReproSettings) -> _History:
             if pending is not None:
                 settle(on, conceived=False)  # A return to heat: the service failed (§7.6).
             elif pregnant:
-                continue  # The engine flags a heat while pregnant and keeps the pregnancy.
+                inseminated = outcome == HeatOutcome.INSEMINATED
+                if inseminated and estimated_until is not None and on <= estimated_until:
+                    days = None if last_calving is None else (on - last_calving).days
+                    service = _Service(on, 1, days)
+                    out.services.append(service)
+                    out.outcomes.append(_Outcome(service, True, estimated_until))
+                    estimated_until = None
+                continue  # Otherwise the engine flags it and keeps the pregnancy.
             if outcome == HeatOutcome.INSEMINATED:
                 service_number += 1
                 days = None if last_calving is None else (on - last_calving).days
@@ -240,6 +254,8 @@ def _history(animal: HerdAnimal, settings: ReproSettings) -> _History:
             else:
                 out.diagnoses.append(on)  # Unexpected (no service known), still a diagnosis.
         elif event.type is EventType.CALVING:
+            if on == last_calving:
+                continue  # The calving declared at registration, logged again.
             settle(on, conceived=True)
             out.calvings.append(on)
             if last_calving is not None:
@@ -310,9 +326,9 @@ class _PeriodView:
             if animal.in_herd_from <= period.end
             and (history.removed_on is None or history.removed_on >= period.start)
         ]
-        present = {animal.id for animal, _ in self.herd}
+        # An animal's windows count while she is in the herd: none after she left it.
+        self.until = {animal.id: history.removed_on for animal, history in self.herd}
         self.windows = windows
-        self.present = present
 
     def _in(self, day: dt.date) -> bool:
         return day in self.period
@@ -322,7 +338,10 @@ class _PeriodView:
         keys = {
             (w.animal_id, w.window_start)
             for w in self.windows
-            if w.kind is kind and w.animal_id in self.present and self._in(w.window_start)
+            if w.kind is kind
+            and w.animal_id in self.until
+            and self._in(w.window_start)
+            and not ((gone := self.until[w.animal_id]) is not None and w.window_start > gone)
         }
         return len(keys)
 

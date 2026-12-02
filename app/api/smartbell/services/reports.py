@@ -8,8 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.domain.kpis import AlertWindow, BasicReport, HerdAnimal, Period, basic_report
-from smartbell.enums import AlertKind, AnimalKind, BullAvailability, EventType
+from smartbell.enums import AlertKind, AlertStatus, AnimalKind, BullAvailability, EventType
 from smartbell.models import Alert, Animal, Event, RanchSettings
+from smartbell.services.animals import RANCH_TIMEZONE
 from smartbell.services.projection import animal_facts, event_fact, repro_settings
 
 # The alerts behind the "Esperados" counts.
@@ -32,13 +33,16 @@ async def basic(
     events = defaultdict(list)
     for event in await session.scalars(select(Event).where(Event.ranch_id == ranch_id)):
         events[event.animal_id].append(event)
+    rows = await session.execute(
+        select(
+            Alert.animal_id, Alert.kind, Alert.window_start, Alert.window_end, Alert.status,
+            Alert.resolved_at,
+        ).where(Alert.ranch_id == ranch_id, Alert.kind.in_(EXPECTED_KINDS))
+    )  # fmt: skip
     windows = [
         AlertWindow(animal_id, kind, start)
-        for animal_id, kind, start in await session.execute(
-            select(Alert.animal_id, Alert.kind, Alert.window_start).where(
-                Alert.ranch_id == ranch_id, Alert.kind.in_(EXPECTED_KINDS)
-            )
-        )
+        for animal_id, kind, start, end, alert_status, resolved_at in rows
+        if not _dropped(alert_status, end, resolved_at)
     ]
     herd = [
         HerdAnimal(
@@ -53,6 +57,19 @@ async def basic(
     return basic_report(herd, windows, repro_settings(settings), period, category)
 
 
+def _dropped(status: AlertStatus, window_end: dt.date, resolved_at: dt.datetime | None) -> bool:
+    """Expired before its window was over: a later event moved or cancelled it (or the animal
+    left), so nothing was ever missed. An alert the engine expires after its window, unanswered,
+    is a missed heat (check, calving) and stays expected."""
+    if status is not AlertStatus.EXPIRED or resolved_at is None:
+        return False
+    if resolved_at.tzinfo is None:  # SQLite hands it back naive; it was written in UTC.
+        resolved_at = resolved_at.replace(tzinfo=dt.UTC)
+    return resolved_at.astimezone(RANCH_TIMEZONE).date() <= window_end
+
+
 def _registered_on(animal: Animal, events: list[Event]) -> dt.date:
     alta = next((event for event in events if event.type is EventType.ALTA), None)
-    return alta.occurred_on if alta is not None else animal.created_at.date()
+    if alta is not None:
+        return alta.occurred_on
+    return animal.created_at.astimezone(RANCH_TIMEZONE).date()
