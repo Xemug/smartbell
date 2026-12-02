@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import make_engine, make_sessionmaker
@@ -76,6 +76,7 @@ from smartbell.services.projection import reproject_ranch
 from smartbell.settings import get_settings
 
 OWNER_EMAIL = "dueno@fixture.smartbell.test"
+RANCH_NAME = "Rancho Fixture"
 GROUP_NAMES = {
     GroupPreset.GENERAL: "General",
     GroupPreset.ALTA_PRODUCCION: "Alta producción",
@@ -597,14 +598,28 @@ def milk_logs(herd: Herd) -> None:
 
 async def seed_fixture_herd(session: AsyncSession, today: dt.date) -> bool:
     """Create the fixture ranch in `session`. Returns False if it was already there."""
-    owner_id = await session.scalar(select(User.id).where(User.email == OWNER_EMAIL))
-    if owner_id is not None:
-        return False
-
-    owner = User(id=uuid.uuid4(), first_name="Dueño", last_name="Fixture", email=OWNER_EMAIL)
-    session.add(owner)
-    await session.flush()
-    ranch = Ranch(id=uuid.uuid4(), name="Rancho Fixture", owner_user_id=owner.id)
+    owner = await session.scalar(select(User).where(User.email == OWNER_EMAIL))
+    if owner is None:
+        owner = User(id=uuid.uuid4(), first_name="Dueño", last_name="Fixture", email=OWNER_EMAIL)
+        session.add(owner)
+        await session.flush()
+    else:
+        # The owner's row alone doesn't mean the herd is there: after a database reset an open
+        # browser re-posts /api/auth/session, which creates the row with an empty "Mi rancho".
+        fixture_ranch = await session.scalar(
+            select(Ranch.id).where(Ranch.owner_user_id == owner.id, Ranch.name == RANCH_NAME)
+        )
+        if fixture_ranch is not None:
+            return False
+        # Adopt that owner, keeping its firebase_uid so the open session goes on working, and drop
+        # its empty ranches so the app lands on the herd rather than on an empty "Mi rancho".
+        has_animals = select(Animal.id).where(Animal.ranch_id == Ranch.id).exists()
+        await session.execute(
+            delete(Ranch)
+            .where(Ranch.owner_user_id == owner.id, ~has_animals)
+            .execution_options(synchronize_session=False)
+        )
+    ranch = Ranch(id=uuid.uuid4(), name=RANCH_NAME, owner_user_id=owner.id)
     session.add(ranch)
     await session.flush()
     # Permissions stay empty until `ranch-tenancy-permissions` defines the codes; Dueño has all.

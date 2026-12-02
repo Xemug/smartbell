@@ -16,7 +16,10 @@ from smartbell.models import (
     Task,
     User,
 )
-from smartbell.seed.fixture_herd import seed_fixture_herd
+from smartbell.security import TokenClaims
+from smartbell.seed.fixture_herd import OWNER_EMAIL, seed_fixture_herd
+from smartbell.services import accounts
+from smartbell.services.ranches import list_ranches
 
 TODAY = dt.date(2026, 10, 30)
 
@@ -105,6 +108,27 @@ async def test_seeding_twice_changes_nothing(session: AsyncSession) -> None:
 
     assert await seed_fixture_herd(session, TODAY) is False
     assert await session.scalar(select(func.count()).select_from(Animal)) == before
+
+
+async def test_seeds_the_herd_for_an_owner_a_stale_session_already_created(
+    session: AsyncSession,
+) -> None:
+    # After a database reset the browser still holds the owner's token, re-posts
+    # /api/auth/session, and so makes the owner's row (with an empty "Mi rancho") before the seed.
+    claims = TokenClaims("stale-uid", OWNER_EMAIL, True, "Dueño", None)
+    stale, created = await accounts.open_session(session, claims, accounts.Profile())
+    assert created is True
+
+    assert await seed_fixture_herd(session, TODAY) is True
+
+    owner = (await session.scalars(select(User).where(User.email == OWNER_EMAIL))).one()
+    assert owner.id == stale.id
+    assert owner.firebase_uid == "stale-uid"  # The open browser session keeps working.
+    ranches = [ranch for ranch, _ in await list_ranches(session, owner)]
+    # The empty sign-up ranch is gone, so the app lands on the herd.
+    assert [ranch.name for ranch in ranches] == ["Rancho Fixture"]
+    assert (await session.scalar(select(func.count()).select_from(Animal)) or 0) >= 37
+    assert await seed_fixture_herd(session, TODAY) is False
 
 
 async def test_calves_match_their_dams_calvings(session: AsyncSession) -> None:
