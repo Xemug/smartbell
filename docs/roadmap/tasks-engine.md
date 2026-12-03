@@ -41,6 +41,7 @@ Per domain-model.md §7.2 and v4-onboarding-dashboard-tasks.md §3.1–3.4. Each
   - BUY_PLAN (PROMO): open whenever the ranch has no plan, and it comes back if the plan lapses.
   - FIRST_EVENT: once the ranch has a cow and no event other than ALTA / REMOVAL / GROUP_CHANGE (which registering and managing animals write on their own), on the first registered cow. It closes when such an event exists, or when completed with one (a bookkeeping event is refused). If its cow leaves the ranch it moves to the first cow still there, or is dropped until the next one is registered.
 - **Priority** (`priority` in the response, 0 first): onboarding (tutorial, register, first event) > health (treatment follow-up, vaccine, milk withdrawal, diet change) > reproduction (heat, inseminate, pregnancy, last calving, dry-off, close-up, calving, heifer to register) > one-off user tasks > recurring user tasks > promo. Ties: §3.3 kind order, then title.
+- **Titles name the animal by its kind** (founder, 2026-12-02): vaca, vaquilla, toro, becerro, novillo (`alert_sync.ANIMAL_NOUNS`), never "vaca" for every animal. Open alert tasks re-take their title on each sync, so a heifer that calves becomes "vaca" and an edited control id shows.
 - `GET /tasks` defaults to `status=OPEN` with no date bounds; `from`/`to` are inclusive.
 
 ## Effort

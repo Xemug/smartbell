@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from smartbell.enums import (
     AlertKind,
     AlertStatus,
+    AnimalKind,
     AnimalStatus,
     RemovalReason,
     Role,
@@ -26,6 +27,7 @@ from smartbell.enums import (
 from smartbell.jobs.daily import run_ranch
 from smartbell.models import Alert, Animal, Membership, RanchSettings, Task
 from smartbell.routes.animals import get_today
+from smartbell.services.alert_sync import animal_label
 from smartbell.services.tasks import next_due
 from tests.conftest import Account, add_member, give_pro, sign_up
 
@@ -579,3 +581,63 @@ async def test_first_event_refuses_a_bookkeeping_event(
     )
     assert response.status_code in (409, 422), response.text
     assert "FIRST_EVENT" in await _kinds(tenant_api, owner)
+
+
+# --- Titles name the animal by its kind ----------------------------------------------------------
+
+
+async def test_a_heifers_heat_task_calls_her_a_vaquilla(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    heifer = await new_cow(
+        tenant_api,
+        owner,
+        "0150",
+        birth_date="2025-08-01",
+        last_calving_date=None,
+        lactation_number=None,
+    )
+    animal = await tenant_db.get_one(Animal, heifer)
+    assert animal.kind is AnimalKind.VAQUILLA
+
+    titles = set(
+        await tenant_db.scalars(
+            select(Task.title).where(Task.animal_id == heifer, Task.alert_id.is_not(None))
+        )
+    )
+
+    assert "Observar el celo de vaquilla 0150" in titles
+    assert not any("vaca" in title for title in titles)
+
+
+async def test_open_alert_task_titles_follow_the_animal(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    heat = await heat_alert(tenant_db, cow)
+    task = await tenant_db.scalar(select(Task).where(Task.alert_id == heat.id))
+    assert task is not None
+    task.title = "Observar el celo de vaca 0100 (old copy)"
+    animal = await tenant_db.get_one(Animal, cow)
+    animal.control_id = "0100-B"
+    await tenant_db.commit()
+
+    await run_ranch(tenant_db, owner.ranch_id, TODAY)
+    await tenant_db.commit()
+
+    task = await tenant_db.get_one(Task, task.id, populate_existing=True)
+    assert task.title == "Observar el celo de vaca 0100-B"
+
+
+@pytest.mark.parametrize(
+    ("kind", "noun"),
+    [
+        (AnimalKind.VACA, "vaca"),
+        (AnimalKind.VAQUILLA, "vaquilla"),
+        (AnimalKind.TORO, "toro"),
+        (AnimalKind.BECERRO, "becerro"),
+        (AnimalKind.NOVILLO, "novillo"),
+    ],
+)
+def test_every_kind_has_its_noun(kind: AnimalKind, noun: str) -> None:
+    assert animal_label(Animal(kind=kind, control_id="7")) == f"{noun} 7"
