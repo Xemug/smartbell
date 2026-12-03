@@ -158,6 +158,8 @@ class AnimalRemoval(_Strict):
 
     reason: RemovalReason
     removed_on: dt.date | None = None  # Defaults to the ranch's today.
+    # Culled for reproductive problems; feeds the report KPI. Unset: not asked.
+    repro_cull: bool | None = None
 
 
 class AnimalOut(BaseModel):

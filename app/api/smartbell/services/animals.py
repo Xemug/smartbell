@@ -640,6 +640,8 @@ async def _retire(
     reason: RemovalReason,
     on: dt.date,
     today: dt.date,
+    *,
+    repro_cull: bool | None = None,
 ) -> None:
     """A REMOVAL event: the animal and its record stay, read-only."""
     session.add(
@@ -649,7 +651,9 @@ async def _retire(
             type=EventType.REMOVAL,
             occurred_on=on,
             recorded_by=ctx.user.id,
-            payload=RemovalPayload(reason=reason).model_dump(mode="json"),
+            payload=RemovalPayload(reason=reason, repro_cull=repro_cull).model_dump(
+                mode="json", exclude_none=True
+            ),
         )
     )
     animal.status = AnimalStatus.REMOVED
@@ -716,7 +720,9 @@ async def remove_animal(
     _check_past(on, today, (), "removed_on")
     _check_after_birth(on, animal.birth_date, (), "removed_on")
     settings = await session.get_one(RanchSettings, ctx.ranch_id)
-    await _retire(session, ctx, settings, animal, body.reason, on, today)
+    await _retire(
+        session, ctx, settings, animal, body.reason, on, today, repro_cull=body.repro_cull
+    )
     return animal
 
 

@@ -20,6 +20,7 @@ from smartbell.routes import (
     invitations,
     milk,
     ranches,
+    reports,
     support,
     users,
     webhooks,
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(alerts.router, prefix="/api")
     app.include_router(milk.router, prefix="/api")
     app.include_router(diet.router, prefix="/api")
+    app.include_router(reports.router, prefix="/api")
     app.include_router(users.router, prefix="/api")
     app.include_router(webhooks.router, prefix="/api")
     app.include_router(geocode.router, prefix="/api")
