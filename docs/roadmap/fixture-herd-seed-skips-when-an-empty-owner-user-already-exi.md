@@ -8,42 +8,44 @@ summary: "smartbell.seed.fixture_herd says 'Already seeded' as soon as the dueno
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+`smartbell.seed.fixture_herd` treated "a `users` row for `dueno@fixture.smartbell.test` exists"
+as "the herd is seeded". After a database reset, a browser still signed in as the fixture owner
+re-posts `/api/auth/session`; `accounts._link_or_create` then creates that user **and an empty
+"Mi rancho"**. The seed afterwards printed "Already seeded" and wrote no herd, so the founder and
+the e2e specs found an empty ranch.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+The fixture herd is how every flow gets tested by hand and by Playwright; a silently empty seed
+wastes a test session and looks like a product bug.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/api/smartbell/seed/fixture_herd.py` — `seed_fixture_herd`'s idempotency check.
+- `app/api/tests/test_fixture_herd.py` — regression test driving the real `accounts.open_session`.
+- Dev/test data only; `main` already refuses `ENV=prod`.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+- "Seeded" now means the fixture owner owns a ranch with animals (so renaming Rancho Fixture
+  doesn't make a second seed build a second herd).
+- If the owner exists without one, the seed adopts that row (keeping its `firebase_uid`, so the
+  open browser session keeps working) instead of skipping.
+- Assumption (dev-only, reversible by reseeding): it deletes the adopted owner's ranches that are
+  untouched since sign-up, meaning no row in any ranch-scoped table except their settings and
+  the owner's own membership. Otherwise the web app, which defaults to the oldest ranch
+  (`ActiveRanchProvider`, `ranches[0]`), would still land on the empty "Mi rancho". A ranch with
+  any data or another member is kept.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S — one function and one test.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
-
-## Verify
-
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- [x] Seeding after a stale session created the owner seeds the herd into Rancho Fixture, owned by
+      that same user, and it is the owner's only ranch.
+- [x] Seeding twice still changes nothing, even after Rancho Fixture is renamed.
+- [x] An adopted owner's ranches that hold data or other members are kept.
+- [ ] After a DB reset with a browser still open as dueno@fixture, running the seed then reloading
+      shows the herd (human)
