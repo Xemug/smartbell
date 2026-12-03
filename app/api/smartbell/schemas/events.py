@@ -204,6 +204,9 @@ class TreatmentFollowupPayload(_Strict):
     type: Literal[EventType.TREATMENT_FOLLOWUP] = EventType.TREATMENT_FOLLOWUP
     outcome: TreatmentFollowupOutcome
     new_treatment: Treatment | None = None
+    # Set by the server only: a cure sends her back to the potrero her illness moved her from
+    # (domain-model §5). Whatever a client sends here is replaced.
+    group_change: GroupChangeDetails | None = None
 
     @model_validator(mode="after")
     def _change_needs_treatment(self) -> Self:

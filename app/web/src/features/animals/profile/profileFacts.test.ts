@@ -191,6 +191,7 @@ describe('treatmentOf', () => {
     const heat = event('HEAT', { outcome: 'DIRTY_MEDICATED', clean: false, treatment });
     expect(treatmentOf(heat)).toEqual({
       type: 'CORTICOIDE',
+      alsoType: null,
       corticoidSubtype: 'DEXAMETASONA',
       presentation: 'INYECCION',
       startDate: '2026-11-20',

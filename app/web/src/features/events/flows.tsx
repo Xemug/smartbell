@@ -3,6 +3,10 @@ import type { ComponentType } from 'react';
 import type { AnimalDetail } from '../animals/profile/api';
 import { CalvingFlow } from './calving/CalvingFlow';
 import type { EventKind } from './eventTypes';
+import { AccidentForm } from './health/AccidentForm';
+import { FollowUp } from './health/FollowUp';
+import { IllnessForm } from './health/IllnessForm';
+import { MedicalTreatmentForm } from './health/MedicalTreatmentForm';
 import { DietChangeForm } from './diet/DietChangeForm';
 import { HeatFlow } from './heat/HeatFlow';
 import { PregnancyFlow } from './pregnancy/PregnancyFlow';
@@ -36,6 +40,13 @@ export interface EventFlow {
  */
 export const EVENT_FLOWS: Partial<Record<EventKind, EventFlow>> = {
   HEAT: { titleKey: 'events.titles.HEAT', Component: HeatFlow },
+  ILLNESS: { titleKey: 'events.titles.ILLNESS', Component: IllnessForm },
+  ACCIDENT: { titleKey: 'events.titles.ACCIDENT', Component: AccidentForm },
+  MEDICAL_TREATMENT: {
+    titleKey: 'events.titles.MEDICAL_TREATMENT',
+    Component: MedicalTreatmentForm,
+  },
+  TREATMENT_FOLLOWUP: { titleKey: 'events.titles.TREATMENT_FOLLOWUP', Component: FollowUp },
   PREGNANCY_CHECK: { titleKey: 'events.titles.PREGNANCY_CHECK', Component: PregnancyFlow },
   DIET_CHANGE: { titleKey: 'events.titles.DIET_CHANGE', Component: DietChangeForm },
   CALVING: { titleKey: 'events.titles.CALVING', Component: CalvingFlow },

@@ -298,6 +298,8 @@ export function reproMilestone(
 
 export interface Treatment {
   type: string;
+  /** The drug given with a surgery. */
+  alsoType: string | null;
   corticoidSubtype: string | null;
   presentation: string;
   startDate: string;
@@ -316,6 +318,7 @@ export function treatmentOf(event: AnimalEvent): Treatment | null {
   if (!raw || typeof raw.type !== 'string') return null;
   return {
     type: raw.type,
+    alsoType: typeof raw.also_type === 'string' ? raw.also_type : null,
     corticoidSubtype: typeof raw.corticoid_subtype === 'string' ? raw.corticoid_subtype : null,
     presentation: typeof raw.presentation === 'string' ? raw.presentation : '',
     startDate: typeof raw.start_date === 'string' ? raw.start_date : event.occurred_on,
