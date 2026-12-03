@@ -1,0 +1,687 @@
+"""The legacy import end to end, from export files to rows: dry run, real run, re-runs."""
+
+import datetime as dt
+import json
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from smartbell.enums import (
+    AnimalKind,
+    AnimalStatus,
+    Breed,
+    CrossbreedLevel,
+    EventType,
+    GroupPreset,
+    MilkDestination,
+    RemovalReason,
+    Role,
+    Sex,
+)
+from smartbell.legacy_firestore.__main__ import _target_allowed
+from smartbell.legacy_firestore.export import Export, file_name
+from smartbell.legacy_firestore.importer import run_import
+from smartbell.legacy_firestore.reader import read
+from smartbell.legacy_firestore.report import anon
+from smartbell.models import (
+    Animal,
+    Event,
+    Group,
+    LegacyImportMap,
+    Membership,
+    MilkCowLog,
+    MilkHerdLog,
+    MilkPrice,
+    Ranch,
+    RanchSettings,
+    Task,
+    User,
+)
+from smartbell.services.revenuecat import RevenueCatUnavailable, Subscriber
+
+TODAY = dt.date(2026, 12, 1)
+
+
+def ts(day: str, hour: int = 18) -> dict[str, str]:
+    return {"$ts": f"{day}T{hour:02d}:00:00+00:00"}
+
+
+def ref(path: str) -> dict[str, str]:
+    return {"$ref": path}
+
+
+def doc(collection: str, doc_id: str, created: str | None = None, **data: Any) -> dict[str, Any]:
+    return {
+        "collection": collection,
+        "id": doc_id,
+        "path": f"{collection}/{doc_id}",
+        "create_time": f"{created}T12:00:00+00:00" if created else None,
+        "data": data,
+    }
+
+
+def herd_log(ranch: str, doc_id: str, **data: Any) -> dict[str, Any]:
+    return {
+        "collection": "Ranches/productionPerDays",
+        "id": doc_id,
+        "path": f"Ranches/{ranch}/productionPerDays/{doc_id}",
+        "create_time": None,
+        "data": data,
+    }
+
+
+def write_export(root: Path, docs: list[dict[str, Any]]) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    by_file: dict[str, list[str]] = {}
+    for item in docs:
+        line = {key: value for key, value in item.items() if key != "collection"}
+        by_file.setdefault(file_name(item["collection"]), []).append(json.dumps(line))
+    for name, lines in by_file.items():
+        (root / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return root
+
+
+R1 = "Ranches/r1"
+
+
+def legacy_docs() -> list[dict[str, Any]]:
+    return [
+        doc(
+            "Users",
+            "uid-owner",
+            email="Dueno@Example.com",
+            display_name="Ana López",
+            phone_number="+525512345678",
+            premium=True,
+        ),
+        doc("Users", "uid-vet", email="vet@example.com", userName="Luis"),
+        doc("Users", "uid-boss", email="boss@example.com", userName="Pepe"),
+        doc("Users", "uid-nomail", userName="Sin correo"),
+        doc(
+            "Ranches",
+            "r1",
+            ranch_name="La Joya ",
+            user_id=ref("Users/uid-owner"),
+            location="LatLng(lat: 19.43, lng: -99.13)",
+            total_cows=40,
+            siniigaNumbers=True,
+            workesList=[
+                {"user": ref("Users/uid-owner"), "rol": "Dueño"},
+                {"user": ref("Users/uid-vet"), "rol": "Veterinary "},
+                {"user": ref("Users/uid-boss"), "rol": "Foreman"},
+            ],
+        ),
+        doc("Ranches", "r2", ranch_name="El Alto", user_id=ref("Users/uid-owner")),
+        doc("Groups", "g-secas-1", "2025-01-01", name="Secas", ranch_id=ref(R1)),
+        doc("Groups", "g-secas-2", "2025-02-01", name="secas ", ranch_id=ref(R1)),
+        doc("Groups", "g-general", "2025-01-05", name="general", ranch_id=ref(R1)),
+        doc("Groups", "g-lote", "2025-01-06", name="Lote 1", ranch_id=ref(R1)),
+        doc(
+            "Cows",
+            "c1",
+            Cow_Internall_ID="101 ",
+            Birthday=ts("2021-03-01"),
+            Breed="Holstein ",
+            CrossBreed_Level="F4 (93.5% 15/16) ",
+            CrossBreed="Jersey",
+            AgeClass_Cow="Cow ",
+            SINIIGA="484-00-14-1234-5678",
+            ranch_id=ref(R1),
+            groups=ref("Groups/g-secas-2"),
+            LactatingCycle=2,
+            LastCalving=ts("2026-09-01"),
+            created_by=ref("Users/uid-owner"),
+        ),
+        doc(
+            "Cows",
+            "c2",
+            Cow_Internall_ID="102",
+            Birthday=ts("2024-06-01"),
+            Breed="Cebú",
+            AgeClass_Cow="Vaquilla",
+            SINIIGA="12-34",
+            ranch_id=ref(R1),
+            Mother=ref("Cows/c1"),
+            Father=ref("Bulls/b1"),
+        ),
+        doc(
+            "Cows",
+            "c3",
+            Cow_Internall_ID="103",
+            Birthday=ts("2020-01-01"),
+            isDead=True,
+            delete_Reason="Died",
+            DeleteAt=ts("2026-05-01"),
+            ranch_id=ref(R1),
+        ),
+        doc(
+            "Cows",
+            "c4",
+            Cow_Internall_ID="104",
+            Birthday=ts("2020-01-01"),
+            delete_Reason="Data error at log",
+            ranch_id=ref(R1),
+        ),
+        doc(
+            "Cows",
+            "c5",
+            Cow_Internall_ID="101",
+            Birthday=ts("2022-01-01"),
+            SINIIGA="1599999999",
+            ranch_id=ref(R1),
+        ),
+        doc(
+            "Cows",
+            "c6",
+            Cow_Internall_ID="106",
+            Birthday=ts("2022-01-01"),
+            SINIIGA="1599999999",
+            ranch_id=ref(R1),
+        ),
+        doc(
+            "Bulls",
+            "b1",
+            Bull_Internal_ID="T1",
+            Birthday=ts("2019-01-01"),
+            AgeClass_Bull="Bull",
+            ranch_id=ref(R1),
+        ),
+        doc(
+            "CowWeightHeight",
+            "w1",
+            cow_id=ref("Cows/c1"),
+            weight=520,
+            height=140,
+            weight_atBirth=38,
+            dateTime=ts("2026-10-01"),
+        ),
+        doc(
+            "CowsDietChanges",
+            "d1",
+            cow_id=ref("Cows/c1"),
+            feed_type="Silo de maíz",
+            feed_amount=22,
+            feed_cost=180,
+            feed_change_date=ts("2026-10-02"),
+        ),
+        doc(
+            "Group_cow_changes",
+            "gc1",
+            cow_id=ref("Cows/c1"),
+            groups_id=ref("Groups/g-lote"),
+            group_change_date=ts("2026-09-10"),
+        ),
+        doc(
+            "Group_cow_changes",
+            "gc2",
+            cow_id=ref("Cows/c1"),
+            groups_id=ref("Groups/g-secas-2"),
+            group_change_date=ts("2026-10-10"),
+        ),
+        herd_log(
+            "r1",
+            "p1",
+            milk=300,
+            milkHeifers=20,
+            milkAntibiotics=5,
+            dateTime=ts("2026-11-01", 14),
+            user_id="uid-owner",
+        ),
+        herd_log("r1", "p2", milk=280, dateTime=ts("2026-11-01", 23), user_id="uid-owner"),
+        herd_log("r1", "p3", milk=310, dateTime=ts("2026-11-02")),
+        doc(
+            "cowProductionPerDay",
+            "cp1",
+            cow_id=ref("Cows/c1"),
+            milk=20,
+            milkAntibiotics=3,
+            dateTime=ts("2026-11-01"),
+        ),
+        doc(
+            "MilkPrices", "mp1", ranch_id=ref(R1), milkPrice=8.5, milkPriceDate=ts("2026-10-01", 14)
+        ),
+        doc(
+            "MilkPrices",
+            "mp2",
+            ranch_id=ref(R1),
+            milkPrice=8.75,
+            milkPriceDate=ts("2026-10-01", 20),
+        ),
+        doc(
+            "Tasks",
+            "t1",
+            ranch_id=ref(R1),
+            task_name="Vacunar",
+            task_category="Health",
+            task_due_date=ts("2026-12-05"),
+        ),
+        doc("Cows_In_Production_change", "x1", cow_in_production_log_change=30),
+        # Review round 1: each of these once broke a run or a re-run.
+        doc(
+            "Group_cow_changes",
+            "gc3",
+            cow_id=ref("Cows/c1"),
+            groups_id=ref("Groups/g-secas-2"),
+            group_change_date=ts("2026-11-01"),
+        ),
+        doc(
+            "cowProductionPerDay",
+            "cp2",
+            cow_id=ref("Cows/c1"),
+            milk="150000",
+            dateTime=ts("2026-11-02"),
+        ),
+        doc(
+            "Cows",
+            "c7",
+            Cow_Internall_ID="107",
+            Birthday=ts("2018-01-01"),
+            isDead=True,
+            updated_time=ts("2024-02-01"),
+            ranch_id=ref(R1),
+        ),
+        doc(
+            "Cows",
+            "c8",
+            Cow_Internall_ID="108",
+            Birthday=ts("2020-01-01"),
+            SINIIGA="1412345678",
+            ranch_id=ref("Ranches/r-orphan"),
+        ),
+    ]
+
+
+@pytest.fixture
+def export(tmp_path: Path) -> Export:
+    return Export(write_export(tmp_path / "export", legacy_docs()))
+
+
+async def count(session: AsyncSession, model: Any) -> int:
+    return await session.scalar(select(func.count()).select_from(model)) or 0
+
+
+async def test_dry_run_prints_counts_and_unmapped_values_and_saves_nothing(
+    session: AsyncSession, export: Export
+) -> None:
+    report = await run_import(session, export, dry_run=True, today=TODAY)
+    text = report.render()
+
+    assert await count(session, User) == 0
+    assert await count(session, LegacyImportMap) == 0
+    assert report.tally("Cows").read == 8
+    assert report.tally("Cows").created == 6  # c4 was a data error, c8 has no ranch
+    assert report.tally("Users").skipped == 1  # no email
+    assert "Cows.Breed: 'Cebú' x1" in text
+    assert "workesList.rol: 'Foreman' x1" in text
+    assert "Cows_In_Production_change" in text
+    assert 'el potrero "secas" se importó como "secas (2)"' in text
+    assert 'el potrero "general" se unió al potrero General' in text
+    assert "Owners of more than one ranch: 1" in text
+    # Rule 4: counts and anonymous tags only.
+    assert "@" not in text and "+52" not in text and "Ana" not in text
+    assert anon("uid-nomail") in text
+
+
+async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> None:
+    await run_import(session, export, dry_run=False, today=TODAY)
+
+    owner = await session.scalar(select(User).where(User.firebase_uid == "uid-owner"))
+    assert owner is not None
+    assert (owner.email, owner.first_name, owner.last_name) == ("dueno@example.com", "Ana", "López")
+    assert await session.scalar(select(User).where(User.firebase_uid == "uid-nomail")) is None
+
+    ranch = await session.scalar(select(Ranch).where(Ranch.name == "La Joya"))
+    assert ranch is not None
+    assert (ranch.latitude, ranch.longitude, ranch.has_siniiga_numbers) == (19.43, -99.13, True)
+    other = await session.scalar(select(Ranch).where(Ranch.name == "El Alto"))
+    assert other is not None and other.has_siniiga_numbers is False  # missing is false
+    settings = await session.get_one(RanchSettings, ranch.id)
+    assert settings.target_cow_count == 40
+
+    roles = {
+        m.user_id: m.role
+        for m in await session.scalars(select(Membership).where(Membership.ranch_id == ranch.id))
+    }
+    vet = await session.scalar(select(User.id).where(User.firebase_uid == "uid-vet"))
+    boss = await session.scalar(select(User.id).where(User.firebase_uid == "uid-boss"))
+    assert roles == {owner.id: Role.DUENO, vet: Role.MEDICO, boss: Role.NUTRIOLOGO}
+
+    groups = {
+        g.name: g for g in await session.scalars(select(Group).where(Group.ranch_id == ranch.id))
+    }
+    assert set(groups) == {"General", "Secas", "secas (2)", "Lote 1"}
+    assert groups["Secas"].preset is GroupPreset.SECAS_RETO
+    assert groups["General"].preset is GroupPreset.GENERAL
+
+    animals = {
+        a.control_id: a
+        for a in await session.scalars(select(Animal).where(Animal.ranch_id == ranch.id))
+    }
+    assert set(animals) == {"101", "102", "103", "101 (2)", "106", "107", "T1"}  # no 104
+    cow = animals["101"]
+    assert (cow.sex, cow.kind, cow.breed) == (Sex.HEMBRA, AnimalKind.VACA, Breed.HOLSTEIN)
+    assert (cow.crossbreed_level, cow.contributing_breed) == (CrossbreedLevel.F4, Breed.JERSEY)
+    assert cow.siniiga == "MX-00-14-1234-5678" and cow.legacy_siniiga is None
+    assert cow.group_id == groups["secas (2)"].id
+    assert cow.lactation_number == 2 and cow.last_calving_date == dt.date(2026, 9, 1)
+    assert cow.weight_birth_kg == 38
+    heifer = animals["102"]
+    assert heifer.breed is Breed.OTRA
+    assert (heifer.siniiga, heifer.legacy_siniiga) == (None, "12-34")
+    assert (heifer.dam_id, heifer.sire_id) == (cow.id, animals["T1"].id)
+    dead = animals["103"]
+    assert (dead.status, dead.removed_reason) == (AnimalStatus.REMOVED, RemovalReason.MUERTE)
+    # Two active animals shared a number: both import without it.
+    assert animals["101 (2)"].siniiga is None and animals["106"].siniiga is None
+    assert animals["106"].legacy_siniiga == "1599999999"
+    assert animals["T1"].sex is Sex.MACHO and animals["T1"].kind is AnimalKind.TORO
+    # A removal with no DeleteAt keeps the live app's last date, not the import's.
+    old_removal = await session.scalar(
+        select(Event).where(Event.animal_id == animals["107"].id, Event.type == EventType.REMOVAL)
+    )
+    assert old_removal is not None and old_removal.occurred_on == dt.date(2024, 2, 1)
+
+    events = {
+        e.type: e for e in await session.scalars(select(Event).where(Event.animal_id == cow.id))
+    }
+    assert set(events) >= {
+        EventType.ALTA,
+        EventType.CALVING,
+        EventType.WEIGHT,
+        EventType.DIET_CHANGE,
+        EventType.GROUP_CHANGE,
+    }
+    assert events[EventType.WEIGHT].payload["kg"] == 520
+    assert events[EventType.DIET_CHANGE].payload["daily_cost"] == 180
+    removal = await session.scalar(
+        select(Event).where(Event.animal_id == dead.id, Event.type == EventType.REMOVAL)
+    )
+    assert removal is not None and removal.occurred_on == dt.date(2026, 5, 1)
+    moves = list(
+        await session.scalars(
+            select(Event)
+            .where(Event.animal_id == cow.id, Event.type == EventType.GROUP_CHANGE)
+            .order_by(Event.occurred_on)
+        )
+    )
+    assert moves[1].payload["from_group_id"] == str(groups["Lote 1"].id)
+    assert len(moves) == 2  # gc3 moved her into the potrero she was already in
+
+    herd = {m.date: m.total_liters for m in await session.scalars(select(MilkHerdLog))}
+    # Two logs on 1 Nov (Mexico City days) add up: 325 + 280.
+    assert herd == {dt.date(2026, 11, 1): 605, dt.date(2026, 11, 2): 310}
+    cow_milk = {m.destination: m.liters for m in await session.scalars(select(MilkCowLog))}
+    assert cow_milk == {MilkDestination.TANQUE: 20, MilkDestination.ANTIBIOTICOS: 3}
+    [price] = list(await session.scalars(select(MilkPrice)))
+    assert (price.effective_on, price.price_per_liter) == (dt.date(2026, 10, 1), Decimal("8.75"))
+    [task] = list(await session.scalars(select(Task)))
+    assert (task.title, task.due_date) == ("Vacunar", dt.date(2026, 12, 5))
+
+
+async def test_a_rerun_creates_no_duplicates(session: AsyncSession, export: Export) -> None:
+    await run_import(session, export, dry_run=False, today=TODAY)
+    tables = (
+        User,
+        Ranch,
+        Membership,
+        Group,
+        Animal,
+        Event,
+        MilkHerdLog,
+        MilkCowLog,
+        MilkPrice,
+        Task,
+    )
+    before = {model.__name__: await count(session, model) for model in tables}
+
+    report = await run_import(session, export, dry_run=False, today=TODAY)
+
+    assert {model.__name__: await count(session, model) for model in tables} == before
+    assert all(tally.created == 0 for tally in report.tallies.values())
+    assert report.tally("Cows").already == 6
+    assert report.potreros == []
+
+
+async def test_rerun_after_go_live_numbers_a_clashing_potrero_and_keeps_new_app_edits(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    first = legacy_docs()
+    await run_import(
+        session, Export(write_export(tmp_path / "a", first)), dry_run=False, today=TODAY
+    )
+    ranch = await session.scalar(select(Ranch).where(Ranch.name == "La Joya"))
+    assert ranch is not None
+    # After go-live the rancher makes "Lote 5", renames a cow, deletes another, logs a day.
+    session.add(Group(ranch_id=ranch.id, name="Lote 5", type="CUSTOM"))
+    renamed = await session.scalar(select(Animal).where(Animal.control_id == "102"))
+    deleted = await session.scalar(select(Animal).where(Animal.control_id == "106"))
+    assert renamed is not None and deleted is not None
+    renamed.control_id = "Lucera"
+    await session.delete(deleted)
+    session.add(MilkHerdLog(ranch_id=ranch.id, date=dt.date(2026, 11, 3), total_liters=99))
+    await session.commit()
+
+    later = [
+        *first,
+        doc("Groups", "g-lote5", "2025-03-01", name="Lote 5", ranch_id=ref(R1)),
+        herd_log("r1", "p4", milk=400, dateTime=ts("2026-11-03")),
+    ]
+    report = await run_import(
+        session, Export(write_export(tmp_path / "b", later)), dry_run=False, today=TODAY
+    )
+
+    names = set(await session.scalars(select(Group.name).where(Group.ranch_id == ranch.id)))
+    assert {"Lote 5", "Lote 5 (2)", "secas (2)"} <= names
+    assert report.potreros == [
+        'Rancho La Joya: el potrero "Lote 5" se importó como "Lote 5 (2)" porque ya había uno'
+        " con ese nombre."
+    ]
+    assert await session.scalar(select(Animal).where(Animal.control_id == "Lucera")) is not None
+    assert await session.scalar(select(Animal).where(Animal.control_id == "106")) is None
+    day = await session.scalar(select(MilkHerdLog).where(MilkHerdLog.date == dt.date(2026, 11, 3)))
+    assert day is not None and day.total_liters == 99
+    assert any("already has a log in the new app" in line for line in report.anomalies)
+
+
+async def test_a_user_who_signed_in_already_is_linked_not_duplicated(
+    session: AsyncSession, export: Export
+) -> None:
+    session.add(User(firebase_uid="uid-vet", first_name="Luis", email="vet@example.com"))
+    await session.commit()
+    await run_import(session, export, dry_run=False, today=TODAY)
+    assert await count(session, User) == 3  # owner, vet (linked), boss
+
+
+async def test_revenuecat_sets_pro_and_counts_free_multi_ranch_owners(
+    session: AsyncSession, export: Export
+) -> None:
+    asked: list[str] = []
+
+    async def no_pro(uid: str) -> Subscriber | None:
+        asked.append(uid)
+        return None
+
+    report = await run_import(session, export, dry_run=False, today=TODAY, fetch_subscriber=no_pro)
+    assert asked == ["uid-owner"]
+    assert report.free_multi_ranch_owners == 1
+    assert "of them without an active Pro: 1" in report.render()
+
+
+class _Snap:
+    def __init__(self, path: str, data: dict[str, Any]):
+        self.id = path.rsplit("/", 1)[-1]
+        self.create_time = dt.datetime(2025, 1, 1, tzinfo=dt.UTC)
+        self.reference = type("R", (), {"path": path})()
+        self._data = data
+
+    def to_dict(self) -> dict[str, Any]:
+        return self._data
+
+
+class _Query:
+    def __init__(self, snaps: list[_Snap]):
+        self.snaps = snaps
+
+    def stream(self) -> list[_Snap]:
+        return self.snaps
+
+
+class _ReadOnlyFake:
+    """Has only the two reads; any write attempt would raise AttributeError."""
+
+    def __init__(self, data: dict[str, list[_Snap]]):
+        self.data = data
+
+    def collection(self, path: str) -> _Query:
+        return _Query(self.data.get(path, []))
+
+    def collection_group(self, collection_id: str) -> _Query:
+        return _Query(self.data.get(collection_id, []))
+
+
+async def test_the_reader_writes_an_export_the_import_reads(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    user_ref = type("Ref", (), {"path": "Users/u1", "id": "u1"})()
+    fake = _ReadOnlyFake(
+        {
+            "Users": [_Snap("Users/u1", {"email": "a@example.com", "display_name": "Ana"})],
+            "Ranches": [_Snap("Ranches/r1", {"ranch_name": "R", "user_id": user_ref})],
+            "productionPerDays": [
+                _Snap(
+                    "Ranches/r1/productionPerDays/p1",
+                    {"milk": 10, "dateTime": dt.datetime(2026, 11, 1, 18, tzinfo=dt.UTC)},
+                )
+            ],
+        }
+    )
+    counts = read(fake, tmp_path / "out")
+    assert counts["Users"] == 1 and counts["Ranches/productionPerDays"] == 1
+
+    await run_import(session, Export(tmp_path / "out"), dry_run=False, today=TODAY)
+    log = await session.scalar(select(MilkHerdLog))
+    assert log is not None and log.total_liters == 10
+
+
+async def test_the_imported_owner_sees_the_herd_and_milk_history_in_the_api(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, export: Export
+) -> None:
+    await run_import(tenant_db, export, dry_run=False, today=TODAY)
+    ranch_id = await tenant_db.scalar(select(Ranch.id).where(Ranch.name == "La Joya"))
+    headers = {"Authorization": "Bearer uid-owner", "X-Ranch-Id": str(ranch_id)}
+
+    signed_in = await tenant_api.post("/api/auth/session", headers=headers)
+    assert signed_in.status_code == 200, signed_in.text
+    assert {r["name"] for r in signed_in.json()["ranches"]} >= {"La Joya", "El Alto"}
+
+    animals = await tenant_api.get("/api/animals", headers=headers)
+    assert animals.status_code == 200, animals.text
+    body = animals.json()
+    items = body["items"] if isinstance(body, dict) else body
+    assert {a["control_id"] for a in items} >= {"101", "102", "T1"}
+
+    milk = await tenant_api.get(
+        "/api/milk/herd-logs",
+        headers=headers,
+        params={"start": "2026-11-01", "end": "2026-11-07"},
+    )
+    assert milk.status_code == 200, milk.text
+    assert {(m["date"], float(m["total_liters"])) for m in milk.json()} == {
+        ("2026-11-01", 605.0),
+        ("2026-11-02", 310.0),
+    }
+
+
+async def test_a_rerun_records_no_new_move_and_starts_from_the_last_imported_potrero(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    first = legacy_docs()
+    await run_import(
+        session, Export(write_export(tmp_path / "a", first)), dry_run=False, today=TODAY
+    )
+    later = [
+        *first,
+        doc(
+            "Group_cow_changes",
+            "gc4",
+            cow_id=ref("Cows/c1"),
+            groups_id=ref("Groups/g-lote"),
+            group_change_date=ts("2026-11-20"),
+        ),
+    ]
+    await run_import(
+        session, Export(write_export(tmp_path / "b", later)), dry_run=False, today=TODAY
+    )
+
+    cow = await session.scalar(select(Animal).where(Animal.control_id == "101"))
+    assert cow is not None
+    moves = list(
+        await session.scalars(
+            select(Event)
+            .where(Event.animal_id == cow.id, Event.type == EventType.GROUP_CHANGE)
+            .order_by(Event.occurred_on)
+        )
+    )
+    secas_2 = await session.scalar(select(Group.id).where(Group.name == "secas (2)"))
+    assert len(moves) == 3
+    assert moves[-1].payload["from_group_id"] == str(secas_2)
+
+
+async def test_out_of_range_values_are_skipped_not_fatal(
+    session: AsyncSession, export: Export
+) -> None:
+    report = await run_import(session, export, dry_run=False, today=TODAY)
+    assert any("out of range" in line for line in report.anomalies)
+    assert report.tally("cowProductionPerDay").skipped == 1
+    assert await count(session, Animal) == 7
+
+
+async def test_a_unique_siniiga_is_kept_when_only_a_skipped_animal_shares_it(
+    session: AsyncSession, export: Export
+) -> None:
+    await run_import(session, export, dry_run=False, today=TODAY)
+    cow = await session.scalar(select(Animal).where(Animal.control_id == "101"))
+    assert cow is not None and cow.siniiga == "MX-00-14-1234-5678"
+
+
+async def test_revenuecat_down_for_one_owner_does_not_lose_the_import(
+    session: AsyncSession, export: Export
+) -> None:
+    async def down(uid: str) -> Subscriber | None:
+        raise RevenueCatUnavailable("RevenueCat returned 503")
+
+    report = await run_import(session, export, dry_run=False, today=TODAY, fetch_subscriber=down)
+    assert await count(session, Animal) == 7
+    assert f"Pro not checked for {anon('uid-owner')}" in "\n".join(report.anomalies)
+
+
+async def test_a_dry_run_refuses_to_ask_revenuecat(session: AsyncSession, export: Export) -> None:
+    async def never(uid: str) -> Subscriber | None:
+        raise AssertionError("asked")
+
+    with pytest.raises(ValueError, match="dry run"):
+        await run_import(session, export, dry_run=True, today=TODAY, fetch_subscriber=never)
+
+
+@pytest.mark.parametrize(
+    ("url", "env", "remote", "approved", "allowed"),
+    [
+        ("postgresql+asyncpg://u@localhost/db", "dev", None, False, True),
+        ("postgresql+asyncpg://u@127.0.0.1/db", "prod", None, False, False),  # proxy to prod
+        ("postgresql+asyncpg://u@127.0.0.1/db", "prod", None, True, True),
+        ("postgresql+asyncpg://u@/db?host=/cloudsql/x", "dev", None, False, False),  # socket
+        ("postgresql+asyncpg://u@staging.db/db", "dev", None, False, False),
+        ("postgresql+asyncpg://u@staging.db/db", "dev", "staging.db", False, True),
+        ("postgresql+asyncpg://u@prod.db/db", "prod", "prod.db", False, False),
+    ],
+)
+def test_the_command_runs_only_on_local_or_named_staging_databases(
+    url: str, env: str, remote: str | None, approved: bool, allowed: bool
+) -> None:
+    refusal = _target_allowed(url, env, remote_host=remote, production_ok=approved)
+    assert (refusal is None) is allowed

@@ -162,6 +162,9 @@ class Animal(Base):
     control_id: Mapped[str] = mapped_column(String(60))  # "Nombre o Número interno"
     name: Mapped[str | None] = mapped_column(String(60))
     siniiga: Mapped[str | None] = mapped_column(String(24))
+    # The live app's number when the import couldn't keep it in `siniiga`: it didn't parse, or two
+    # active animals shared it (legacy-firestore-import). The owner fixes it by hand.
+    legacy_siniiga: Mapped[str | None] = mapped_column(String(60))
     birth_date: Mapped[dt.date]
     breed: Mapped[Breed] = mapped_column(
         str_enum(Breed, "breed"), default=Breed.HOLSTEIN, server_default=Breed.HOLSTEIN
