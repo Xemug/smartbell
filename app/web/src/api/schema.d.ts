@@ -706,6 +706,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/herd/counts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Counts
+     * @description Counts ending `end` (today by default), from `start` (a week before).
+     */
+    get: operations['counts_api_herd_counts_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diet/overview': {
     parameters: {
       query?: never;
@@ -1306,6 +1326,10 @@ export interface components {
       by_destination: {
         [key: string]: string;
       };
+      /** Avg Lactating Cows */
+      avg_lactating_cows: string | null;
+      /** Lactating Fallback Days */
+      lactating_fallback_days: number;
     };
     /**
      * BullAvailability
@@ -1971,6 +1995,75 @@ export interface components {
       /** Is Sick */
       is_sick: boolean;
     };
+    /** HerdCountAverages */
+    HerdCountAverages: {
+      /** Lactating */
+      lactating: string;
+      /** Dry */
+      dry: string;
+      /** Sick */
+      sick: string;
+      /** In Withdrawal */
+      in_withdrawal: string;
+      /** Active Cows */
+      active_cows: string;
+      /** Heifers */
+      heifers: string;
+      /** Bulls On Ranch */
+      bulls_on_ranch: string;
+    };
+    /** HerdCountBucket */
+    HerdCountBucket: {
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Days Recorded */
+      days_recorded: number;
+      average: components['schemas']['HerdCountAverages'] | null;
+      /** Last Date */
+      last_date: string | null;
+      last: components['schemas']['HerdCountValues'] | null;
+    };
+    /** HerdCountValues */
+    HerdCountValues: {
+      /** Lactating */
+      lactating: number;
+      /** Dry */
+      dry: number;
+      /** Sick */
+      sick: number;
+      /** In Withdrawal */
+      in_withdrawal: number;
+      /** Active Cows */
+      active_cows: number;
+      /** Heifers */
+      heifers: number;
+      /** Bulls On Ranch */
+      bulls_on_ranch: number;
+    };
+    /** HerdCounts */
+    HerdCounts: {
+      granularity: components['schemas']['MilkGranularity'];
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Buckets */
+      buckets: components['schemas']['HerdCountBucket'][];
+    };
     /** HerdLogIn */
     HerdLogIn: {
       /** Date */
@@ -2118,6 +2211,10 @@ export interface components {
       total_liters: string;
       /** Liters Per Cow */
       liters_per_cow: string | null;
+      /** Lactating Cows */
+      lactating_cows: number;
+      /** Lactating Fallback */
+      lactating_fallback: boolean;
     };
     /**
      * LitersSource
@@ -4406,6 +4503,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MilkSummary'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  counts_api_herd_counts_get: {
+    parameters: {
+      query?: {
+        granularity?: components['schemas']['MilkGranularity'];
+        start?: string | null;
+        end?: string | null;
+      };
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HerdCounts'];
         };
       };
       /** @description Validation Error */

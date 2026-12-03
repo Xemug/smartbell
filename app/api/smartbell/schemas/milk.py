@@ -72,21 +72,27 @@ class Bucket(BaseModel):
     total_liters: Decimal  # Sum of the herd logs in the bucket.
     days_logged: int
     avg_daily_liters: Decimal | None  # total ÷ days logged
-    avg_liters_per_cow: Decimal | None  # avg daily ÷ lactating cows today
+    avg_liters_per_cow: Decimal | None  # avg daily ÷ avg_lactating_cows
     by_destination: dict[MilkDestination, Decimal]  # Sum of the per-cow logs.
+    # The cows lactating on the logged days, averaged, from the daily herd counts. A logged day
+    # with no count uses today's lactating cows instead; this says how many days did.
+    avg_lactating_cows: Decimal | None
+    lactating_fallback_days: int
 
 
 class LatestDay(BaseModel):
     date: dt.date
     total_liters: Decimal
     liters_per_cow: Decimal | None
+    lactating_cows: int  # That day's recorded count, or today's when it has none.
+    lactating_fallback: bool  # True when the day has no recorded count.
 
 
 class MilkSummary(BaseModel):
     granularity: MilkGranularity
     start: dt.date
     end: dt.date
-    lactating_cows: int
+    lactating_cows: int  # Today's, from the projection.
     latest: LatestDay | None  # The newest herd log on or before `end`: the KPI tile.
     buckets: list[Bucket]
 

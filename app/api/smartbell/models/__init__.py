@@ -2,6 +2,7 @@
 
 from smartbell.models.animals import Animal, Group, derive_kind
 from smartbell.models.events import DeletionRequest, Event
+from smartbell.models.herd import HerdDailyCount
 from smartbell.models.milk import MilkCowLog, MilkHerdLog
 from smartbell.models.support import FakeDoorTap, SupportSettings
 from smartbell.models.tenancy import (
@@ -23,6 +24,7 @@ __all__ = [
     "Event",
     "FakeDoorTap",
     "Group",
+    "HerdDailyCount",
     "HistoryEntry",
     "Invitation",
     "Membership",
