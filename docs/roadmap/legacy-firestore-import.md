@@ -18,7 +18,7 @@ It lets the new app ship as an update under the same bundle id, without data los
 
 ## What it touches
 
-`app/api/smartbell/legacy_firestore/*` (read-only Firestore reader, mappers, potrero naming, dry-run report), migration `0011` (`legacy_import_map`, `milk_prices`, `animals.legacy_siniiga`, `ranches.has_siniiga_numbers`). The spec first said `app/api/alembic/…`; the repo's Alembic folder is `migrations/` and holds schema changes only, so the import is a package of the API.
+`app/api/smartbell/legacy_firestore/*` (read-only Firestore reader, mappers, potrero naming, dry-run report), migration `0013` (`legacy_import_map`, `milk_prices`, `animals.legacy_siniiga`, `ranches.has_siniiga_numbers`). The spec first said `app/api/alembic/…`; the repo's Alembic folder is `migrations/` and holds schema changes only, so the import is a package of the API.
 
 **Figma:** n/a (no UI)
 **Inventory:** spikes/flutterflow-audit.md §2, §8 (files in `docs/design-inventory/`, except `domain-model.md` in `docs/`). Domain rules: `docs/domain-model.md` (§7 overrides earlier sections). Reconciliation: `docs/reconciliation-v4.md`. Screen index: `docs/screen-inventory.md`.
@@ -65,9 +65,8 @@ uv run python -m smartbell.legacy_firestore import /secure/dir [--revenuecat]
 After a real import, run `uv run python -m smartbell.jobs.backfill_herd_counts` (from #55) so the
 past daily cow counts get filled.
 
-- **Migration number:** this branch's migration is `0011_legacy_import` while main ends at 0010.
-  Once #55 (`0011` herd_daily_counts) and tasks-engine (`0012`) land, it becomes
-  `0013_legacy_import` with `down_revision = "0012"` when main is merged in (planner, 2026-12-02).
+- **Migration number:** the migration is `0013_legacy_import` (`down_revision = "0012"`), after
+  #55's `0011` herd_daily_counts and tasks-engine's `0012` (rechained on merge, planner, 2026-12-02).
 
 - `read` is the only step that talks to Firebase. It calls only `collection().stream()` and
   `collection_group().stream()` with application default credentials, so it needs a read-only

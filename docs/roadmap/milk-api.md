@@ -48,7 +48,7 @@ Warnings (saved anyway, not refusals): `WITHDRAWAL_TO_TANK`, `ANTIBIOTICS_OUTSID
 
 - **Permissions.** No milk code exists in §7.8. Logging uses `EVENTS_RECORD` (field work, held by every preset) and reading uses `REPORTS_VIEW`.
 - **Withdrawal.** A cow is in withdrawal on day *d* when `Animal.milk_withdrawal_until` (the projection) is set and *d* ≤ it. The projection keeps only the end date, so a back-dated log from before the treatment is also treated as in withdrawal.
-- **Litres per cow** = herd total ÷ active female cows with `lactation_state = LACTANDO` **today**. There is no history of that count, so past buckets divide by today's count too.
+- **Litres per cow** = herd total ÷ the cows lactating that day, from `herd_daily_counts` (see `track-cows-in-production-over-time`). A bucket divides its average daily litres by the average count over its logged days; a logged day with no count uses today's, and `lactating_fallback_days` (or `latest.lactating_fallback`) says so.
 - **Buckets** are whole calendar periods covering `start`..`end`, so the first and last may reach outside the range; empty buckets come back with zeros and `null` averages. `avg_daily_liters` averages over logged days only. `by_destination` sums the per-cow logs. Ranges are capped at 366 days for DAY and 3660 for the rest; query dates must fall in 1900–2999.
 - **Back-dating** is allowed (the shipped app's S2 edits past days); only future dates are refused.
 - **Cow entries.** Each must be an active female of the ranch: another ranch's id → 404, removed → 409, male → 422 `not_a_cow`, the same cow and destination twice in a body → 422 `duplicate_entry`. One bad entry refuses the whole body.

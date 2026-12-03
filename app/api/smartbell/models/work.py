@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    SmallInteger,
     String,
     UniqueConstraint,
     event,
@@ -91,6 +92,8 @@ class Task(Base):
         default=TaskFrequency.ONCE,
         server_default=TaskFrequency.ONCE,
     )
+    # A monthly series' day of the month (1-31), so a clamped Feb 28 goes back to the 31st.
+    recurrence_day: Mapped[int | None] = mapped_column(SmallInteger)
     category: Mapped[TaskCategory | None] = mapped_column(str_enum(TaskCategory, "category"))
     animal_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("animals.id", ondelete="CASCADE"), index=True
