@@ -19,6 +19,7 @@ from smartbell.domain.repro import AlertSpec, Projection, ReminderKind, Reminder
 from smartbell.enums import (
     AlertKind,
     AlertStatus,
+    AnimalKind,
     BullAvailability,
     EventType,
     TaskCategory,
@@ -176,50 +177,66 @@ async def close_tasks(session: AsyncSession, alerts: Iterable[Alert]) -> None:
             task.completed_at = now
 
 
+# How a task title names the animal: by its kind (docs/domain-model.md: VACA has calved, VAQUILLA
+# hasn't; TORO, and the younger males BECERRO and NOVILLO), never "vaca" for all of them.
+ANIMAL_NOUNS: dict[AnimalKind, str] = {
+    AnimalKind.VACA: "vaca",
+    AnimalKind.VAQUILLA: "vaquilla",
+    AnimalKind.TORO: "toro",
+    AnimalKind.BECERRO: "becerro",
+    AnimalKind.NOVILLO: "novillo",
+}
+
+
+def animal_label(animal: Animal) -> str:
+    """ "vaquilla 0150", "toro 77": the animal as task titles name it."""
+    return f"{ANIMAL_NOUNS[animal.kind]} {animal.control_id}"
+
+
 # The task each alert kind surfaces as (§7.2; v4 tasks inventory §3.4): kind, category, title.
 ALERT_TASKS: dict[AlertKind, tuple[TaskKind, TaskCategory, str]] = {
     AlertKind.HEAT: (
         TaskKind.HEAT_OBSERVE,
         TaskCategory.REPRODUCCION,
-        "Observar el celo de vaca {id}",
+        "Observar el celo de {animal}",
     ),
     AlertKind.PREGNANCY_CHECK: (
         TaskKind.PREG_CONFIRM,
         TaskCategory.REPRODUCCION,
-        "Confirmar preñez de vaca {id}",
+        "Confirmar preñez de {animal}",
     ),
     AlertKind.PREG_RECHECK: (
         TaskKind.PREG_CONFIRM,
         TaskCategory.REPRODUCCION,
-        "Reconfirmar preñez de vaca {id}",
+        "Reconfirmar preñez de {animal}",
     ),
-    AlertKind.DRY_OFF: (TaskKind.DRY_OFF, TaskCategory.REPRODUCCION, "Separar a seca vaca {id}"),
-    AlertKind.CLOSE_UP: (TaskKind.CLOSE_UP, TaskCategory.REPRODUCCION, "Pasar a reto vaca {id}"),
+    AlertKind.DRY_OFF: (TaskKind.DRY_OFF, TaskCategory.REPRODUCCION, "Separar a seca {animal}"),
+    AlertKind.CLOSE_UP: (TaskKind.CLOSE_UP, TaskCategory.REPRODUCCION, "Pasar a reto {animal}"),
     AlertKind.CALVING: (
         TaskKind.CALVING_OBSERVE,
         TaskCategory.REPRODUCCION,
-        "Observar parto vaca {id}",
+        "Observar parto {animal}",
     ),
     AlertKind.HEALTH: (
         TaskKind.HEALTH_FOLLOWUP,
         TaskCategory.SALUD,
-        "Dar seguimiento al tratamiento de vaca {id}",
+        "Dar seguimiento al tratamiento de {animal}",
     ),
     AlertKind.TREATMENT_DUE: (
         TaskKind.HEALTH_FOLLOWUP,
         TaskCategory.SALUD,
-        "Aplicar tratamiento a vaca {id}",
+        "Aplicar tratamiento a {animal}",
     ),
-    AlertKind.VACCINE_DUE: (TaskKind.VACCINE_DUE, TaskCategory.SALUD, "Vacunar a vaca {id}"),
+    AlertKind.VACCINE_DUE: (TaskKind.VACCINE_DUE, TaskCategory.SALUD, "Vacunar a {animal}"),
     AlertKind.DIET_CHANGE: (
         TaskKind.DIET_CHANGE,
         TaskCategory.DIETA,
-        "Cambiar la dieta de vaca {id}",
+        "Cambiar la dieta de {animal}",
     ),
 }
 
 
-def alert_task(alert: Alert, control_id: str) -> Task:
+def alert_task(alert: Alert, animal: Animal) -> Task:
     """The automatic task that surfaces `alert`, due the day its window opens."""
     kind, category, title = ALERT_TASKS[alert.kind]
     return Task(
@@ -227,7 +244,7 @@ def alert_task(alert: Alert, control_id: str) -> Task:
         source=TaskSource.AUTOMATIC,
         kind=kind,
         category=category,
-        title=title.format(id=control_id),
+        title=title.format(animal=animal_label(animal)),
         due_date=alert.window_start,
         animal_id=alert.animal_id,
         alert_id=alert.id,
@@ -251,16 +268,23 @@ async def sync_alert_tasks(session: AsyncSession, animal: Animal) -> None:
     ).all()
     if not pending:
         return
-    covered = set(
+    by_id = {row.id: row for row in pending}
+    open_tasks = (
         await session.scalars(
-            select(Task.alert_id).where(
-                Task.alert_id.in_([row.id for row in pending]), Task.status == TaskStatus.OPEN
-            )
+            select(Task).where(Task.alert_id.in_(list(by_id)), Task.status == TaskStatus.OPEN)
         )
-    )
+    ).all()
+    # Open tasks follow the animal: a heifer that calved is a "vaca" now, an edited control id
+    # shows, and titles written before the nouns existed are corrected.
+    label = animal_label(animal)
+    for task in open_tasks:
+        expected = ALERT_TASKS[by_id[task.alert_id].kind][2].format(animal=label)  # type: ignore[index]
+        if task.title != expected:
+            task.title = expected
+    covered = {task.alert_id for task in open_tasks}
     for row in pending:
         if row.id not in covered:
-            session.add(alert_task(row, animal.control_id))
+            session.add(alert_task(row, animal))
     await session.flush()
 
 
@@ -271,15 +295,20 @@ REMINDER_TASKS: dict[ReminderKind, tuple[TaskKind, TaskCategory, str]] = {
     ReminderKind.MILK_WITHDRAWAL: (
         TaskKind.MILK_WITHDRAWAL,
         TaskCategory.SALUD,
-        "Separar la leche de vaca {id} hasta el {date}",
+        "Separar la leche de {animal} hasta el {date}",
     ),
     ReminderKind.HEIFER_TO_REGISTER: (
         TaskKind.HEIFER_TO_REGISTER,
         TaskCategory.REPRODUCCION,
-        "Registrar la cría de vaca {id}",
+        "Registrar la cría de {animal}",
     ),
 }
 REMINDER_TASK_KINDS = frozenset(kind for kind, _, _ in REMINDER_TASKS.values())
+_REMINDER_TITLES = {kind: title for kind, _, title in REMINDER_TASKS.values()}
+
+
+def _reminder_title(kind: TaskKind, animal: Animal, due: dt.date) -> str:
+    return _REMINDER_TITLES[kind].format(animal=animal_label(animal), date=due.strftime("%d/%m/%Y"))
 
 
 async def sync_reminders(
@@ -312,17 +341,21 @@ async def sync_reminders(
             task.status = TaskStatus.DELETED
         elif task.status is TaskStatus.DELETED and key in wanted:
             task.status = TaskStatus.OPEN
+        if task.status is TaskStatus.OPEN:  # Follows the animal, as alert tasks do.
+            expected = _reminder_title(task.kind, animal, task.due_date)
+            if task.title != expected:
+                task.title = expected
     for (kind, due), spec in sorted(wanted.items()):
         if (kind, due) in existing:
             continue
-        _, category, title = REMINDER_TASKS[spec.kind]
+        _, category, _ = REMINDER_TASKS[spec.kind]
         session.add(
             Task(
                 ranch_id=animal.ranch_id,
                 source=TaskSource.AUTOMATIC,
                 kind=kind,
                 category=category,
-                title=title.format(id=animal.control_id, date=due.strftime("%d/%m/%Y")),
+                title=_reminder_title(kind, animal, due),
                 due_date=due,
                 animal_id=animal.id,
                 status=TaskStatus.OPEN,

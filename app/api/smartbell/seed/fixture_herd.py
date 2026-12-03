@@ -288,7 +288,7 @@ class Herd:
             window_end=end,
         )
         self.alerts.append(alert)
-        self.tasks.append(alert_task(alert, animal.control_id))
+        self.tasks.append(alert_task(alert, animal))
 
     def treatment(self, days_ago: int, kind: TreatmentType, **fields: Any) -> dict[str, Any]:
         return {
