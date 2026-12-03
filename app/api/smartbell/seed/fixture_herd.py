@@ -16,10 +16,10 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from smartbell.db import make_engine, make_sessionmaker
+from smartbell.db import Base, make_engine, make_sessionmaker
 from smartbell.enums import (
     AbortionCause,
     AbortionKind,
@@ -74,6 +74,7 @@ from smartbell.services.projection import reproject_ranch
 from smartbell.settings import get_settings
 
 OWNER_EMAIL = "dueno@fixture.smartbell.test"
+RANCH_NAME = "Rancho Fixture"
 GROUP_NAMES = {
     GroupPreset.GENERAL: "General",
     GroupPreset.ALTA_PRODUCCION: "Alta producción",
@@ -570,16 +571,43 @@ def milk_logs(herd: Herd) -> None:
             )
 
 
+async def _untouched(session: AsyncSession, ranch_id: uuid.UUID, owner_id: uuid.UUID) -> bool:
+    """True for a ranch as sign-up left it: settings and the owner's membership, nothing else."""
+    for table in Base.metadata.sorted_tables:
+        if table.name in ("ranches", "ranch_settings") or "ranch_id" not in table.c:
+            continue
+        rows = select(func.count()).select_from(table).where(table.c.ranch_id == ranch_id)
+        if table.name == "memberships":
+            rows = rows.where(table.c.user_id != owner_id)
+        if await session.scalar(rows):
+            return False
+    return True
+
+
 async def seed_fixture_herd(session: AsyncSession, today: dt.date) -> bool:
     """Create the fixture ranch in `session`. Returns False if it was already there."""
-    owner_id = await session.scalar(select(User.id).where(User.email == OWNER_EMAIL))
-    if owner_id is not None:
-        return False
-
-    owner = User(id=uuid.uuid4(), first_name="Dueño", last_name="Fixture", email=OWNER_EMAIL)
-    session.add(owner)
-    await session.flush()
-    ranch = Ranch(id=uuid.uuid4(), name="Rancho Fixture", owner_user_id=owner.id)
+    owner = await session.scalar(select(User).where(User.email == OWNER_EMAIL))
+    if owner is None:
+        owner = User(id=uuid.uuid4(), first_name="Dueño", last_name="Fixture", email=OWNER_EMAIL)
+        session.add(owner)
+        await session.flush()
+    else:
+        # The owner's row alone doesn't mean the herd is there: after a database reset an open
+        # browser re-posts /api/auth/session, which creates the row with an empty "Mi rancho".
+        # Any ranch of the owner's with animals counts as the herd, renamed or not.
+        has_animals = select(Animal.id).where(Animal.ranch_id == Ranch.id).exists()
+        seeded = await session.scalar(
+            select(Ranch.id).where(Ranch.owner_user_id == owner.id, has_animals).limit(1)
+        )
+        if seeded is not None:
+            return False
+        # Adopt that owner, keeping its firebase_uid so the open session goes on working, and drop
+        # the ranches sign-up left untouched so the app lands on the herd, not an empty one.
+        owned = await session.scalars(select(Ranch.id).where(Ranch.owner_user_id == owner.id))
+        for ranch_id in owned.all():
+            if await _untouched(session, ranch_id, owner.id):
+                await session.execute(delete(Ranch).where(Ranch.id == ranch_id))
+    ranch = Ranch(id=uuid.uuid4(), name=RANCH_NAME, owner_user_id=owner.id)
     session.add(ranch)
     await session.flush()
     # Permissions stay empty until `ranch-tenancy-permissions` defines the codes; Dueño has all.
