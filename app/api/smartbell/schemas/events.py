@@ -238,6 +238,9 @@ class WeightPayload(_Strict):
 class RemovalPayload(_Strict):
     type: Literal[EventType.REMOVAL] = EventType.REMOVAL
     reason: RemovalReason
+    # Culled for reproductive problems ("Desechadas por problemas reproductivos"). None: nobody
+    # said, which the KPI reports as no data rather than as "no".
+    repro_cull: bool | None = None
 
 
 EventPayload = Annotated[

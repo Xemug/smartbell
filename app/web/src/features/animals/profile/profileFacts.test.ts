@@ -145,6 +145,9 @@ describe('bitácora helpers', () => {
     expect(eventLabel(event('CALVING', { timing: 'ESPERADO' }))).toEqual({
       key: 'calving.ESPERADO',
     });
+    expect(eventLabel(event('CALVING', { timing: 'RETRASADO', calf_registered: false }))).toEqual({
+      key: 'calvingNoCalf.RETRASADO',
+    });
     expect(eventLabel(event('ILLNESS', { illness: 'MASTITIS' }))).toEqual({
       key: 'illness',
       params: { illness: 'MASTITIS' },

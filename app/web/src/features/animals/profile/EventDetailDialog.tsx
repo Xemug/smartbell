@@ -109,6 +109,12 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
       ? { bullId: event.payload.bull_id, method: String(event.payload.method ?? '') }
       : null;
   const bull = useAnimal(service?.bullId);
+  // A calving names the calf registered from it: linked to her profile (her genealogy starts here).
+  const calfId =
+    event?.type === 'CALVING' && typeof event.payload.calf_animal_id === 'string'
+      ? event.payload.calf_animal_id
+      : undefined;
+  const calf = useAnimal(calfId);
   // A potrero change names where she came from and where she went.
   const move = event?.type === 'GROUP_CHANGE' ? event.payload : null;
   const groups = useGroupList();
@@ -232,6 +238,22 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
             </Link>,
           ],
           [t('profile.detail.metodo'), t(`profile.services.methods.${service.method}`)],
+        ] as [string, ReactNode][])
+      : []),
+    ...(calfId
+      ? ([
+          [
+            t('profile.detail.cria'),
+            <Link
+              key="cria"
+              to={`${ANIMALS_PATH}/${calfId}`}
+              className={cx('text-primary underline', focusRing)}
+            >
+              {calf.data
+                ? [calf.data.control_id, calf.data.name].filter(Boolean).join(' · ')
+                : t('profile.cards.noRecord')}
+            </Link>,
+          ],
         ] as [string, ReactNode][])
       : []),
     ...(move

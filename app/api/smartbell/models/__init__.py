@@ -2,7 +2,9 @@
 
 from smartbell.models.animals import Animal, Group, derive_kind
 from smartbell.models.events import DeletionRequest, Event
-from smartbell.models.milk import MilkCowLog, MilkHerdLog
+from smartbell.models.herd import HerdDailyCount
+from smartbell.models.legacy import LegacyImportMap
+from smartbell.models.milk import MilkCowLog, MilkHerdLog, MilkPrice
 from smartbell.models.support import FakeDoorTap, SupportSettings
 from smartbell.models.tenancy import (
     Invitation,
@@ -23,11 +25,14 @@ __all__ = [
     "Event",
     "FakeDoorTap",
     "Group",
+    "HerdDailyCount",
     "HistoryEntry",
     "Invitation",
+    "LegacyImportMap",
     "Membership",
     "MilkCowLog",
     "MilkHerdLog",
+    "MilkPrice",
     "Notification",
     "NotificationPreference",
     "PlanVaccine",

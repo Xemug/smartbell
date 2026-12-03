@@ -53,3 +53,19 @@ class MilkCowLog(Base):
     liters: Mapped[Decimal] = mapped_column(Numeric(7, 2))
     destination: Mapped[MilkDestination] = mapped_column(str_enum(MilkDestination, "destination"))
     created_at: Mapped[dt.datetime] = created_at()
+
+
+class MilkPrice(Base):
+    """The ranch's milk price per litre over time: the latest one on or before a day applies."""
+
+    __tablename__ = "milk_prices"
+    __table_args__ = (
+        UniqueConstraint("ranch_id", "effective_on"),
+        CheckConstraint("price_per_liter >= 0", name="price_not_negative"),
+    )
+
+    id: Mapped[UuidPk]
+    ranch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ranches.id", ondelete="CASCADE"))
+    effective_on: Mapped[dt.date]
+    price_per_liter: Mapped[Decimal] = mapped_column(Numeric(8, 2))
+    created_at: Mapped[dt.datetime] = created_at()

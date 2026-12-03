@@ -35,9 +35,12 @@ export interface ProfileBanner {
     | 'calvingLate'
     | 'calving'
     | 'pregnancyCheck'
-    | 'heat';
+    | 'heat'
+    | 'calfPending';
   tone: BannerTone;
   params: Record<string, string | number>;
+  /** A calfPending banner's calving (ISO): there is one banner per unregistered calf. */
+  calvedOn?: string;
 }
 
 /**
@@ -99,6 +102,15 @@ export function profileBanners(animal: AnimalDetail, today: Date): ProfileBanner
       key: 'heat',
       tone: 'info',
       params: { window: windowText(heat.start, heat.end) },
+    });
+  // "Registrar la vaquilla correspondiente": one per calving saved with "Registrar después",
+  // newest first, so an older unregistered calf isn't hidden by a newer calving.
+  for (const calvedOn of [...animal.projection.pending_calvings].reverse())
+    banners.push({
+      key: 'calfPending',
+      tone: 'warning',
+      params: { date: longDate(calvedOn) },
+      calvedOn,
     });
   return banners;
 }
@@ -219,7 +231,10 @@ export function eventLabel(event: AnimalEvent): { key: string; params?: Record<s
     case 'PREGNANCY_CHECK':
       return { key: `pregnancy.${str(p.result)}` };
     case 'CALVING':
-      return { key: `calving.${str(p.timing)}` };
+      // event-flows 1.15: a calf skipped with "Registrar después" says so.
+      return {
+        key: `${p.calf_registered === false ? 'calvingNoCalf' : 'calving'}.${str(p.timing)}`,
+      };
     case 'ABORTION':
       return { key: `abortion.${str(p.kind)}` };
     case 'ILLNESS':

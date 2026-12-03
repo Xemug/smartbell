@@ -477,10 +477,47 @@ async def create_animal(
         session, ctx.ranch_id, ctx.user.id, HistoryKey.ANIMALS_ADDED, refs, n=len(created)
     )
 
+    if dam is not None and body.dam is None:
+        await _link_pending_calf(session, settings, dam, animal, today)
     reason = DAM_REMOVAL.get(body.dam_status) if body.dam_status else None
     if dam is not None and reason is not None and dam.status is AnimalStatus.ACTIVE:
         await _retire(session, ctx, settings, dam, reason, today, today)
     return Created(animal, projection, created)
+
+
+# A calf registered later still answers its dam's "registrar después" calving when its birth date
+# is this close to the calving's date (a date typed a few days off is the same calf).
+CALF_LINK_DAYS = 7
+
+
+async def _link_pending_calf(
+    session: AsyncSession, settings: RanchSettings, dam: Animal, calf: Animal, today: dt.date
+) -> None:
+    """Registering a calf with its dam later clears one HEIFER_TO_REGISTER reminder: the calving
+    logged "sin registro de vaquilla parida" closest to her birth date now points at this calf.
+    Each unregistered calving keeps its own reminder, so the calf answers that one only."""
+    # Locked as the events path locks her, so a concurrent event's fold isn't overwritten.
+    dam = await get_animal(session, dam.ranch_id, dam.id, lock=True)
+    span = dt.timedelta(days=CALF_LINK_DAYS)
+    candidates = await session.scalars(
+        select(Event)
+        .where(
+            Event.animal_id == dam.id,
+            Event.type == EventType.CALVING,
+            Event.occurred_on.between(calf.birth_date - span, calf.birth_date + span),
+        )
+        .order_by(Event.occurred_on.desc(), Event.created_at.desc(), Event.id.desc())
+        .with_for_update()
+    )
+    unregistered = [e for e in candidates if e.payload.get("calf_registered") is False]
+    if not unregistered:
+        return
+    calving = min(unregistered, key=lambda e: abs((calf.birth_date - e.occurred_on).days))
+    # A new dict, so the JSON column sees the change.
+    calving.payload = {**calving.payload, "calf_registered": True, "calf_animal_id": str(calf.id)}
+    await session.flush()
+    projection = await reproject_animal(session, dam, settings, today)
+    await alert_sync.sync_animal(session, dam, projection, today)
 
 
 # --- Edit --------------------------------------------------------------------------------------
@@ -640,6 +677,8 @@ async def _retire(
     reason: RemovalReason,
     on: dt.date,
     today: dt.date,
+    *,
+    repro_cull: bool | None = None,
 ) -> None:
     """A REMOVAL event: the animal and its record stay, read-only."""
     session.add(
@@ -649,7 +688,9 @@ async def _retire(
             type=EventType.REMOVAL,
             occurred_on=on,
             recorded_by=ctx.user.id,
-            payload=RemovalPayload(reason=reason).model_dump(mode="json"),
+            payload=RemovalPayload(reason=reason, repro_cull=repro_cull).model_dump(
+                mode="json", exclude_none=True
+            ),
         )
     )
     animal.status = AnimalStatus.REMOVED
@@ -716,7 +757,9 @@ async def remove_animal(
     _check_past(on, today, (), "removed_on")
     _check_after_birth(on, animal.birth_date, (), "removed_on")
     settings = await session.get_one(RanchSettings, ctx.ranch_id)
-    await _retire(session, ctx, settings, animal, body.reason, on, today)
+    await _retire(
+        session, ctx, settings, animal, body.reason, on, today, repro_cull=body.repro_cull
+    )
     return animal
 
 

@@ -1,0 +1,1090 @@
+"""The import itself: export files in, rows out, one transaction (audit §2.2 and §8).
+
+Stages run parents first, because the models have no relationships: users, ranches and members,
+potreros, animals and their events, parents, then the logs that hang off animals and ranches.
+Each source document is looked up in `LegacyImportMap` first. One imported before is counted as
+"already" and left as it is now, edits in the new app included. One whose row the owner has since
+deleted stays deleted, and so does everything that hung off it.
+
+Nothing here stops on a bad value: it imports the safe default and lists the value in the report.
+"""
+
+import datetime as dt
+import uuid
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from smartbell.enums import (
+    AnimalStatus,
+    Breed,
+    CalvingTiming,
+    CrossbreedLevel,
+    DevelopmentStage,
+    DietChangeReason,
+    EventType,
+    GroupSelection,
+    GroupType,
+    MilkDestination,
+    RemovalReason,
+    Role,
+    Sex,
+    TaskCategory,
+    TaskKind,
+    TaskSource,
+    TaskStatus,
+)
+from smartbell.legacy_firestore import potreros
+from smartbell.legacy_firestore.export import Doc, Export, Ref
+from smartbell.legacy_firestore.normalise import (
+    clean,
+    day,
+    map_breed,
+    map_crossbreed_level,
+    map_removal,
+    map_role,
+    map_stage,
+    map_task_category,
+    number,
+    parse_location,
+    parse_siniiga,
+    phone,
+    split_name,
+)
+from smartbell.legacy_firestore.report import Report, anon
+from smartbell.models import (
+    Animal,
+    Event,
+    Group,
+    LegacyImportMap,
+    Membership,
+    MilkCowLog,
+    MilkHerdLog,
+    MilkPrice,
+    Ranch,
+    RanchSettings,
+    Task,
+    User,
+    derive_kind,
+)
+from smartbell.schemas.events import AltaPayload
+from smartbell.security.permissions import preset
+from smartbell.services import groups as group_service
+from smartbell.services import revenuecat
+from smartbell.services.projection import reproject_ranch
+
+FIRST_RANCH_NAME = "Mi rancho"
+MEMBERS = "Ranches/workesList"
+HERD_MILK = "Ranches/productionPerDays"
+COW_MILK_DESTINATIONS = {
+    "milk": MilkDestination.TANQUE,
+    "milkHeifers": MilkDestination.BECERRAS,
+    "milkAntibiotics": MilkDestination.ANTIBIOTICOS,
+}
+# The removal reason for one that doesn't map: a sale to another ranch keeps the SINIIGA free
+# for the buyer, where death or slaughter would retire it for good (§7.7).
+UNMAPPED_REMOVAL = RemovalReason.VENTA_OTRO_RANCHO
+# The map's target for a document seen but with no row of its own: a price another price of the
+# same day replaced, or a move into the potrero the cow was already in.
+SUPERSEDED = uuid.UUID(int=0)
+# The largest value each column holds (Numeric precision), after rounding.
+MAX_HERD_LITERS = Decimal("99999999.99")
+MAX_COW_LITERS = Decimal("99999.99")
+MAX_PRICE = Decimal("999999.99")
+MAX_KG = 99999.9
+MAX_COUNT = 1_000_000
+
+
+def ref_id(value: Any) -> str | None:
+    """A reference's document id. `productionPerDays.user_id` is a plain uid string."""
+    if isinstance(value, Ref):
+        return value.id
+    text = clean(value)
+    return text.rstrip("/").rsplit("/", 1)[-1] if text else None
+
+
+def liters(value: float) -> Decimal:
+    return Decimal(str(round(value, 2)))
+
+
+def _months(born: dt.date, on: dt.date) -> int:
+    return (on.year - born.year) * 12 + on.month - born.month - (on.day < born.day)
+
+
+def _male_stage_by_age(born: dt.date, today: dt.date) -> DevelopmentStage:
+    """§7.6 AUTO bands, only to give a new row a `kind`; the repro engine has the last word."""
+    months = _months(born, today)
+    if months < 3:
+        return DevelopmentStage.BECERRO
+    if months < 9:
+        return DevelopmentStage.DESTETADO
+    return DevelopmentStage.NOVILLO if months < 24 else DevelopmentStage.TORO
+
+
+class Importer:
+    def __init__(
+        self,
+        session: AsyncSession,
+        export: Export,
+        report: Report,
+        today: dt.date,
+        fetch_subscriber: revenuecat.FetchSubscriber | None = None,
+    ):
+        self.session = session
+        self.export = export
+        self.report = report
+        self.today = today
+        self.fetch_subscriber = fetch_subscriber
+        self.map: dict[tuple[str, str], uuid.UUID] = {}
+        self.gone: set[tuple[str, str]] = set()
+        self.users: dict[str, uuid.UUID] = {}  # uid -> users.id
+        self.ranches: dict[str, uuid.UUID] = {}  # Ranches doc id -> ranches.id
+        self.ranch_names: dict[uuid.UUID, str] = {}
+        self.groups: dict[str, uuid.UUID] = {}
+        self.animals: dict[tuple[str, str], tuple[uuid.UUID, uuid.UUID]] = {}  # -> (id, ranch)
+        self.births: dict[uuid.UUID, dt.date] = {}
+        self.touched: set[uuid.UUID] = set()  # ranches whose animals need re-projecting
+        # LastCalving and LactatingCycle of new animals, for their events after the flush.
+        self.calvings: dict[uuid.UUID, tuple[dt.date | None, int]] = {}
+
+    # --- The map ----------------------------------------------------------------------------
+
+    async def _load_map(self) -> None:
+        for row in await self.session.scalars(select(LegacyImportMap)):
+            self.map[(row.collection, row.doc_id)] = row.target_id
+        targets: dict[str, type[User] | type[Ranch] | type[Group] | type[Animal]] = {
+            "Users": User,
+            "Ranches": Ranch,
+            "Groups": Group,
+            "Cows": Animal,
+            "Bulls": Animal,
+        }
+        for collection, model in targets.items():
+            ids = [target for (name, _), target in self.map.items() if name == collection]
+            if not ids:
+                continue
+            alive = set(await self.session.scalars(select(model.id).where(model.id.in_(ids))))
+            self.gone |= {
+                (name, doc)
+                for (name, doc), target in self.map.items()
+                if name == collection and target not in alive
+            }
+
+    def _seen(self, collection: str, doc_id: str) -> uuid.UUID | None:
+        """The row an earlier run made, counted as "already" (or "skipped" if it was deleted)."""
+        target = self.map.get((collection, doc_id))
+        if target is not None:
+            tally = self.report.tally(collection)
+            if (collection, doc_id) in self.gone:
+                tally.skipped += 1
+                return None
+            tally.already += 1
+        return target
+
+    def _remember(
+        self, collection: str, doc_id: str, target: uuid.UUID, *, created: bool = True
+    ) -> None:
+        self.session.add(LegacyImportMap(collection=collection, doc_id=doc_id, target_id=target))
+        self.map[(collection, doc_id)] = target
+        tally = self.report.tally(collection)
+        if created:
+            tally.created += 1
+        else:
+            tally.skipped += 1
+
+    def _docs(self, collection: str) -> list[Doc]:
+        docs = self.export[collection]
+        self.report.tally(collection).read += len(docs)
+        return docs
+
+    def _skip(self, collection: str, why: str | None = None) -> None:
+        self.report.tally(collection).skipped += 1
+        if why:
+            self.report.anomaly(why)
+
+    # --- Run --------------------------------------------------------------------------------
+
+    async def run(self) -> Report:
+        self.report.left_behind = dict(self.export.left_behind)
+        await self._load_map()
+        await self._users()
+        await self._ranches()
+        await self._members()
+        await self._groups()
+        await self._animals()
+        await self._weights()
+        await self._diets()
+        await self._group_changes()
+        await self._herd_milk()
+        await self._cow_milk()
+        await self._prices()
+        await self._tasks()
+        await self.session.flush()
+        for ranch_id in self.touched:
+            await reproject_ranch(self.session, ranch_id, self.today)
+        await self._pro()
+        await self.session.flush()
+        return self.report
+
+    # --- People and ranches -------------------------------------------------------------------
+
+    async def _users(self) -> None:
+        for doc in self._docs("Users"):
+            uid = doc.id
+            if (target := self._seen("Users", uid)) is not None:
+                self.users[uid] = target
+                continue
+            if ("Users", uid) in self.map:
+                continue
+            found = await self.session.scalar(select(User).where(User.firebase_uid == uid))
+            if found is not None:  # Signed in to the new app before the import ran.
+                self.users[uid] = found.id
+                self._remember("Users", uid, found.id)
+                continue
+            email = (clean(doc.data.get("email")) or "").lower()
+            if not email:
+                self._skip("Users", f"Users {anon(uid)}: no email, so not imported.")
+                continue
+            taken = await self.session.scalar(
+                select(User.id).where(func.lower(User.email) == email)
+            )
+            if taken is not None:
+                self._skip(
+                    "Users",
+                    f"Users {anon(uid)}: the email belongs to another account in the new app;"
+                    " not imported.",
+                )
+                continue
+            first, last = split_name(doc.data.get("display_name"), doc.data.get("userName"))
+            photo = clean(doc.data.get("photo_url"))
+            user = User(
+                id=uuid.uuid4(),
+                firebase_uid=uid,
+                first_name=first or "Usuario",
+                last_name=last,
+                phone=phone(doc.data.get("phone_number")),
+                email=email[:320],
+                photo_url=photo
+                if photo and photo.startswith("http") and len(photo) <= 2048
+                else None,
+            )
+            if isinstance(created := doc.data.get("created_time"), dt.datetime):
+                user.created_at = created
+            self.session.add(user)
+            self.users[uid] = user.id
+            self._remember("Users", uid, user.id)
+        await self.session.flush()
+
+    async def _ranches(self) -> None:
+        for doc in self._docs("Ranches"):
+            name = (clean(doc.data.get("ranch_name")) or FIRST_RANCH_NAME)[:120]
+            if (target := self._seen("Ranches", doc.id)) is not None:
+                self.ranches[doc.id] = target
+                self.ranch_names[target] = name
+                continue
+            if ("Ranches", doc.id) in self.map:
+                continue
+            owner = self.users.get(ref_id(doc.data.get("user_id")) or "")
+            if owner is None:
+                self._skip("Ranches", f"Ranches {doc.id}: its owner wasn't imported; skipped.")
+                continue
+            location = parse_location(doc.data.get("location"))
+            if location is None and clean(doc.data.get("location")):
+                self.report.not_mapped("Ranches.location", "(unreadable)")
+            ranch = Ranch(
+                id=uuid.uuid4(),
+                name=name,
+                latitude=location[0] if location else None,
+                longitude=location[1] if location else None,
+                owner_user_id=owner,
+                # Missing means no, so nobody is asked again (§7.7, siniiga-compliance).
+                has_siniiga_numbers=doc.data.get("siniigaNumbers") is True,
+            )
+            if isinstance(created := doc.data.get("created_time"), dt.datetime):
+                ranch.created_at = created
+            self.session.add(ranch)
+            await self.session.flush()
+            declared = number(doc.data.get("total_cows"))
+            self.session.add_all(
+                [
+                    RanchSettings(
+                        ranch_id=ranch.id,
+                        target_cow_count=int(declared)
+                        if declared and declared <= MAX_COUNT
+                        else None,
+                    ),
+                    Membership(
+                        user_id=owner,
+                        ranch_id=ranch.id,
+                        role=Role.DUENO,
+                        permissions=preset(Role.DUENO),
+                    ),
+                ]
+            )
+            self.ranches[doc.id] = ranch.id
+            self.ranch_names[ranch.id] = name
+            self._remember("Ranches", doc.id, ranch.id)
+        await self.session.flush()
+
+    async def _members(self) -> None:
+        for doc in self.export["Ranches"]:
+            ranch_id = self.ranches.get(doc.id)
+            owner_uid = ref_id(doc.data.get("user_id"))
+            workers = doc.data.get("workesList")
+            if ranch_id is None or not isinstance(workers, list):
+                continue
+            for worker in workers:
+                if not isinstance(worker, dict):
+                    continue
+                uid = ref_id(worker.get("user"))
+                if not uid or uid == owner_uid:
+                    continue
+                self.report.tally(MEMBERS).read += 1
+                key = f"{doc.id}:{uid}"
+                if self._seen(MEMBERS, key) is not None or (MEMBERS, key) in self.map:
+                    continue
+                user_id = self.users.get(uid)
+                if user_id is None:
+                    self._skip(MEMBERS, f"Ranches {doc.id}: member {anon(uid)} wasn't imported.")
+                    continue
+                if await self.session.get(Membership, (user_id, ranch_id)) is not None:
+                    self.report.tally(MEMBERS).already += 1  # Invited again in the new app.
+                    continue
+                raw = worker.get("rol")
+                role = map_role(raw)
+                if role is None:
+                    # The least access (§7.8): the owner can raise it.
+                    self.report.not_mapped("workesList.rol", raw)
+                    role = Role.NUTRIOLOGO
+                elif role is Role.DUENO:
+                    # A ranch has one owner; a second "Dueño" gets everything an Admin has.
+                    self.report.anomaly(
+                        f"Ranches {doc.id}: member {anon(uid)} said Dueño; imported as Admin."
+                    )
+                    role = Role.ADMINISTRADOR
+                self.session.add(
+                    Membership(
+                        user_id=user_id, ranch_id=ranch_id, role=role, permissions=preset(role)
+                    )
+                )
+                self._remember(MEMBERS, key, user_id)
+        await self.session.flush()
+
+    # --- Potreros -----------------------------------------------------------------------------
+
+    async def _groups(self) -> None:
+        by_ranch: dict[uuid.UUID, list[Doc]] = defaultdict(list)
+        for doc in self._docs("Groups"):
+            if (target := self._seen("Groups", doc.id)) is not None:
+                self.groups[doc.id] = target
+                continue
+            if ("Groups", doc.id) in self.map:
+                continue
+            ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
+            if ranch_id is None:
+                self._skip("Groups", f"Groups {doc.id}: its ranch wasn't imported.")
+                continue
+            by_ranch[ranch_id].append(doc)
+        for ranch_id, docs in by_ranch.items():
+            existing = await self.session.scalars(select(Group).where(Group.ranch_id == ranch_id))
+            legacy = [
+                potreros.Legacy(
+                    doc.id,
+                    doc.data.get("name") if isinstance(doc.data.get("name"), str) else None,
+                    doc.create_time,
+                )
+                for doc in docs
+            ]
+            descriptions = {doc.id: clean(doc.data.get("description")) for doc in docs}
+            placements = potreros.place(
+                self.ranch_names[ranch_id],
+                [potreros.Existing(group.name, group.preset) for group in existing],
+                legacy,
+            )
+            for placement in placements:
+                if placement.merge_into_general:
+                    group = await group_service.ensure_general(self.session, ranch_id)
+                else:
+                    description = descriptions[placement.doc_id]
+                    group = Group(
+                        id=uuid.uuid4(),
+                        ranch_id=ranch_id,
+                        name=placement.name,
+                        description=description[:120] if description else None,
+                        type=GroupType.PRESET if placement.preset else GroupType.CUSTOM,
+                        preset=placement.preset,
+                        selection=GroupSelection.MANUAL,
+                    )
+                    self.session.add(group)
+                    await self.session.flush()
+                if placement.line:
+                    self.report.potreros.append(placement.line)
+                self.groups[placement.doc_id] = group.id
+                self._remember("Groups", placement.doc_id, group.id)
+
+    # --- Animals ------------------------------------------------------------------------------
+
+    def _animal_ref(self, collection: str, value: Any) -> tuple[uuid.UUID, uuid.UUID] | None:
+        doc_id = ref_id(value)
+        return self.animals.get((collection, doc_id)) if doc_id else None
+
+    async def _shared_siniigas(self) -> set[str]:
+        """Numbers two would-be-active animals hold: in the export, or in the database already."""
+        counts: Counter[str] = Counter()
+        for collection in ("Cows", "Bulls"):
+            for doc in self.export[collection]:
+                if (
+                    (collection, doc.id) in self.map
+                    or ref_id(doc.data.get("ranch_id")) not in self.ranches
+                    or self._removal(doc, collection, quiet=True)
+                ):
+                    continue
+                number_ = parse_siniiga(doc.data.get("SINIIGA"))
+                if number_:
+                    counts[number_] += 1
+        shared = {number_ for number_, count in counts.items() if count > 1}
+        if counts:
+            held = await self.session.scalars(
+                select(Animal.siniiga).where(
+                    Animal.siniiga.in_(list(counts)), Animal.status == AnimalStatus.ACTIVE
+                )
+            )
+            shared |= {number_ for number_ in held if number_}
+        return shared
+
+    def _removal(self, doc: Doc, collection: str, *, quiet: bool = False) -> RemovalReason | None:
+        data = doc.data
+        reason, sold = data.get("delete_Reason"), data.get("sold_type")
+        is_dead = data.get("isDead") is True
+        if not (
+            is_dead or clean(reason) or clean(sold) or isinstance(data.get("DeleteAt"), dt.datetime)
+        ):
+            return None
+        mapped = map_removal(reason, sold, is_dead=is_dead)
+        if mapped is None:
+            if quiet:
+                return UNMAPPED_REMOVAL
+            self.report.not_mapped(f"{collection}.delete_Reason/sold_type", f"{reason!r}/{sold!r}")
+            return UNMAPPED_REMOVAL
+        return mapped
+
+    async def _animals(self) -> None:
+        for collection in ("Cows", "Bulls"):
+            for doc in self._docs(collection):
+                if (target := self._seen(collection, doc.id)) is not None:
+                    animal = await self.session.get_one(Animal, target)
+                    self.animals[(collection, doc.id)] = (target, animal.ranch_id)
+                    self.births[target] = animal.birth_date
+        shared = await self._shared_siniigas()
+        control_ids: dict[uuid.UUID, set[str]] = {}
+        new: list[tuple[Animal, Doc, str]] = []
+        for collection, sex in (("Cows", Sex.HEMBRA), ("Bulls", Sex.MACHO)):
+            for doc in self.export[collection]:
+                if (collection, doc.id) in self.map:
+                    continue
+                ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
+                if ranch_id is None:
+                    self._skip(collection, f"{collection} {doc.id}: its ranch wasn't imported.")
+                    continue
+                if ranch_id not in control_ids:
+                    control_ids[ranch_id] = set(
+                        await self.session.scalars(
+                            select(Animal.control_id).where(Animal.ranch_id == ranch_id)
+                        )
+                    )
+                built = self._build_animal(doc, collection, sex, ranch_id, control_ids, shared)
+                if built is None:
+                    continue
+                animal = built
+                self.session.add(animal)
+                self.animals[(collection, doc.id)] = (animal.id, ranch_id)
+                self.births[animal.id] = animal.birth_date
+                self.touched.add(ranch_id)
+                self._remember(collection, doc.id, animal.id)
+                new.append((animal, doc, collection))
+        await self.session.flush()
+        for animal, doc, collection in new:
+            self._events_of_new_animal(animal, doc, collection)
+            self._parents(animal, doc, collection)
+        await self.session.flush()
+
+    def _build_animal(
+        self,
+        doc: Doc,
+        collection: str,
+        sex: Sex,
+        ranch_id: uuid.UUID,
+        control_ids: dict[uuid.UUID, set[str]],
+        shared: set[str],
+    ) -> Animal | None:
+        data = doc.data
+        removal = self._removal(doc, collection)
+        if removal is RemovalReason.ERROR_REGISTRO:
+            # The live app deleted these outright (audit §2.2); a leftover stays deleted.
+            self._skip(collection, f"{collection} {doc.id}: removed as a data error; skipped.")
+            return None
+
+        id_field = "Cow_Internall_ID" if sex is Sex.HEMBRA else "Bull_Internal_ID"
+        control_id = (clean(data.get(id_field)) or "")[:60]
+        if not control_id:
+            control_id = f"SIN-ID-{doc.id[:8]}"
+            self.report.anomaly(f"{collection} {doc.id}: no internal ID; imported as {control_id}.")
+        taken = control_ids[ranch_id]
+        if control_id in taken:
+            base, n = control_id, 2
+            while f"{base[:54]} ({n})" in taken:
+                n += 1
+            control_id = f"{base[:54]} ({n})"
+            self.report.anomaly(
+                f"{collection} {doc.id}: internal ID used twice in its ranch; imported as"
+                f" {control_id}."
+            )
+        taken.add(control_id)
+
+        birth = day(data.get("Birthday"))
+        if birth is None or birth > self.today:
+            birth = day(data.get("created_time")) or day(doc.create_time) or self.today
+            birth = min(birth, self.today)
+            self.report.anomaly(f"{collection} {doc.id}: no usable birthday; used {birth}.")
+
+        breed = Breed.HOLSTEIN
+        if clean(data.get("Breed")):
+            breed = map_breed(data.get("Breed")) or Breed.OTRA
+            if map_breed(data.get("Breed")) is None:
+                self.report.not_mapped(f"{collection}.Breed", data.get("Breed"))
+        level = CrossbreedLevel.FB
+        if clean(data.get("CrossBreed_Level")):
+            mapped_level = map_crossbreed_level(data.get("CrossBreed_Level"))
+            if mapped_level is None:
+                self.report.not_mapped(
+                    f"{collection}.CrossBreed_Level", data.get("CrossBreed_Level")
+                )
+            level = mapped_level or CrossbreedLevel.FB
+        contributing = None
+        if level is not CrossbreedLevel.FB:
+            contributing = map_breed(data.get("CrossBreed"))
+            if contributing is None:
+                self.report.not_mapped(f"{collection}.CrossBreed", data.get("CrossBreed"))
+                contributing = Breed.OTRA
+
+        age_field = "AgeClass_Cow" if sex is Sex.HEMBRA else "AgeClass_Bull"
+        stage = map_stage(sex, data.get(age_field))
+        if stage is None:
+            self.report.not_mapped(f"{collection}.{age_field}", data.get(age_field))
+            stage = DevelopmentStage.AUTO
+
+        raw_siniiga = clean(data.get("SINIIGA"))
+        siniiga = parse_siniiga(raw_siniiga)
+        legacy_siniiga = None
+        if raw_siniiga and siniiga is None:
+            legacy_siniiga = raw_siniiga[:60]
+            self.report.anomaly(f"{collection} {doc.id}: SINIIGA doesn't parse; kept aside.")
+        elif siniiga in shared and removal is None:
+            legacy_siniiga, siniiga = raw_siniiga, None
+            self.report.anomaly(
+                f"{collection} {doc.id}: SINIIGA held by another active animal; kept aside."
+            )
+
+        lactations = (
+            int(min(number(data.get("LactatingCycle")) or 0, 30)) if sex is Sex.HEMBRA else 0
+        )
+        last_calving = day(data.get("LastCalving")) if sex is Sex.HEMBRA else None
+        if last_calving is not None and not birth < last_calving <= self.today:
+            last_calving = None
+        has_calved = lactations > 0 or last_calving is not None
+        kind_stage = stage
+        if sex is Sex.MACHO and stage is DevelopmentStage.AUTO:
+            kind_stage = _male_stage_by_age(birth, self.today)
+        kind = derive_kind(sex, kind_stage, has_calved=has_calved)
+
+        group_id = self.groups.get(ref_id(data.get("groups")) or "") if sex is Sex.HEMBRA else None
+        photo = clean(data.get("image") or data.get("imgage"))
+        removed_at = data.get("DeleteAt") if isinstance(data.get("DeleteAt"), dt.datetime) else None
+        if removal and removed_at is None:
+            # The last date the live app knew of it, not the import's: old removals stay old.
+            removed_at = next(
+                (
+                    value
+                    for value in (
+                        data.get("updated_time"),
+                        data.get("created_time"),
+                        doc.create_time,
+                    )
+                    if isinstance(value, dt.datetime)
+                ),
+                None,
+            )
+            self.report.anomaly(
+                f"{collection} {doc.id}: removed with no date; dated {day(removed_at) or 'today'}."
+            )
+        animal = Animal(
+            id=uuid.uuid4(),
+            ranch_id=ranch_id,
+            sex=sex,
+            kind=kind,
+            control_id=control_id,
+            siniiga=siniiga,
+            legacy_siniiga=legacy_siniiga,
+            birth_date=birth,
+            breed=breed,
+            crossbreed_level=level,
+            contributing_breed=contributing,
+            development_stage=stage,
+            photo_url=photo if photo and photo.startswith("http") and len(photo) <= 2048 else None,
+            group_id=group_id,
+            status=AnimalStatus.REMOVED if removal else AnimalStatus.ACTIVE,
+            removed_reason=removal,
+            removed_at=(removed_at or dt.datetime.now(dt.UTC)) if removal else None,
+            lactation_number=lactations if sex is Sex.HEMBRA and has_calved else None,
+        )
+        if isinstance(created := data.get("created_time"), dt.datetime):
+            animal.created_at = created
+        # Kept for the events, which are written after the flush.
+        self.calvings[animal.id] = (last_calving, lactations)
+        return animal
+
+    def _event(
+        self,
+        animal_id: uuid.UUID,
+        ranch_id: uuid.UUID,
+        on: dt.date,
+        payload: dict[str, Any],
+        recorded_by: uuid.UUID | None = None,
+    ) -> Event:
+        event = Event(
+            id=uuid.uuid4(),
+            ranch_id=ranch_id,
+            animal_id=animal_id,
+            type=EventType(payload["type"]),
+            occurred_on=on,
+            recorded_by=recorded_by,
+            payload=payload,
+        )
+        self.session.add(event)
+        return event
+
+    def _creator(self, doc: Doc) -> uuid.UUID | None:
+        for field in ("created_by", "user_id"):
+            found = self.users.get(ref_id(doc.data.get(field)) or "")
+            if found:
+                return found
+        return None
+
+    def _events_of_new_animal(self, animal: Animal, doc: Doc, collection: str) -> None:
+        """ALTA, then a CALVING on `LastCalving` so the engine can project the lactation, then the
+        REMOVAL. The ALTA declares the calvings before the last one (fixture-herd does the same)."""
+        last_calving, lactations = self.calvings.pop(animal.id, (None, 0))
+        declared = max(lactations - 1, 0) if last_calving else lactations
+        alta = AltaPayload(
+            control_id=animal.control_id,
+            sex=animal.sex,
+            birth_date=animal.birth_date,
+            breed=animal.breed,
+            development_stage=animal.development_stage,
+            lactation_number=declared if animal.sex is Sex.HEMBRA and declared else None,
+            group_id=animal.group_id,
+        ).model_dump(mode="json", exclude_none=True)
+        creator = self._creator(doc)
+        self._event(animal.id, animal.ranch_id, animal.birth_date, alta, creator)
+        if last_calving is not None:
+            payload = {
+                "type": "CALVING",
+                "timing": CalvingTiming.ESPERADO,
+                "calf_registered": False,
+            }
+            self._event(animal.id, animal.ranch_id, last_calving, payload, creator)
+        if animal.removed_reason is not None:
+            on = day(animal.removed_at) or self.today
+            on = min(max(on, animal.birth_date), self.today)
+            payload = {"type": "REMOVAL", "reason": animal.removed_reason}
+            self._event(animal.id, animal.ranch_id, on, payload, creator)
+
+    def _parents(self, animal: Animal, doc: Doc, collection: str) -> None:
+        for field, parent_collection, attr in (
+            ("Mother", "Cows", "dam_id"),
+            ("Father", "Bulls", "sire_id"),
+        ):
+            if doc.data.get(field) is None:
+                continue
+            parent = self._animal_ref(parent_collection, doc.data.get(field))
+            if parent is None:
+                self.report.anomaly(f"{collection} {doc.id}: {field} wasn't imported; left empty.")
+            elif parent[1] != animal.ranch_id:
+                self.report.anomaly(
+                    f"{collection} {doc.id}: {field} is in another ranch; left empty."
+                )
+            elif parent[0] != animal.id:
+                setattr(animal, attr, parent[0])
+
+    # --- Animal records -----------------------------------------------------------------------
+
+    def _record_docs(
+        self, collection: str, animal_collection: str, field: str
+    ) -> Iterable[tuple[Doc, uuid.UUID, uuid.UUID]]:
+        """Documents not imported before, with their animal (id, ranch) if it was imported."""
+        for doc in self._docs(collection):
+            if self._seen(collection, doc.id) is not None or (collection, doc.id) in self.map:
+                continue
+            animal = self._animal_ref(animal_collection, doc.data.get(field))
+            if animal is None:
+                self._skip(collection)
+                continue
+            yield doc, animal[0], animal[1]
+
+    def _on(self, doc: Doc, field: str, animal_id: uuid.UUID) -> dt.date | None:
+        """The record's day, if it falls between the animal's birth and today."""
+        on = day(doc.data.get(field)) or day(doc.create_time)
+        if on is None or not self.births[animal_id] <= on <= self.today:
+            return None
+        return on
+
+    async def _weights(self) -> None:
+        birth_fields = {
+            "weight_birth_kg": ("weight_atBirth", "weight_atBirthday"),
+            "weight_weaning_kg": ("weight_atWean",),
+            "weight_one_year_kg": ("weight_atYear",),
+        }
+        for collection, animals, field in (
+            ("CowWeightHeight", "Cows", "cow_id"),
+            ("BullWeightHeight", "Bulls", "bull_id"),
+        ):
+            for doc, animal_id, ranch_id in list(self._record_docs(collection, animals, field)):
+                animal = await self.session.get_one(Animal, animal_id)
+                for column, sources in birth_fields.items():
+                    value = next(
+                        (number(doc.data.get(s)) for s in sources if number(doc.data.get(s))), None
+                    )
+                    if value and getattr(animal, column) is None and round(value, 1) <= MAX_KG:
+                        setattr(animal, column, Decimal(str(round(value, 1))))
+                kg = number(doc.data.get("weight"))
+                on = self._on(doc, "dateTime", animal_id)
+                target = animal_id
+                if kg and kg > MAX_KG:
+                    self.report.anomaly(f"{collection} {doc.id}: weight out of range; dropped.")
+                elif kg and on is not None:
+                    event = self._event(
+                        animal_id, ranch_id, on, {"type": "WEIGHT", "kg": kg}, self._creator(doc)
+                    )
+                    target = event.id
+                elif kg:
+                    self.report.anomaly(
+                        f"{collection} {doc.id}: weight with no usable date; dropped."
+                    )
+                self._remember(collection, doc.id, target)
+        await self.session.flush()
+
+    async def _diets(self) -> None:
+        for collection, animals, field in (
+            ("CowsDietChanges", "Cows", "cow_id"),
+            ("BullDietChanges", "Bulls", "bull_id"),
+        ):
+            for doc, animal_id, ranch_id in list(self._record_docs(collection, animals, field)):
+                on = self._on(doc, "feed_change_date", animal_id)
+                if on is None:
+                    self._skip(collection, f"{collection} {doc.id}: no usable date; skipped.")
+                    continue
+                feed = (clean(doc.data.get("feed_type")) or "Sin especificar")[:500]
+                payload: dict[str, Any] = {
+                    "type": "DIET_CHANGE",
+                    "reason": DietChangeReason.OTRA,
+                    "diet": feed,
+                    "diet_type": feed,
+                }
+                for name, source in (("daily_kg", "feed_amount"), ("daily_cost", "feed_cost")):
+                    if (value := number(doc.data.get(source))) is not None:
+                        payload[name] = value
+                event = self._event(animal_id, ranch_id, on, payload, self._creator(doc))
+                self._remember(collection, doc.id, event.id)
+        await self.session.flush()
+
+    async def _group_changes(self) -> None:
+        collection = "Group_cow_changes"
+        changes = list(self._record_docs(collection, "Cows", "cow_id"))
+
+        def when(doc: Doc) -> dt.date:  # The same day `_on` dates the event with.
+            return day(doc.data.get("group_change_date")) or day(doc.create_time) or dt.date.min
+
+        # The live app stored only the destination; the source is the move before it, starting
+        # from where an earlier run left the cow.
+        changes.sort(key=lambda c: (str(c[1]), when(c[0]), c[0].id))
+        last: dict[uuid.UUID, uuid.UUID | None] = {}
+        animal_ids = list({animal_id for _, animal_id, _ in changes})
+        if animal_ids:
+            earlier = await self.session.scalars(
+                select(Event)
+                .where(Event.animal_id.in_(animal_ids), Event.type == EventType.GROUP_CHANGE)
+                .order_by(Event.occurred_on, Event.created_at)
+            )
+            for event in earlier:
+                to_group = event.payload.get("to_group_id")
+                last[event.animal_id] = uuid.UUID(to_group) if to_group else None
+        for doc, animal_id, ranch_id in changes:
+            to_group = self.groups.get(ref_id(doc.data.get("groups_id")) or "")
+            on = self._on(doc, "group_change_date", animal_id)
+            if to_group is None or on is None:
+                self._skip(collection, f"{collection} {doc.id}: potrero or date unknown; skipped.")
+                continue
+            from_group = last.get(animal_id)
+            last[animal_id] = to_group
+            if from_group == to_group:  # A move into the potrero she was in: nothing to record.
+                self._remember(collection, doc.id, SUPERSEDED, created=False)
+                continue
+            payload = {"type": "GROUP_CHANGE", "to_group_id": str(to_group)}
+            if from_group is not None:
+                payload["from_group_id"] = str(from_group)
+            event = self._event(animal_id, ranch_id, on, payload, self._creator(doc))
+            self._remember(collection, doc.id, event.id)
+        await self.session.flush()
+
+    # --- Milk, prices, tasks ------------------------------------------------------------------
+
+    async def _herd_milk(self) -> None:
+        days: dict[tuple[uuid.UUID, dt.date], list[Doc]] = defaultdict(list)
+        for doc in self._docs(HERD_MILK):
+            if self._seen(HERD_MILK, doc.id) is not None or (HERD_MILK, doc.id) in self.map:
+                continue
+            ranch_id = self.ranches.get(doc.parent_id or ref_id(doc.data.get("ranch_id")) or "")
+            on = day(doc.data.get("dateTime")) or day(doc.create_time)
+            if ranch_id is None or on is None or on > self.today:
+                self._skip(
+                    HERD_MILK,
+                    None if ranch_id is None else f"{HERD_MILK} {doc.id}: no usable date.",
+                )
+                continue
+            days[(ranch_id, on)].append(doc)
+        several = 0
+        for (ranch_id, on), docs in sorted(
+            days.items(), key=lambda item: (str(item[0][0]), item[0][1])
+        ):
+            total = liters(
+                sum(number(doc.data.get(f)) or 0 for doc in docs for f in COW_MILK_DESTINATIONS)
+            )
+            several += len(docs) > 1
+            name = self.ranch_names[ranch_id]
+            if total > MAX_HERD_LITERS:
+                for _ in docs:
+                    self._skip(HERD_MILK)
+                self.report.anomaly(
+                    f"{HERD_MILK}: {name} {on} has {total} L; out of range, skipped."
+                )
+                continue
+            row = await self.session.scalar(
+                select(MilkHerdLog.id).where(
+                    MilkHerdLog.ranch_id == ranch_id, MilkHerdLog.date == on
+                )
+            )
+            if row is not None:  # Logged in the new app, or by an earlier run: never changed.
+                for _ in docs:
+                    self._skip(HERD_MILK)
+                self.report.anomaly(
+                    f"{HERD_MILK}: {name} {on} already has a log in the new app; kept that one."
+                )
+                continue
+            log = MilkHerdLog(
+                id=uuid.uuid4(),
+                ranch_id=ranch_id,
+                date=on,
+                total_liters=total,
+                entered_by=self.users.get(ref_id(docs[-1].data.get("user_id")) or ""),
+            )
+            self.session.add(log)
+            for doc in docs:
+                self._remember(HERD_MILK, doc.id, log.id)
+        if several:
+            self.report.anomaly(
+                f"{HERD_MILK}: {several} days had several logs; their litres were added up."
+            )
+        await self.session.flush()
+
+    async def _cow_milk(self) -> None:
+        collection = "cowProductionPerDay"
+        rows: dict[tuple[uuid.UUID, dt.date, MilkDestination], list[tuple[Doc, float]]] = (
+            defaultdict(list)
+        )
+        ranch_of: dict[uuid.UUID, uuid.UUID] = {}
+        skipped: set[str] = set()
+        for doc, animal_id, ranch_id in list(self._record_docs(collection, "Cows", "cow_id")):
+            on = self._on(doc, "dateTime", animal_id)
+            if on is None:
+                self._skip(collection, f"{collection} {doc.id}: no usable date; skipped.")
+                continue
+            ranch_of[animal_id] = ranch_id
+            amounts = [
+                (dest, number(doc.data.get(f)) or 0) for f, dest in COW_MILK_DESTINATIONS.items()
+            ]
+            amounts = [(dest, value) for dest, value in amounts if value > 0] or [
+                (MilkDestination.TANQUE, 0.0)
+            ]
+            for dest, value in amounts:
+                rows[(animal_id, on, dest)].append((doc, value))
+        for (animal_id, on, dest), parts in rows.items():
+            total = liters(sum(value for _, value in parts))
+            row = await self.session.scalar(
+                select(MilkCowLog.id).where(
+                    MilkCowLog.animal_id == animal_id,
+                    MilkCowLog.date == on,
+                    MilkCowLog.destination == dest,
+                )
+            )
+            if row is not None or total > MAX_COW_LITERS:
+                why = "already has a log in the new app" if row else f"{total} L is out of range"
+                self.report.anomaly(f"{collection}: a cow's {on} {dest} {why}; skipped.")
+                for doc, _ in parts:
+                    if doc.id not in skipped:
+                        skipped.add(doc.id)
+                        self._skip(collection)
+                continue
+            log = MilkCowLog(
+                id=uuid.uuid4(),
+                ranch_id=ranch_of[animal_id],
+                animal_id=animal_id,
+                date=on,
+                liters=total,
+                destination=dest,
+            )
+            self.session.add(log)
+            for doc, _ in parts:
+                if (collection, doc.id) not in self.map:
+                    self._remember(collection, doc.id, log.id)
+        await self.session.flush()
+
+    async def _prices(self) -> None:
+        collection = "MilkPrices"
+        latest: dict[tuple[uuid.UUID, dt.date], tuple[dt.datetime, Doc, Decimal]] = {}
+        for doc in self._docs(collection):
+            if self._seen(collection, doc.id) is not None or (collection, doc.id) in self.map:
+                continue
+            ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
+            when = doc.data.get("milkPriceDate")
+            when = when if isinstance(when, dt.datetime) else doc.create_time
+            price = number(doc.data.get("milkPrice"))
+            on = day(when)
+            if (
+                ranch_id is None
+                or when is None
+                or on is None
+                or price is None
+                or liters(price) > MAX_PRICE
+            ):
+                self._skip(
+                    collection,
+                    None if ranch_id is None else f"{collection} {doc.id}: unusable; skipped.",
+                )
+                continue
+            current = latest.get((ranch_id, on))
+            if current is None or when >= current[0]:
+                if current is not None:
+                    self._remember(collection, current[1].id, SUPERSEDED, created=False)
+                latest[(ranch_id, on)] = (when, doc, liters(price))
+            else:
+                self._remember(collection, doc.id, SUPERSEDED, created=False)
+        for (ranch_id, on), (_, doc, per_liter) in latest.items():
+            row = await self.session.scalar(
+                select(MilkPrice.id).where(
+                    MilkPrice.ranch_id == ranch_id, MilkPrice.effective_on == on
+                )
+            )
+            if row is not None:  # Set in the new app, or by an earlier run: never changed.
+                self._skip(
+                    collection,
+                    f"{collection}: {self.ranch_names[ranch_id]} {on} already has a price"
+                    " in the new app; kept that one.",
+                )
+                continue
+            price_row = MilkPrice(
+                id=uuid.uuid4(), ranch_id=ranch_id, effective_on=on, price_per_liter=per_liter
+            )
+            self.session.add(price_row)
+            self._remember(collection, doc.id, price_row.id)
+        await self.session.flush()
+
+    async def _tasks(self) -> None:
+        collection = "Tasks"
+        for doc in self._docs(collection):
+            if self._seen(collection, doc.id) is not None or (collection, doc.id) in self.map:
+                continue
+            ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
+            if ranch_id is None:
+                self._skip(collection)
+                continue
+            category: TaskCategory | None = None
+            if clean(doc.data.get("task_category")):
+                category = map_task_category(doc.data.get("task_category"))
+                if category is None:
+                    self.report.not_mapped("Tasks.task_category", doc.data.get("task_category"))
+                    category = TaskCategory.OTRA
+            due = day(doc.data.get("task_due_date")) or day(doc.data.get("task_creation_date"))
+            notes = clean(doc.data.get("task_description"))
+            task = Task(
+                id=uuid.uuid4(),
+                ranch_id=ranch_id,
+                source=TaskSource.MANUAL,
+                kind=TaskKind.MANUAL,
+                title=(clean(doc.data.get("task_name")) or "Tarea")[:200],
+                due_date=due or self.today,
+                category=category,
+                notes=notes[:1000] if notes else None,
+                status=TaskStatus.OPEN,  # Done tasks were deleted in the live app (audit §2.2).
+            )
+            self.session.add(task)
+            self._remember(collection, doc.id, task.id)
+        await self.session.flush()
+
+    # --- Pro ------------------------------------------------------------------------------------
+
+    async def _pro(self) -> None:
+        """How many owners of several ranches have no active Pro (plans-billing keeps them all).
+
+        With a RevenueCat reader, also sets Pro on every imported owner's ranches from
+        RevenueCat's live state, never from the legacy `premium` field.
+        """
+        owned: Counter[str] = Counter()
+        for doc in self.export["Ranches"]:
+            uid = ref_id(doc.data.get("user_id"))
+            if doc.id in self.ranches and uid:
+                owned[uid] += 1
+        self.report.multi_ranch_owners = sum(1 for count in owned.values() if count > 1)
+        if self.fetch_subscriber is None:
+            return
+        free_multi = 0
+        for uid, count in owned.items():
+            try:
+                pro = await revenuecat.import_pro_entitlement(
+                    self.session, uid, self.fetch_subscriber
+                )
+            except revenuecat.RevenueCatUnavailable:
+                # Their ranches stay free until RevenueCat's next webhook or a re-run.
+                self.report.anomaly(f"Pro not checked for {anon(uid)}: RevenueCat didn't answer.")
+                continue
+            if count > 1 and not pro:
+                free_multi += 1
+        self.report.free_multi_ranch_owners = free_multi
+
+
+async def run_import(
+    session: AsyncSession,
+    export: Export,
+    *,
+    dry_run: bool,
+    today: dt.date,
+    fetch_subscriber: revenuecat.FetchSubscriber | None = None,
+) -> Report:
+    """One transaction: committed, or rolled back for a dry run (and on any error)."""
+    if dry_run and fetch_subscriber is not None:
+        # RevenueCat's v1 GET creates a customer for an unknown id: a dry run must change nothing.
+        raise ValueError("A dry run can't ask RevenueCat.")
+    report = Report(dry_run=dry_run)
+    try:
+        await Importer(session, export, report, today, fetch_subscriber).run()
+    except BaseException:
+        await session.rollback()
+        raise
+    if dry_run:
+        await session.rollback()
+    else:
+        await session.commit()
+    return report

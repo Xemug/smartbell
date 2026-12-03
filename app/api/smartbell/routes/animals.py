@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
-from smartbell.domain.repro import Projection
+from smartbell.domain.repro import Projection, ReminderKind
 from smartbell.enums import (
     AnimalKind,
     Breed,
@@ -117,6 +117,12 @@ def _projection_out(projection: Projection) -> ProjectionOut:
         calving=window_out(projection.calving),
         dry_off_date=projection.dry_off_date,
         close_up_date=projection.close_up_date,
+        service_bull_id=projection.service_bull_id,
+        pending_calvings=sorted(
+            spec.due_on
+            for spec in projection.reminders
+            if spec.kind is ReminderKind.HEIFER_TO_REGISTER
+        ),
         warnings=sorted({warning.flag.name for warning in projection.warnings}),
     )
 

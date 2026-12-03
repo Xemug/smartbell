@@ -187,7 +187,7 @@ async def summary(
         milk.check_dates(start=start, end=end)
         end = end or today
         start = start or end - dt.timedelta(days=6)
-        result = await milk.summary(session, ctx.ranch_id, granularity, start, end)
+        result = await milk.summary(session, ctx.ranch_id, granularity, start, end, today)
     except FieldError as error:
         raise _field_error(error) from error
     latest = (
@@ -195,6 +195,8 @@ async def summary(
             date=result.latest.date,
             total_liters=result.latest.total_liters,
             liters_per_cow=result.latest_per_cow,
+            lactating_cows=result.latest_lactating_cows or 0,
+            lactating_fallback=result.latest_lactating_fallback,
         )
         if result.latest is not None
         else None
@@ -214,6 +216,8 @@ async def summary(
                 avg_daily_liters=bucket.avg_daily_liters,
                 avg_liters_per_cow=bucket.avg_liters_per_cow,
                 by_destination=bucket.by_destination,
+                avg_lactating_cows=bucket.avg_lactating_cows,
+                lactating_fallback_days=bucket.lactating_fallback_days,
             )
             for bucket in result.buckets
         ],
