@@ -135,6 +135,7 @@ async def sync_animal(
         closed.append(row)
     await session.flush()
     await close_tasks(session, closed)
+    await sync_alert_tasks(session, animal)
     await sync_reminders(session, animal, () if gone else projection.reminders)
     return sorted(
         (row for row in by_key.values() if row.status is AlertStatus.PENDING),
@@ -175,6 +176,94 @@ async def close_tasks(session: AsyncSession, alerts: Iterable[Alert]) -> None:
             task.completed_at = now
 
 
+# The task each alert kind surfaces as (§7.2; v4 tasks inventory §3.4): kind, category, title.
+ALERT_TASKS: dict[AlertKind, tuple[TaskKind, TaskCategory, str]] = {
+    AlertKind.HEAT: (
+        TaskKind.HEAT_OBSERVE,
+        TaskCategory.REPRODUCCION,
+        "Observar el celo de vaca {id}",
+    ),
+    AlertKind.PREGNANCY_CHECK: (
+        TaskKind.PREG_CONFIRM,
+        TaskCategory.REPRODUCCION,
+        "Confirmar preñez de vaca {id}",
+    ),
+    AlertKind.PREG_RECHECK: (
+        TaskKind.PREG_CONFIRM,
+        TaskCategory.REPRODUCCION,
+        "Reconfirmar preñez de vaca {id}",
+    ),
+    AlertKind.DRY_OFF: (TaskKind.DRY_OFF, TaskCategory.REPRODUCCION, "Separar a seca vaca {id}"),
+    AlertKind.CLOSE_UP: (TaskKind.CLOSE_UP, TaskCategory.REPRODUCCION, "Pasar a reto vaca {id}"),
+    AlertKind.CALVING: (
+        TaskKind.CALVING_OBSERVE,
+        TaskCategory.REPRODUCCION,
+        "Observar parto vaca {id}",
+    ),
+    AlertKind.HEALTH: (
+        TaskKind.HEALTH_FOLLOWUP,
+        TaskCategory.SALUD,
+        "Dar seguimiento al tratamiento de vaca {id}",
+    ),
+    AlertKind.TREATMENT_DUE: (
+        TaskKind.HEALTH_FOLLOWUP,
+        TaskCategory.SALUD,
+        "Aplicar tratamiento a vaca {id}",
+    ),
+    AlertKind.VACCINE_DUE: (TaskKind.VACCINE_DUE, TaskCategory.SALUD, "Vacunar a vaca {id}"),
+    AlertKind.DIET_CHANGE: (
+        TaskKind.DIET_CHANGE,
+        TaskCategory.DIETA,
+        "Cambiar la dieta de vaca {id}",
+    ),
+}
+
+
+def alert_task(alert: Alert, control_id: str) -> Task:
+    """The automatic task that surfaces `alert`, due the day its window opens."""
+    kind, category, title = ALERT_TASKS[alert.kind]
+    return Task(
+        ranch_id=alert.ranch_id,
+        source=TaskSource.AUTOMATIC,
+        kind=kind,
+        category=category,
+        title=title.format(id=control_id),
+        due_date=alert.window_start,
+        animal_id=alert.animal_id,
+        alert_id=alert.id,
+        status=TaskStatus.OPEN,
+    )
+
+
+async def sync_alert_tasks(session: AsyncSession, animal: Animal) -> None:
+    """Give every pending alert of the animal its one open task (§7.2), idempotently.
+
+    Keyed by alert id, and backed by the partial unique index on open tasks' `alert_id`. Callers
+    hold the animal's row lock (the events API, the daily job), so two of them never race to add
+    the same task. An alert reopened after its task closed gets a fresh task; the old one keeps
+    its history.
+    """
+    await session.flush()
+    pending = (
+        await session.scalars(
+            select(Alert).where(Alert.animal_id == animal.id, Alert.status == AlertStatus.PENDING)
+        )
+    ).all()
+    if not pending:
+        return
+    covered = set(
+        await session.scalars(
+            select(Task.alert_id).where(
+                Task.alert_id.in_([row.id for row in pending]), Task.status == TaskStatus.OPEN
+            )
+        )
+    )
+    for row in pending:
+        if row.id not in covered:
+            session.add(alert_task(row, animal.control_id))
+    await session.flush()
+
+
 # The reminders that become automatic Tasks (§7.2), with their title and category. WAIT_NEXT_CYCLE
 # ("Esperar al siguiente ciclo") is copy for the heat form, not a task: the next HEAT alert's
 # task already asks to watch her on that day.
@@ -201,7 +290,7 @@ async def sync_reminders(
     A task is never made twice for the same key, so one the user completed stays done. An open
     one the projection no longer asks for (the withdrawal was edited, the calf was registered) is
     deleted, and reopened if the projection asks for it again (that edit was undone). There is
-    no way for a person to delete these tasks yet; `tasks-engine` decides what that means.
+    no way for a person to delete these tasks: `tasks-engine` lets them be completed, not deleted.
     """
     wanted: dict[tuple[TaskKind, dt.date], ReminderSpec] = {}
     for spec in reminders:

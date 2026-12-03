@@ -33,7 +33,7 @@ from smartbell.enums import (
     VaccinationPlanStatus,
 )
 from smartbell.models import Alert, Animal, Event, PlanVaccine, VaccinationPlan
-from smartbell.services.alert_sync import close_tasks
+from smartbell.services.alert_sync import close_tasks, sync_alert_tasks
 
 FOLLOW_UP_DAYS = 5
 # A dose given up to this many days before a VACCINE_DUE date still answers that alert.
@@ -218,6 +218,7 @@ async def sync_vaccines(
         closed.append(row)
     await session.flush()
     await close_tasks(session, closed)
+    await sync_alert_tasks(session, animal)
 
 
 # --- Reads and the resolve action ----------------------------------------------------------------

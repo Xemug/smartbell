@@ -13,7 +13,8 @@ Every ranch, once a day at 05:00 ranch time:
 5. record the day's herd counts (`herd_counts.record_day`): cows lactating, dry, sick and in
    withdrawal, heifers and bulls, from the projection just written; then re-fold the last weeks
    from the events (`herd_counts.refresh_recent`), so a day's row ends up as its end-of-day
-   state, including events entered late. Upserts per ranch and day.
+   state, including events entered late. Upserts per ranch and day;
+6. re-check the onboarding and promo task rules (`tasks.sync_ranch_rules`).
 
 Every step is idempotent, so a second run on the same day changes nothing, and a ranch that
 fails is logged and skipped without stopping the others.
@@ -37,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from smartbell.domain.repro import EventFact, project
 from smartbell.models import Animal, Event, Ranch, RanchSettings
-from smartbell.services import alert_sync, alerts, groups, herd_counts
+from smartbell.services import alert_sync, alerts, groups, herd_counts, tasks
 from smartbell.services.animals import RANCH_TIMEZONE
 from smartbell.services.projection import animal_facts, event_fact, repro_settings, write_projection
 
@@ -94,6 +95,7 @@ async def run_ranch(session: AsyncSession, ranch_id: uuid.UUID, today: dt.date) 
     await session.flush()  # The counts read the projection back with SQL.
     await herd_counts.record_day(session, ranch_id, today)
     await herd_counts.refresh_recent(session, ranch_id, today)
+    await tasks.sync_ranch_rules(session, ranch_id, today)
     return RanchRun(
         ranch_id=ranch_id,
         today=today,

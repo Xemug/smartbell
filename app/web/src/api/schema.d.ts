@@ -613,6 +613,60 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tasks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Tasks */
+    get: operations['listTasks'];
+    put?: never;
+    /** Create Task */
+    post: operations['createTask'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tasks/{task_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Task */
+    get: operations['getTask'];
+    put?: never;
+    post?: never;
+    /** Delete Task */
+    delete: operations['deleteTask'];
+    options?: never;
+    head?: never;
+    /** Update Task */
+    patch: operations['updateTask'];
+    trace?: never;
+  };
+  '/api/tasks/{task_id}/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Complete Task */
+    post: operations['completeTask'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/milk/herd-logs': {
     parameters: {
       query?: never;
@@ -739,6 +793,23 @@ export interface paths {
      *     `group_id` narrows it to one potrero; another ranch's potrero is a 404.
      */
     get: operations['overview_api_diet_overview_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/reports/basic': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Basic */
+    get: operations['getBasicReport'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1237,6 +1308,8 @@ export interface components {
       reason: components['schemas']['RemovalReason'];
       /** Removed On */
       removed_on?: string | null;
+      /** Repro Cull */
+      repro_cull?: boolean | null;
     };
     /**
      * AnimalStatus
@@ -1289,6 +1362,29 @@ export interface components {
       values: string[];
     };
     /**
+     * Band
+     * @enum {string}
+     */
+    Band: 'MALO' | 'ACEPTABLE' | 'BUENO' | 'EXCELENTE';
+    /** BasicReportOut */
+    BasicReportOut: {
+      period: components['schemas']['PeriodOut'];
+      previous_period: components['schemas']['PeriodOut'];
+      category: components['schemas']['AnimalKind'];
+      /** Category Counts */
+      category_counts: {
+        [key: string]: number;
+      };
+      /** Kpis */
+      kpis: components['schemas']['KpiOut'][];
+    };
+    /**
+     * Better
+     * @description Which way a KPI improves, so a client can colour "Mejora en el periodo" ▲/▼.
+     * @enum {string}
+     */
+    Better: 'HIGHER' | 'LOWER';
+    /**
      * Breed
      * @enum {string}
      */
@@ -1330,6 +1426,15 @@ export interface components {
       avg_lactating_cows: string | null;
       /** Lactating Fallback Days */
       lactating_fallback_days: number;
+    };
+    /** BucketOut */
+    BucketOut: {
+      /** Label */
+      label: string;
+      /** Count */
+      count: number;
+      /** Animal Ids */
+      animal_ids: string[];
     };
     /**
      * BullAvailability
@@ -2196,6 +2301,62 @@ export interface components {
       status: string;
     };
     /**
+     * KpiKey
+     * @description The Básico KPIs, in the order the report draws them. Stable: clients key on these.
+     * @enum {string}
+     */
+    KpiKey:
+      | 'animals_in_system'
+      | 'heats'
+      | 'heat_detection_efficiency'
+      | 'heats_45_60_dim'
+      | 'pregnancy_checks'
+      | 'services_performed'
+      | 'first_service_conception_rate'
+      | 'services_per_conception'
+      | 'calvings'
+      | 'calving_interval'
+      | 'age_at_first_calving'
+      | 'days_to_first_service'
+      | 'sick'
+      | 'culled_total'
+      | 'culled_repro'
+      | 'lactation_distribution'
+      | 'dim'
+      | 'days_open';
+    /**
+     * KpiOut
+     * @description One Básico KPI. `expected` is the second number of a pair ("004 Confirmados / 005
+     *     Esperados"); `alt_value` is `value` in `alt_unit`, for the Meses/Días and Meses/Años toggles.
+     *     `value` is None when there is nothing to measure, or, with `reason`, no data to measure it.
+     *     `delta_pct` compares `value` with `previous`; `better` says which way is an improvement.
+     */
+    KpiOut: {
+      key: components['schemas']['KpiKey'];
+      /** Value */
+      value: number | null;
+      unit: components['schemas']['Unit'];
+      /** Expected */
+      expected: number | null;
+      /** Alt Value */
+      alt_value: number | null;
+      alt_unit: components['schemas']['Unit'] | null;
+      band: components['schemas']['Band'] | null;
+      /** Previous */
+      previous: number | null;
+      /** Previous Expected */
+      previous_expected: number | null;
+      /** Delta Pct */
+      delta_pct: number | null;
+      better: components['schemas']['Better'] | null;
+      /** Reason */
+      reason: string | null;
+      /** Animal Ids */
+      animal_ids: string[];
+      /** Distribution */
+      distribution: components['schemas']['BucketOut'][];
+    };
+    /**
      * LactationState
      * @enum {string}
      */
@@ -2356,6 +2517,19 @@ export interface components {
       liters: string;
       /** Dim */
       dim: number | null;
+    };
+    /** PeriodOut */
+    PeriodOut: {
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
     };
     /**
      * Permission
@@ -2631,6 +2805,148 @@ export interface components {
       /** Community Url */
       community_url: string | null;
     };
+    /**
+     * TaskCategory
+     * @enum {string}
+     */
+    TaskCategory: 'CAMBIO_POTRERO' | 'DIETA' | 'REPRODUCCION' | 'SALUD' | 'OTRA';
+    /**
+     * TaskComplete
+     * @description `negated`: "No entró", closing the task's alert as NEGATED with no event. `event`: the event
+     *     the task asks for (a heat, a pregnancy check…), recorded on the task's animal.
+     */
+    TaskComplete: {
+      /**
+       * Negated
+       * @default false
+       */
+      negated: boolean;
+      event?: components['schemas']['EventCreate'] | null;
+    };
+    /** TaskCompleted */
+    TaskCompleted: {
+      task: components['schemas']['TaskOut'];
+      /** @description A recurring task's next instance */
+      next_task?: components['schemas']['TaskOut'] | null;
+      event?: components['schemas']['EventWritten'] | null;
+    };
+    /** TaskCreate */
+    TaskCreate: {
+      /** Title */
+      title: string;
+      /**
+       * Due Date
+       * Format: date
+       */
+      due_date: string;
+      /** @default ONCE */
+      frequency: components['schemas']['TaskFrequency'];
+      /** @default OTRA */
+      category: components['schemas']['TaskCategory'];
+      /** Animal Id */
+      animal_id?: string | null;
+      /** Assignee User Id */
+      assignee_user_id?: string | null;
+      /** Notes */
+      notes?: string | null;
+    };
+    /**
+     * TaskFrequency
+     * @enum {string}
+     */
+    TaskFrequency: 'ONCE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
+    /**
+     * TaskKind
+     * @enum {string}
+     */
+    TaskKind:
+      | 'MANUAL'
+      | 'ONBOARDING_TUTORIAL'
+      | 'REGISTER_ANIMALS'
+      | 'BUY_PLAN'
+      | 'FIRST_EVENT'
+      | 'HEAT_OBSERVE'
+      | 'INSEMINATE'
+      | 'PREG_CONFIRM'
+      | 'DRY_OFF'
+      | 'CLOSE_UP'
+      | 'CALVING_OBSERVE'
+      | 'LAST_CALVING_CONFIRM'
+      | 'HEALTH_FOLLOWUP'
+      | 'DIET_CHANGE'
+      | 'MILK_WITHDRAWAL'
+      | 'HEIFER_TO_REGISTER'
+      | 'VACCINE_DUE';
+    /** TaskOut */
+    TaskOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      source: components['schemas']['TaskSource'];
+      kind: components['schemas']['TaskKind'];
+      /** Title */
+      title: string;
+      /**
+       * Due Date
+       * Format: date
+       */
+      due_date: string;
+      frequency: components['schemas']['TaskFrequency'];
+      category: components['schemas']['TaskCategory'] | null;
+      /** Animal Id */
+      animal_id: string | null;
+      /** Animal Control Id */
+      animal_control_id?: string | null;
+      /** Assignee User Id */
+      assignee_user_id: string | null;
+      /** Notes */
+      notes: string | null;
+      status: components['schemas']['TaskStatus'];
+      /** Completed By */
+      completed_by: string | null;
+      /** Completed At */
+      completed_at: string | null;
+      /** Linked Event Id */
+      linked_event_id: string | null;
+      /** Alert Id */
+      alert_id: string | null;
+      /** Completion Rule */
+      completion_rule: string | null;
+      /** Priority */
+      priority: number;
+      /** Promo */
+      promo: boolean;
+    };
+    /**
+     * TaskSource
+     * @enum {string}
+     */
+    TaskSource: 'MANUAL' | 'AUTOMATIC' | 'SYSTEM' | 'PROMO';
+    /**
+     * TaskStatus
+     * @enum {string}
+     */
+    TaskStatus: 'OPEN' | 'DONE' | 'DELETED';
+    /**
+     * TaskUpdate
+     * @description Only the fields sent change; `animal_id`, `assignee_user_id` and `notes` may be cleared.
+     */
+    TaskUpdate: {
+      /** Title */
+      title?: string | null;
+      /** Due Date */
+      due_date?: string | null;
+      frequency?: components['schemas']['TaskFrequency'] | null;
+      category?: components['schemas']['TaskCategory'] | null;
+      /** Animal Id */
+      animal_id?: string | null;
+      /** Assignee User Id */
+      assignee_user_id?: string | null;
+      /** Notes */
+      notes?: string | null;
+    };
     /** Treatment */
     Treatment: {
       type: components['schemas']['TreatmentType'];
@@ -2679,6 +2995,11 @@ export interface components {
       | 'CORTICOIDE'
       | 'ANTIMICROBIANO'
       | 'ANTIPARASITARIO';
+    /**
+     * Unit
+     * @enum {string}
+     */
+    Unit: 'COUNT' | 'PERCENT' | 'DAYS' | 'MONTHS' | 'YEARS' | 'RATIO';
     /** UserOut */
     UserOut: {
       /**
@@ -4280,6 +4601,216 @@ export interface operations {
       };
     };
   };
+  listTasks: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+        status?: components['schemas']['TaskStatus'] | null;
+      };
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  createTask: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TaskCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getTask: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  deleteTask: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  updateTask: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TaskUpdate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  completeTask: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TaskComplete'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskCompleted'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   list_herd_logs_api_milk_herd_logs_get: {
     parameters: {
       query?: {
@@ -4574,6 +5105,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DietOverview'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getBasicReport: {
+    parameters: {
+      query?: {
+        start?: string | null;
+        end?: string | null;
+        category?: components['schemas']['AnimalKind'];
+      };
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BasicReportOut'];
         };
       };
       /** @description Validation Error */
