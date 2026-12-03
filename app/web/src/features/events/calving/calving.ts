@@ -35,5 +35,7 @@ export function calfInitial(
   };
 }
 
-/** The calf of a calving saved with "Registrar después": the form starts from her dam. */
-export const newCalfPath = (damId: string) => `${NEW_ANIMAL_PATH}?madre=${damId}`;
+/** The calf of a calving saved with "Registrar después": the form starts from her dam and, when
+ * given, that calving's date (a cow can have several calves still to register). */
+export const newCalfPath = (damId: string, calvedOn?: string) =>
+  `${NEW_ANIMAL_PATH}?madre=${damId}${calvedOn ? `&parto=${calvedOn}` : ''}`;

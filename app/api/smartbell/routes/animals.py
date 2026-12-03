@@ -118,8 +118,10 @@ def _projection_out(projection: Projection) -> ProjectionOut:
         dry_off_date=projection.dry_off_date,
         close_up_date=projection.close_up_date,
         service_bull_id=projection.service_bull_id,
-        calf_pending=any(
-            spec.kind is ReminderKind.HEIFER_TO_REGISTER for spec in projection.reminders
+        pending_calvings=sorted(
+            spec.due_on
+            for spec in projection.reminders
+            if spec.kind is ReminderKind.HEIFER_TO_REGISTER
         ),
         warnings=sorted({warning.flag.name for warning in projection.warnings}),
     )

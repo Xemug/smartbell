@@ -2251,8 +2251,8 @@ export interface components {
       close_up_date: string | null;
       /** Service Bull Id */
       service_bull_id: string | null;
-      /** Calf Pending */
-      calf_pending: boolean;
+      /** Pending Calvings */
+      pending_calvings: string[];
       /** Warnings */
       warnings: string[];
     };

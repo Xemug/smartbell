@@ -189,13 +189,13 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
       {banners.length > 0 && (
         <div className="flex flex-col gap-2" data-testid="profile-banners">
           {banners.map((banner) => (
-            <Banner key={banner.key} tone={banner.tone}>
+            <Banner key={`${banner.key}-${banner.calvedOn ?? ''}`} tone={banner.tone}>
               {banner.text}
               {banner.key === 'calfPending' && can('ANIMALS_CREATE') && (
                 <>
                   {' '}
                   <Link
-                    to={newCalfPath(animal.id)}
+                    to={newCalfPath(animal.id, banner.calvedOn)}
                     className={cx('text-primary underline type-label-md', focusRing)}
                   >
                     {t('profile.registerCalf')}

@@ -54,7 +54,7 @@ export function detail(
       dry_off_date: null,
       close_up_date: null,
       service_bull_id: null,
-      calf_pending: false,
+      pending_calvings: [],
       warnings: [],
       ...fields.projection,
     },

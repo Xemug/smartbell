@@ -40,9 +40,14 @@ skipped calf into a HEIFER_TO_REGISTER task; heifer dams already become VACA (ki
 - **Launcher:** Parto was enabled only inside the calving window, which made 00007 (early) and
   00002 (late) impossible to record. Assumption: Parto is enabled whenever she has a calving
   window; the timing label carries early/late.
-- **API:** `projection.service_bull_id` (sire prefill) and `projection.calf_pending` (profile
-  banner). "Registering it later" = creating an animal with `dam_id` = the cow and a birth date
-  within 7 days of her unlinked calving; that links the calving and clears the task.
+- **API:** `projection.service_bull_id` (sire prefill) and `projection.pending_calvings` (the
+  dates of every calving still missing its calf; one task and one profile banner each, so a newer
+  calving never hides an older one). "Registering it later" = creating an animal with `dam_id` =
+  the cow and a birth date within 7 days of an unlinked calving; that links the closest such
+  calving and clears its task only.
+- **Founder test (2026-12-02):** the event detail of a calving names the calf registered from it,
+  linked to her profile. The "late calf registration" bitácora row and genealogy fed by calvings
+  are separate cards (`bit-cora-late-calf-registration-row`, `genealogy-fed-by-calving-events`).
 - **Abortion branch:** "No, abortó" is shown disabled; `abortion-flow` builds step D.
 - **Out of scope:** "Cambios por parto" (Dieta/Potrero, optional in the frames) is left to the
   diet and potrero flows; the calf photo upload waits on photo storage.

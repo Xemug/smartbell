@@ -493,21 +493,26 @@ CALF_LINK_DAYS = 7
 async def _link_pending_calf(
     session: AsyncSession, settings: RanchSettings, dam: Animal, calf: Animal, today: dt.date
 ) -> None:
-    """Registering a calf with its dam later clears her HEIFER_TO_REGISTER reminder: her latest
-    calving, logged "sin registro de vaquilla parida", now points at this calf."""
+    """Registering a calf with its dam later clears one HEIFER_TO_REGISTER reminder: the calving
+    logged "sin registro de vaquilla parida" closest to her birth date now points at this calf.
+    Each unregistered calving keeps its own reminder, so the calf answers that one only."""
     # Locked as the events path locks her, so a concurrent event's fold isn't overwritten.
     dam = await get_animal(session, dam.ranch_id, dam.id, lock=True)
-    calving = await session.scalar(
+    span = dt.timedelta(days=CALF_LINK_DAYS)
+    candidates = await session.scalars(
         select(Event)
-        .where(Event.animal_id == dam.id, Event.type == EventType.CALVING)
+        .where(
+            Event.animal_id == dam.id,
+            Event.type == EventType.CALVING,
+            Event.occurred_on.between(calf.birth_date - span, calf.birth_date + span),
+        )
         .order_by(Event.occurred_on.desc(), Event.created_at.desc(), Event.id.desc())
-        .limit(1)
         .with_for_update()
     )
-    if calving is None or calving.payload.get("calf_registered") is not False:
+    unregistered = [e for e in candidates if e.payload.get("calf_registered") is False]
+    if not unregistered:
         return
-    if abs((calf.birth_date - calving.occurred_on).days) > CALF_LINK_DAYS:
-        return
+    calving = min(unregistered, key=lambda e: abs((calf.birth_date - e.occurred_on).days))
     # A new dict, so the JSON column sees the change.
     calving.payload = {**calving.payload, "calf_registered": True, "calf_animal_id": str(calf.id)}
     await session.flush()

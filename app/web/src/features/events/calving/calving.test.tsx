@@ -8,7 +8,8 @@ import { ActiveRanchProvider } from '../../../app/ActiveRanchProvider';
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
 import type { AnimalDetail } from '../../animals/profile/api';
 import { profileBanners } from '../../animals/profile/profileFacts';
-import { detail } from '../../animals/profile/testData';
+import { EventDetailDialog } from '../../animals/profile/EventDetailDialog';
+import { detail, event } from '../../animals/profile/testData';
 import { AuthContext, type AuthApi } from '../../auth/useAuth';
 import { windowReason } from '../eventTypes';
 import { EventWizard } from '../EventWizard';
@@ -91,6 +92,8 @@ beforeEach(() => {
         return Response.json(
           detail({ id: 'b-1', sex: 'MACHO', kind: 'TORO', control_id: 'Toro 7' }),
         );
+      if (request.method === 'GET' && url.pathname === '/api/animals/c-1')
+        return Response.json(detail({ id: 'c-1', kind: 'VAQUILLA', control_id: 'CRIA5' }));
       if (request.method === 'GET' && url.pathname === '/api/groups') return Response.json([]);
       if (request.method === 'POST') {
         posts.push({ path: url.pathname, body: JSON.parse(await request.text()) });
@@ -150,11 +153,17 @@ describe('the calving model', () => {
     });
     expect(calfInitial(cow, '2026-11-26', null).sire).toBeNull();
     expect(newCalfPath('a-1')).toBe('/vacas/nueva?madre=a-1');
+    expect(newCalfPath('a-1', '2025-10-26')).toBe('/vacas/nueva?madre=a-1&parto=2025-10-26');
   });
 
-  it('asks the profile to register a skipped calf', () => {
-    const pending = detail({ projection: { calf_pending: true } });
-    expect(profileBanners(pending, TODAY).map((banner) => banner.key)).toContain('calfPending');
+  it('asks the profile to register each skipped calf, newest calving first', () => {
+    const pending = detail({ projection: { pending_calvings: ['2025-10-26', '2026-11-26'] } });
+    const calves = profileBanners(pending, TODAY).filter((banner) => banner.key === 'calfPending');
+    expect(calves.map((banner) => banner.calvedOn)).toEqual(['2026-11-26', '2025-10-26']);
+    expect(calves.map((banner) => banner.params.date)).toEqual([
+      '26 de noviembre de 2026',
+      '26 de octubre de 2025',
+    ]);
     expect(profileBanners(detail(), TODAY).map((banner) => banner.key)).not.toContain(
       'calfPending',
     );
@@ -250,5 +259,37 @@ describe('CalvingFlow', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Guardar parto' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
     expect(calves()).toHaveLength(1);
+  });
+});
+
+describe('a calving in the bitácora', () => {
+  it('names the calf registered from it, linked to her profile', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SnackbarProvider>
+          <AuthContext.Provider value={auth()}>
+            <MemoryRouter>
+              <ActiveRanchProvider>
+                <EventDetailDialog
+                  animal={cow}
+                  event={event('CALVING', {
+                    timing: 'ESPERADO',
+                    calf_registered: true,
+                    calf_animal_id: 'c-1',
+                  })}
+                  onClose={vi.fn()}
+                />
+              </ActiveRanchProvider>
+            </MemoryRouter>
+          </AuthContext.Provider>
+        </SnackbarProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Cría registrada')).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'CRIA5' })).toHaveAttribute(
+      'href',
+      '/vacas/c-1',
+    );
   });
 });

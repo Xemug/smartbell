@@ -288,7 +288,8 @@ class _Fold:
     heat_anchor: dt.date | None = None  # Unlike last_heat, a heat "not observed" moves this too.
     anchor_is_heat: bool = False
     return_watch_closed: bool = False
-    calf_pending: bool = False
+    # The dates of her calvings whose calf isn't registered yet, oldest first.
+    pending_calvings: list[dt.date] = field(default_factory=list)
     last_diet_change: dt.date | None = None
     sick_since: dt.date | None = None
     health_from: dt.date | None = None
@@ -521,7 +522,8 @@ class _Fold:
         self.clear_pregnancy()
         self.heat_anchor = on
         self.anchor_is_heat = False
-        self.calf_pending = not payload.calf_registered
+        if not payload.calf_registered:
+            self.pending_calvings.append(on)
 
     def on_abortion(self, on: dt.date) -> None:
         if self.state in PREGNANT_STATES or self.state is ReproState.SERVIDA:
@@ -616,8 +618,9 @@ class _Fold:
             diet_due = self.last_calving + dt.timedelta(days=settings.diet_change_dim)
             if self.last_diet_change is None or self.last_diet_change < diet_due:
                 alerts.append(AlertSpec(AlertKind.DIET_CHANGE, Window(diet_due, diet_due)))
-        if self.calf_pending and self.last_calving is not None:
-            reminders.append(ReminderSpec(ReminderKind.HEIFER_TO_REGISTER, self.last_calving))
+        # One per calving: a newer calving doesn't hide an older calf that's still unregistered.
+        for calved in self.pending_calvings:
+            reminders.append(ReminderSpec(ReminderKind.HEIFER_TO_REGISTER, calved))
         return alerts, reminders
 
     def schedule_pregnancy(self, today: dt.date, alerts: list[AlertSpec]) -> None:

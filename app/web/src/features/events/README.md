@@ -88,8 +88,10 @@ date and description with the read-only diagnosis, then the calf on `AnimalForm`
 dam = this cow, sire = `projection.service_bull_id`, birth date = the calving date. The timing
 label previews the API's rule (`calving.ts`); the API computes the one it stores. "Registrar
 después" saves `calf_registered: false`: the API opens a HEIFER_TO_REGISTER task and the profile
-shows a banner linking to `/vacas/nueva?madre=<id>`. Registering a calf with that dam within 7
-days of the calving links it to the calving and clears the reminder. The calf is saved before the calving,
+shows one banner per unregistered calving (`projection.pending_calvings`), each linking to
+`/vacas/nueva?madre=<id>&parto=<date>`. Registering a calf with that dam within 7 days of a
+calving links it to the closest one and clears that reminder only. A calving's event detail
+names its calf, linked to her profile. The calf is saved before the calving,
 so the shell can't be closed while it saves; if the calving save then fails and is given up on,
 recording the calving again links that calf instead of opening a reminder. "No, abortó" is shown
 disabled until `abortion-flow` builds that branch.

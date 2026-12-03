@@ -14,10 +14,21 @@ import type { AnimalCreated } from './api';
 import { AnimalForm } from './AnimalForm';
 
 /** Waits for the dam and her service bull, so the form opens already filled. */
-function CalfForm({ damId, onCreated }: { damId: string; onCreated: (c: AnimalCreated) => void }) {
+function CalfForm({
+  damId,
+  calvedOn,
+  onCreated,
+}: {
+  damId: string;
+  calvedOn: string | null;
+  onCreated: (c: AnimalCreated) => void;
+}) {
   const { t } = useTranslation();
   const dam = useAnimal(damId);
-  const bullId = dam.data?.projection.service_bull_id ?? undefined;
+  const birthDate = calvedOn ?? dam.data?.last_calving_date ?? '';
+  // Her service bull sired her latest calf only; an older calf's sire is left to the user.
+  const latest = !calvedOn || calvedOn === dam.data?.last_calving_date;
+  const bullId = latest ? (dam.data?.projection.service_bull_id ?? undefined) : undefined;
   const sire = useAnimal(bullId);
   if (dam.isError) return <Banner tone="error">{t('profile.loadError')}</Banner>;
   if (!dam.data || (bullId && sire.isPending)) return <Spinner size={32} />;
@@ -25,7 +36,7 @@ function CalfForm({ damId, onCreated }: { damId: string; onCreated: (c: AnimalCr
   return (
     <AnimalForm
       damStatus="VIVA"
-      initial={calfInitial(mother, mother.last_calving_date ?? '', sire.data)}
+      initial={calfInitial(mother, birthDate, bullId ? sire.data : null)}
       onCreated={onCreated}
     />
   );
@@ -48,6 +59,7 @@ export function NewAnimalPage() {
   const [params] = useSearchParams();
   const kind = params.get('tipo');
   const damId = params.get('madre');
+  const calvedOn = params.get('parto');
   const back =
     kind === 'toros' || kind === 'vaquillas' ? `${ANIMALS_PATH}?tipo=${kind}` : ANIMALS_PATH;
   // From her profile's banner: back to her.
@@ -66,7 +78,11 @@ export function NewAnimalPage() {
       </Link>
       <h1 className="ramp-page-title text-primary">{t('animalForm.title')}</h1>
       {damId ? (
-        <CalfForm damId={damId} onCreated={() => navigate(`${ANIMALS_PATH}/${damId}`)} />
+        <CalfForm
+          damId={damId}
+          calvedOn={calvedOn && /^\d{4}-\d{2}-\d{2}$/.test(calvedOn) ? calvedOn : null}
+          onCreated={() => navigate(`${ANIMALS_PATH}/${damId}`)}
+        />
       ) : (
         <AnimalForm
           initialSex={kind === 'toros' ? 'MACHO' : 'HEMBRA'}
