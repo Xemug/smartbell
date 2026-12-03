@@ -77,6 +77,7 @@ function FlowBody({
   setDirty,
   requestClose,
   setBusy,
+  setFlowBusy,
 }: {
   animal: AnimalDetail;
   kind: EventKind;
@@ -86,6 +87,7 @@ function FlowBody({
   setDirty: (dirty: boolean) => void;
   requestClose: () => void;
   setBusy: (busy: boolean) => void;
+  setFlowBusy: (busy: boolean) => void;
 }) {
   const mounted = useRef(false);
   // Set in the effect, not the initial value: StrictMode runs the cleanup once on mount.
@@ -125,6 +127,7 @@ function FlowBody({
       recording={save.isPending}
       setDirty={setDirty}
       cancel={requestClose}
+      setBusy={setFlowBusy}
     />
   );
 }
@@ -152,11 +155,13 @@ export function EventWizard({
     setBusyState(next);
     onSavingChange?.(next);
   };
+  // A flow's own save (a calf before its calving), apart from the event's.
+  const [flowBusy, setFlowBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const inDataRouter = useContext(UNSAFE_DataRouterContext) !== null;
 
   const requestClose = () => {
-    if (busy) return;
+    if (busy || flowBusy) return;
     if (dirty) setConfirming(true);
     else onClose(false);
   };
@@ -183,6 +188,7 @@ export function EventWizard({
             setDirty={setDirty}
             requestClose={requestClose}
             setBusy={setBusy}
+            setFlowBusy={setFlowBusy}
           />
         ) : animal.isError ? (
           <Banner tone="error">{t('profile.loadError')}</Banner>

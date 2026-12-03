@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 
 import type { AnimalDetail } from '../animals/profile/api';
+import { CalvingFlow } from './calving/CalvingFlow';
 import type { EventKind } from './eventTypes';
 import { DietChangeForm } from './diet/DietChangeForm';
 import { HeatFlow } from './heat/HeatFlow';
@@ -19,6 +20,8 @@ export interface EventFlowProps {
   setDirty: (dirty: boolean) => void;
   /** Leave the flow (asks first when dirty), e.g. from a first step's Regresar. */
   cancel: () => void;
+  /** A save of the flow's own (the calving's calf) is in flight: the shell can't be closed. */
+  setBusy: (busy: boolean) => void;
 }
 
 export interface EventFlow {
@@ -35,6 +38,7 @@ export const EVENT_FLOWS: Partial<Record<EventKind, EventFlow>> = {
   HEAT: { titleKey: 'events.titles.HEAT', Component: HeatFlow },
   PREGNANCY_CHECK: { titleKey: 'events.titles.PREGNANCY_CHECK', Component: PregnancyFlow },
   DIET_CHANGE: { titleKey: 'events.titles.DIET_CHANGE', Component: DietChangeForm },
+  CALVING: { titleKey: 'events.titles.CALVING', Component: CalvingFlow },
 };
 
 export const hasFlow = (kind: EventKind) => Boolean(EVENT_FLOWS[kind]);

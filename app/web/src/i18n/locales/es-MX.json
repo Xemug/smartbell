@@ -793,7 +793,8 @@
       "calving": "Parto estimado {{window}}.",
       "calvingLate": "El parto se esperaba {{window}} y aún no se registra.",
       "pregnancyCheck": "Confirma preñez {{window}}.",
-      "heat": "Próximo celo {{window}}."
+      "heat": "Próximo celo {{window}}.",
+      "calfPending": "La vaquilla del parto del {{date}} no está registrada."
     },
     "eliminar": "Eliminar",
     "registros": "Registros",
@@ -886,9 +887,9 @@
         "NEGATIVE": "Diagnóstico de preñez negativo"
       },
       "calving": {
-        "ESPERADO": "Parto dentro de lo esperado",
-        "ANTICIPADO": "Parto anticipado",
-        "RETRASADO": "Parto retrasado"
+        "ESPERADO": "Parto exitoso esperado",
+        "ANTICIPADO": "Parto exitoso anticipado",
+        "RETRASADO": "Parto exitoso retrasado"
       },
       "abortion": {
         "NATURAL": "Aborto natural",
@@ -905,7 +906,12 @@
       "GROUP_CHANGE": "Cambio de potrero",
       "VACCINATION": "Vacuna aplicada",
       "weight": "Pesaje: {{kg}} Kg",
-      "removal": "Baja: {{reason}}"
+      "removal": "Baja: {{reason}}",
+      "calvingNoCalf": {
+        "ESPERADO": "Parto exitoso esperado, sin registro de vaquilla parida",
+        "ANTICIPADO": "Parto exitoso anticipado, sin registro de vaquilla parida",
+        "RETRASADO": "Parto exitoso retrasado, sin registro de vaquilla parida"
+      }
     },
     "illnesses": {
       "MASTITIS": "Mastitis",
@@ -925,6 +931,7 @@
       "tipoEvento": "Tipo de evento",
       "toro": "Toro",
       "metodo": "Método",
+      "cria": "Cría registrada",
       "dePotrero": "De potrero",
       "aPotrero": "A potrero",
       "deletedPotrero": "Potrero eliminado",
@@ -1066,7 +1073,8 @@
       "confirmTitle": "¿Dejar al toro {{id}} solo como semen?",
       "confirmBody": "Saldrá del conteo de cabezas del rancho, sus alertas y tareas abiertas se cerrarán y sus registros quedarán congelados: no podrás registrar nada nuevo sobre él. Lo que ya tiene registrado se conserva y puedes seguir usándolo como padre en inseminaciones (IA). Si lo cambias de nuevo a En rancho o Ambos, sus registros se descongelan.",
       "confirm": "Sí, solo semen"
-    }
+    },
+    "registerCalf": "Registrar vaquilla"
   },
   "groups": {
     "title": {
@@ -1261,7 +1269,8 @@
     "titles": {
       "HEAT": "Registro de celo",
       "PREGNANCY_CHECK": "Registro de preñez",
-      "DIET_CHANGE": "Registro de cambio de dieta"
+      "DIET_CHANGE": "Registro de cambio de dieta",
+      "CALVING": "Registro de parto"
     },
     "heat": {
       "questions": {
@@ -1444,6 +1453,42 @@
       "dailyCost": "Costo diario",
       "submit": "Registrar cambio de dieta",
       "required": "Este campo es obligatorio"
+    },
+    "calving": {
+      "intro": "Estás confirmando el parto de la {{kind}} {{id}}.",
+      "question": "¿Quieres registrar el parto?",
+      "yes": "Sí",
+      "reminder": "Recuerda que mantener registros precisos hará que tu rancho sea más rentable.",
+      "understood": "Entendido",
+      "successQuestion": "¿El parto fue exitoso?",
+      "success": {
+        "ESPERADO": "Sí",
+        "ANTICIPADO": "Sí, antes de lo esperado",
+        "RETRASADO": "Sí, después de lo esperado"
+      },
+      "aborted": "No, abortó",
+      "abortedSoon": "El registro del aborto estará disponible pronto.",
+      "detailsTitle": "Datos del parto",
+      "diagnosis": "Diagnóstico a registrar",
+      "diagnoses": {
+        "ESPERADO": "Parto exitoso esperado",
+        "ANTICIPADO": "Parto exitoso anticipado",
+        "RETRASADO": "Parto exitoso retrasado"
+      },
+      "date": "Fecha de parto",
+      "dateRequired": "Registra la fecha de parto",
+      "description": "Descripción",
+      "descriptionPlaceholder": "¿Qué sucedió durante el parto?",
+      "descriptions": {
+        "ESPERADO": "La vaca entró en labor de parto dentro de la fecha esperada.",
+        "ANTICIPADO": "La vaca entró en labor de parto antes de la fecha esperada.",
+        "RETRASADO": "La vaca entró en labor de parto posterior a la fecha esperada."
+      },
+      "calfTitle": "Registra tu vaquilla recién nacida",
+      "registerCalf": "Registrar vaquilla",
+      "later": "Registrar después",
+      "calfSaved": "La vaquilla {{id}} quedó registrada. Guarda el parto para terminar.",
+      "saveCalving": "Guardar parto"
     }
   }
 }

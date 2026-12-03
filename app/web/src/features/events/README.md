@@ -19,9 +19,10 @@ pieces here, so each flow only draws its own steps.
 - **Who gets what.** Registrar shows on the Reproducción and Salud cards of an active animal
   when the user has `EVENTS_RECORD`. Reproduction entries are for females; a bull gets the
   Salud card's entries only; a semen-only bull and a removed animal get none.
-- **Windows.** Celo, Preñez and Parto are enabled only while today is inside the cow's
-  `projection.next_heat`, `pregnancy_check` or `calving` window ("está dentro de los días
-  estimados"). Otherwise the entry says when it opens ("Disponible a partir del 3 dic"), that
+- **Windows.** Celo and Preñez are enabled only while today is inside the cow's
+  `projection.next_heat` or `pregnancy_check` window ("está dentro de los días estimados").
+  Parto is enabled whenever she has a `calving` window, before or after it too: an early or late
+  calving is recorded as anticipado or retrasado. Otherwise the entry says when it opens ("Disponible a partir del 3 dic"), that
   it closed, or that she is outside the estimated days. Aborto has no window.
 - **Not built yet.** A kind with no registered flow says "Disponible pronto". The window
   reason wins over it, since it stays true once the flow lands.
@@ -78,3 +79,19 @@ tree, the "Paso N de M" counts and the HEAT payload of each outcome (pure, unit-
   inline and comes back with him picked. A semen-only bull serves by IA only (the API refuses a
   MONTA with him).
 - ④ uses `treatment/TreatmentFields`, owned by health-flows.
+
+## The calving flow
+
+`calving/CalvingFlow.tsx` (event-flows 1.15, mobile-core D10), titled "Registro de parto" on
+both layouts: confirm (Regresar shows the "Entendido" reminder), "¿El parto fue exitoso?", the
+date and description with the read-only diagnosis, then the calf on `AnimalForm` prefilled with
+dam = this cow, sire = `projection.service_bull_id`, birth date = the calving date. The timing
+label previews the API's rule (`calving.ts`); the API computes the one it stores. "Registrar
+después" saves `calf_registered: false`: the API opens a HEIFER_TO_REGISTER task and the profile
+shows one banner per unregistered calving (`projection.pending_calvings`), each linking to
+`/vacas/nueva?madre=<id>&parto=<date>`. Registering a calf with that dam within 7 days of a
+calving links it to the closest one and clears that reminder only. A calving's event detail
+names its calf, linked to her profile. The calf is saved before the calving,
+so the shell can't be closed while it saves; if the calving save then fails and is given up on,
+recording the calving again links that calf instead of opening a reminder. "No, abortó" is shown
+disabled until `abortion-flow` builds that branch.

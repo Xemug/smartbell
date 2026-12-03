@@ -223,6 +223,11 @@ class ProjectionOut(BaseModel):
     calving: WindowOut | None
     dry_off_date: dt.date | None
     close_up_date: dt.date | None
+    # The bull of the service she is carrying (or last had), so a calf form can prefill its sire.
+    service_bull_id: uuid.UUID | None
+    # Her calvings whose calf isn't registered yet, oldest first: one HEIFER_TO_REGISTER reminder
+    # (and one profile banner) each.
+    pending_calvings: list[dt.date]
     # Flag names; NOT_FERTILE is the §3.11 "> 30 months" advice.
     warnings: list[str]
 

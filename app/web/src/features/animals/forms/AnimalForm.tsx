@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
@@ -7,6 +7,7 @@ import { useActiveRanch } from '../../../app/useActiveRanch';
 import { Banner } from '../../../ui/Banner';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
+import { cx } from '../../../ui/cx';
 import { DateField } from '../../../ui/DateField';
 import { FormField } from '../../../ui/FormField';
 import { iconBull, iconChevronDown, iconChevronUp, iconCow } from '../../../ui/icons/glyphs';
@@ -41,6 +42,12 @@ import { ParentDialog } from './ParentDialog';
 
 type Slot = 'dam' | 'sire';
 
+export interface AnimalFormInitial {
+  values?: Partial<AnimalValues>;
+  dam?: ParentChoice | null;
+  sire?: ParentChoice | null;
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card title={title} className="h-fit">
@@ -55,9 +62,32 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  */
 export function AnimalForm({
   initialSex = 'HEMBRA',
+  initial,
+  damStatus,
+  submitLabel,
+  secondaryAction,
+  announce = true,
+  onDirty,
+  onSavingChange,
+  stacked = false,
   onCreated,
 }: {
   initialSex?: Sex;
+  /** Prefilled values and parents, e.g. a calf from her dam's calving. */
+  initial?: AnimalFormInitial;
+  /** The dam's status when it is already known (she just calved: VIVA), so it isn't asked. */
+  damStatus?: DamStatus;
+  submitLabel?: string;
+  /** Drawn beside the submit button, e.g. a calving's "Registrar después". */
+  secondaryAction?: ReactNode;
+  /** Shows the "registered" snackbar. Off when the caller announces something else. */
+  announce?: boolean;
+  /** Told once the user changes something. */
+  onDirty?: () => void;
+  /** Told when the create starts and ends, so a host surface can't be closed mid-save. */
+  onSavingChange?: (saving: boolean) => void;
+  /** One column at every width, for a narrow surface such as the event modal. */
+  stacked?: boolean;
   onCreated: (created: AnimalCreated) => void;
 }) {
   const { t } = useTranslation();
@@ -65,10 +95,15 @@ export function AnimalForm({
   const { can } = useActiveRanch();
   const groups = useGroups();
   const create = useCreateAnimal();
-  const [detailed, setDetailed] = useState(false);
+  const saving = create.isPending;
+  useEffect(() => {
+    onSavingChange?.(saving);
+  }, [saving, onSavingChange]);
+  // A prefilled form opens on its parents, so the user sees what was filled in.
+  const [detailed, setDetailed] = useState(Boolean(initial));
   const [parents, setParents] = useState<Record<Slot, ParentChoice | null>>({
-    dam: null,
-    sire: null,
+    dam: initial?.dam ?? null,
+    sire: initial?.sire ?? null,
   });
   const [parentErrors, setParentErrors] = useState<Record<Slot, string | null>>({
     dam: null,
@@ -78,10 +113,28 @@ export function AnimalForm({
   const [pending, setPending] = useState<AnimalValues | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const { control, handleSubmit, setValue, setError, getValues } = useForm<AnimalValues>({
-    resolver: zodResolver(animalSchema),
-    defaultValues: defaultValues(initialSex),
-  });
+  const { control, handleSubmit, setValue, setError, getValues, formState } = useForm<AnimalValues>(
+    {
+      resolver: zodResolver(animalSchema),
+      defaultValues: { ...defaultValues(initialSex), ...initial?.values },
+    },
+  );
+  const changed = formState.isDirty;
+  useEffect(() => {
+    if (changed) onDirty?.();
+  }, [changed, onDirty]);
+  // A sire that loads after the form opened (the dam's service bull) still fills an empty slot,
+  // once: never again after that, nor after the user chose or cleared the sire.
+  const sireSettled = useRef(Boolean(initial?.sire));
+  const initialSire = initial?.sire;
+  const initialSireId = initialSire?.kind === 'existing' ? initialSire.id : undefined;
+  useEffect(() => {
+    if (!initialSire || sireSettled.current) return;
+    sireSettled.current = true;
+    setParents((current) => (current.sire ? current : { ...current, sire: initialSire }));
+    // Keyed on the id: the caller builds a new object on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSireId]);
   const [sex, level, stage, birthDate, reproStage, bullAvailability] = useWatch({
     control,
     name: [
@@ -117,10 +170,12 @@ export function AnimalForm({
     create.mutate(body, {
       onSuccess: (created) => {
         setPending(null);
-        snackbar.show({
-          kind: 'success',
-          message: t('animalForm.created', { id: created.control_id }),
-        });
+        if (announce) {
+          snackbar.show({
+            kind: 'success',
+            message: t('animalForm.created', { id: created.control_id }),
+          });
+        }
         onCreated(created);
       },
       onError: (error) => {
@@ -155,8 +210,8 @@ export function AnimalForm({
   const submit = handleSubmit(
     (values) => {
       // §7.1: a heifer registered with her dam says how the dam is.
-      if (parents.dam && isHeifer(values)) setPending(values);
-      else send(values, null);
+      if (parents.dam && isHeifer(values) && !damStatus) setPending(values);
+      else send(values, parents.dam && damStatus ? damStatus : null);
     },
     (errors) => {
       // A hidden field can be the one at fault: show it.
@@ -174,6 +229,7 @@ export function AnimalForm({
   };
 
   const saveParent = (slot: Slot, choice: ParentChoice | null) => {
+    if (slot === 'sire') sireSettled.current = true;
     setParents((current) => ({ ...current, [slot]: choice }));
     setParentErrors((current) => ({ ...current, [slot]: null }));
     setDialog(null);
@@ -451,7 +507,7 @@ export function AnimalForm({
         )}
       />
       {formError && <Banner tone="error">{formError}</Banner>}
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className={cx('grid gap-4', !stacked && 'lg:grid-cols-2 lg:items-start')}>
         <div className="flex flex-col gap-4">
           {general}
           {detailed && additional}
@@ -463,15 +519,18 @@ export function AnimalForm({
           </div>
         )}
       </div>
-      <Button
-        type="submit"
-        size="lg"
-        fullWidth
-        loading={create.isPending && !pending}
-        className="lg:ml-auto lg:w-64"
-      >
-        {t('animalForm.submit')}
-      </Button>
+      <div className={cx('flex flex-col-reverse gap-2', !stacked && 'lg:flex-row lg:justify-end')}>
+        {secondaryAction}
+        <Button
+          type="submit"
+          size="lg"
+          fullWidth
+          loading={create.isPending && !pending}
+          className={stacked ? undefined : 'lg:w-64'}
+        >
+          {submitLabel ?? t('animalForm.submit')}
+        </Button>
+      </div>
 
       {(['dam', 'sire'] as const).map((slot) => (
         <ParentDialog
