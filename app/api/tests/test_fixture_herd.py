@@ -1,4 +1,5 @@
 import datetime as dt
+import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,9 +17,19 @@ from smartbell.models import (
     Task,
     User,
 )
-from smartbell.seed.fixture_herd import seed_fixture_herd
+from smartbell.security import TokenClaims
+from smartbell.seed.fixture_herd import OWNER_EMAIL, seed_fixture_herd
+from smartbell.services import accounts
+from smartbell.services.ranches import create_ranch, list_ranches
 
 TODAY = dt.date(2026, 10, 30)
+
+
+async def other_user(session: AsyncSession) -> User:
+    user = User(id=uuid.uuid4(), first_name="Técnico", email="tecnico@example.com")
+    session.add(user)
+    await session.flush()  # The models have no relationships, so parents go first.
+    return user
 
 
 async def _by_control_id(session: AsyncSession) -> dict[str, Animal]:
@@ -105,6 +116,55 @@ async def test_seeding_twice_changes_nothing(session: AsyncSession) -> None:
 
     assert await seed_fixture_herd(session, TODAY) is False
     assert await session.scalar(select(func.count()).select_from(Animal)) == before
+
+
+async def test_seeds_the_herd_for_an_owner_a_stale_session_already_created(
+    session: AsyncSession,
+) -> None:
+    # After a database reset the browser still holds the owner's token, re-posts
+    # /api/auth/session, and so makes the owner's row (with an empty "Mi rancho") before the seed.
+    claims = TokenClaims("stale-uid", OWNER_EMAIL, True, "Dueño", None)
+    stale, created = await accounts.open_session(session, claims, accounts.Profile())
+    assert created is True
+
+    assert await seed_fixture_herd(session, TODAY) is True
+
+    owner = (await session.scalars(select(User).where(User.email == OWNER_EMAIL))).one()
+    assert owner.id == stale.id
+    assert owner.firebase_uid == "stale-uid"  # The open browser session keeps working.
+    ranches = [ranch for ranch, _ in await list_ranches(session, owner)]
+    # The empty sign-up ranch is gone, so the app lands on the herd.
+    assert [ranch.name for ranch in ranches] == ["Rancho Fixture"]
+    assert (await session.scalar(select(func.count()).select_from(Animal)) or 0) >= 37
+    assert await seed_fixture_herd(session, TODAY) is False
+
+
+async def test_a_renamed_fixture_ranch_still_counts_as_seeded(session: AsyncSession) -> None:
+    await seed_fixture_herd(session, TODAY)
+    ranch = (await session.scalars(select(Ranch))).one()
+    ranch.name = "Rancho de prueba"
+    await session.flush()
+
+    assert await seed_fixture_herd(session, TODAY) is False
+    assert await session.scalar(select(func.count()).select_from(Ranch)) == 1
+
+
+async def test_adopting_the_owner_keeps_its_ranches_that_hold_anything(
+    session: AsyncSession,
+) -> None:
+    claims = TokenClaims("stale-uid", OWNER_EMAIL, True, "Dueño", None)
+    owner, _ = await accounts.open_session(session, claims, accounts.Profile())
+    used = (await session.scalars(select(Ranch))).one()
+    session.add(MilkHerdLog(ranch_id=used.id, date=TODAY, total_liters=10, entered_by=owner.id))
+    shared = await create_ranch(session, owner, "Compartido")
+    member = await other_user(session)
+    session.add(Membership(user_id=member.id, ranch_id=shared.id, role=Role.TECNICO_CAMPO))
+    await session.flush()
+
+    assert await seed_fixture_herd(session, TODAY) is True
+
+    names = {ranch.name for ranch, _ in await list_ranches(session, owner)}
+    assert names == {used.name, "Compartido", "Rancho Fixture"}
 
 
 async def test_calves_match_their_dams_calvings(session: AsyncSession) -> None:
