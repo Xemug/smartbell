@@ -90,9 +90,10 @@ Date: 2026-12-02. Card: `offline-event-queue` (#55). Status: research only. The 
 - **Firebase auth offline.** `onAuthStateChanged` restores the user from IndexedDB without network, and `getIdToken()` refreshes once online, before the first replayed request. This needs a device test in the Capacitor build. *Assumed fine; verify in the web card.*
 - **iOS storage eviction.** Safari can evict IndexedDB for sites unused for 7 days. That does not apply to the Capacitor app, whose storage is app-owned. A queue lost in the browser PWA would hit only PWA users: accept that for v1.1.
 - **Ranch switch with a non-empty queue.** The `X-Ranch-Id` header comes from the active ranch at send time. Store `ranchId` in the mutation variables and send it explicitly, or a queued event would go to the wrong ranch.
-- **Scope beyond events.** Milk logs are the live app's most-used offline write. Recommend that `milk-screens` and `mobile-store-release` take the same queue, so the in-place replacement keeps parity. *Decision for the founder.*
+- **Scope beyond events: decided 2026-12-02.** Milk logs are the live app's most-used offline write, and the founder confirmed they **take the same queue**. Build the queue as a generic persisted-mutation mechanism (mutation key per write kind, a client id on every create), not as something specific to events. `milk-screens` and `mobile-store-release` use it, so the in-place replacement keeps offline parity. The milk API needs the same idempotent create as events.
 
 ## 5. Proposed follow-up cards
 1. `events-api-idempotent-create` (S, API): server steps 1–4 with tests.
 2. `offline-event-queue-web` (M, web): web steps 1–7. Depends on 1 and `event-launcher`. Acceptance: record a heat offline, reload, come back online, and see one event and the success snackbar; a refused event shows in the failed list; a Playwright test with `context.setOffline(true)`.
-3. Note on `mobile-store-release`: add `@capacitor/network` and the resume hook, and include offline parity in its parity check.
+3. `milk-screens` / milk API: milk-log writes go through the same queue, and their create takes a client id (founder decision, 2026-12-02).
+4. Note on `mobile-store-release`: add `@capacitor/network` and the resume hook, and include offline parity in its parity check.

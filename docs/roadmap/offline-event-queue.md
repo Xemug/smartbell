@@ -47,4 +47,4 @@ M.
 
 - [x] A written recommendation (`docs/spikes/offline.md`) on branch `spike/offline-event-queue`.
 - [x] No prototype code was needed to answer it, so no new tests. The build is specified as two follow-up cards.
-- [ ] Founder decides whether milk logs take the same queue for store-release parity (human).
+- [x] Founder decided (2026-12-02): milk logs take the same queue, so the store release keeps offline parity.
