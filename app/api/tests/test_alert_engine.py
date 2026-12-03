@@ -209,17 +209,9 @@ async def test_an_unconfirmed_heat_alert_expires_after_follow_up_day_5(
     cow = await new_cow(tenant_api, owner, "0100")
     [heat] = await alerts_of(tenant_db, cow, AlertKind.HEAT)
     start, end = heat.window_start, heat.window_end
-    task = Task(
-        ranch_id=owner.ranch_id,
-        source=TaskSource.AUTOMATIC,
-        kind=TaskKind.HEAT_OBSERVE,
-        title="Observar el celo de vaca 0100",
-        due_date=start,
-        animal_id=cow,
-        alert_id=heat.id,
-    )
-    tenant_db.add(task)
-    await tenant_db.commit()
+    # tasks-engine opened the alert's task with it.
+    task = await tenant_db.scalar(select(Task).where(Task.alert_id == heat.id))
+    assert task is not None
 
     for offset, follow_up in ((0, 0), (1, 1), (5, 5)):
         await run(tenant_db, owner, start + dt.timedelta(days=offset))
@@ -456,7 +448,9 @@ async def test_a_milk_withdrawal_becomes_one_automatic_task(
 
     tasks = (
         await tenant_db.scalars(
-            select(Task).where(Task.animal_id == cow).execution_options(populate_existing=True)
+            select(Task)
+            .where(Task.animal_id == cow, Task.alert_id.is_(None))
+            .execution_options(populate_existing=True)
         )
     ).all()
     assert [(t.kind, t.due_date, t.status, t.source) for t in tasks] == [
@@ -500,17 +494,10 @@ async def test_resolve_negates_a_pending_alert_and_its_task(
 ) -> None:
     cow = await new_cow(tenant_api, owner, "0100")
     [heat] = await alerts_of(tenant_db, cow, AlertKind.HEAT)
-    task = Task(
-        ranch_id=owner.ranch_id,
-        source=TaskSource.AUTOMATIC,
-        kind=TaskKind.HEAT_OBSERVE,
-        title="Observar el celo de vaca 0100",
-        due_date=heat.window_start,
-        animal_id=cow,
-        alert_id=heat.id,
-    )
-    tenant_db.add(task)
-    await tenant_db.commit()
+    # tasks-engine opened the alert's task with it.
+    task = await tenant_db.scalar(select(Task).where(Task.alert_id == heat.id))
+    assert task is not None
+    assert (task.kind, task.title) == (TaskKind.HEAT_OBSERVE, "Observar el celo de vaca 0100")
     url = f"/api/alerts/{heat.id}/resolve"
 
     response = await tenant_api.post(url, headers=owner.headers(), json={"status": "NEGATED"})
@@ -643,7 +630,11 @@ async def test_a_dropped_reminder_task_reopens_when_asked_for_again(
     await sync_reminders(tenant_db, cow, [spec])
     await tenant_db.flush()
 
-    tasks = (await tenant_db.scalars(select(Task).where(Task.animal_id == cow_id))).all()
+    tasks = (
+        await tenant_db.scalars(
+            select(Task).where(Task.animal_id == cow_id, Task.alert_id.is_(None))
+        )
+    ).all()
     assert [(t.kind, t.status) for t in tasks] == [(TaskKind.HEIFER_TO_REGISTER, TaskStatus.OPEN)]
 
 

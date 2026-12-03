@@ -55,6 +55,8 @@ class Ranch(Base):
         default=VaccinationPlanStatus.PENDIENTE,
         server_default=VaccinationPlanStatus.PENDIENTE,
     )
+    # The onboarding question "I have my cows' SINIIGA numbers" (§7.7). NULL: not asked yet.
+    has_siniiga_numbers: Mapped[bool | None]
     created_at: Mapped[dt.datetime] = created_at()
 
 
