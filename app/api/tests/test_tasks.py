@@ -11,6 +11,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from smartbell.domain.repro import ReminderKind, ReminderSpec
 from smartbell.enums import (
     AlertKind,
     AlertStatus,
@@ -27,7 +28,7 @@ from smartbell.enums import (
 from smartbell.jobs.daily import run_ranch
 from smartbell.models import Alert, Animal, Membership, RanchSettings, Task
 from smartbell.routes.animals import get_today
-from smartbell.services.alert_sync import animal_label
+from smartbell.services.alert_sync import animal_label, sync_reminders
 from smartbell.services.tasks import next_due
 from tests.conftest import Account, add_member, give_pro, sign_up
 
@@ -641,3 +642,36 @@ async def test_open_alert_task_titles_follow_the_animal(
 )
 def test_every_kind_has_its_noun(kind: AnimalKind, noun: str) -> None:
     assert animal_label(Animal(kind=kind, control_id="7")) == f"{noun} 7"
+
+
+async def test_open_reminder_task_titles_follow_the_animal(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    animal = await tenant_db.get_one(Animal, cow)
+    spec = ReminderSpec(ReminderKind.HEIFER_TO_REGISTER, TODAY)
+    await sync_reminders(tenant_db, animal, [spec])
+    await tenant_db.flush()
+
+    animal.control_id = "0100-B"
+    await sync_reminders(tenant_db, animal, [spec])
+    await tenant_db.flush()
+
+    title = await tenant_db.scalar(
+        select(Task.title).where(Task.animal_id == cow, Task.kind == TaskKind.HEIFER_TO_REGISTER)
+    )
+    assert title == "Registrar la cría de vaca 0100-B"
+
+
+async def test_the_first_event_title_follows_an_edited_control_id(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    await listed(tenant_api, owner)
+    animal = await tenant_db.get_one(Animal, cow)
+    animal.control_id = "0100-B"
+    await tenant_db.commit()
+
+    rows = {row["kind"]: row for row in await listed(tenant_api, owner)}
+
+    assert rows["FIRST_EVENT"]["title"] == "Registrar primer evento de mi primer vaca - 0100-B"

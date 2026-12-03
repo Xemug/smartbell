@@ -218,7 +218,10 @@ async def sync_ranch_rules(session: AsyncSession, ranch_id: uuid.UUID, today: dt
     first = _open(first_rows)
     if first is not None and first_event is not None:
         _close_by_rule(first, RULE_FIRST_EVENT, first_event)
-    elif first is not None and first.animal_id not in {cow.id for cow in cows}:
+    elif first is not None and first.animal_id in {cow.id for cow in cows}:
+        own = next(cow for cow in cows if cow.id == first.animal_id)
+        first.title = FIRST_EVENT_TITLE.format(id=own.control_id)  # An edited id shows.
+    elif first is not None:
         # Its cow left the ranch: point it at the first cow still there, or drop it until the
         # next one is registered.
         if cows:
@@ -267,7 +270,8 @@ async def list_tasks(
 
 
 async def control_ids(session: AsyncSession, tasks: Sequence[Task]) -> dict[uuid.UUID, str]:
-    """The current control id of every animal the tasks name (titles keep the one at creation)."""
+    """The current control id of every animal the tasks name. Open automatic titles follow the
+    animal on each sync; closed and manual titles keep what they were written with."""
     ids = {task.animal_id for task in tasks if task.animal_id is not None}
     if not ids:
         return {}
