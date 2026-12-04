@@ -388,7 +388,9 @@ class Importer:
                 if ranch_id is not None:
                     self._name_group(ranch_id, doc.data.get("name"), target)
                 continue
-            if ("Groups", doc.id) in self.map:
+            if ("Groups", doc.id) in self.map:  # Deleted in the new app since the last run.
+                if ranch_id is not None:
+                    self._name_group(ranch_id, doc.data.get("name"), None)
                 continue
             if ranch_id is None:
                 self._skip("Groups", f"Groups {doc.id}: its ranch wasn't imported.")
@@ -433,27 +435,43 @@ class Importer:
                 self._name_group(ranch_id, old_names[placement.doc_id], group.id)
                 self._remember("Groups", placement.doc_id, group.id)
 
-    def _name_group(self, ranch_id: uuid.UUID, name: Any, group_id: uuid.UUID) -> None:
-        """Remembers a potrero by its old name: the live app's moves name it, they don't link it."""
+    def _name_group(self, ranch_id: uuid.UUID, name: Any, group_id: uuid.UUID | None) -> None:
+        """Remembers a potrero by its old name: the live app's moves name it, they don't link it.
+
+        None is a potrero that is no longer there: a move with its name can't be placed, and the
+        name must not fall to another potrero that shares it.
+        """
         if not isinstance(name, str) or (cleaned := clean(name)) is None:
             return
         name_key = (ranch_id, key(cleaned))
-        if name_key in self.group_names and self.group_names[name_key] != group_id:
+        if group_id is None or (
+            name_key in self.group_names and self.group_names[name_key] != group_id
+        ):
             self.group_names[name_key] = None  # Two old potreros had this name: can't tell which.
         else:
             self.group_names[name_key] = group_id
 
     async def _move_target(self, doc: Doc, ranch_id: uuid.UUID) -> uuid.UUID | None:
-        """Where a move went: by reference if it has one, else by name in the cow's ranch."""
-        if (by_ref := self.groups.get(ref_id(doc.data.get("groups_id")) or "")) is not None:
-            return by_ref
+        """Where a move went: by reference if it has one, else by name in the cow's ranch.
+
+        A name is the potrero's name today: one renamed in the old app since can't be traced.
+        """
+        if doc.data.get("groups_id") is not None:
+            return self.groups.get(ref_id(doc.data.get("groups_id")) or "")
+        if doc.data.get("ranch_id") is not None and ranch_id != self.ranches.get(
+            ref_id(doc.data.get("ranch_id")) or ""
+        ):
+            return None  # Made in a ranch the cow has since left: its potreros aren't hers now.
         name = doc.data.get("group_name")
         if not isinstance(name, str) or (cleaned := clean(name)) is None:
             return None
-        if (by_name := self.group_names.get((ranch_id, key(cleaned)))) is not None:
-            return by_name
-        if key(cleaned) == potreros.GENERAL:  # Rule 2: "General" is the new app's General.
-            return (await group_service.ensure_general(self.session, ranch_id)).id
+        name_key = (ranch_id, key(cleaned))
+        if name_key in self.group_names:
+            return self.group_names[name_key]
+        if name_key[1] == potreros.GENERAL:  # Rule 2: "General" is the new app's General.
+            general = (await group_service.ensure_general(self.session, ranch_id)).id
+            self.group_names[name_key] = general
+            return general
         return None
 
     # --- Animals ------------------------------------------------------------------------------

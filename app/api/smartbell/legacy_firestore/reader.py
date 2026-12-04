@@ -73,7 +73,8 @@ def _iso(moment: Any) -> str | None:
     if hasattr(moment, "ToDatetime"):
         converted: dt.datetime = moment.ToDatetime(tzinfo=dt.UTC)
         return converted.isoformat()
-    return None
+    # Better to stop than to export every date as missing: dates order duplicates and moves.
+    raise TypeError(f"unexpected create_time type: {type(moment).__name__}")
 
 
 def read(client: ReadOnlyClient, out: Path) -> dict[str, int]:

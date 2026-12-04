@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from google.protobuf.timestamp_pb2 import Timestamp  # type: ignore[import-untyped]
 from httpx import AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import (
@@ -686,6 +686,54 @@ async def test_moves_find_their_potrero_by_old_name_as_the_live_app_stored_them(
         if "potrero or date unknown" in line
     }
     assert unknown == {"two-share-it", "deleted"}
+
+
+async def test_a_move_is_not_placed_in_a_namesake_or_another_ranchs_potrero(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    first = legacy_docs()
+    await run_import(
+        session, Export(write_export(tmp_path / "a", first)), dry_run=False, today=TODAY
+    )
+    # After go-live the rancher deletes "Lote 1"; the old app later gets a new "Lote 1".
+    lote = await session.scalar(select(Group).where(Group.name == "Lote 1"))
+    assert lote is not None
+    await session.execute(update(Animal).where(Animal.group_id == lote.id).values(group_id=None))
+    await session.delete(lote)
+    await session.commit()
+
+    def move(doc_id: str, ranch: str, name: str, on: str) -> dict[str, Any]:
+        return doc(
+            "Group_cow_changes",
+            doc_id,
+            cow_id=ref("Cows/c1"),
+            ranch_id=ref(ranch),
+            group_name=name,
+            group_change_date=ts(on),
+        )
+
+    later = [
+        *first,
+        doc("Groups", "g-lote-new", "2026-11-01", name="Lote 1", ranch_id=ref(R1)),
+        move("old-lote", R1, "Lote 1", "2026-11-15"),  # Can't tell the old Lote 1 from the new
+        move("other-ranch", "Ranches/r2", "General", "2026-11-16"),  # Made in El Alto
+    ]
+    report = await run_import(
+        session, Export(write_export(tmp_path / "b", later)), dry_run=False, today=TODAY
+    )
+
+    unknown = {
+        line.split()[1].rstrip(":")
+        for line in report.anomalies
+        if "potrero or date unknown" in line
+    }
+    assert unknown == {"old-lote", "other-ranch"}
+
+
+def test_the_reader_stops_on_a_create_time_it_cannot_read(tmp_path: Path) -> None:
+    fake = _ReadOnlyFake({"Users": [_Snap("Users/u1", {}, create_time="2025-01-01")]})
+    with pytest.raises(TypeError, match="create_time"):
+        read(fake, tmp_path / "out")
 
 
 async def test_out_of_range_values_are_skipped_not_fatal(
