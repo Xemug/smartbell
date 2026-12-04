@@ -911,6 +911,10 @@
         "ESPERADO": "Parto exitoso esperado, sin registro de vaquilla parida",
         "ANTICIPADO": "Parto exitoso anticipado, sin registro de vaquilla parida",
         "RETRASADO": "Parto exitoso retrasado, sin registro de vaquilla parida"
+      },
+      "loss": {
+        "EARLY_EMBRYONIC_DEATH": "Muerte embrionaria temprana",
+        "CALVING": "Parto anticipado"
       }
     },
     "illnesses": {
@@ -937,6 +941,7 @@
       "deletedPotrero": "Potrero eliminado",
       "deletedPotreroNamed": "{{name}} (Potrero eliminado)",
       "realizo": "Realizó registro",
+      "descripcion": "Descripción",
       "comentarios": "Comentarios",
       "sinComentarios": "Sin comentarios",
       "unknownUser": "Sin dato",
@@ -1264,6 +1269,7 @@
       "opensOn": "Disponible a partir del {{date}}",
       "closedOn": "Los días estimados terminaron el {{date}}",
       "noWindow": "Fuera de los días estimados",
+      "notServed": "Solo si está servida o gestante",
       "soon": "Disponible pronto"
     },
     "titles": {
@@ -1274,7 +1280,8 @@
       "ILLNESS": "Registro de enfermedad y diagnóstico",
       "ACCIDENT": "Registro de accidente",
       "MEDICAL_TREATMENT": "Registro de tratamiento médico",
-      "TREATMENT_FOLLOWUP": "Seguimiento de tratamiento"
+      "TREATMENT_FOLLOWUP": "Seguimiento de tratamiento",
+      "ABORTION": "Registro de aborto"
     },
     "heat": {
       "questions": {
@@ -1429,7 +1436,11 @@
       "CALVING": "Parto registrado",
       "ABORTION": "Aborto registrado",
       "DIET_CHANGE": "Cambio de dieta registrado",
-      "HEALTH": "Estado de salud registrado"
+      "HEALTH": "Estado de salud registrado",
+      "loss": {
+        "EARLY_EMBRYONIC_DEATH": "Muerte embrionaria temprana registrada",
+        "CALVING": "Parto anticipado registrado"
+      }
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
     "connectionError": "Falla de conexión, intenta más tarde",
@@ -1471,7 +1482,6 @@
         "RETRASADO": "Sí, después de lo esperado"
       },
       "aborted": "No, abortó",
-      "abortedSoon": "El registro del aborto estará disponible pronto.",
       "detailsTitle": "Datos del parto",
       "diagnosis": "Diagnóstico a registrar",
       "diagnoses": {
@@ -1567,6 +1577,60 @@
         "question": "¿Cómo va el tratamiento?",
         "SUCCESS": "Tratamiento exitoso",
         "CHANGE": "Cambio de tratamiento"
+      }
+    },
+    "abortion": {
+      "question": "¿Cómo sucedió el aborto?",
+      "intro": "Estás registrando un aborto de la {{kind}} {{id}}.",
+      "introCalving": "Estás confirmando que el parto de la {{kind}} {{id}} fue un aborto.",
+      "date": "Fecha del aborto",
+      "dateRequired": "Registra la fecha del aborto",
+      "kind": "Causa del aborto",
+      "kinds": {
+        "NATURAL": "Natural",
+        "INDUCIDO": "Inducido"
+      },
+      "cause": "Selecciona la causa",
+      "causePlaceholder": "Selecciona la causa",
+      "causes": {
+        "HORMONAL": "Hormonal",
+        "REABSORCION": "Reabsorción embrionaria",
+        "NUTRICION": "Nutrición",
+        "DESCONOCIDO": "Desconocido",
+        "ACCIDENTE": "Accidente",
+        "ENFERMEDAD": "Enfermedad",
+        "INTOXICACION_NUTRICIONAL": "Intoxicación nutricional",
+        "VIRUS": "Virus",
+        "BACTERIA": "Bacteria",
+        "TRATAMIENTO": "Tratamiento por enfermedad"
+      },
+      "descriptions": {
+        "HORMONAL": "Se diagnosticó un aborto natural de causa hormonal",
+        "REABSORCION": "Se diagnosticó un aborto natural por reabsorción embrionaria",
+        "NUTRICION": "Se diagnosticó un aborto natural de causa nutricional",
+        "DESCONOCIDO": "Se diagnosticó un aborto natural de causa desconocida",
+        "ACCIDENTE": "Se diagnosticó un aborto inducido por accidente",
+        "ENFERMEDAD": "Se diagnosticó un aborto inducido por enfermedad",
+        "INTOXICACION_NUTRICIONAL": "Se diagnosticó un aborto inducido por intoxicación nutricional",
+        "VIRUS": "Se diagnosticó un aborto inducido por virus",
+        "BACTERIA": "Se diagnosticó un aborto inducido por bacteria",
+        "TRATAMIENTO": "Se diagnosticó un aborto inducido por tratamiento de enfermedad"
+      },
+      "illness": "Enfermedad causa de aborto",
+      "illnessPlaceholder": "Selecciona la enfermedad",
+      "description": "Descripción",
+      "descriptionPlaceholder": "¿Qué sucedió?",
+      "illnessDescriptionPlaceholder": "¿Qué enfermedad se diagnosticó que provocara el aborto?",
+      "submit": "Registrar aborto",
+      "loss": {
+        "EARLY_EMBRYONIC_DEATH": {
+          "title": "Se registrará como muerte embrionaria temprana",
+          "body": "Han pasado {{days}} días desde su servicio. Una pérdida antes de los {{min}} días cuenta como un diagnóstico de preñez negativo: la {{kind}} queda abierta y su próximo celo se calcula desde esta fecha."
+        },
+        "CALVING": {
+          "title": "Se registrará como parto anticipado",
+          "body": "Han pasado {{days}} días desde su servicio. Una pérdida a partir de los {{max}} días cuenta como un parto anticipado: la {{kind}} inicia una nueva lactancia, sin cría por registrar."
+        }
       }
     }
   }

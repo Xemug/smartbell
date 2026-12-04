@@ -429,6 +429,94 @@ async def test_abortion_reopens_her_and_classifies_the_loss(
     assert statuses[AlertKind.CALVING] is AlertStatus.CONFIRMED
 
 
+async def bitacora_loss(api: AsyncClient, account: Account, animal_id: str) -> str | None:
+    response = await api.get(f"/api/animals/{animal_id}/events", headers=account.headers())
+    assert response.status_code == 200, response.text
+    loss: str | None = next(e["loss"] for e in response.json() if e["type"] == "ABORTION")
+    return loss
+
+
+async def test_a_loss_at_30_days_is_an_early_embryonic_death(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await served_cow(tenant_api, owner, days(-30))
+
+    body = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {"type": "ABORTION", "kind": "NATURAL", "cause": "REABSORCION"},
+    )
+
+    assert body["event"]["type"] == "ABORTION"  # The cause the user gave is kept.
+    assert body["derived"]["loss"] == body["event"]["loss"] == "EARLY_EMBRYONIC_DEATH"
+    assert body["animal"]["repro_state"] == "ABIERTA"
+    assert open_kinds(body)["HEAT"] == (days(18), days(24))  # Her next heat, from today.
+    assert await bitacora_loss(tenant_api, owner, animal_id) == "EARLY_EMBRYONIC_DEATH"
+
+
+async def test_a_loss_at_260_days_is_a_calving_anticipado_without_a_calf_reminder(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    animal_id = await pregnant_cow(tenant_api, owner, days(-265))
+    before = (await tenant_api.get(f"/api/animals/{animal_id}", headers=owner.headers())).json()
+
+    body = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {"type": "ABORTION", "kind": "INDUCIDO", "cause": "ACCIDENTE"},
+    )
+
+    assert body["derived"]["loss"] == "CALVING"
+    animal = body["animal"]
+    assert animal["repro_state"] == "RECIEN_PARIDA"
+    assert animal["lactation_state"] == "LACTANDO"
+    assert animal["lactation_number"] == (before["lactation_number"] or 0) + 1
+    assert animal["last_calving_date"] == TODAY.isoformat()
+    assert await calf_tasks(tenant_db, animal_id) == []
+
+
+async def test_the_loss_class_follows_a_service_edited_afterwards(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await new_cow(tenant_api, owner, "0100")
+    bull = await tenant_api.post(
+        "/api/animals",
+        headers=owner.headers(),
+        json={"control_id": "T1", "name": "Toro", "sex": "MACHO", "birth_date": "2020-01-01"},
+    )
+    service = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {
+            "type": "HEAT",
+            "outcome": "INSEMINATED",
+            "clean": True,
+            "bull_id": bull.json()["id"],
+            "method": "IA",
+        },
+        on=days(-30),
+    )
+    lost = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {"type": "ABORTION", "kind": "NATURAL", "cause": "DESCONOCIDO"},
+    )
+    assert lost["derived"]["loss"] == "EARLY_EMBRYONIC_DEATH"
+
+    moved = await tenant_api.patch(
+        f"/api/animals/{animal_id}/events/{service['event']['id']}",
+        headers=owner.headers(),
+        json={"occurred_on": days(-100)},
+    )
+
+    assert moved.status_code == 200, moved.text
+    assert await bitacora_loss(tenant_api, owner, animal_id) == "ABORTION"
+
+
 async def test_illness_makes_her_sick_with_a_health_alert_and_moves_her_to_enfermas(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:

@@ -23,7 +23,9 @@ pieces here, so each flow only draws its own steps.
   `projection.next_heat` or `pregnancy_check` window ("está dentro de los días estimados").
   Parto is enabled whenever she has a `calving` window, before or after it too: an early or late
   calving is recorded as anticipado or retrasado. Otherwise the entry says when it opens ("Disponible a partir del 3 dic"), that
-  it closed, or that she is outside the estimated days. Aborto has no window.
+  it closed, or that she is outside the estimated days. Aborto has no window: it is open any
+  day while she is served or pregnant (SERVIDA, GESTANTE, SECA), and says "Solo si está servida o
+  gestante" otherwise.
 - **Not built yet.** A kind with no registered flow says "Disponible pronto". The window
   reason wins over it, since it stays true once the flow lands.
 - **Leaving.** With data entered, closing (×, Escape, a flow's Regresar) or leaving the page
@@ -100,5 +102,20 @@ shows one banner per unregistered calving (`projection.pending_calvings`), each 
 calving links it to the closest one and clears that reminder only. A calving's event detail
 names its calf, linked to her profile. The calf is saved before the calving,
 so the shell can't be closed while it saves; if the calving save then fails and is given up on,
-recording the calving again links that calf instead of opening a reminder. "No, abortó" is shown
-disabled until `abortion-flow` builds that branch.
+recording the calving again links that calf instead of opening a reminder. "No, abortó" goes on to
+the abortion form below.
+
+## The abortion flow
+
+`abortion/` (event-flows 1.15 D), titled "Registro de aborto" from the Reproducción card's Aborto
+and kept inside "Registro de parto" after "No, abortó" (Regresar goes back to that question).
+`AbortionFields` asks the date, Natural or Inducido, the cause (Inducido preselects Accidente),
+the illness when the cause is Enfermedad, and a description prefilled from the cause. "Registrar
+aborto" stays off until the cause, and for an illness the illness, are chosen.
+
+The event is always an ABORTION. The API classifies it by the days since the service in force
+(domain-model §3.9): before 42 days an early embryonic death, read as a negative check; from 260
+days a calving anticipado (a new lactation, no calf reminder); otherwise an abortion (ABIERTA).
+The class is worked out in the fold, so it follows a service edited later. `previewLoss`
+(`abortion.ts`) shows the same rule under the date with an explanation; the snackbar and the
+bitácora use the class the API returns (`derived.loss`, `EventOut.loss`).

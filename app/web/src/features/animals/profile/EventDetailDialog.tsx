@@ -340,6 +340,16 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
               <dd>{value}</dd>
             </div>
           ))}
+          {/* What the flow recorded (its prefilled text or what the user typed there); the
+              comments below are added afterwards, here. */}
+          {event.description && (
+            <div className="contents">
+              <dt className="text-secondary-text type-label-md">
+                {t('profile.detail.descripcion')}
+              </dt>
+              <dd className="whitespace-pre-wrap">{event.description}</dd>
+            </div>
+          )}
           {!editing && (
             <div className="contents">
               <dt className="text-secondary-text type-label-md">

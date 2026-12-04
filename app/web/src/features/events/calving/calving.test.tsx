@@ -191,7 +191,7 @@ describe('CalvingFlow', () => {
     });
     const onClose = renderFlow();
     await userEvent.click(await screen.findByRole('button', { name: 'Sí' }));
-    expect(screen.getByRole('radio', { name: 'No, abortó' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'No, abortó' })).toBeEnabled();
     await userEvent.click(screen.getByRole('radio', { name: 'Sí, antes de lo esperado' }));
     await userEvent.click(screen.getByRole('button', { name: /Continuar/ }));
     expect(screen.getByDisplayValue('Parto exitoso anticipado')).toBeVisible();

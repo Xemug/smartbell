@@ -10,7 +10,6 @@ from smartbell.domain.repro import (
     AnimalFacts,
     EventFact,
     Flag,
-    LossKind,
     Window,
     add_months,
     calving_window,
@@ -21,7 +20,7 @@ from smartbell.domain.repro import (
     resolve_stage,
     whole_months,
 )
-from smartbell.enums import DevelopmentStage, HeatOutcome, ReproState, Sex
+from smartbell.enums import DevelopmentStage, HeatOutcome, LossKind, ReproState, Sex
 from tests.domain.factories import (
     BIRTH,
     D0,

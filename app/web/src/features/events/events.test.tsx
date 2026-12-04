@@ -123,8 +123,18 @@ describe('the launcher model', () => {
       { kind: 'HEAT', reason: null },
       { kind: 'PREGNANCY_CHECK', reason: { key: 'noWindow' } },
       { kind: 'CALVING', reason: { key: 'noWindow' } },
-      { kind: 'ABORTION', reason: { key: 'soon' } },
+      { kind: 'ABORTION', reason: { key: 'notServed' } },
     ]);
+  });
+
+  it('offers Aborto only to a served or pregnant female, any day', () => {
+    const at = (repro_state: AnimalDetail['repro_state']) =>
+      windowReason(cow.projection, 'ABORTION', TODAY, repro_state);
+    expect(at('SERVIDA')).toBeNull();
+    expect(at('GESTANTE')).toBeNull();
+    expect(at('SECA')).toBeNull();
+    expect(at('ABIERTA')).toEqual({ key: 'notServed' });
+    expect(at('RECIEN_PARIDA')).toEqual({ key: 'notServed' });
   });
 
   it('offers a bull the health entries only', () => {

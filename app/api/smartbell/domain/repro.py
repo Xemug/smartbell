@@ -23,6 +23,7 @@ from smartbell.enums import (
     EventType,
     HeatOutcome,
     LactationState,
+    LossKind,
     MedicalTreatmentKind,
     PregnancyCheckResult,
     ReproState,
@@ -165,12 +166,6 @@ class ReproWarning:
     on: dt.date
 
 
-class LossKind(StrEnum):
-    EARLY_EMBRYONIC_DEATH = auto()
-    ABORTION = auto()
-    CALVING = auto()
-
-
 @dataclass(frozen=True)
 class Projection:
     repro_state: ReproState | None
@@ -201,6 +196,10 @@ class Projection:
     alerts: tuple[AlertSpec, ...]
     reminders: tuple[ReminderSpec, ...]
     warnings: tuple[ReproWarning, ...]
+    # §3.9, per ABORTION event: worked out from the service in force when she lost it, so it
+    # follows a service that is back-dated or edited later. An abortion she wasn't served for
+    # (flagged) has none.
+    losses: Mapping[uuid.UUID, LossKind] = field(default_factory=dict)
 
 
 def add_months(day: dt.date, months: int) -> dt.date:
@@ -298,6 +297,7 @@ class _Fold:
     treating: tuple[EventType, MedicalTreatmentKind | None] = (EventType.ILLNESS, None)
     removed: bool = False
     warnings: list[ReproWarning] = field(default_factory=list)
+    losses: dict[uuid.UUID, LossKind] = field(default_factory=dict)
 
     @property
     def has_calved(self) -> bool:
@@ -424,7 +424,7 @@ class _Fold:
     def apply(self, event: EventFact) -> None:
         on = event.occurred_on
         if event.type is EventType.ABORTION:
-            self.on_abortion(on)
+            self.on_abortion(event.id, on)
         elif event.type is EventType.DIET_CHANGE:
             self.last_diet_change = on
         elif event.type is EventType.REMOVAL:
@@ -514,6 +514,11 @@ class _Fold:
             return
         if self.state not in PREGNANT_STATES:
             self.warn(Flag.UNEXPECTED_EVENT, on)  # She calved all the same, so it still counts.
+        self.calve(on)
+        if not payload.calf_registered:
+            self.pending_calvings.append(on)
+
+    def calve(self, on: dt.date) -> None:
         self.state = ReproState.RECIEN_PARIDA
         self.lactation_state = LactationState.LACTANDO
         self.lactation_number = (self.lactation_number or 0) + 1
@@ -522,16 +527,24 @@ class _Fold:
         self.clear_pregnancy()
         self.heat_anchor = on
         self.anchor_is_heat = False
-        if not payload.calf_registered:
-            self.pending_calvings.append(on)
 
-    def on_abortion(self, on: dt.date) -> None:
-        if self.state in PREGNANT_STATES or self.state is ReproState.SERVIDA:
-            if self.state is ReproState.SERVIDA:
-                self.warn(Flag.UNEXPECTED_EVENT, on)
-            self.open_after(on)  # §7.6: ready to be bred again. The lactation doesn't change.
-        else:
+    def on_abortion(self, event_id: uuid.UUID, on: dt.date) -> None:
+        """§3.9 by the days since the service in force: an early embryonic death reads as a
+        negative check, a loss at abortion_max_days or more as a calving anticipado (a new
+        lactation, with no calf to register), and the rest as an abortion (§7.6: ABIERTA, the
+        lactation unchanged). Each way the next heat counts from that day."""
+        if self.state not in PREGNANT_STATES and self.state is not ReproState.SERVIDA:
             self.warn(Flag.UNEXPECTED_EVENT, on)
+            return
+        service = self.open_service
+        loss = LossKind.ABORTION if service is None else classify_loss(service, on, self.settings)
+        self.losses[event_id] = loss
+        if self.state is ReproState.SERVIDA and loss is not LossKind.EARLY_EMBRYONIC_DEATH:
+            self.warn(Flag.UNEXPECTED_EVENT, on)  # Lost past 42 days, yet never confirmed.
+        if loss is LossKind.CALVING:
+            self.calve(on)
+        else:
+            self.open_after(on)
 
     def on_followup(self, payload: TreatmentFollowupPayload, on: dt.date) -> None:
         if payload.outcome is TreatmentFollowupOutcome.SUCCESS:
@@ -704,6 +717,7 @@ class _Fold:
             alerts=tuple(alerts),
             reminders=tuple(reminders),
             warnings=tuple(self.warnings),
+            losses=dict(self.losses),
         )
 
 

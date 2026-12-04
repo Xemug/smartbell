@@ -58,7 +58,7 @@ const WINDOWS: Partial<Record<EventKind, WindowField>> = {
 
 /** Why an entry is disabled, as an i18n key under `events.reasons` and its values. */
 export interface DisabledReason {
-  key: 'opensOn' | 'closedOn' | 'noWindow' | 'soon';
+  key: 'opensOn' | 'closedOn' | 'noWindow' | 'notServed' | 'soon';
   params?: Record<string, string>;
 }
 
@@ -80,6 +80,12 @@ export function windowReason(
   today: Date,
   reproState?: AnimalDetail['repro_state'],
 ): DisabledReason | null {
+  // Aborto has no window, but only a served or pregnant female has anything to lose: the engine
+  // ignores (and flags) an abortion of any other.
+  if (kind === 'ABORTION')
+    return reproState === 'SERVIDA' || reproState === 'GESTANTE' || reproState === 'SECA'
+      ? null
+      : { key: 'notServed' };
   const field = WINDOWS[kind];
   if (!field) return null;
   const window = projection[field];

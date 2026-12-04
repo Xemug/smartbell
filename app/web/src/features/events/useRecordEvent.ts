@@ -23,6 +23,10 @@ interface Options {
 interface Outcome {
   saved: number;
   total: number;
+  /** What the snackbar names: the first event's type (the calving flow can save an abortion)
+   * and, for an abortion, the class the API recorded it as (domain-model §3.9). */
+  recorded: EventKind;
+  loss: components['schemas']['LossKind'] | null;
 }
 
 /**
@@ -46,7 +50,10 @@ export function useRecordEvent(
   return useMutation({
     mutationFn: async (input: EventCreate | EventCreate[]): Promise<Outcome> => {
       const bodies = Array.isArray(input) ? input : [input];
+      const first = bodies[0]?.payload.type;
+      const recorded = first && first in EVENT_ICONS ? (first as EventKind) : kind;
       let saved = 0;
+      let loss: Outcome['loss'] = null;
       for (const body of bodies) {
         const { data, error, response } = await api.POST('/api/animals/{animal_id}/events', {
           params: { path: { animal_id: animal.id } },
@@ -57,12 +64,18 @@ export function useRecordEvent(
           const detail = (error as { detail?: unknown } | undefined)?.detail;
           throw new ApiError(typeof detail === 'string' ? detail : `http_${response.status}`);
         }
+        // Optional here: a follow-up's response, or a stubbed one, may not carry it.
+        if (saved === 0) loss = (data as Partial<typeof data>).derived?.loss ?? null;
         saved += 1;
       }
-      return { saved, total: bodies.length };
+      return { saved, total: bodies.length, recorded, loss };
     },
-    onSuccess: async ({ saved, total }) => {
-      const what = t(`events.recorded.${recordedKey(kind)}`);
+    onSuccess: async ({ saved, total, recorded, loss }) => {
+      const what = t(
+        loss && loss !== 'ABORTION'
+          ? `events.recorded.loss.${loss}`
+          : `events.recorded.${recordedKey(recorded)}`,
+      );
       const message = fromTask
         ? t('events.recordedFor', {
             kind: t(`profile.kinds.${animal.kind}`),
@@ -73,7 +86,7 @@ export function useRecordEvent(
       snackbar.show(
         saved < total
           ? { kind: 'error', message: t('events.changesFailed', { what: message }) }
-          : { kind: 'success', icon: EVENT_ICONS[kind], message },
+          : { kind: 'success', icon: EVENT_ICONS[recorded], message },
       );
       // Her profile and bitácora, the lists that show her state, and the potreros (a health
       // event can move her to Enfermas).
