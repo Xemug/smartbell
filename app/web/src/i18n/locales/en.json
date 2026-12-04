@@ -941,6 +941,7 @@
       "deletedPotrero": "Deleted group",
       "deletedPotreroNamed": "{{name}} (deleted group)",
       "realizo": "Recorded by",
+      "descripcion": "Description",
       "comentarios": "Comments",
       "sinComentarios": "No comments",
       "unknownUser": "Unknown",

@@ -941,6 +941,7 @@
       "deletedPotrero": "Potrero eliminado",
       "deletedPotreroNamed": "{{name}} (Potrero eliminado)",
       "realizo": "Realizó registro",
+      "descripcion": "Descripción",
       "comentarios": "Comentarios",
       "sinComentarios": "Sin comentarios",
       "unknownUser": "Sin dato",

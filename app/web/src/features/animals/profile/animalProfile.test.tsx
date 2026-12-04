@@ -501,6 +501,26 @@ describe('the bitácora', () => {
     expect(within(dialog).getByText('Inseminación artificial')).toBeInTheDocument();
   });
 
+  it('shows the description the flow recorded, apart from the comments', async () => {
+    events = [
+      event(
+        'ABORTION',
+        { kind: 'INDUCIDO', cause: 'ACCIDENTE', illness: null },
+        {
+          id: 'e-abortion',
+          description: 'Se diagnosticó un aborto inducido por accidente\nSe golpeó en la manga',
+          comments: null,
+        },
+      ),
+    ];
+    renderAt(`/vacas/${ID}/registros`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Aborto inducido' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle del evento' });
+    expect(within(dialog).getByText('Descripción')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Se golpeó en la manga/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Sin comentarios')).toBeInTheDocument();
+  });
+
   it('says which potrero she left and which she went to', async () => {
     events = [
       event(
