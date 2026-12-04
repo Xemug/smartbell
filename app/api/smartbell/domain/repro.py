@@ -539,12 +539,12 @@ class _Fold:
         service = self.open_service
         loss = LossKind.ABORTION if service is None else classify_loss(service, on, self.settings)
         self.losses[event_id] = loss
+        if self.state is ReproState.SERVIDA and loss is not LossKind.EARLY_EMBRYONIC_DEATH:
+            self.warn(Flag.UNEXPECTED_EVENT, on)  # Lost past 42 days, yet never confirmed.
         if loss is LossKind.CALVING:
             self.calve(on)
-            return
-        if self.state is ReproState.SERVIDA and loss is LossKind.ABORTION:
-            self.warn(Flag.UNEXPECTED_EVENT, on)  # Lost past 42 days, yet never confirmed.
-        self.open_after(on)
+        else:
+            self.open_after(on)
 
     def on_followup(self, payload: TreatmentFollowupPayload, on: dt.date) -> None:
         if payload.outcome is TreatmentFollowupOutcome.SUCCESS:

@@ -1268,6 +1268,7 @@
       "opensOn": "Available from {{date}}",
       "closedOn": "The estimated days ended on {{date}}",
       "noWindow": "Outside the estimated days",
+      "notServed": "Only when she is served or pregnant",
       "soon": "Coming soon"
     },
     "titles": {

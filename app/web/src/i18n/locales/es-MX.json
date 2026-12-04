@@ -1268,6 +1268,7 @@
       "opensOn": "Disponible a partir del {{date}}",
       "closedOn": "Los días estimados terminaron el {{date}}",
       "noWindow": "Fuera de los días estimados",
+      "notServed": "Solo si está servida o gestante",
       "soon": "Disponible pronto"
     },
     "titles": {

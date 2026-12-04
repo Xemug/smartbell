@@ -197,7 +197,8 @@ def _history(animal: HerdAnimal, settings: ReproSettings) -> _History:
     seed = project(animal.facts, alta, settings, animal.registered_on)
     # §3.9, each abortion's class as the repro engine reads it, from the service in force then.
     last_day = max((e.occurred_on for e in events), default=animal.registered_on)
-    losses = project(animal.facts, events, settings, last_day).losses if events else {}
+    lost = any(e.type is EventType.ABORTION for e in events)
+    losses = project(animal.facts, events, settings, last_day).losses if lost else {}
     out = _History()
     last_calving = seed.last_calving_date
     calved_before = seed.has_calved

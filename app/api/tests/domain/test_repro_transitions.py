@@ -208,6 +208,14 @@ def test_a_loss_at_260_days_is_a_calving_with_no_calf_to_register() -> None:
     assert all(r.kind is not ReminderKind.HEIFER_TO_REGISTER for r in projection.reminders)
 
 
+def test_a_late_loss_of_a_cow_never_confirmed_is_flagged() -> None:
+    loss = aborted(330)  # 270 days after the service, with no check.
+    projection = run(calved(0), served(60), loss, today=331)
+
+    assert projection.losses == {loss.id: LossKind.CALVING}
+    assert any(w.flag is Flag.UNEXPECTED_EVENT and w.on == day(330) for w in projection.warnings)
+
+
 def test_the_loss_class_follows_the_service_in_force() -> None:
     loss = aborted(130)
 

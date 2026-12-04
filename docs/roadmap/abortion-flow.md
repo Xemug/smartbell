@@ -38,13 +38,15 @@ Per event-flows 1.15 (abortion branch). The API classifies by days since service
 - **The event stays an ABORTION** for every loss, so the cause and description the user gave are kept. It is not rewritten into a PREGNANCY_CHECK (which would need a method nobody asked) or a CALVING (which would open a calf reminder).
 - **The class is derived in the fold** (`repro._Fold.on_abortion`) from the service in force when she lost it, and exposed as `Projection.losses`. It is never stored, so it follows a service back-dated or edited later. `EventWritten.derived.loss` and the bitácora's `EventOut.loss` read it.
   - < `abortion_min_days` (42): early embryonic death, folded like a negative check (ABIERTA, next heat counted from that day). Not flagged while SERVIDA, since that is when it happens.
-  - 42–259: abortion, as before (§7.6: ABIERTA, lactation unchanged). Still flagged when she was SERVIDA and never confirmed.
+  - 42–259: abortion, as before (§7.6: ABIERTA, lactation unchanged). A loss of 42 days or more (abortion or calving anticipado) is still flagged when she was SERVIDA and never confirmed.
   - ≥ `abortion_max_days` (260): calving anticipado: new lactation, RECIEN_PARIDA, last calving = that day, no HEIFER_TO_REGISTER reminder.
   - An abortion of a cow that wasn't served or pregnant has no class (flagged, as before).
 - **KPIs** (`domain/kpis.py`) read the same classes: an early embryonic death settles the service as not conceived (it is not a diagnosis, nobody checked her) and is not an abortion; a loss at 260 days or more counts as a calving for Partos, the calving interval, the first calving and the DIM that follow (domain-model §3.9 calls it a calving and says nothing against counting it).
 - **Labels**: bitácora "Muerte embrionaria temprana" / "Aborto natural|inducido" / "Parto anticipado"; snackbar "Muerte embrionaria temprana registrada" / "Aborto registrado" / "Parto anticipado registrado". Copy names the animal by kind (vaca, vaquilla).
 
 ## Assumptions
+
+- The launcher's Aborto stays window-free but is offered only while she is SERVIDA, GESTANTE or SECA ("Solo si está servida o gestante" otherwise), since the engine ignores and flags an abortion of an open cow.
 
 - The form asks the abortion's date (Fecha del aborto, today by default, never later), which the frames don't draw: the class depends on it.
 - The UI preview uses 42 and 260 as constants: they are seeded settings with no screen to change them. The API classifies with the stored settings and the UI shows what it returns.

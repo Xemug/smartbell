@@ -23,7 +23,9 @@ pieces here, so each flow only draws its own steps.
   `projection.next_heat` or `pregnancy_check` window ("está dentro de los días estimados").
   Parto is enabled whenever she has a `calving` window, before or after it too: an early or late
   calving is recorded as anticipado or retrasado. Otherwise the entry says when it opens ("Disponible a partir del 3 dic"), that
-  it closed, or that she is outside the estimated days. Aborto has no window.
+  it closed, or that she is outside the estimated days. Aborto has no window: it is open any
+  day while she is served or pregnant (SERVIDA, GESTANTE, SECA), and says "Solo si está servida o
+  gestante" otherwise.
 - **Not built yet.** A kind with no registered flow says "Disponible pronto". The window
   reason wins over it, since it stays true once the flow lands.
 - **Leaving.** With data entered, closing (×, Escape, a flow's Regresar) or leaving the page
