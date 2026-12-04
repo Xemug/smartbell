@@ -8,42 +8,46 @@ summary: "Add a 'por problemas reproductivos' checkbox to the Baja flow for VENT
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+The Básico report's "Desechadas por problemas reproductivos" KPI has no data. The Baja never asks why a cow was culled, so the report shows `null` with `reason: "sin_datos"` whenever there were culls in the period.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+`kpi-engine` (PR #57) shipped the KPI and the storage for it, but nothing writes it. Once the Baja asks, the report can show the share of culls that are reproductive failures. That is one of the indicators §3.4 says proves the herd's reproductive management, and the downloaded Básico report includes it ("Vacas desechadas por problemas reproductivos %").
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- **Web, single Baja:** `app/web/src/features/animals/profile/RemoveAnimalFlow.tsx` (reason → confirm → done) and `useRemoveAnimal` in `profile/api.ts`.
+- **Web, bulk Baja:** `app/web/src/features/animals/list/RemoveAnimalsDialog.tsx` and the mutation in `list/api.ts`.
+- **Copy:** `app/web/src/i18n/locales/es-MX.json` and `en.json` (`animals.remove.*`).
+- **API (already done):** `AnimalRemoval.repro_cull` / `RemovalPayload.repro_cull` (`bool | None`), accepted by `POST /api/animals/{id}/removal`; `app/web/src/api/schema.d.ts` already has the field. Read by `smartbell/domain/kpis.py` (`CULLING_REASONS` = VENTA_RASTRO, MUERTE).
+- **Optional server guard:** `smartbell/schemas/animals.py`, to refuse `repro_cull` with other reasons.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+Decided by the founder (2026-12-03): always ask, three answers, required in the screen only.
+
+1. When the chosen reason is VENTA_RASTRO or MUERTE, show "¿Fue por problemas reproductivos?" below the reasons, with three answers: **Sí · No · No sé**. Hide it for VENTA_OTRO_RANCHO and ERROR_REGISTRO, and clear the answer when the reason changes.
+2. **Required in the screen:** Confirmar stays disabled until one of the three is picked. "No sé" always counts, so nobody is ever stuck.
+3. Body: Sí sends `repro_cull: true`, No sends `false`, No sé sends nothing (the KPI reads it as no answer, same as a cull never asked). In the bulk dialog the one answer applies to every selected animal; "No sé" is the honest pick for a mixed batch.
+4. **Never required on the server.** Calf registration (dam marked MUERTA_DESECHO / VENDIDA_RASTRO, retired by `services/animals.py` with no dialog) and the legacy Firestore import write removals with no one to ask; a server rule would make them fail. The server only adds a model validator that refuses `repro_cull` unless the reason is VENTA_RASTRO or MUERTE (422). That was the review nit left open on PR #57.
+5. Out of scope: listing *which* reproductive problem (infertility, repeat breeder, abortion…). That would need an enum; open a card if the founder wants it.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S. One conditional field in two existing dialogs, copy, one server validator and tests; the API and the KPI already exist.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [ ] Choosing Venta a rastro or Muerte in the single and bulk Baja shows the reproductive-problems question; the other reasons don't.
+- [ ] Confirmar is disabled until Sí, No or No sé is picked (single and bulk).
+- [ ] Sí stores `repro_cull: true` on the REMOVAL event; No stores `false`; No sé stores nothing.
+- [ ] A calf registered with dam status MUERTA_DESECHO or VENDIDA_RASTRO still saves, and the legacy import still imports removals (no server requirement).
+- [ ] `POST /animals/{id}/removal` with `repro_cull` and reason VENTA_OTRO_RANCHO or ERROR_REGISTRO answers 422.
+- [ ] After a Sí cull, `GET /api/reports/basic` for that period shows `culled_repro` = 1 instead of "sin_datos".
+- [ ] Web and API tests cover the above, and CI is green.
+- [ ] Founder checks the question copy and the three answers in the Baja on a phone. (human)
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- `grep -n repro_cull app/api/smartbell/schemas/events.py app/api/smartbell/schemas/animals.py app/web/src/api/schema.d.ts` still finds the field in all three.
+- `grep -n CULLING_REASONS app/api/smartbell/domain/kpis.py` still lists VENTA_RASTRO and MUERTE.
