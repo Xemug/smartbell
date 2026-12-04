@@ -260,6 +260,10 @@ describe('AbortionFlow', () => {
     expect(screen.getByRole('radio', { name: 'No, abortó' })).toBeChecked();
     await u.click(screen.getByRole('button', { name: /Continuar/ }));
     await u.click(screen.getByRole('radio', { name: 'Inducido' }));
+    // With the form filled, Regresar asks before dropping it.
+    await u.click(screen.getByRole('button', { name: 'Regresar' }));
+    expect(await screen.findByRole('alertdialog')).toBeVisible();
+    await u.keyboard('{Escape}');
     await u.click(screen.getByRole('button', { name: 'Registrar aborto' }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));

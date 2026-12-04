@@ -28,6 +28,7 @@ export function AbortionFlow({
 }: AbortionFlowProps) {
   const { t } = useTranslation();
   const [draft, setDraftState] = useState<AbortionDraft>(() => newAbortionDraft(today()));
+  const [touched, setTouched] = useState(false);
   const description = useAbortionDescription(draft);
   const body = abortionBody(draft, description);
   const noun = t(`profile.kinds.${animal.kind}`).toLowerCase();
@@ -39,6 +40,9 @@ export function AbortionFlow({
       steps={steps}
       step={steps.length - 1}
       onBack={fromCalving?.onBack ?? cancel}
+      // Back to the calving question drops this form, so the Wizard asks first. On its own, the
+      // shell's cancel already asks.
+      dirty={Boolean(fromCalving) && touched}
       onNext={() => body && record(body)}
       nextDisabled={!body}
       nextLoading={recording}
@@ -53,6 +57,7 @@ export function AbortionFlow({
           draft={draft}
           onChange={(next) => {
             setDraftState(next);
+            setTouched(true);
             setDirty(true);
           }}
         />
