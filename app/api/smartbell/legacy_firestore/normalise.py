@@ -62,6 +62,7 @@ _BREEDS = {
     "jersey": Breed.JERSEY,
     "simmental": Breed.SIMMENTAL,
     "simmenthal": Breed.SIMMENTAL,
+    "simental": Breed.SIMMENTAL,  # Spanish spelling, seen in the live data
     "brown swiss": Breed.PARDO_SUIZO,
     "pardo suizo": Breed.PARDO_SUIZO,
     "suizo": Breed.PARDO_SUIZO,

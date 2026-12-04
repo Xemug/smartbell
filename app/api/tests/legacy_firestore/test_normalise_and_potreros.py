@@ -25,6 +25,7 @@ from smartbell.legacy_firestore.potreros import Existing, Legacy, place
         ("Pardo Suizo ", Breed.PARDO_SUIZO),
         ("French Normande", Breed.NORMANDO),
         ("Mixta", Breed.OTRA),
+        ("Simental ", Breed.SIMMENTAL),
         ("Cebú", None),
     ],
 )
