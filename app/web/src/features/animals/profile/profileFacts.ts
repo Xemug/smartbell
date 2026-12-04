@@ -236,6 +236,9 @@ export function eventLabel(event: AnimalEvent): { key: string; params?: Record<s
         key: `${p.calf_registered === false ? 'calvingNoCalf' : 'calving'}.${str(p.timing)}`,
       };
     case 'ABORTION':
+      // domain-model §3.9: the API's class, from the service in force when she lost it.
+      if (event.loss === 'EARLY_EMBRYONIC_DEATH' || event.loss === 'CALVING')
+        return { key: `loss.${event.loss}` };
       return { key: `abortion.${str(p.kind)}` };
     case 'ILLNESS':
       return { key: 'illness', params: { illness: str(p.illness) } };

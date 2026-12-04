@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 
 import type { AnimalDetail } from '../animals/profile/api';
+import { AbortionFlow } from './abortion/AbortionFlow';
 import { CalvingFlow } from './calving/CalvingFlow';
 import type { EventKind } from './eventTypes';
 import { AccidentForm } from './health/AccidentForm';
@@ -50,6 +51,7 @@ export const EVENT_FLOWS: Partial<Record<EventKind, EventFlow>> = {
   PREGNANCY_CHECK: { titleKey: 'events.titles.PREGNANCY_CHECK', Component: PregnancyFlow },
   DIET_CHANGE: { titleKey: 'events.titles.DIET_CHANGE', Component: DietChangeForm },
   CALVING: { titleKey: 'events.titles.CALVING', Component: CalvingFlow },
+  ABORTION: { titleKey: 'events.titles.ABORTION', Component: AbortionFlow },
 };
 
 export const hasFlow = (kind: EventKind) => Boolean(EVENT_FLOWS[kind]);

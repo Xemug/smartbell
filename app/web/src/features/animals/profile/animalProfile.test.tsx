@@ -795,9 +795,8 @@ describe('recording an event from the profile', () => {
       'Fuera de los días estimados',
     );
     expect(within(sheet).getByRole('button', { name: 'Parto' })).toBeDisabled();
-    expect(within(sheet).getByRole('button', { name: 'Aborto' })).toHaveAccessibleDescription(
-      'Disponible pronto',
-    );
+    // Aborto has no window, and its flow is built.
+    expect(within(sheet).getByRole('button', { name: 'Aborto' })).toBeEnabled();
   });
 
   it('says when a window already closed', async () => {

@@ -911,6 +911,10 @@
         "ESPERADO": "Calving on time, heifer not registered",
         "ANTICIPADO": "Early calving, heifer not registered",
         "RETRASADO": "Late calving, heifer not registered"
+      },
+      "loss": {
+        "EARLY_EMBRYONIC_DEATH": "Early embryonic death",
+        "CALVING": "Early calving"
       }
     },
     "illnesses": {
@@ -1274,7 +1278,8 @@
       "ILLNESS": "Illness and diagnosis",
       "ACCIDENT": "Accident",
       "MEDICAL_TREATMENT": "Medical treatment",
-      "TREATMENT_FOLLOWUP": "Treatment follow-up"
+      "TREATMENT_FOLLOWUP": "Treatment follow-up",
+      "ABORTION": "Abortion record"
     },
     "heat": {
       "questions": {
@@ -1429,7 +1434,11 @@
       "CALVING": "Calving recorded",
       "ABORTION": "Abortion recorded",
       "DIET_CHANGE": "Diet change recorded",
-      "HEALTH": "Health status recorded"
+      "HEALTH": "Health status recorded",
+      "loss": {
+        "EARLY_EMBRYONIC_DEATH": "Early embryonic death recorded",
+        "CALVING": "Early calving recorded"
+      }
     },
     "recordedFor": "{{kind}} {{id}}: {{what}}",
     "connectionError": "Connection failed, try again later",
@@ -1471,7 +1480,6 @@
         "RETRASADO": "Yes, later than expected"
       },
       "aborted": "No, she aborted",
-      "abortedSoon": "Recording an abortion will be available soon.",
       "detailsTitle": "Calving details",
       "diagnosis": "Diagnosis to record",
       "diagnoses": {
@@ -1567,6 +1575,60 @@
         "question": "How is the treatment going?",
         "SUCCESS": "Treatment successful",
         "CHANGE": "Change of treatment"
+      }
+    },
+    "abortion": {
+      "question": "How did the abortion happen?",
+      "intro": "You are recording an abortion for {{kind}} {{id}}.",
+      "introCalving": "You are confirming that the calving of {{kind}} {{id}} was an abortion.",
+      "date": "Abortion date",
+      "dateRequired": "Enter the abortion date",
+      "kind": "Cause of abortion",
+      "kinds": {
+        "NATURAL": "Natural",
+        "INDUCIDO": "Induced"
+      },
+      "cause": "Select the cause",
+      "causePlaceholder": "Select the cause",
+      "causes": {
+        "HORMONAL": "Hormonal",
+        "REABSORCION": "Embryonic reabsorption",
+        "NUTRICION": "Nutrition",
+        "DESCONOCIDO": "Unknown",
+        "ACCIDENTE": "Accident",
+        "ENFERMEDAD": "Illness",
+        "INTOXICACION_NUTRICIONAL": "Nutritional poisoning",
+        "VIRUS": "Virus",
+        "BACTERIA": "Bacteria",
+        "TRATAMIENTO": "Illness treatment"
+      },
+      "descriptions": {
+        "HORMONAL": "A natural abortion of hormonal cause was diagnosed",
+        "REABSORCION": "A natural abortion by embryonic reabsorption was diagnosed",
+        "NUTRICION": "A natural abortion of nutritional cause was diagnosed",
+        "DESCONOCIDO": "A natural abortion of unknown cause was diagnosed",
+        "ACCIDENTE": "An abortion induced by an accident was diagnosed",
+        "ENFERMEDAD": "An abortion induced by an illness was diagnosed",
+        "INTOXICACION_NUTRICIONAL": "An abortion induced by nutritional poisoning was diagnosed",
+        "VIRUS": "An abortion induced by a virus was diagnosed",
+        "BACTERIA": "An abortion induced by bacteria was diagnosed",
+        "TRATAMIENTO": "An abortion induced by an illness treatment was diagnosed"
+      },
+      "illness": "Illness that caused the abortion",
+      "illnessPlaceholder": "Select the illness",
+      "description": "Description",
+      "descriptionPlaceholder": "What happened?",
+      "illnessDescriptionPlaceholder": "Which illness was diagnosed as the cause?",
+      "submit": "Record abortion",
+      "loss": {
+        "EARLY_EMBRYONIC_DEATH": {
+          "title": "It will be recorded as an early embryonic death",
+          "body": "{{days}} days have passed since her service. A loss before {{min}} days counts as a negative pregnancy check: the {{kind}} is open again and her next heat counts from this date."
+        },
+        "CALVING": {
+          "title": "It will be recorded as an early calving",
+          "body": "{{days}} days have passed since her service. A loss from {{max}} days on counts as an early calving: the {{kind}} starts a new lactation, with no calf to register."
+        }
       }
     }
   }
