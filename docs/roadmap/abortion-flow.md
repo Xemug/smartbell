@@ -61,5 +61,5 @@ S.
 
 - [x] Natural and induced abortions record with cause; the cow's next heat window appears.
 - [x] A loss at 30 days is recorded as early embryonic death with an explanation.
-- [ ] Matches the ID02 abortion frames (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Matches the ID02 abortion frames (human). Checked by the owner on 2026-12-03.
+- [x] Tests for the new code pass in CI.
