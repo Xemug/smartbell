@@ -62,7 +62,24 @@ export function Calendar({ minIso, maxIso, ...props }: CalendarProps) {
   const min = minIso ? fromIso(minIso) : undefined;
   const max = maxIso ? fromIso(maxIso) : undefined;
   const disabled = [...(min ? [{ before: min }] : []), ...(max ? [{ after: max }] : [])];
+  // Default bounds stretch to cover the month on show and any one-sided limit, so an old typed
+  // date stays reachable and a lone limit never leaves the range inverted.
   const today = new Date();
+  const anchor = props.defaultMonth ?? props.month;
+  const startMonth =
+    min ??
+    startOfYear(
+      [addYears(today, -YEARS_BACK), anchor, max]
+        .filter((d): d is Date => d !== undefined)
+        .reduce((a, b) => (b < a ? b : a)),
+    );
+  const endMonth =
+    max ??
+    endOfYear(
+      [addYears(today, YEARS_AHEAD), anchor, min]
+        .filter((d): d is Date => d !== undefined)
+        .reduce((a, b) => (b > a ? b : a)),
+    );
   return (
     <DayPicker
       {...props}
@@ -74,8 +91,8 @@ export function Calendar({ minIso, maxIso, ...props }: CalendarProps) {
       navLayout="around"
       reverseYears
       disabled={disabled}
-      startMonth={min ?? startOfYear(addYears(today, -YEARS_BACK))}
-      endMonth={max ?? endOfYear(addYears(today, YEARS_AHEAD))}
+      startMonth={startMonth}
+      endMonth={endMonth}
       classNames={classNames}
     />
   );

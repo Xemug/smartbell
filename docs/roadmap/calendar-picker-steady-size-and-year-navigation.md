@@ -36,10 +36,13 @@ Use react-day-picker 10's built-ins rather than custom components:
 - `navLayout="around"`: the arrows stay, and tab order runs previous → month → year → next.
 - Year range: from `minDate` (else 30 years back) to `maxDate` (else 10 years ahead). The
   library's own default would have ended the list at this year, blocking future dates on
-  fields without a `maxDate`. Months and years outside the limits are disabled or left out.
+  fields without a `maxDate`. A default bound stretches to cover the month on show (an older
+  typed date stays reachable) and a lone limit on the other side (the range never inverts).
+  Months and years outside the limits are disabled or left out.
 
 Assumptions (no ambiguity worth escalating): 30 years back covers any living animal; every
-current call site sets `maxDate="today"`, so the ahead bound only matters for future fields.
+product call site sets `maxDate="today"` (only the /dev-ui "Sin límite" demo has none), so the
+ahead bound only matters for future fields.
 Out of scope: a dedicated year-grid view, changing typed-date entry.
 
 ## Effort

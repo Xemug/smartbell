@@ -211,6 +211,25 @@ describe('Calendar header and size', () => {
       .map((o) => o.textContent);
     expect(years).toEqual(['2026', '2025', '2024']);
   });
+  it('reaches a typed date older than the default year range', async () => {
+    render(<Controlled initial="1990-06-15" maxDate="today" />);
+    const grid = await open();
+    expect(grid).toHaveAccessibleName(/junio 1990/i);
+    const years = within(screen.getByRole('combobox', { name: 'Elegir el año' }))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(years.at(-1)).toBe('1990');
+  });
+
+  it('never inverts the range when only an old upper limit is set', async () => {
+    render(<DateField label="Fecha" value="1979-05-01" maxDate="1980-01-01" />);
+    await open();
+    const years = within(screen.getByRole('combobox', { name: 'Elegir el año' }))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(years[0]).toBe('1980');
+    expect(years).toContain('1979');
+  });
 });
 
 describe('DateRangeField', () => {
