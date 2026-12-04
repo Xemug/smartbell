@@ -92,7 +92,10 @@ COW_MILK_DESTINATIONS = {
 UNMAPPED_REMOVAL = RemovalReason.VENTA_OTRO_RANCHO
 # The founder's decisions (2026-12-04), as the report counts them.
 OWNER_DELETED = "under a ranch whose owner deleted their account: skipped"
-SAME_EMAIL = "Users with the email of an earlier old account: imported as that account"
+SAME_EMAIL = (
+    "Users with no ranch sharing an email with an old account that has one: left out (that one"
+    " is imported)"
+)
 NO_LOCATION = "Ranches with an unreadable location: imported with no location"
 MOVE_TO_GONE_POTRERO = (
     "Group_cow_changes into a potrero that no longer exists: skipped (the cow's current potrero"
@@ -268,13 +271,45 @@ class Importer:
 
     # --- People and ranches -------------------------------------------------------------------
 
+    def _empty_twins(self) -> set[str]:
+        """Old accounts to leave out because another old account with their email has the data.
+
+        The founder's decision (2026-12-04): two old accounts with one email are one person, and
+        their ranch must not be lost. The account that owns or works a ranch is imported, so the
+        login the person actually uses keeps working; the empty one is left out. When more than
+        one has data, nothing is decided here: the later one stays an anomaly for support, so an
+        unverified email can never hand one person's ranch to another account.
+        """
+        with_data: set[str] = set()
+        for ranch in self.export["Ranches"]:
+            with_data.add(ref_id(ranch.data.get("user_id")) or "")
+            workers = ranch.data.get("workesList")
+            for worker in workers if isinstance(workers, list) else []:
+                if isinstance(worker, dict):
+                    with_data.add(ref_id(worker.get("user")) or "")
+        by_email: dict[str, list[str]] = defaultdict(list)
+        for doc in self.export["Users"]:
+            if email := (clean(doc.data.get("email")) or "").lower():
+                by_email[email].append(doc.id)
+        empty: set[str] = set()
+        for uids in by_email.values():
+            keep = [uid for uid in uids if uid in with_data]
+            if len(uids) > 1 and len(keep) == 1:
+                empty |= set(uids) - set(keep)
+        return empty
+
     async def _users(self) -> None:
+        empty_twins = self._empty_twins()
         for doc in self._docs("Users"):
             uid = doc.id
             if (target := self._seen("Users", uid)) is not None:
                 self.users[uid] = target
                 continue
             if ("Users", uid) in self.map:
+                continue
+            if uid in empty_twins:
+                self.report.tally("Users").skipped += 1
+                self.report.decided(SAME_EMAIL)
                 continue
             found = await self.session.scalar(select(User).where(User.firebase_uid == uid))
             if found is not None:  # Signed in to the new app before the import ran.
@@ -288,18 +323,11 @@ class Importer:
             taken = await self.session.scalar(
                 select(User.id).where(func.lower(User.email) == email)
             )
-            if taken is not None and taken in set(self.users.values()):
-                # Two old accounts, one email: the same person (founder, 2026-12-04). This one
-                # becomes the first, so its ranches, memberships and records import under it.
-                self.users[uid] = taken
-                self._remember("Users", uid, taken, created=False)
-                self.report.decided(SAME_EMAIL)
-                continue
             if taken is not None:
                 self._skip(
                     "Users",
-                    f"Users {anon(uid)}: the email is already on an account made in the new app;"
-                    " not imported.",
+                    f"Users {anon(uid)}: the email is already on another account (in the new"
+                    " app, or an old account earlier in this export); not imported.",
                 )
                 continue
             first, last = split_name(doc.data.get("display_name"), doc.data.get("userName"))

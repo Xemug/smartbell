@@ -94,8 +94,8 @@ past daily cow counts get filled.
 - **Milk prices:** new `milk_prices` table (ranch, effective_on, price_per_liter). With two
   prices on one day in the same run, the later one wins.
 - **Users:** keyed by Firebase uid. A user already signed in to the new app is linked, not
-  duplicated. A user with no email, or whose email belongs to an account made in the new app, is
-  skipped and reported. A second old account with the same email imports as the first (decision 8). `premium` is ignored: with `--revenuecat`, Pro comes from RevenueCat's live state
+  duplicated. A user with no email, or whose email belongs to another account, is skipped and
+  reported, except an empty old account whose email twin has the ranch (decision 8). `premium` is ignored: with `--revenuecat`, Pro comes from RevenueCat's live state
   (`services.revenuecat.import_pro_entitlement`). If RevenueCat doesn't answer for an owner, that
   owner is reported as not checked and the import goes on. Note that RevenueCat's v1 GET creates a
   customer record for an unknown id.
@@ -138,8 +138,11 @@ the founder", not as an anomaly.
    A move whose potrero can't be told apart (two potreros had the name), wasn't imported, or that
    was made in another ranch stays an anomaly.
 7. **An unreadable `Ranches.location`**: the ranch imports with no location; the owner can set it.
-8. **Two old accounts with one email** (the same person): the later one imports as the first
-   account, so its ranches, memberships and records go to that account. An email already on an
+8. **Two old accounts with one email** (the same person): the one that owns or works a ranch is
+   imported, whatever its order, and the empty one is left out. So the ranch is kept and the
+   login the person uses keeps working; signing in with the empty account's login gets
+   "email in use". The old emails were never verified, so when more than one of the accounts has
+   a ranch nothing merges: the later one stays an anomaly for support. An email already on an
    account made in the new app is still skipped and reported.
 
 - **Left behind:** `Cows_In_Production_change` and the unused collections are counted, not
