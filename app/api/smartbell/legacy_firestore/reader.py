@@ -62,6 +62,21 @@ def _stream(client: ReadOnlyClient, collection: str) -> Iterable[Snapshot]:
     return stream
 
 
+def _iso(moment: Any) -> str | None:
+    """A snapshot's create time. A plain query gives a datetime; a collection-group query gives a
+    protobuf Timestamp, which has no isoformat()."""
+    if moment is None:
+        return None
+    if isinstance(moment, dt.datetime):
+        aware = moment if moment.tzinfo else moment.replace(tzinfo=dt.UTC)
+        return aware.isoformat()
+    if hasattr(moment, "ToDatetime"):
+        converted: dt.datetime = moment.ToDatetime(tzinfo=dt.UTC)
+        return converted.isoformat()
+    # Better to stop than to export every date as missing: dates order duplicates and moves.
+    raise TypeError(f"unexpected create_time type: {type(moment).__name__}")
+
+
 def read(client: ReadOnlyClient, out: Path) -> dict[str, int]:
     """Writes one file per collection under `out`; returns how many documents each had."""
     out.mkdir(parents=True, exist_ok=True)
@@ -70,11 +85,10 @@ def read(client: ReadOnlyClient, out: Path) -> dict[str, int]:
         n = 0
         with (out / file_name(collection)).open("w", encoding="utf-8") as lines:
             for snapshot in _stream(client, collection):
-                create_time = snapshot.create_time
                 line = {
                     "id": snapshot.id,
                     "path": snapshot.reference.path,
-                    "create_time": create_time.isoformat() if create_time else None,
+                    "create_time": _iso(snapshot.create_time),
                     "data": encode(snapshot.to_dict() or {}),
                 }
                 lines.write(json.dumps(line, ensure_ascii=False) + "\n")
