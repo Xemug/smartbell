@@ -65,7 +65,9 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
 
 def _written(result: Written) -> EventWritten:
     return EventWritten(
-        event=EventOut.model_validate(result.event),
+        event=EventOut.model_validate(result.event).model_copy(
+            update={"loss": result.derived.loss}
+        ),
         derived=result.derived,
         animal=animal_detail(result.animal, result.projection),
         open_alerts=[AlertOut.model_validate(row) for row in result.open_alerts],
@@ -77,10 +79,12 @@ async def list_events(
     animal_id: uuid.UUID,
     ctx: Annotated[RanchContext, Depends(require(Permission.ANIMALS_VIEW))],
     session: Session,
+    today: Today,
 ) -> list[EventOut]:
-    """The bitácora, newest first."""
+    """The bitácora, newest first. An abortion carries its §3.9 class."""
     try:
         rows = await events.list_events(session, ctx.ranch_id, animal_id)
+        losses = await events.event_losses(session, ctx.ranch_id, animal_id, today)
     except AnimalNotFound as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="animal_not_found") from error
     names = await events.recorder_names(
@@ -90,6 +94,7 @@ async def list_events(
     for event in out:
         if event.recorded_by is not None:
             event.recorded_by_name = names.get(event.recorded_by)
+        event.loss = losses.get(event.id)
     return out
 
 

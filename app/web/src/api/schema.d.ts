@@ -502,7 +502,7 @@ export interface paths {
     };
     /**
      * List Events
-     * @description The bitácora, newest first.
+     * @description The bitácora, newest first. An abortion carries its §3.9 class.
      */
     get: operations['listEvents'];
     put?: never;
@@ -1764,8 +1764,7 @@ export interface components {
      */
     EventDerived: {
       calving_timing?: components['schemas']['CalvingTiming'] | null;
-      /** Loss */
-      loss?: string | null;
+      loss?: components['schemas']['LossKind'] | null;
       /** Withdrawal Until */
       withdrawal_until?: string | null;
     };
@@ -1806,6 +1805,7 @@ export interface components {
       };
       /** Deletable */
       deletable: boolean;
+      loss?: components['schemas']['LossKind'] | null;
     };
     /**
      * EventType
@@ -2382,6 +2382,12 @@ export interface components {
      * @enum {string}
      */
     LitersSource: 'HERD_LOG' | 'COW_LOGS';
+    /**
+     * LossKind
+     * @description domain-model §3.9: what an ABORTION is, by the days since her service.
+     * @enum {string}
+     */
+    LossKind: 'EARLY_EMBRYONIC_DEATH' | 'ABORTION' | 'CALVING';
     /**
      * MedicalTreatmentKind
      * @enum {string}

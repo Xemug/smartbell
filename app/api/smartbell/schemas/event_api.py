@@ -17,6 +17,7 @@ from smartbell.enums import (
     CalvingTiming,
     DeletionRequestStatus,
     EventType,
+    LossKind,
     ServiceMethod,
 )
 from smartbell.schemas.animals import AnimalDetail
@@ -94,6 +95,10 @@ class EventOut(BaseModel):
     comments: str | None
     payload: dict[str, Any]
     deletable: bool
+    # ABORTION only (domain-model §3.9): EARLY_EMBRYONIC_DEATH, ABORTION or CALVING, from the
+    # service in force when she lost it, as the projection reads it now. None when she wasn't
+    # served or pregnant.
+    loss: LossKind | None = None
 
 
 class BullServiceOut(BaseModel):
@@ -110,8 +115,9 @@ class EventDerived(BaseModel):
     """What the server worked out from the event, as of when it was written."""
 
     calving_timing: CalvingTiming | None = None
-    # §3.9: EARLY_EMBRYONIC_DEATH, ABORTION or CALVING, from the days since the service.
-    loss: str | None = None
+    # §3.9 for an ABORTION: EARLY_EMBRYONIC_DEATH, ABORTION or CALVING, from the days since her
+    # service. The event keeps type ABORTION; the projection reads it as this class.
+    loss: LossKind | None = None
     withdrawal_until: dt.date | None = None
 
 

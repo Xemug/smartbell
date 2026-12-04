@@ -243,6 +243,14 @@ class AbortionKind(_Name):
     INDUCIDO = auto()
 
 
+class LossKind(_Name):
+    """domain-model §3.9: what an ABORTION is, by the days since her service."""
+
+    EARLY_EMBRYONIC_DEATH = auto()
+    ABORTION = auto()
+    CALVING = auto()
+
+
 class AbortionCause(_Name):
     HORMONAL = auto()
     REABSORCION = auto()

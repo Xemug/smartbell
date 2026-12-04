@@ -22,6 +22,7 @@ from smartbell.enums import (
     EventType,
     HeatOutcome,
     LactationState,
+    LossKind,
     PregnancyCheckResult,
     RemovalReason,
     ReproState,
@@ -194,6 +195,9 @@ def _history(animal: HerdAnimal, settings: ReproSettings) -> _History:
     alta = [e for e in events if e.type is EventType.ALTA]
     # The registration alone, folded: what was declared (lactations, last calving, a service).
     seed = project(animal.facts, alta, settings, animal.registered_on)
+    # §3.9, each abortion's class as the repro engine reads it, from the service in force then.
+    last_day = max((e.occurred_on for e in events), default=animal.registered_on)
+    losses = project(animal.facts, events, settings, last_day).losses if events else {}
     out = _History()
     last_calving = seed.last_calving_date
     calved_before = seed.has_calved
@@ -253,7 +257,9 @@ def _history(animal: HerdAnimal, settings: ReproSettings) -> _History:
                 pregnant = positive  # A re-check: not a diagnosis of a service.
             else:
                 out.diagnoses.append(on)  # Unexpected (no service known), still a diagnosis.
-        elif event.type is EventType.CALVING:
+        elif event.type is EventType.CALVING or losses.get(event.id) is LossKind.CALVING:
+            # A loss at abortion_max_days or more is a calving anticipado (§3.9): it counts for
+            # calvings, the calving interval, the first calving and the DIM that follow.
             if on == last_calving:
                 continue  # The calving declared at registration, logged again.
             settle(on, conceived=True)
@@ -265,7 +271,12 @@ def _history(animal: HerdAnimal, settings: ReproSettings) -> _History:
             last_calving, calved_before = on, True
             service_number, pregnant, heat_seen_since_calving = 0, False, False
         elif event.type is EventType.ABORTION:
-            settle(on, conceived=True)  # She had conceived; the loss is counted elsewhere.
+            if losses.get(event.id) is LossKind.EARLY_EMBRYONIC_DEATH:
+                # Read as a negative check (§3.9): the service did not conceive. Not a
+                # diagnosis, since nobody checked her.
+                settle(on, conceived=False)
+            else:
+                settle(on, conceived=True)  # She had conceived; the loss is counted elsewhere.
             pregnant = False
         elif event.type in (EventType.ILLNESS, EventType.ACCIDENT):
             out.sick.append(on)

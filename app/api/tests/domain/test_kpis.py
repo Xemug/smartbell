@@ -31,7 +31,7 @@ from smartbell.enums import (
     ReproState,
     Sex,
 )
-from tests.domain.factories import SETTINGS, check, illness, served
+from tests.domain.factories import SETTINGS, aborted, check, illness, served
 from tests.domain.factories import calved as calved_at
 from tests.domain.factories import followup as followup_at
 from tests.domain.factories import heat as heat_at
@@ -438,3 +438,38 @@ def test_the_declared_calving_logged_again_is_not_a_zero_day_interval() -> None:
     report = basic_report((again,), (), SETTINGS, P)
     assert report[KpiKey.CALVING_INTERVAL].current.value is None
     assert report[KpiKey.CALVINGS].current.value == 0
+
+
+def loss(on: str) -> EventFact:
+    return aborted(off(d(on)))
+
+
+def test_an_early_embryonic_death_is_a_failed_service_not_a_conception() -> None:
+    # Served 2026-03-01, lost 24 days later: read as a negative check (§3.9).
+    early = cow("R", "2025-12-01", serve("2026-03-01"), loss("2026-03-25"), lactations=1,
+                last_calving="2025-12-01")  # fmt: skip
+    report = basic_report((early,), (), SETTINGS, P)
+    assert report[KpiKey.FIRST_SERVICE_CONCEPTION_RATE].current.value == 0.0
+    assert report[KpiKey.SERVICES_PER_CONCEPTION].current.value is None
+    assert report[KpiKey.CALVINGS].current.value == 0
+
+
+def test_an_abortion_settles_its_service_as_conceived() -> None:
+    # Served 2026-02-01, lost 52 days later, never checked: an abortion, so she had conceived.
+    lost = cow("S", "2025-12-01", serve("2026-02-01"), loss("2026-03-25"), lactations=1,
+               last_calving="2025-12-01")  # fmt: skip
+    report = basic_report((lost,), (), SETTINGS, P)
+    assert report[KpiKey.FIRST_SERVICE_CONCEPTION_RATE].current.value == 100.0
+    assert report[KpiKey.CALVINGS].current.value == 0
+
+
+def test_a_loss_at_260_days_or_more_counts_as_a_calving() -> None:
+    # Served 2025-06-01 and confirmed; lost 2026-03-01, 273 days on: a calving anticipado.
+    late = cow(
+        "T", "2025-04-01", serve("2025-06-01"), diagnosis("2025-07-10", positive=True),
+        loss("2026-03-01"), lactations=1, last_calving="2025-04-01",
+    )  # fmt: skip
+    report = basic_report((late,), (), SETTINGS, P)
+    assert report[KpiKey.CALVINGS].current.value == 1
+    assert report[KpiKey.CALVING_INTERVAL].current.value == 334.0
+    assert report[KpiKey.DIM].current.value == 30.0

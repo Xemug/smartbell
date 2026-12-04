@@ -4,12 +4,20 @@ import dataclasses
 
 import pytest
 
-from smartbell.domain.repro import AnimalFacts, EventFact, Flag, ReproWarning, project
+from smartbell.domain.repro import (
+    AnimalFacts,
+    EventFact,
+    Flag,
+    ReminderKind,
+    ReproWarning,
+    project,
+)
 from smartbell.enums import (
     DevelopmentStage,
     EventType,
     HeatOutcome,
     LactationState,
+    LossKind,
     ReproState,
     Sex,
 )
@@ -168,6 +176,50 @@ def test_abortion_clears_the_pregnancy_and_does_not_change_the_lactation() -> No
     assert projection.lactation_state is LactationState.LACTANDO
     assert projection.next_heat is not None
     assert projection.next_heat.start == day(168)
+
+
+def test_an_early_loss_reads_as_a_negative_check_without_a_flag() -> None:
+    loss = aborted(90)  # 30 days after the service on day 60, before any check.
+    projection = run(calved(0), served(60), loss, today=91)
+
+    assert projection.losses == {loss.id: LossKind.EARLY_EMBRYONIC_DEATH}
+    assert projection.repro_state is ReproState.ABIERTA
+    assert projection.next_heat is not None and projection.next_heat.start == day(108)
+    assert all(warning.on != day(90) for warning in projection.warnings)
+
+
+def test_a_loss_past_42_days_unconfirmed_is_an_abortion_and_flagged() -> None:
+    loss = aborted(110)
+    projection = run(calved(0), served(60), loss, today=111)
+
+    assert projection.losses == {loss.id: LossKind.ABORTION}
+    assert Flag.UNEXPECTED_EVENT in {warning.flag for warning in projection.warnings}
+
+
+def test_a_loss_at_260_days_is_a_calving_with_no_calf_to_register() -> None:
+    loss = aborted(320)  # 260 days after the service.
+    projection = run(*GESTATING, loss, today=321)
+
+    assert projection.losses == {loss.id: LossKind.CALVING}
+    assert projection.repro_state is ReproState.RECIEN_PARIDA
+    assert projection.lactation_state is LactationState.LACTANDO
+    assert projection.lactation_number == (run(*GESTATING, today=321).lactation_number or 0) + 1
+    assert projection.last_calving_date == day(320)
+    assert all(r.kind is not ReminderKind.HEIFER_TO_REGISTER for r in projection.reminders)
+
+
+def test_the_loss_class_follows_the_service_in_force() -> None:
+    loss = aborted(130)
+
+    early = run(calved(0), served(100), loss, today=131)
+    late = run(calved(0), served(60), check(100, positive=True), loss, today=131)
+
+    assert early.losses[loss.id] is LossKind.EARLY_EMBRYONIC_DEATH
+    assert late.losses[loss.id] is LossKind.ABORTION
+
+
+def test_an_abortion_of_an_open_cow_has_no_class() -> None:
+    assert run(calved(0), aborted(60), today=61).losses == {}
 
 
 def test_abortion_after_dry_off_leaves_her_dry_and_open() -> None:

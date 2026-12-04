@@ -6,7 +6,7 @@ Every write re-runs the repro fold, writes the projection onto the animal, syncs
 
 import datetime as dt
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 from sqlalchemy import String, cast, select
@@ -19,7 +19,7 @@ from smartbell.domain.groups import (
     group_after_cure,
     membership_refusal,
 )
-from smartbell.domain.repro import PREGNANT_STATES, Projection, classify_loss, project
+from smartbell.domain.repro import Projection, project
 from smartbell.domain.withdrawal import separates_milk, withdrawal_until
 from smartbell.enums import (
     NON_DELETABLE_EVENT_TYPES,
@@ -33,8 +33,8 @@ from smartbell.enums import (
     GroupSelection,
     HeatOutcome,
     HistoryKey,
+    LossKind,
     PregnancyCheckResult,
-    ReproState,
     Role,
     ServiceMethod,
     Sex,
@@ -53,7 +53,6 @@ from smartbell.models import (
 )
 from smartbell.schemas.event_api import EventCreate, EventDerived, EventInput, EventUpdate
 from smartbell.schemas.events import (
-    AbortionPayload,
     AccidentPayload,
     CalvingPayload,
     EventPayload,
@@ -81,6 +80,7 @@ from smartbell.services.animals import (
 )
 from smartbell.services.projection import (
     animal_facts,
+    compute_projection,
     event_fact,
     repro_settings,
     reproject_animal,
@@ -147,6 +147,22 @@ async def list_events(
         .order_by(Event.occurred_on.desc(), Event.created_at.desc(), Event.id.desc())
     )
     return list(rows)
+
+
+async def event_losses(
+    session: AsyncSession, ranch_id: uuid.UUID, animal_id: uuid.UUID, today: dt.date
+) -> Mapping[uuid.UUID, LossKind]:
+    """Each ABORTION's §3.9 class as the fold reads it today (empty when she has none)."""
+    animal = await get_animal(session, ranch_id, animal_id)
+    has_loss = await session.scalar(
+        select(Event.id)
+        .where(Event.animal_id == animal_id, Event.type == EventType.ABORTION)
+        .limit(1)
+    )
+    if has_loss is None:
+        return {}
+    settings = await session.get_one(RanchSettings, ranch_id)
+    return (await compute_projection(session, animal, settings, today)).losses
 
 
 @dataclass(frozen=True)
@@ -402,20 +418,15 @@ async def _derive(
     on: dt.date,
     exclude: uuid.UUID | None,
 ) -> EventDerived:
-    """Fills CALVING timing on `payload` and works out the rest for the response."""
+    """Fills CALVING timing on `payload` and works out the rest for the response. An
+    ABORTION's loss class comes from the projection once it is written (`_written`)."""
     derived = EventDerived(
         withdrawal_until=await _withdrawal(session, animal, payload, on, exclude)
     )
-    if isinstance(payload, CalvingPayload | AbortionPayload):
+    if isinstance(payload, CalvingPayload):
         prior = await _prior_projection(session, animal, settings, on, exclude)
-        if isinstance(payload, CalvingPayload):
-            payload.timing = _calving_timing(prior, on) or payload.timing or CalvingTiming.ESPERADO
-            derived.calving_timing = payload.timing
-        else:
-            served = prior.repro_state in PREGNANT_STATES or prior.repro_state is ReproState.SERVIDA
-            if served and prior.last_service_date is not None:
-                loss = classify_loss(prior.last_service_date, on, repro_settings(settings))
-                derived.loss = loss.name
+        payload.timing = _calving_timing(prior, on) or payload.timing or CalvingTiming.ESPERADO
+        derived.calving_timing = payload.timing
     return derived
 
 
@@ -778,6 +789,7 @@ async def record_event(
     await session.refresh(event)
     projection, alerts = await _after_write(session, animal, settings, today, event, stored)
     await _record_history(session, ctx, animal, stored)
+    derived.loss = projection.losses.get(event.id)
     return Written(event, derived, animal, projection, alerts)
 
 
@@ -842,6 +854,7 @@ async def edit_event(
         HistoryKey.ANIMALS_EDITED,
         HistoryRefs(animal_ids=[animal.id]),
     )
+    derived.loss = projection.losses.get(event.id)
     return Written(event, derived, animal, projection, alerts)
 
 
