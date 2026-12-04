@@ -43,6 +43,7 @@ from smartbell.legacy_firestore.export import Doc, Export, Ref
 from smartbell.legacy_firestore.normalise import (
     clean,
     day,
+    key,
     map_breed,
     map_crossbreed_level,
     map_removal,
@@ -145,6 +146,8 @@ class Importer:
         self.ranches: dict[str, uuid.UUID] = {}  # Ranches doc id -> ranches.id
         self.ranch_names: dict[uuid.UUID, str] = {}
         self.groups: dict[str, uuid.UUID] = {}
+        # (ranch, the old potrero name as `key` reads it) -> potrero; None when two share it.
+        self.group_names: dict[tuple[uuid.UUID, str], uuid.UUID | None] = {}
         self.animals: dict[tuple[str, str], tuple[uuid.UUID, uuid.UUID]] = {}  # -> (id, ranch)
         self.births: dict[uuid.UUID, dt.date] = {}
         self.touched: set[uuid.UUID] = set()  # ranches whose animals need re-projecting
@@ -255,8 +258,8 @@ class Importer:
             if taken is not None:
                 self._skip(
                     "Users",
-                    f"Users {anon(uid)}: the email belongs to another account in the new app;"
-                    " not imported.",
+                    f"Users {anon(uid)}: the email is already on another account (in the new"
+                    " app, or an old account earlier in this export); not imported.",
                 )
                 continue
             first, last = split_name(doc.data.get("display_name"), doc.data.get("userName"))
@@ -379,12 +382,14 @@ class Importer:
     async def _groups(self) -> None:
         by_ranch: dict[uuid.UUID, list[Doc]] = defaultdict(list)
         for doc in self._docs("Groups"):
+            ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
             if (target := self._seen("Groups", doc.id)) is not None:
                 self.groups[doc.id] = target
+                if ranch_id is not None:
+                    self._name_group(ranch_id, doc.data.get("name"), target)
                 continue
             if ("Groups", doc.id) in self.map:
                 continue
-            ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
             if ranch_id is None:
                 self._skip("Groups", f"Groups {doc.id}: its ranch wasn't imported.")
                 continue
@@ -400,6 +405,7 @@ class Importer:
                 for doc in docs
             ]
             descriptions = {doc.id: clean(doc.data.get("description")) for doc in docs}
+            old_names = {doc.id: doc.data.get("name") for doc in docs}
             placements = potreros.place(
                 self.ranch_names[ranch_id],
                 [potreros.Existing(group.name, group.preset) for group in existing],
@@ -424,7 +430,31 @@ class Importer:
                 if placement.line:
                     self.report.potreros.append(placement.line)
                 self.groups[placement.doc_id] = group.id
+                self._name_group(ranch_id, old_names[placement.doc_id], group.id)
                 self._remember("Groups", placement.doc_id, group.id)
+
+    def _name_group(self, ranch_id: uuid.UUID, name: Any, group_id: uuid.UUID) -> None:
+        """Remembers a potrero by its old name: the live app's moves name it, they don't link it."""
+        if not isinstance(name, str) or (cleaned := clean(name)) is None:
+            return
+        name_key = (ranch_id, key(cleaned))
+        if name_key in self.group_names and self.group_names[name_key] != group_id:
+            self.group_names[name_key] = None  # Two old potreros had this name: can't tell which.
+        else:
+            self.group_names[name_key] = group_id
+
+    async def _move_target(self, doc: Doc, ranch_id: uuid.UUID) -> uuid.UUID | None:
+        """Where a move went: by reference if it has one, else by name in the cow's ranch."""
+        if (by_ref := self.groups.get(ref_id(doc.data.get("groups_id")) or "")) is not None:
+            return by_ref
+        name = doc.data.get("group_name")
+        if not isinstance(name, str) or (cleaned := clean(name)) is None:
+            return None
+        if (by_name := self.group_names.get((ranch_id, key(cleaned)))) is not None:
+            return by_name
+        if key(cleaned) == potreros.GENERAL:  # Rule 2: "General" is the new app's General.
+            return (await group_service.ensure_general(self.session, ranch_id)).id
+        return None
 
     # --- Animals ------------------------------------------------------------------------------
 
@@ -823,7 +853,7 @@ class Importer:
                 to_group = event.payload.get("to_group_id")
                 last[event.animal_id] = uuid.UUID(to_group) if to_group else None
         for doc, animal_id, ranch_id in changes:
-            to_group = self.groups.get(ref_id(doc.data.get("groups_id")) or "")
+            to_group = await self._move_target(doc, ranch_id)
             on = self._on(doc, "group_change_date", animal_id)
             if to_group is None or on is None:
                 self._skip(collection, f"{collection} {doc.id}: potrero or date unknown; skipped.")

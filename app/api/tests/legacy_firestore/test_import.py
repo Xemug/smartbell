@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from google.protobuf.timestamp_pb2 import Timestamp  # type: ignore[import-untyped]
 from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -513,14 +514,20 @@ async def test_revenuecat_sets_pro_and_counts_free_multi_ranch_owners(
 
 
 class _Snap:
-    def __init__(self, path: str, data: dict[str, Any]):
+    def __init__(self, path: str, data: dict[str, Any], create_time: Any = None):
         self.id = path.rsplit("/", 1)[-1]
-        self.create_time = dt.datetime(2025, 1, 1, tzinfo=dt.UTC)
+        self.create_time = create_time or dt.datetime(2025, 1, 1, tzinfo=dt.UTC)
         self.reference = type("R", (), {"path": path})()
         self._data = data
 
     def to_dict(self) -> dict[str, Any]:
         return self._data
+
+
+def _proto_time(moment: dt.datetime) -> Timestamp:
+    stamp = Timestamp()
+    stamp.FromDatetime(moment)
+    return stamp
 
 
 class _Query:
@@ -556,12 +563,16 @@ async def test_the_reader_writes_an_export_the_import_reads(
                 _Snap(
                     "Ranches/r1/productionPerDays/p1",
                     {"milk": 10, "dateTime": dt.datetime(2026, 11, 1, 18, tzinfo=dt.UTC)},
+                    # A collection-group query gives a protobuf Timestamp, not a datetime.
+                    create_time=_proto_time(dt.datetime(2025, 1, 2, tzinfo=dt.UTC)),
                 )
             ],
         }
     )
     counts = read(fake, tmp_path / "out")
     assert counts["Users"] == 1 and counts["Ranches/productionPerDays"] == 1
+    [line] = (tmp_path / "out" / "Ranches__productionPerDays.jsonl").read_text().splitlines()
+    assert json.loads(line)["create_time"] == "2025-01-02T00:00:00+00:00"
 
     await run_import(session, Export(tmp_path / "out"), dry_run=False, today=TODAY)
     log = await session.scalar(select(MilkHerdLog))
@@ -630,6 +641,51 @@ async def test_a_rerun_records_no_new_move_and_starts_from_the_last_imported_pot
     secas_2 = await session.scalar(select(Group.id).where(Group.name == "secas (2)"))
     assert len(moves) == 3
     assert moves[-1].payload["from_group_id"] == str(secas_2)
+
+
+async def test_moves_find_their_potrero_by_old_name_as_the_live_app_stored_them(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    # The live app's moves carry `group_name`, not a reference to the potrero.
+    def move(doc_id: str, name: str, on: str) -> dict[str, Any]:
+        return doc(
+            "Group_cow_changes",
+            doc_id,
+            cow_id=ref("Cows/c1"),
+            ranch_id=ref(R1),
+            group_name=name,
+            group_change_date=ts(on),
+        )
+
+    docs = [
+        *legacy_docs(),
+        move("by-name", " lote 1", "2026-11-10"),
+        move("general", "General", "2026-11-11"),
+        move("two-share-it", "Secas", "2026-11-12"),  # "Secas" and "secas ": can't tell which
+        move("deleted", "Ordeña", "2026-11-13"),
+    ]
+    report = await run_import(
+        session, Export(write_export(tmp_path, docs)), dry_run=False, today=TODAY
+    )
+
+    cow = await session.scalar(select(Animal).where(Animal.control_id == "101"))
+    assert cow is not None
+    moves = list(
+        await session.scalars(
+            select(Event)
+            .where(Event.animal_id == cow.id, Event.type == EventType.GROUP_CHANGE)
+            .order_by(Event.occurred_on)
+        )
+    )
+    lote = await session.scalar(select(Group.id).where(Group.name == "Lote 1"))
+    general = await session.scalar(select(Group.id).where(Group.preset == GroupPreset.GENERAL))
+    assert [m.payload["to_group_id"] for m in moves[-2:]] == [str(lote), str(general)]
+    unknown = {
+        line.split()[1].rstrip(":")
+        for line in report.anomalies
+        if "potrero or date unknown" in line
+    }
+    assert unknown == {"two-share-it", "deleted"}
 
 
 async def test_out_of_range_values_are_skipped_not_fatal(
