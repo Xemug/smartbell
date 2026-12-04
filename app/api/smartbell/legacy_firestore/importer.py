@@ -92,6 +92,7 @@ COW_MILK_DESTINATIONS = {
 UNMAPPED_REMOVAL = RemovalReason.VENTA_OTRO_RANCHO
 # The founder's decisions (2026-12-04), as the report counts them.
 OWNER_DELETED = "under a ranch whose owner deleted their account: skipped"
+SAME_EMAIL = "Users with the email of an earlier old account: imported as that account"
 NO_LOCATION = "Ranches with an unreadable location: imported with no location"
 MOVE_TO_GONE_POTRERO = (
     "Group_cow_changes into a potrero that no longer exists: skipped (the cow's current potrero"
@@ -287,11 +288,18 @@ class Importer:
             taken = await self.session.scalar(
                 select(User.id).where(func.lower(User.email) == email)
             )
+            if taken is not None and taken in set(self.users.values()):
+                # Two old accounts, one email: the same person (founder, 2026-12-04). This one
+                # becomes the first, so its ranches, memberships and records import under it.
+                self.users[uid] = taken
+                self._remember("Users", uid, taken, created=False)
+                self.report.decided(SAME_EMAIL)
+                continue
             if taken is not None:
                 self._skip(
                     "Users",
-                    f"Users {anon(uid)}: the email is already on another account (in the new"
-                    " app, or an old account earlier in this export); not imported.",
+                    f"Users {anon(uid)}: the email is already on an account made in the new app;"
+                    " not imported.",
                 )
                 continue
             first, last = split_name(doc.data.get("display_name"), doc.data.get("userName"))

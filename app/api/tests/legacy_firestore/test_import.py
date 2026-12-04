@@ -26,7 +26,12 @@ from smartbell.enums import (
 )
 from smartbell.legacy_firestore.__main__ import _target_allowed
 from smartbell.legacy_firestore.export import Export, file_name
-from smartbell.legacy_firestore.importer import MOVE_TO_GONE_POTRERO, OWNER_DELETED, run_import
+from smartbell.legacy_firestore.importer import (
+    MOVE_TO_GONE_POTRERO,
+    OWNER_DELETED,
+    SAME_EMAIL,
+    run_import,
+)
 from smartbell.legacy_firestore.reader import read
 from smartbell.legacy_firestore.report import Report, anon
 from smartbell.models import (
@@ -1008,3 +1013,35 @@ async def test_after_a_move_that_cannot_be_placed_the_next_one_has_no_source(
     assert last is not None and "from_group_id" not in last.payload
     assert skipped_moves(report) == {"not-imported"}
     assert report.decisions[MOVE_TO_GONE_POTRERO] == 1
+
+
+async def test_a_second_old_account_with_the_same_email_brings_its_ranch_to_the_first(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    # Someone in the new app already uses this email: that one stays an anomaly.
+    session.add(User(firebase_uid="uid-new", first_name="Nuevo", email="nuevo@example.com"))
+    await session.commit()
+    docs = [
+        *legacy_docs(),
+        doc("Users", "uid-owner-2", email=" dueno@example.com", userName="Ana"),
+        doc("Ranches", "r-second", ranch_name="Segundo", user_id=ref("Users/uid-owner-2")),
+        doc("Users", "uid-clash", email="Nuevo@example.com"),
+    ]
+    report = await run_import(
+        session, Export(write_export(tmp_path, docs)), dry_run=False, today=TODAY
+    )
+
+    owner = await session.scalar(select(User.id).where(User.firebase_uid == "uid-owner"))
+    ranch = await session.scalar(select(Ranch).where(Ranch.name == "Segundo"))
+    assert ranch is not None and ranch.owner_user_id == owner
+    assert await count(session, User) == 4  # owner, vet, boss, and the new app's own
+    assert report.decisions[SAME_EMAIL] == 1
+    assert (
+        f"Users {anon('uid-clash')}: the email is already on an account made in the new app;"
+        " not imported." in report.anomalies
+    )
+
+    again = await run_import(
+        session, Export(write_export(tmp_path / "again", docs)), dry_run=False, today=TODAY
+    )
+    assert again.tally("Ranches").created == 0 and again.tally("Users").already == 4
