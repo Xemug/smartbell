@@ -166,7 +166,7 @@ describe('Calendar header and size', () => {
   const weekRows = (grid: HTMLElement) => within(grid).getAllByRole('gridcell').length / 7;
 
   it('draws six week rows whatever the month', async () => {
-    // February 2027 starts on a Monday and fills four weeks; October 2026 needs five.
+    // February 2027 starts on a Monday and fills four weeks; January 2027 needs five.
     render(<Controlled initial="2027-02-10" />);
     expect(weekRows(await open())).toBe(6);
     await userEvent.click(screen.getByRole('button', { name: /anterior/i }));
