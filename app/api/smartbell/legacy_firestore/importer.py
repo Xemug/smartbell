@@ -316,6 +316,7 @@ class Importer:
 
     async def _ranches(self) -> None:
         uids = {doc.id for doc in self.export["Users"]}
+        member_uids = set(self.users)
         for doc in self._docs("Ranches"):
             name = (clean(doc.data.get("ranch_name")) or FIRST_RANCH_NAME)[:120]
             if (target := self._seen("Ranches", doc.id)) is not None:
@@ -326,7 +327,18 @@ class Importer:
                 continue
             owner_uid = ref_id(doc.data.get("user_id"))
             owner = self.users.get(owner_uid or "")
-            if owner is None and owner_uid and owner_uid not in uids:
+            if owner is None and owner_uid and await self._owner_deleted(owner_uid, uids):
+                workers = doc.data.get("workesList")
+                if isinstance(workers, list) and any(
+                    isinstance(w, dict) and ref_id(w.get("user")) in member_uids for w in workers
+                ):
+                    # Someone else still works it: not the case the founder decided. Support looks.
+                    self._skip(
+                        "Ranches",
+                        f"Ranches {doc.id}: its owner deleted their account, but it has members;"
+                        " skipped.",
+                    )
+                    continue
                 # The founder's decision: nobody could see it, so it stays behind with all of it.
                 self.dropped_ranches.add(doc.id)
                 self.report.tally("Ranches").skipped += 1
@@ -372,6 +384,13 @@ class Importer:
             self.ranch_names[ranch.id] = name
             self._remember("Ranches", doc.id, ranch.id)
         await self.session.flush()
+
+    async def _owner_deleted(self, uid: str, uids: set[str]) -> bool:
+        """The owner deleted their account: not in a Users export that has users, nor in the app."""
+        if not uids or uid in uids:
+            return False  # No Users file read: can't tell, so it stays an anomaly.
+        found = await self.session.scalar(select(User.id).where(User.firebase_uid == uid))
+        return found is None
 
     async def _members(self) -> None:
         for doc in self.export["Ranches"]:
@@ -441,7 +460,11 @@ class Importer:
             existing = list(
                 await self.session.scalars(select(Group).where(Group.ranch_id == ranch_id))
             )
-            by_preset = {group.preset: group.id for group in existing if group.preset is not None}
+            by_preset = {
+                group.preset: group.id
+                for group in existing
+                if group.preset is not None and group.selection is GroupSelection.MANUAL
+            }
             legacy = [
                 potreros.Legacy(
                     doc.id,
@@ -454,14 +477,23 @@ class Importer:
             old_names = {doc.id: doc.data.get("name") for doc in docs}
             placements = potreros.place(
                 self.ranch_names[ranch_id],
-                [potreros.Existing(group.name, group.preset) for group in existing],
+                [
+                    potreros.Existing(
+                        group.name, group.preset, group.selection is GroupSelection.MANUAL
+                    )
+                    for group in existing
+                ],
                 legacy,
             )
             for placement in placements:
-                if placement.merge_into is GroupPreset.GENERAL:
-                    group_id = (await group_service.ensure_general(self.session, ranch_id)).id
-                elif placement.merge_into is not None:  # A preset the ranch has: one potrero.
-                    group_id = by_preset[placement.merge_into]
+                if placement.merge_into is not None:
+                    if placement.merge_into is GroupPreset.GENERAL:
+                        merged = await group_service.ensure_general(self.session, ranch_id)
+                    else:  # A preset the ranch has: one potrero.
+                        merged = await self.session.get_one(Group, by_preset[placement.merge_into])
+                    if merged.description is None and descriptions[placement.doc_id]:
+                        merged.description = (descriptions[placement.doc_id] or "")[:120]
+                    group_id = merged.id
                 else:
                     description = descriptions[placement.doc_id]
                     group = Group(
@@ -512,7 +544,8 @@ class Importer:
         name today: one renamed in the old app since can't be traced.
         """
         if doc.data.get("groups_id") is not None:
-            return self.groups.get(ref_id(doc.data.get("groups_id")) or ""), None
+            found = self.groups.get(ref_id(doc.data.get("groups_id")) or "")
+            return found, None if found else "its potrero wasn't imported"
         if doc.data.get("ranch_id") is not None and ranch_id != self.ranches.get(
             ref_id(doc.data.get("ranch_id")) or ""
         ):
@@ -996,13 +1029,15 @@ class Importer:
         for doc, animal_id, ranch_id in changes:
             to_group, why = await self._move_target(doc, ranch_id)
             on = self._on(doc, "group_change_date", animal_id)
-            if to_group is None and why is None:
-                self.report.tally(collection).skipped += 1
-                self.report.decided(MOVE_TO_GONE_POTRERO)
-                continue
             if to_group is None or on is None:
-                why = why or "no usable date"
-                self._skip(collection, f"{collection} {doc.id}: {why}; skipped.")
+                # Where she went is unknown, so the next move can't say where she came from.
+                last[animal_id] = None
+                if to_group is None and why is None:
+                    self.report.tally(collection).skipped += 1
+                    self.report.decided(MOVE_TO_GONE_POTRERO)
+                else:
+                    why = why or "no usable date"
+                    self._skip(collection, f"{collection} {doc.id}: {why}; skipped.")
                 continue
             from_group = last.get(animal_id)
             last[animal_id] = to_group

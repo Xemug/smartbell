@@ -933,3 +933,78 @@ async def test_with_equal_history_the_shared_siniiga_stays_with_the_first_regist
     assert report.siniiga_to_fix[-1].endswith(
         "lo conserva el animal 202 (Cows s2), que se registró antes."
     )
+
+
+async def test_an_owner_is_only_taken_for_deleted_when_nobody_has_their_account(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    # Signed in to the new app, though their old Users document is gone from the export.
+    session.add(User(firebase_uid="uid-moved", first_name="Mara", email="mara@example.com"))
+    await session.commit()
+    docs = [
+        *legacy_docs(),
+        doc("Ranches", "r-moved", ranch_name="Mudado", user_id=ref("Users/uid-moved")),
+        # Deleted, but the vet still works this ranch: support has to look at it.
+        doc(
+            "Ranches",
+            "r-worked",
+            ranch_name="Trabajado",
+            user_id=ref("Users/uid-deleted"),
+            workesList=[{"user": ref("Users/uid-vet"), "rol": "Veterinario"}],
+        ),
+    ]
+    report = await run_import(
+        session, Export(write_export(tmp_path, docs)), dry_run=True, today=TODAY
+    )
+
+    assert "Ranches whose owner deleted their account: skipped" not in report.decisions
+    assert "Ranches r-moved: its owner wasn't imported; skipped." in report.anomalies
+    assert (
+        "Ranches r-worked: its owner deleted their account, but it has members; skipped."
+        in report.anomalies
+    )
+
+
+async def test_after_a_move_that_cannot_be_placed_the_next_one_has_no_source(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    docs = [
+        *legacy_docs(),
+        doc(
+            "Group_cow_changes",
+            "to-gone",
+            cow_id=ref("Cows/c1"),
+            ranch_id=ref(R1),
+            group_name="Ordeña",
+            group_change_date=ts("2026-11-10"),
+        ),
+        doc(
+            "Group_cow_changes",
+            "not-imported",
+            cow_id=ref("Cows/c1"),
+            groups_id=ref("Groups/never-read"),
+            group_change_date=ts("2026-11-11"),
+        ),
+        doc(
+            "Group_cow_changes",
+            "to-lote",
+            cow_id=ref("Cows/c1"),
+            groups_id=ref("Groups/g-lote"),
+            group_change_date=ts("2026-11-12"),
+        ),
+    ]
+    report = await run_import(
+        session, Export(write_export(tmp_path, docs)), dry_run=False, today=TODAY
+    )
+
+    cow = await session.scalar(select(Animal).where(Animal.control_id == "101"))
+    assert cow is not None
+    last = await session.scalar(
+        select(Event)
+        .where(Event.animal_id == cow.id, Event.type == EventType.GROUP_CHANGE)
+        .order_by(Event.occurred_on.desc())
+        .limit(1)
+    )
+    assert last is not None and "from_group_id" not in last.payload
+    assert skipped_moves(report) == {"not-imported"}
+    assert report.decisions[MOVE_TO_GONE_POTRERO] == 1

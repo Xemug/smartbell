@@ -7,7 +7,8 @@ count), presets included. So:
 2. "General" (any case) merges into the new app's General: no second potrero.
 3. A name like a preset ("Secas", "Alta producción", "Recién paridas", "Enfermas") becomes that
    preset. If the ranch has that preset already, it merges into it (founder, 2026-12-04: the old
-   app made "Secas" twice by mistake), the way rule 2 merges "General".
+   app made "Secas" twice by mistake), the way rule 2 merges "General". A preset that picks its own
+   cows can't take them, so then the old one is an ordinary name (rule 1 or 4).
 4. A name the rancher has since used in the new app: "Lote 5 (2)", as in rule 1. Potreros imported
    before are not in `legacy` here (the importer skips them), so they are never renamed again.
 5. Every rename, merge and preset gets one line of plain Spanish for support.
@@ -37,6 +38,7 @@ class Existing:
 
     name: str
     preset: GroupPreset | None
+    takes_cows: bool = True  # False: it picks its own cows (AUTO), so none can be moved in.
 
 
 @dataclass(frozen=True)
@@ -72,7 +74,12 @@ def _order(group: Legacy) -> tuple[dt.datetime, str]:
 
 def place(ranch_name: str, existing: list[Existing], legacy: list[Legacy]) -> list[Placement]:
     taken = {key(group.name) for group in existing}
-    presets = {group.preset: group.name for group in existing if group.preset is not None}
+    presets = {
+        group.preset: group.name
+        for group in existing
+        if group.preset is not None and group.takes_cows
+    }
+    automatic = {group.preset for group in existing if not group.takes_cows}
     placements = []
     for group in sorted(legacy, key=_order):
         old = (clean(group.name) or UNNAMED)[:NAME_MAX]
@@ -83,12 +90,19 @@ def place(ranch_name: str, existing: list[Existing], legacy: list[Legacy]) -> li
             continue
         preset = PRESET_KEYS.get(k)
         if preset is not None and preset in presets:
+            why = (
+                "porque estaba repetido"
+                if key(presets[preset]) == k
+                else "porque es el mismo potrero predefinido"
+            )
             line = (
-                f'Rancho {ranch_name}: el potrero "{old}" se unió al potrero "{presets[preset]}"'
-                " porque estaba repetido."
+                f'Rancho {ranch_name}: el potrero "{old}" se unió al potrero'
+                f' "{presets[preset]}" {why}.'
             )
             placements.append(Placement(group.doc_id, preset, old, None, line))
             continue
+        if preset in automatic:
+            preset = None  # The ranch's one picks its own cows: this is an ordinary name now.
         name = old if k not in taken else _with_suffix(old, taken)
         if name != old:
             line = (

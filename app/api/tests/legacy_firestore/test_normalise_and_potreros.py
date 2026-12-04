@@ -167,3 +167,18 @@ def test_long_names_keep_the_suffix_within_60_characters() -> None:
     long = "x" * 60
     [placed] = place("R", [Existing(long, None)], [_legacy("a", long, 1)])
     assert len(placed.name) == 60 and placed.name.endswith(" (2)")
+
+
+def test_rule_3_a_preset_that_picks_its_own_cows_takes_none_in() -> None:
+    [placed] = place(
+        "La Joya",
+        [Existing("Secas", GroupPreset.SECAS_RETO, takes_cows=False)],
+        [_legacy("a", "Secas", 1)],
+    )
+    assert (placed.merge_into, placed.name, placed.preset) == (None, "Secas (2)", None)
+
+
+def test_rule_3_another_name_for_the_same_preset_says_so() -> None:
+    placed = place("La Joya", [], [_legacy("a", "Secas", 1), _legacy("b", "Secas o en reto", 2)])
+    assert placed[1].merge_into is GroupPreset.SECAS_RETO
+    assert placed[1].line is not None and "es el mismo potrero predefinido" in placed[1].line

@@ -118,8 +118,9 @@ the founder", not as an anomaly.
 
 1. **Ranches whose owner deleted their account** (the owner's `Users` document is gone): skipped
    with everything under them (potreros, animals and their records, milk, prices, tasks). Nobody
-   could see them in the new app. A ranch whose owner exists but wasn't imported (no email, or an
-   email already taken) is still an anomaly.
+   could see them in the new app. "Deleted" means not in the export's Users and not signed in to
+   the new app. A ranch whose owner exists but wasn't imported (no email, or an email already
+   taken), or one that still has imported members, is still an anomaly for support.
 2. **A SINIIGA two active animals share** (the same number written as `14…` and `484-00-14…`):
    the animal with more history keeps it: events (moves, a last calving), weights, milk logs and
    diet changes. On a tie, the one registered first, then the lower document id. The other
@@ -127,12 +128,15 @@ the founder", not as an anomaly.
    corregir en la app", naming the animal that kept it, for the rancher to fix. A number an
    active animal in the new app holds already stays with that animal.
 3. **A duplicate preset potrero** (two "Secas", made in the same minute by the old app): merged
-   into one potrero, not "Secas (2)" (rule 3). Moves into either go to the merged one.
+   into one potrero, not "Secas (2)" (rule 3). Moves into either go to the merged one, and a
+   description fills the merged one's if it has none. A preset that picks its own cows (AUTO)
+   takes none in: the old one is then an ordinary name, "Secas (2)".
 4. **`workesList.rol` "Encargado"**: imports as Administrador.
 5. **`AgeClass_Bull` "Novillo/Ternero (9-24 meses)"**: imports as NOVILLO.
 6. **A move into a potrero that no longer exists** (no potrero of that name in the ranch): the
-   move is skipped. The cow's current potrero is still imported. A move whose potrero can't be
-   told apart (two potreros had the name) or that was made in another ranch stays an anomaly.
+   move is skipped. The cow's current potrero is still imported, and her next move has no "from".
+   A move whose potrero can't be told apart (two potreros had the name), wasn't imported, or that
+   was made in another ranch stays an anomaly.
 7. **An unreadable `Ranches.location`**: the ranch imports with no location; the owner can set it.
 
 - **Left behind:** `Cows_In_Production_change` and the unused collections are counted, not
