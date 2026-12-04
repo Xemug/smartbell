@@ -3,10 +3,12 @@
 The database refuses two potreros with the same name in a ranch (trimmed, ignoring case; accents
 count), presets included. So:
 
-1. Duplicates: the later one by creation date becomes "Secas (2)", then "(3)", skipping any taken.
+1. Duplicates: the later one by creation date becomes "Lote (2)", then "(3)", skipping any taken.
 2. "General" (any case) merges into the new app's General: no second potrero.
 3. A name like a preset ("Secas", "Alta producción", "Recién paridas", "Enfermas") becomes that
-   preset, if the ranch doesn't have it yet. Otherwise it is an ordinary name (rule 1 or 4).
+   preset. If the ranch has that preset already, it merges into it (founder, 2026-12-04: the old
+   app made "Secas" twice by mistake), the way rule 2 merges "General". A preset that picks its own
+   cows can't take them, so then the old one is an ordinary name (rule 1 or 4).
 4. A name the rancher has since used in the new app: "Lote 5 (2)", as in rule 1. Potreros imported
    before are not in `legacy` here (the importer skips them), so they are never renamed again.
 5. Every rename, merge and preset gets one line of plain Spanish for support.
@@ -36,6 +38,7 @@ class Existing:
 
     name: str
     preset: GroupPreset | None
+    takes_cows: bool = True  # False: it picks its own cows (AUTO), so none can be moved in.
 
 
 @dataclass(frozen=True)
@@ -48,7 +51,7 @@ class Legacy:
 @dataclass(frozen=True)
 class Placement:
     doc_id: str
-    merge_into_general: bool
+    merge_into: GroupPreset | None  # Joins the ranch's potrero with this preset; none is made.
     name: str  # The name to create it with; for a merge, the old name.
     preset: GroupPreset | None
     line: str | None  # The report line, when the farmer will notice something changed.
@@ -71,18 +74,35 @@ def _order(group: Legacy) -> tuple[dt.datetime, str]:
 
 def place(ranch_name: str, existing: list[Existing], legacy: list[Legacy]) -> list[Placement]:
     taken = {key(group.name) for group in existing}
-    presets = {group.preset for group in existing if group.preset is not None}
+    presets = {
+        group.preset: group.name
+        for group in existing
+        if group.preset is not None and group.takes_cows
+    }
+    automatic = {group.preset for group in existing if not group.takes_cows}
     placements = []
     for group in sorted(legacy, key=_order):
         old = (clean(group.name) or UNNAMED)[:NAME_MAX]
         k = key(old)
         if k == GENERAL:
             line = f'Rancho {ranch_name}: el potrero "{old}" se unió al potrero General.'
-            placements.append(Placement(group.doc_id, True, old, GroupPreset.GENERAL, line))
+            placements.append(Placement(group.doc_id, GroupPreset.GENERAL, old, None, line))
             continue
         preset = PRESET_KEYS.get(k)
         if preset is not None and preset in presets:
-            preset = None  # The ranch has it already: an ordinary name now.
+            why = (
+                "porque estaba repetido"
+                if key(presets[preset]) == k
+                else "porque es el mismo potrero predefinido"
+            )
+            line = (
+                f'Rancho {ranch_name}: el potrero "{old}" se unió al potrero'
+                f' "{presets[preset]}" {why}.'
+            )
+            placements.append(Placement(group.doc_id, preset, old, None, line))
+            continue
+        if preset in automatic:
+            preset = None  # The ranch's one picks its own cows: this is an ordinary name now.
         name = old if k not in taken else _with_suffix(old, taken)
         if name != old:
             line = (
@@ -100,6 +120,6 @@ def place(ranch_name: str, existing: list[Existing], legacy: list[Legacy]) -> li
             line = ""
         taken.add(key(name))
         if preset is not None:
-            presets.add(preset)
-        placements.append(Placement(group.doc_id, False, name, preset, line or None))
+            presets[preset] = name
+        placements.append(Placement(group.doc_id, None, name, preset, line or None))
     return placements

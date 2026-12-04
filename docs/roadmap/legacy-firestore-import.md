@@ -27,9 +27,9 @@ It lets the new app ship as an update under the same bundle id, without data los
 
 Per `docs/spikes/flutterflow-audit.md` §2 and §8. Read with a read-only credential. Normalise values stored as translated dropdown text (mixed English/Spanish, trailing spaces) into our enums. Report the ones that don't map. Cows and Bulls become Animal; diet, weight, group and removal records become events; the herd milk log by destination becomes MilkHerdLog; MilkPrices becomes a new ranch setting history. SINIIGA: keep the legacy value in a `legacy_siniiga` field when it doesn't match our format. Idempotent by Firestore doc id. A dry run prints counts and anomalies.
 
-SINIIGA: convert `484-00-…` to `MX-00-…` (domain-model §7.7). Values that don't parse, or that two active animals share, import as empty and are listed in the dry-run report, so the import never stops on them and the owner can fix them. `Ranches.siniigaNumbers` becomes `has_siniiga_numbers`, with missing as false, so nobody is asked again.
+SINIIGA: convert `484-00-…` to `MX-00-…` (domain-model §7.7). Values that don't parse import as empty and are listed in the dry-run report, so the import never stops on them and the owner can fix them. A number two active animals share stays with one of them (founder's decision below); the other imports without it. `Ranches.siniigaNumbers` becomes `has_siniiga_numbers`, with missing as false, so nobody is asked again.
 
-Roles: map each `workesList.rol` value, in English or Spanish, to a role in domain-model §7.8. A value that doesn't map imports as Nutriólogo, the role with the least access, and is listed in the report.
+Roles: map each `workesList.rol` value, in English or Spanish, to a role in domain-model §7.8. "Encargado"/Foreman imports as Administrador (founder, 2026-12-04). Any other value that doesn't map imports as Nutriólogo, the role with the least access, and is listed in the report.
 
 Report how many users without an active Pro own more than one ranch (see `plans-billing`).
 
@@ -38,14 +38,16 @@ The database refuses two potreros with the same name in a ranch (trimmed, ignori
 count), presets included. The import moves each ranch's own potreros, so these rules apply within
 one ranch at a time:
 
-1. **Duplicates in the old app** (two "Secas"): import both and rename the later one by creation
-   date to "Secas (2)", then "(3)" and so on, skipping any suffix already taken. Every cow stays in
-   its potrero.
+1. **Duplicates in the old app** (two "Lote 1"): import both and rename the later one by creation
+   date to "Lote 1 (2)", then "(3)" and so on, skipping any suffix already taken. Every cow stays in
+   its potrero. A duplicate preset name ("Secas" twice) merges instead (rule 3).
 2. **Old potrero called "General"** (any case): merge it into the new app's General. Its cows go to
    General, and no second potrero is created.
 3. **Old potrero named like a preset** ("Secas", "Alta producción", "Recién paridas", "Enfermas",
    any case): import it as that preset, so it gets the preset's behaviour and the farmer can't add
-   the preset a second time.
+   the preset a second time. If the ranch has that preset already (a second "Secas", or one made in
+   the new app), it merges into it like rule 2: its cows and moves go to that one potrero
+   (founder, 2026-12-04).
 4. **Re-running the import after go-live** (the rancher has created "Lote 5" in the new app and the
    old data also has "Lote 5"): the imported one becomes "Lote 5 (2)", as in rule 1. Re-runs stay
    idempotent by Firestore doc id, so a potrero imported before isn't renamed again.
@@ -93,12 +95,12 @@ past daily cow counts get filled.
   prices on one day in the same run, the later one wins.
 - **Users:** keyed by Firebase uid. A user already signed in to the new app is linked, not
   duplicated. A user with no email, or whose email belongs to another account, is skipped and
-  reported. `premium` is ignored: with `--revenuecat`, Pro comes from RevenueCat's live state
+  reported, except an empty old account whose email twin has the ranch (decision 8). `premium` is ignored: with `--revenuecat`, Pro comes from RevenueCat's live state
   (`services.revenuecat.import_pro_entitlement`). If RevenueCat doesn't answer for an owner, that
   owner is reported as not checked and the import goes on. Note that RevenueCat's v1 GET creates a
   customer record for an unknown id.
 - **Members:** only `workesList` entries become memberships. A non-owner listed as "Dueño"
-  imports as Admin and is reported. Foreman/Encargado doesn't map, so it imports as Nutriólogo.
+  imports as Admin and is reported. Foreman/Encargado imports as Admin (founder's decision).
 - **Animals:** an unmapped breed imports as OTRA, an unmapped crossbreed level as FB, an
   unmapped stage as AUTO. A duplicate internal ID gets " (2)". A missing birthday uses the
   creation date. "Data error at log" leftovers are skipped. An unmapped removal reason imports as
@@ -107,9 +109,42 @@ past daily cow counts get filled.
   (litres, kilos, price, herd size) is skipped and reported; it doesn't stop the run. `LastCalving` becomes a CALVING event and
   `LactatingCycle` the declared lactations, so the repro engine projects the lactation. Grandparent
   refs, `DIM_Cow`, `Healthy` and height are dropped. Photos keep their old URL (no storage copy).
-- **Potreros, rule 3:** a preset-named potrero becomes the preset only if the ranch doesn't have
-  that preset yet. Otherwise it is an ordinary name under rules 1 and 4. Only "General" merges.
-  The preset keeps the farmer's name ("Secas"), so a second "Secas" becomes "Secas (2)".
+- **Potreros, rule 3:** a preset-named potrero becomes the preset if the ranch doesn't have that
+  preset yet, and keeps the farmer's name ("Secas"). Otherwise it merges into the ranch's preset.
+### Founder's decisions on the first dry run (2026-12-04)
+
+The first real dry run (2026-12-03) found these cases. The report counts each under "Decided by
+the founder", not as an anomaly.
+
+1. **Ranches whose owner deleted their account** (the owner's `Users` document is gone): skipped
+   with everything under them (potreros, animals and their records, milk, prices, tasks). Nobody
+   could see them in the new app. "Deleted" means not in the export's Users and not signed in to
+   the new app. A ranch whose owner exists but wasn't imported (no email, or an email already
+   taken), or one that still has imported members, is still an anomaly for support.
+2. **A SINIIGA two active animals share** (the same number written as `14…` and `484-00-14…`):
+   the animal with more history keeps it: events (moves, a last calving), weights, milk logs and
+   diet changes. On a tie, the one registered first, then the lower document id. The other
+   imports without it (the number stays in `legacy_siniiga`) and is listed under "SINIIGA para
+   corregir en la app", naming the animal that kept it, for the rancher to fix. A number an
+   active animal in the new app holds already stays with that animal.
+3. **A duplicate preset potrero** (two "Secas", made in the same minute by the old app): merged
+   into one potrero, not "Secas (2)" (rule 3). Moves into either go to the merged one, and a
+   description fills the merged one's if it has none. A preset that picks its own cows (AUTO)
+   takes none in: the old one is then an ordinary name, "Secas (2)".
+4. **`workesList.rol` "Encargado"**: imports as Administrador.
+5. **`AgeClass_Bull` "Novillo/Ternero (9-24 meses)"**: imports as NOVILLO.
+6. **A move into a potrero that no longer exists** (no potrero of that name in the ranch): the
+   move is skipped. The cow's current potrero is still imported, and her next move has no "from".
+   A move whose potrero can't be told apart (two potreros had the name), wasn't imported, or that
+   was made in another ranch stays an anomaly.
+7. **An unreadable `Ranches.location`**: the ranch imports with no location; the owner can set it.
+8. **Two old accounts with one email** (the same person): the one that owns or works a ranch is
+   imported, whatever its order, and the empty one is left out. So the ranch is kept and the
+   login the person uses keeps working; signing in with the empty account's login gets
+   "email in use". The old emails were never verified, so when more than one of the accounts has
+   a ranch nothing merges: the later one stays an anomaly for support. An email already on an
+   account made in the new app is still skipped and reported.
+
 - **Left behind:** `Cows_In_Production_change` and the unused collections are counted, not
   imported. Alerts and tasks for imported animals come from the next daily job.
 
