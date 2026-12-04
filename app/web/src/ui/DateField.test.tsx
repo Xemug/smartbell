@@ -158,6 +158,80 @@ describe('DateField', () => {
   });
 });
 
+describe('Calendar header and size', () => {
+  const open = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir calendario' }));
+    return screen.findByRole('grid');
+  };
+  const weekRows = (grid: HTMLElement) => within(grid).getAllByRole('gridcell').length / 7;
+
+  it('draws six week rows whatever the month', async () => {
+    // February 2027 starts on a Monday and fills four weeks; January 2027 needs five.
+    render(<Controlled initial="2027-02-10" />);
+    expect(weekRows(await open())).toBe(6);
+    await userEvent.click(screen.getByRole('button', { name: /anterior/i }));
+    const grid = screen.getByRole('grid');
+    expect(grid).toHaveAccessibleName(/enero/i);
+    expect(weekRows(grid)).toBe(6);
+  });
+
+  it('jumps years back with the year selector and picks a day there', async () => {
+    const onChange = vi.fn();
+    render(<Controlled initial="2026-10-10" onChange={onChange} maxDate="today" />);
+    await open();
+    const year = screen.getByRole('combobox', { name: 'Elegir el año' });
+    expect(year).toHaveValue('2026');
+    // Newest first, nothing past the limit, and thirty years back with no lower limit.
+    const years = within(year)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(years[0]).toBe('2026');
+    expect(years.at(-1)).toBe('1996');
+    await userEvent.selectOptions(year, '2019');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Elegir el mes' }), '2');
+    const grid = screen.getByRole('grid');
+    expect(grid).toHaveAccessibleName(/marzo 2019/i);
+    await userEvent.click(within(grid).getByRole('button', { name: /14 de marzo de 2019/ }));
+    expect(onChange).toHaveBeenLastCalledWith('2019-03-14');
+  });
+
+  it('keeps months past the limit out of the month selector', async () => {
+    render(<Controlled initial="2026-10-10" maxDate="today" />);
+    await open();
+    const month = screen.getByRole('combobox', { name: 'Elegir el mes' });
+    expect(within(month).getByRole('option', { name: /octubre/i })).toBeEnabled();
+    expect(within(month).getByRole('option', { name: /noviembre/i })).toBeDisabled();
+  });
+
+  it('starts the year list at the lower limit when one is set', async () => {
+    render(<DateField label="Fecha" value="2025-06-01" minDate="2024-03-05" maxDate="today" />);
+    await open();
+    const years = within(screen.getByRole('combobox', { name: 'Elegir el año' }))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(years).toEqual(['2026', '2025', '2024']);
+  });
+  it('reaches a typed date older than the default year range', async () => {
+    render(<Controlled initial="1990-06-15" maxDate="today" />);
+    const grid = await open();
+    expect(grid).toHaveAccessibleName(/junio 1990/i);
+    const years = within(screen.getByRole('combobox', { name: 'Elegir el año' }))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(years.at(-1)).toBe('1990');
+  });
+
+  it('never inverts the range when only an old upper limit is set', async () => {
+    render(<DateField label="Fecha" value="1979-05-01" maxDate="1980-01-01" />);
+    await open();
+    const years = within(screen.getByRole('combobox', { name: 'Elegir el año' }))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(years[0]).toBe('1980');
+    expect(years).toContain('1979');
+  });
+});
+
 describe('DateRangeField', () => {
   function Range({
     onChange,
