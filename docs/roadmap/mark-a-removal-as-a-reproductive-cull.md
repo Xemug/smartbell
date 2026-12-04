@@ -24,10 +24,12 @@ The Básico report's "Desechadas por problemas reproductivos" KPI has no data. T
 
 ## Approach
 
-1. When the chosen reason is VENTA_RASTRO or MUERTE, show one more question below the reasons: "¿Fue por problemas reproductivos?" with Sí / No. Hide it for VENTA_OTRO_RANCHO and ERROR_REGISTRO, and clear the answer when the reason changes.
-2. ⚙ Proposed: the answer is optional, so a Baja is never blocked; unanswered sends no `repro_cull`. Making it required is the founder's call (see Acceptance).
-3. Send `repro_cull: true | false` in the removal body. In the bulk dialog the one answer applies to every selected animal (one question, not one per cow).
-4. Server: add a model validator so `repro_cull` is refused (422) unless the reason is VENTA_RASTRO or MUERTE. This was the review nit left open on PR #57.
+Decided by the founder (2026-12-03): always ask, three answers, required in the screen only.
+
+1. When the chosen reason is VENTA_RASTRO or MUERTE, show "¿Fue por problemas reproductivos?" below the reasons, with three answers: **Sí · No · No sé**. Hide it for VENTA_OTRO_RANCHO and ERROR_REGISTRO, and clear the answer when the reason changes.
+2. **Required in the screen:** Confirmar stays disabled until one of the three is picked. "No sé" always counts, so nobody is ever stuck.
+3. Body: Sí sends `repro_cull: true`, No sends `false`, No sé sends nothing (the KPI reads it as no answer, same as a cull never asked). In the bulk dialog the one answer applies to every selected animal; "No sé" is the honest pick for a mixed batch.
+4. **Never required on the server.** Calf registration (dam marked MUERTA_DESECHO / VENDIDA_RASTRO, retired by `services/animals.py` with no dialog) and the legacy Firestore import write removals with no one to ask; a server rule would make them fail. The server only adds a model validator that refuses `repro_cull` unless the reason is VENTA_RASTRO or MUERTE (422). That was the review nit left open on PR #57.
 5. Out of scope: listing *which* reproductive problem (infertility, repeat breeder, abortion…). That would need an enum; open a card if the founder wants it.
 
 ## Effort
@@ -37,11 +39,13 @@ S. One conditional field in two existing dialogs, copy, one server validator and
 ## Acceptance
 
 - [ ] Choosing Venta a rastro or Muerte in the single and bulk Baja shows the reproductive-problems question; the other reasons don't.
-- [ ] Answering Sí stores `repro_cull: true` on the REMOVAL event; No stores `false`; skipping it stores nothing.
+- [ ] Confirmar is disabled until Sí, No or No sé is picked (single and bulk).
+- [ ] Sí stores `repro_cull: true` on the REMOVAL event; No stores `false`; No sé stores nothing.
+- [ ] A calf registered with dam status MUERTA_DESECHO or VENDIDA_RASTRO still saves, and the legacy import still imports removals (no server requirement).
 - [ ] `POST /animals/{id}/removal` with `repro_cull` and reason VENTA_OTRO_RANCHO or ERROR_REGISTRO answers 422.
 - [ ] After a Sí cull, `GET /api/reports/basic` for that period shows `culled_repro` = 1 instead of "sin_datos".
 - [ ] Web and API tests cover the above, and CI is green.
-- [ ] Founder confirms the question copy and whether the answer should be required. (human)
+- [ ] Founder checks the question copy and the three answers in the Baja on a phone. (human)
 
 ## Verify
 
