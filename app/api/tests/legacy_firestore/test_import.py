@@ -1026,6 +1026,10 @@ async def test_a_second_old_account_with_the_same_email_brings_its_ranch_to_the_
         doc("Users", "uid-owner-2", email=" dueno@example.com", userName="Ana"),
         doc("Ranches", "r-second", ranch_name="Segundo", user_id=ref("Users/uid-owner-2")),
         doc("Users", "uid-clash", email="Nuevo@example.com"),
+        # The vet owns one ranch under each of their two old accounts: one owner of two ranches.
+        doc("Ranches", "r-vet-1", ranch_name="Vet uno", user_id=ref("Users/uid-vet")),
+        doc("Users", "uid-vet-2", email="VET@example.com"),
+        doc("Ranches", "r-vet-2", ranch_name="Vet dos", user_id=ref("Users/uid-vet-2")),
     ]
     report = await run_import(
         session, Export(write_export(tmp_path, docs)), dry_run=False, today=TODAY
@@ -1035,7 +1039,8 @@ async def test_a_second_old_account_with_the_same_email_brings_its_ranch_to_the_
     ranch = await session.scalar(select(Ranch).where(Ranch.name == "Segundo"))
     assert ranch is not None and ranch.owner_user_id == owner
     assert await count(session, User) == 4  # owner, vet, boss, and the new app's own
-    assert report.decisions[SAME_EMAIL] == 1
+    assert report.decisions[SAME_EMAIL] == 2
+    assert report.multi_ranch_owners == 2  # the owner and the vet
     assert (
         f"Users {anon('uid-clash')}: the email is already on an account made in the new app;"
         " not imported." in report.anomalies
@@ -1044,4 +1049,4 @@ async def test_a_second_old_account_with_the_same_email_brings_its_ranch_to_the_
     again = await run_import(
         session, Export(write_export(tmp_path / "again", docs)), dry_run=False, today=TODAY
     )
-    assert again.tally("Ranches").created == 0 and again.tally("Users").already == 4
+    assert again.tally("Ranches").created == 0 and again.tally("Users").already == 5

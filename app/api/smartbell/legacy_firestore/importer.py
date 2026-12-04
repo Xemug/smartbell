@@ -1267,16 +1267,21 @@ class Importer:
         With a RevenueCat reader, also sets Pro on every imported owner's ranches from
         RevenueCat's live state, never from the legacy `premium` field.
         """
-        owned: Counter[str] = Counter()
-        for doc in self.export["Ranches"]:
-            uid = ref_id(doc.data.get("user_id"))
-            if doc.id in self.ranches and uid:
-                owned[uid] += 1
+        # By account, not by old uid: two old accounts with one email are one owner now.
+        owned: Counter[uuid.UUID] = Counter(
+            ranch.owner_user_id
+            for ranch in await self.session.scalars(
+                select(Ranch).where(Ranch.id.in_(list(self.ranches.values())))
+            )
+        )
         self.report.multi_ranch_owners = sum(1 for count in owned.values() if count > 1)
         if self.fetch_subscriber is None:
             return
         free_multi = 0
-        for uid, count in owned.items():
+        for owner_id, count in owned.items():
+            uid = (await self.session.get_one(User, owner_id)).firebase_uid
+            if uid is None:
+                continue
             try:
                 pro = await revenuecat.import_pro_entitlement(
                     self.session, uid, self.fetch_subscriber
