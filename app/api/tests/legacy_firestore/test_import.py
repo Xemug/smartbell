@@ -26,9 +26,9 @@ from smartbell.enums import (
 )
 from smartbell.legacy_firestore.__main__ import _target_allowed
 from smartbell.legacy_firestore.export import Export, file_name
-from smartbell.legacy_firestore.importer import run_import
+from smartbell.legacy_firestore.importer import MOVE_TO_GONE_POTRERO, OWNER_DELETED, run_import
 from smartbell.legacy_firestore.reader import read
-from smartbell.legacy_firestore.report import anon
+from smartbell.legacy_firestore.report import Report, anon
 from smartbell.models import (
     Animal,
     Event,
@@ -114,10 +114,16 @@ def legacy_docs() -> list[dict[str, Any]]:
             workesList=[
                 {"user": ref("Users/uid-owner"), "rol": "Dueño"},
                 {"user": ref("Users/uid-vet"), "rol": "Veterinary "},
-                {"user": ref("Users/uid-boss"), "rol": "Foreman"},
+                {"user": ref("Users/uid-boss"), "rol": "Encargado "},
             ],
         ),
-        doc("Ranches", "r2", ranch_name="El Alto", user_id=ref("Users/uid-owner")),
+        doc(
+            "Ranches",
+            "r2",
+            ranch_name="El Alto",
+            user_id=ref("Users/uid-owner"),
+            location="somewhere near the river",
+        ),
         doc("Groups", "g-secas-1", "2025-01-01", name="Secas", ranch_id=ref(R1)),
         doc("Groups", "g-secas-2", "2025-02-01", name="secas ", ranch_id=ref(R1)),
         doc("Groups", "g-general", "2025-01-05", name="general", ranch_id=ref(R1)),
@@ -302,6 +308,16 @@ def export(tmp_path: Path) -> Export:
     return Export(write_export(tmp_path / "export", legacy_docs()))
 
 
+def skipped_moves(report: Report) -> set[str]:
+    """The moves the report lists as anomalies, by document id."""
+    prefix = "Group_cow_changes "
+    return {
+        line.removeprefix(prefix).split(":")[0]
+        for line in report.anomalies
+        if line.startswith(prefix)
+    }
+
+
 async def count(session: AsyncSession, model: Any) -> int:
     return await session.scalar(select(func.count()).select_from(model)) or 0
 
@@ -318,9 +334,11 @@ async def test_dry_run_prints_counts_and_unmapped_values_and_saves_nothing(
     assert report.tally("Cows").created == 6  # c4 was a data error, c8 has no ranch
     assert report.tally("Users").skipped == 1  # no email
     assert "Cows.Breed: 'Cebú' x1" in text
-    assert "workesList.rol: 'Foreman' x1" in text
+    assert "workesList.rol" not in text  # "Encargado" is Admin now
+    assert "Ranches.location" not in text
+    assert "Ranches with an unreadable location: imported with no location: 1" in text
     assert "Cows_In_Production_change" in text
-    assert 'el potrero "secas" se importó como "secas (2)"' in text
+    assert 'el potrero "secas" se unió al potrero "Secas" porque estaba repetido' in text
     assert 'el potrero "general" se unió al potrero General' in text
     assert "Owners of more than one ranch: 1" in text
     # Rule 4: counts and anonymous tags only.
@@ -341,6 +359,7 @@ async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> No
     assert (ranch.latitude, ranch.longitude, ranch.has_siniiga_numbers) == (19.43, -99.13, True)
     other = await session.scalar(select(Ranch).where(Ranch.name == "El Alto"))
     assert other is not None and other.has_siniiga_numbers is False  # missing is false
+    assert (other.latitude, other.longitude) == (None, None)  # unreadable: no location
     settings = await session.get_one(RanchSettings, ranch.id)
     assert settings.target_cow_count == 40
 
@@ -350,12 +369,12 @@ async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> No
     }
     vet = await session.scalar(select(User.id).where(User.firebase_uid == "uid-vet"))
     boss = await session.scalar(select(User.id).where(User.firebase_uid == "uid-boss"))
-    assert roles == {owner.id: Role.DUENO, vet: Role.MEDICO, boss: Role.NUTRIOLOGO}
+    assert roles == {owner.id: Role.DUENO, vet: Role.MEDICO, boss: Role.ADMINISTRADOR}
 
     groups = {
         g.name: g for g in await session.scalars(select(Group).where(Group.ranch_id == ranch.id))
     }
-    assert set(groups) == {"General", "Secas", "secas (2)", "Lote 1"}
+    assert set(groups) == {"General", "Secas", "Lote 1"}  # the two "Secas" are one
     assert groups["Secas"].preset is GroupPreset.SECAS_RETO
     assert groups["General"].preset is GroupPreset.GENERAL
 
@@ -368,7 +387,7 @@ async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> No
     assert (cow.sex, cow.kind, cow.breed) == (Sex.HEMBRA, AnimalKind.VACA, Breed.HOLSTEIN)
     assert (cow.crossbreed_level, cow.contributing_breed) == (CrossbreedLevel.F4, Breed.JERSEY)
     assert cow.siniiga == "MX-00-14-1234-5678" and cow.legacy_siniiga is None
-    assert cow.group_id == groups["secas (2)"].id
+    assert cow.group_id == groups["Secas"].id  # she was in the second "secas"
     assert cow.lactation_number == 2 and cow.last_calving_date == dt.date(2026, 9, 1)
     assert cow.weight_birth_kg == 38
     heifer = animals["102"]
@@ -377,9 +396,9 @@ async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> No
     assert (heifer.dam_id, heifer.sire_id) == (cow.id, animals["T1"].id)
     dead = animals["103"]
     assert (dead.status, dead.removed_reason) == (AnimalStatus.REMOVED, RemovalReason.MUERTE)
-    # Two active animals shared a number: both import without it.
-    assert animals["101 (2)"].siniiga is None and animals["106"].siniiga is None
-    assert animals["106"].legacy_siniiga == "1599999999"
+    # Two active animals shared a number, with no history and no dates: the first by id keeps it.
+    assert animals["101 (2)"].siniiga == "MX-00-15-9999-9999"
+    assert (animals["106"].siniiga, animals["106"].legacy_siniiga) == (None, "1599999999")
     assert animals["T1"].sex is Sex.MACHO and animals["T1"].kind is AnimalKind.TORO
     # A removal with no DeleteAt keeps the live app's last date, not the import's.
     old_removal = await session.scalar(
@@ -477,7 +496,7 @@ async def test_rerun_after_go_live_numbers_a_clashing_potrero_and_keeps_new_app_
     )
 
     names = set(await session.scalars(select(Group.name).where(Group.ranch_id == ranch.id)))
-    assert {"Lote 5", "Lote 5 (2)", "secas (2)"} <= names
+    assert {"Lote 5", "Lote 5 (2)", "Secas"} <= names
     assert report.potreros == [
         'Rancho La Joya: el potrero "Lote 5" se importó como "Lote 5 (2)" porque ya había uno'
         " con ese nombre."
@@ -638,9 +657,9 @@ async def test_a_rerun_records_no_new_move_and_starts_from_the_last_imported_pot
             .order_by(Event.occurred_on)
         )
     )
-    secas_2 = await session.scalar(select(Group.id).where(Group.name == "secas (2)"))
+    secas = await session.scalar(select(Group.id).where(Group.name == "Secas"))
     assert len(moves) == 3
-    assert moves[-1].payload["from_group_id"] == str(secas_2)
+    assert moves[-1].payload["from_group_id"] == str(secas)
 
 
 async def test_moves_find_their_potrero_by_old_name_as_the_live_app_stored_them(
@@ -659,10 +678,13 @@ async def test_moves_find_their_potrero_by_old_name_as_the_live_app_stored_them(
 
     docs = [
         *legacy_docs(),
+        doc("Groups", "g-lote2-a", "2025-01-07", name="Lote 2", ranch_id=ref(R1)),
+        doc("Groups", "g-lote2-b", "2025-01-08", name="lote 2", ranch_id=ref(R1)),
         move("by-name", " lote 1", "2026-11-10"),
         move("general", "General", "2026-11-11"),
-        move("two-share-it", "Secas", "2026-11-12"),  # "Secas" and "secas ": can't tell which
-        move("deleted", "Ordeña", "2026-11-13"),
+        move("merged", "secas", "2026-11-12"),  # "Secas" and "secas " are one potrero now
+        move("two-share-it", "Lote 2", "2026-11-13"),  # "Lote 2" and "Lote 2 (2)": which?
+        move("deleted", "Ordeña", "2026-11-14"),  # No potrero by that name any more
     ]
     report = await run_import(
         session, Export(write_export(tmp_path, docs)), dry_run=False, today=TODAY
@@ -679,13 +701,13 @@ async def test_moves_find_their_potrero_by_old_name_as_the_live_app_stored_them(
     )
     lote = await session.scalar(select(Group.id).where(Group.name == "Lote 1"))
     general = await session.scalar(select(Group.id).where(Group.preset == GroupPreset.GENERAL))
-    assert [m.payload["to_group_id"] for m in moves[-2:]] == [str(lote), str(general)]
-    unknown = {
-        line.split()[1].rstrip(":")
-        for line in report.anomalies
-        if "potrero or date unknown" in line
-    }
-    assert unknown == {"two-share-it", "deleted"}
+    secas = await session.scalar(select(Group.id).where(Group.name == "Secas"))
+    assert [m.payload["to_group_id"] for m in moves[-3:]] == [str(lote), str(general), str(secas)]
+    assert skipped_moves(report) == {"two-share-it"}
+    # The founder's decision: a move into a potrero that no longer exists is skipped, not an
+    # anomaly, and the cow keeps the potrero she is in.
+    assert report.decisions[MOVE_TO_GONE_POTRERO] == 1
+    assert cow.group_id == secas
 
 
 async def test_a_move_is_not_placed_in_a_namesake_or_another_ranchs_potrero(
@@ -722,12 +744,7 @@ async def test_a_move_is_not_placed_in_a_namesake_or_another_ranchs_potrero(
         session, Export(write_export(tmp_path / "b", later)), dry_run=False, today=TODAY
     )
 
-    unknown = {
-        line.split()[1].rstrip(":")
-        for line in report.anomalies
-        if "potrero or date unknown" in line
-    }
-    assert unknown == {"old-lote", "other-ranch"}
+    assert skipped_moves(report) == {"old-lote", "other-ranch"}
 
 
 def test_the_reader_stops_on_a_create_time_it_cannot_read(tmp_path: Path) -> None:
@@ -789,3 +806,130 @@ def test_the_command_runs_only_on_local_or_named_staging_databases(
 ) -> None:
     refusal = _target_allowed(url, env, remote_host=remote, production_ok=approved)
     assert (refusal is None) is allowed
+
+
+async def test_a_ranch_whose_owner_deleted_their_account_stays_behind_with_all_of_it(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    gone = "Ranches/r-gone"
+    docs = [
+        *legacy_docs(),
+        # The owner's Users document is gone: they deleted their account in the old app.
+        doc("Ranches", "r-gone", ranch_name="Abandonado", user_id=ref("Users/uid-deleted")),
+        doc("Groups", "g-gone", name="Lote 9", ranch_id=ref(gone)),
+        doc(
+            "Cows", "c-gone", Cow_Internall_ID="900", Birthday=ts("2020-01-01"), ranch_id=ref(gone)
+        ),
+        doc("CowWeightHeight", "w-gone", cow_id=ref("Cows/c-gone"), weight=500),
+        doc("Tasks", "t-gone", ranch_id=ref(gone), task_name="Vacunar"),
+        herd_log("r-gone", "p-gone", milk=100, dateTime=ts("2026-11-01")),
+        # This owner exists but wasn't imported (no email): still an anomaly, not the decision.
+        doc("Ranches", "r-nomail", ranch_name="Sin correo", user_id=ref("Users/uid-nomail")),
+    ]
+    report = await run_import(
+        session, Export(write_export(tmp_path, docs)), dry_run=False, today=TODAY
+    )
+
+    assert await session.scalar(select(Ranch).where(Ranch.name == "Abandonado")) is None
+    assert await session.scalar(select(Animal).where(Animal.control_id == "900")) is None
+    assert report.decisions == {
+        "Ranches whose owner deleted their account: skipped": 1,
+        f"Groups {OWNER_DELETED}": 1,
+        f"Cows {OWNER_DELETED}": 1,
+        f"CowWeightHeight {OWNER_DELETED}": 1,
+        f"Tasks {OWNER_DELETED}": 1,
+        f"Ranches/productionPerDays {OWNER_DELETED}": 1,
+        "Ranches with an unreadable location: imported with no location": 1,
+    }
+    assert not [line for line in report.anomalies if "gone" in line]
+    assert "Ranches r-nomail: its owner wasn't imported; skipped." in report.anomalies
+    assert report.tally("Ranches").skipped == 2
+
+
+def siniiga_pair(**second: Any) -> list[dict[str, Any]]:
+    """The fixture herd with two more active cows sharing a SINIIGA, written two ways."""
+    return [
+        *legacy_docs(),
+        doc(
+            "Cows",
+            "s1",
+            Cow_Internall_ID="201",
+            Birthday=ts("2021-01-01"),
+            SINIIGA="1423456789",
+            ranch_id=ref(R1),
+            created_time=ts("2023-01-01"),
+        ),
+        doc(
+            "Cows",
+            "s2",
+            Cow_Internall_ID="202",
+            Birthday=ts("2021-01-01"),
+            SINIIGA="484-00-14-2345-6789",
+            ranch_id=ref(R1),
+            **second,
+        ),
+    ]
+
+
+async def siniigas(session: AsyncSession) -> dict[str, tuple[str | None, str | None]]:
+    rows = await session.scalars(select(Animal).where(Animal.control_id.in_(["201", "202"])))
+    return {a.control_id: (a.siniiga, a.legacy_siniiga) for a in rows}
+
+
+async def test_a_shared_siniiga_stays_with_the_animal_with_more_history(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    # 202 was registered later, but has a weight, a milk log and a diet change.
+    docs = [
+        *siniiga_pair(created_time=ts("2024-01-01")),
+        doc(
+            "CowWeightHeight", "w-s2", cow_id=ref("Cows/s2"), weight=480, dateTime=ts("2026-10-01")
+        ),
+        doc(
+            "cowProductionPerDay",
+            "cp-s2",
+            cow_id=ref("Cows/s2"),
+            milk=18,
+            dateTime=ts("2026-11-01"),
+        ),
+        doc(
+            "CowsDietChanges",
+            "d-s2",
+            cow_id=ref("Cows/s2"),
+            feed_type="Pasto",
+            feed_change_date=ts("2026-10-02"),
+        ),
+    ]
+    report = await run_import(
+        session, Export(write_export(tmp_path, docs)), dry_run=False, today=TODAY
+    )
+
+    assert await siniigas(session) == {
+        "201": (None, "1423456789"),
+        "202": ("MX-00-14-2345-6789", None),
+    }
+    assert report.siniiga_to_fix == [
+        # The fixture's own pair: nothing tells them apart but the document id.
+        "Rancho La Joya: el animal 106 (Cows c6) se importó sin su SINIIGA porque lo conserva el"
+        " animal 101 (2) (Cows c5).",
+        "Rancho La Joya: el animal 201 (Cows s1) se importó sin su SINIIGA porque lo conserva el"
+        " animal 202 (Cows s2), que tiene más historial.",
+    ]
+    assert "SINIIGA para corregir en la app (2):" in report.render()
+
+
+async def test_with_equal_history_the_shared_siniiga_stays_with_the_first_registered(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    docs = siniiga_pair(created_time=ts("2022-06-01"))  # 202 was registered first
+    report = await run_import(
+        session, Export(write_export(tmp_path, docs)), dry_run=False, today=TODAY
+    )
+
+    assert await siniigas(session) == {
+        "201": (None, "1423456789"),
+        "202": ("MX-00-14-2345-6789", None),
+    }
+    assert report.siniiga_to_fix[-1].endswith(
+        "lo conserva el animal 202 (Cows s2), que se registró antes."
+    )

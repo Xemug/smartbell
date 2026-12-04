@@ -27,6 +27,7 @@ from smartbell.enums import (
     DevelopmentStage,
     DietChangeReason,
     EventType,
+    GroupPreset,
     GroupSelection,
     GroupType,
     MilkDestination,
@@ -89,6 +90,22 @@ COW_MILK_DESTINATIONS = {
 # The removal reason for one that doesn't map: a sale to another ranch keeps the SINIIGA free
 # for the buyer, where death or slaughter would retire it for good (§7.7).
 UNMAPPED_REMOVAL = RemovalReason.VENTA_OTRO_RANCHO
+# The founder's decisions (2026-12-04), as the report counts them.
+OWNER_DELETED = "under a ranch whose owner deleted their account: skipped"
+NO_LOCATION = "Ranches with an unreadable location: imported with no location"
+MOVE_TO_GONE_POTRERO = (
+    "Group_cow_changes into a potrero that no longer exists: skipped (the cow's current potrero"
+    " is imported)"
+)
+# What counts as an animal's history when two share a SINIIGA: the one with more keeps it.
+HISTORY = (
+    ("CowWeightHeight", "Cows", "cow_id"),
+    ("BullWeightHeight", "Bulls", "bull_id"),
+    ("CowsDietChanges", "Cows", "cow_id"),
+    ("BullDietChanges", "Bulls", "bull_id"),
+    ("cowProductionPerDay", "Cows", "cow_id"),
+    ("Group_cow_changes", "Cows", "cow_id"),
+)
 # The map's target for a document seen but with no row of its own: a price another price of the
 # same day replaced, or a move into the potrero the cow was already in.
 SUPERSEDED = uuid.UUID(int=0)
@@ -148,6 +165,13 @@ class Importer:
         self.groups: dict[str, uuid.UUID] = {}
         # (ranch, the old potrero name as `key` reads it) -> potrero; None when two share it.
         self.group_names: dict[tuple[uuid.UUID, str], uuid.UUID | None] = {}
+        self.name_ids: dict[tuple[uuid.UUID, str], set[uuid.UUID]] = defaultdict(set)
+        # Ranches skipped because their owner deleted their account, and the animals in them.
+        self.dropped_ranches: set[str] = set()
+        self.dropped_animals: set[tuple[str, str]] = set()
+        # Shared SINIIGAs: each holder's (minus its history, registered), and who lost the number.
+        self.siniiga_rank: dict[tuple[str, str], tuple[int, dt.datetime]] = {}
+        self.siniiga_losers: list[tuple[Animal, str, str, tuple[str, str] | None]] = []
         self.animals: dict[tuple[str, str], tuple[uuid.UUID, uuid.UUID]] = {}  # -> (id, ranch)
         self.births: dict[uuid.UUID, dt.date] = {}
         self.touched: set[uuid.UUID] = set()  # ranches whose animals need re-projecting
@@ -208,6 +232,14 @@ class Importer:
         self.report.tally(collection).skipped += 1
         if why:
             self.report.anomaly(why)
+
+    def _dropped(self, collection: str, ranch_ref: Any) -> bool:
+        """Skips a document of a ranch whose owner deleted their account (founder's decision)."""
+        if ref_id(ranch_ref) not in self.dropped_ranches:
+            return False
+        self.report.tally(collection).skipped += 1
+        self.report.decided(f"{collection} {OWNER_DELETED}")
+        return True
 
     # --- Run --------------------------------------------------------------------------------
 
@@ -283,6 +315,7 @@ class Importer:
         await self.session.flush()
 
     async def _ranches(self) -> None:
+        uids = {doc.id for doc in self.export["Users"]}
         for doc in self._docs("Ranches"):
             name = (clean(doc.data.get("ranch_name")) or FIRST_RANCH_NAME)[:120]
             if (target := self._seen("Ranches", doc.id)) is not None:
@@ -291,13 +324,20 @@ class Importer:
                 continue
             if ("Ranches", doc.id) in self.map:
                 continue
-            owner = self.users.get(ref_id(doc.data.get("user_id")) or "")
+            owner_uid = ref_id(doc.data.get("user_id"))
+            owner = self.users.get(owner_uid or "")
+            if owner is None and owner_uid and owner_uid not in uids:
+                # The founder's decision: nobody could see it, so it stays behind with all of it.
+                self.dropped_ranches.add(doc.id)
+                self.report.tally("Ranches").skipped += 1
+                self.report.decided("Ranches whose owner deleted their account: skipped")
+                continue
             if owner is None:
                 self._skip("Ranches", f"Ranches {doc.id}: its owner wasn't imported; skipped.")
                 continue
             location = parse_location(doc.data.get("location"))
             if location is None and clean(doc.data.get("location")):
-                self.report.not_mapped("Ranches.location", "(unreadable)")
+                self.report.decided(NO_LOCATION)
             ranch = Ranch(
                 id=uuid.uuid4(),
                 name=name,
@@ -393,11 +433,15 @@ class Importer:
                     self._name_group(ranch_id, doc.data.get("name"), None)
                 continue
             if ranch_id is None:
-                self._skip("Groups", f"Groups {doc.id}: its ranch wasn't imported.")
+                if not self._dropped("Groups", doc.data.get("ranch_id")):
+                    self._skip("Groups", f"Groups {doc.id}: its ranch wasn't imported.")
                 continue
             by_ranch[ranch_id].append(doc)
         for ranch_id, docs in by_ranch.items():
-            existing = await self.session.scalars(select(Group).where(Group.ranch_id == ranch_id))
+            existing = list(
+                await self.session.scalars(select(Group).where(Group.ranch_id == ranch_id))
+            )
+            by_preset = {group.preset: group.id for group in existing if group.preset is not None}
             legacy = [
                 potreros.Legacy(
                     doc.id,
@@ -414,8 +458,10 @@ class Importer:
                 legacy,
             )
             for placement in placements:
-                if placement.merge_into_general:
-                    group = await group_service.ensure_general(self.session, ranch_id)
+                if placement.merge_into is GroupPreset.GENERAL:
+                    group_id = (await group_service.ensure_general(self.session, ranch_id)).id
+                elif placement.merge_into is not None:  # A preset the ranch has: one potrero.
+                    group_id = by_preset[placement.merge_into]
                 else:
                     description = descriptions[placement.doc_id]
                     group = Group(
@@ -429,11 +475,14 @@ class Importer:
                     )
                     self.session.add(group)
                     await self.session.flush()
+                    group_id = group.id
+                    if placement.preset is not None:
+                        by_preset[placement.preset] = group_id
                 if placement.line:
                     self.report.potreros.append(placement.line)
-                self.groups[placement.doc_id] = group.id
-                self._name_group(ranch_id, old_names[placement.doc_id], group.id)
-                self._remember("Groups", placement.doc_id, group.id)
+                self.groups[placement.doc_id] = group_id
+                self._name_group(ranch_id, old_names[placement.doc_id], group_id)
+                self._remember("Groups", placement.doc_id, group_id)
 
     def _name_group(self, ranch_id: uuid.UUID, name: Any, group_id: uuid.UUID | None) -> None:
         """Remembers a potrero by its old name: the live app's moves name it, they don't link it.
@@ -444,6 +493,8 @@ class Importer:
         if not isinstance(name, str) or (cleaned := clean(name)) is None:
             return
         name_key = (ranch_id, key(cleaned))
+        if group_id is not None:
+            self.name_ids[name_key].add(group_id)
         if group_id is None or (
             name_key in self.group_names and self.group_names[name_key] != group_id
         ):
@@ -451,28 +502,36 @@ class Importer:
         else:
             self.group_names[name_key] = group_id
 
-    async def _move_target(self, doc: Doc, ranch_id: uuid.UUID) -> uuid.UUID | None:
+    async def _move_target(
+        self, doc: Doc, ranch_id: uuid.UUID
+    ) -> tuple[uuid.UUID | None, str | None]:
         """Where a move went: by reference if it has one, else by name in the cow's ranch.
 
-        A name is the potrero's name today: one renamed in the old app since can't be traced.
+        Returns the potrero, or None with why it can't be placed. None with no reason is a potrero
+        that no longer exists: the founder decided to skip those moves. A name is the potrero's
+        name today: one renamed in the old app since can't be traced.
         """
         if doc.data.get("groups_id") is not None:
-            return self.groups.get(ref_id(doc.data.get("groups_id")) or "")
+            return self.groups.get(ref_id(doc.data.get("groups_id")) or ""), None
         if doc.data.get("ranch_id") is not None and ranch_id != self.ranches.get(
             ref_id(doc.data.get("ranch_id")) or ""
         ):
-            return None  # Made in a ranch the cow has since left: its potreros aren't hers now.
+            # Made in a ranch the cow has since left: its potreros aren't hers now.
+            return None, "made in another ranch"
         name = doc.data.get("group_name")
         if not isinstance(name, str) or (cleaned := clean(name)) is None:
-            return None
+            return None, "no potrero named"
         name_key = (ranch_id, key(cleaned))
         if name_key in self.group_names:
-            return self.group_names[name_key]
+            found = self.group_names[name_key]
+            if found is None and self.name_ids[name_key]:
+                return None, "more than one potrero had that name"
+            return found, None
         if name_key[1] == potreros.GENERAL:  # Rule 2: "General" is the new app's General.
             general = (await group_service.ensure_general(self.session, ranch_id)).id
             self.group_names[name_key] = general
-            return general
-        return None
+            return general, None
+        return None, None
 
     # --- Animals ------------------------------------------------------------------------------
 
@@ -480,9 +539,27 @@ class Importer:
         doc_id = ref_id(value)
         return self.animals.get((collection, doc_id)) if doc_id else None
 
-    async def _shared_siniigas(self) -> set[str]:
-        """Numbers two would-be-active animals hold: in the export, or in the database already."""
-        counts: Counter[str] = Counter()
+    def _history(self) -> Counter[tuple[str, str]]:
+        """How many records each animal has: events (moves, a last calving), weights, milk logs
+        and diet changes."""
+        counts: Counter[tuple[str, str]] = Counter()
+        for collection, animals, field in HISTORY:
+            for doc in self.export[collection]:
+                if (animal := ref_id(doc.data.get(field))) is not None:
+                    counts[(animals, animal)] += 1
+        for doc in self.export["Cows"]:
+            if day(doc.data.get("LastCalving")) is not None:
+                counts[("Cows", doc.id)] += 1
+        return counts
+
+    async def _siniiga_keepers(self) -> dict[str, tuple[str, str] | None]:
+        """For each number two would-be-active animals share, the one that keeps it.
+
+        The founder's rule (2026-12-04): the one with more history, then the one registered first,
+        then the lower document id. It is (collection, doc id), or None when an active animal
+        already in the database holds the number: that one keeps it.
+        """
+        holders: dict[str, list[tuple[str, Doc]]] = defaultdict(list)
         for collection in ("Cows", "Bulls"):
             for doc in self.export[collection]:
                 if (
@@ -493,16 +570,51 @@ class Importer:
                     continue
                 number_ = parse_siniiga(doc.data.get("SINIIGA"))
                 if number_:
-                    counts[number_] += 1
-        shared = {number_ for number_, count in counts.items() if count > 1}
-        if counts:
+                    holders[number_].append((collection, doc))
+        history = self._history()
+        never = dt.datetime.max.replace(tzinfo=dt.UTC)
+        keepers: dict[str, tuple[str, str] | None] = {}
+        for number_, docs in holders.items():
+            if len(docs) < 2:
+                continue
+            for collection, doc in docs:
+                created = doc.data.get("created_time")
+                registered = created if isinstance(created, dt.datetime) else doc.create_time
+                self.siniiga_rank[(collection, doc.id)] = (
+                    -history[(collection, doc.id)],
+                    registered or never,
+                )
+            collection, doc = min(docs, key=lambda d: (self.siniiga_rank[(d[0], d[1].id)], d[1].id))
+            keepers[number_] = (collection, doc.id)
+        if holders:
             held = await self.session.scalars(
                 select(Animal.siniiga).where(
-                    Animal.siniiga.in_(list(counts)), Animal.status == AnimalStatus.ACTIVE
+                    Animal.siniiga.in_(list(holders)), Animal.status == AnimalStatus.ACTIVE
                 )
             )
-            shared |= {number_ for number_ in held if number_}
-        return shared
+            keepers |= {number_: None for number_ in held if number_}
+        return keepers
+
+    def _siniiga_lines(self, built: dict[tuple[str, str], Animal]) -> None:
+        """One line per animal that lost its SINIIGA, naming the one that kept it and why."""
+        for animal, collection, doc_id, keeper in self.siniiga_losers:
+            if keeper is None:
+                where = "otro animal activo que ya está en la app"
+            else:
+                other = built[keeper]
+                ours, theirs = self.siniiga_rank[(collection, doc_id)], self.siniiga_rank[keeper]
+                why = (
+                    ", que tiene más historial"
+                    if theirs[0] != ours[0]
+                    else ", que se registró antes"
+                    if theirs[1] != ours[1]
+                    else ""
+                )
+                where = f"el animal {other.control_id} ({keeper[0]} {keeper[1]}){why}"
+            self.report.siniiga_to_fix.append(
+                f"Rancho {self.ranch_names[animal.ranch_id]}: el animal {animal.control_id}"
+                f" ({collection} {doc_id}) se importó sin su SINIIGA porque lo conserva {where}."
+            )
 
     def _removal(self, doc: Doc, collection: str, *, quiet: bool = False) -> RemovalReason | None:
         data = doc.data
@@ -527,7 +639,7 @@ class Importer:
                     animal = await self.session.get_one(Animal, target)
                     self.animals[(collection, doc.id)] = (target, animal.ranch_id)
                     self.births[target] = animal.birth_date
-        shared = await self._shared_siniigas()
+        keepers = await self._siniiga_keepers()
         control_ids: dict[uuid.UUID, set[str]] = {}
         new: list[tuple[Animal, Doc, str]] = []
         for collection, sex in (("Cows", Sex.HEMBRA), ("Bulls", Sex.MACHO)):
@@ -536,7 +648,10 @@ class Importer:
                     continue
                 ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
                 if ranch_id is None:
-                    self._skip(collection, f"{collection} {doc.id}: its ranch wasn't imported.")
+                    if self._dropped(collection, doc.data.get("ranch_id")):
+                        self.dropped_animals.add((collection, doc.id))
+                    else:
+                        self._skip(collection, f"{collection} {doc.id}: its ranch wasn't imported.")
                     continue
                 if ranch_id not in control_ids:
                     control_ids[ranch_id] = set(
@@ -544,7 +659,7 @@ class Importer:
                             select(Animal.control_id).where(Animal.ranch_id == ranch_id)
                         )
                     )
-                built = self._build_animal(doc, collection, sex, ranch_id, control_ids, shared)
+                built = self._build_animal(doc, collection, sex, ranch_id, control_ids, keepers)
                 if built is None:
                     continue
                 animal = built
@@ -555,6 +670,7 @@ class Importer:
                 self._remember(collection, doc.id, animal.id)
                 new.append((animal, doc, collection))
         await self.session.flush()
+        self._siniiga_lines({(collection, doc.id): animal for animal, doc, collection in new})
         for animal, doc, collection in new:
             self._events_of_new_animal(animal, doc, collection)
             self._parents(animal, doc, collection)
@@ -567,7 +683,7 @@ class Importer:
         sex: Sex,
         ranch_id: uuid.UUID,
         control_ids: dict[uuid.UUID, set[str]],
-        shared: set[str],
+        keepers: dict[str, tuple[str, str] | None],
     ) -> Animal | None:
         data = doc.data
         removal = self._removal(doc, collection)
@@ -628,14 +744,15 @@ class Importer:
         raw_siniiga = clean(data.get("SINIIGA"))
         siniiga = parse_siniiga(raw_siniiga)
         legacy_siniiga = None
+        siniiga_keeper: tuple[str, str] | None = (collection, doc.id)
         if raw_siniiga and siniiga is None:
             legacy_siniiga = raw_siniiga[:60]
             self.report.anomaly(f"{collection} {doc.id}: SINIIGA doesn't parse; kept aside.")
-        elif siniiga in shared and removal is None:
-            legacy_siniiga, siniiga = raw_siniiga, None
-            self.report.anomaly(
-                f"{collection} {doc.id}: SINIIGA held by another active animal; kept aside."
-            )
+        elif siniiga in keepers and removal is None:
+            siniiga_keeper = keepers[siniiga]
+            if siniiga_keeper != (collection, doc.id):
+                # The founder's rule: imported without it, kept aside, for the rancher to fix.
+                legacy_siniiga, siniiga = (raw_siniiga or "")[:60] or None, None
 
         lactations = (
             int(min(number(data.get("LactatingCycle")) or 0, 30)) if sex is Sex.HEMBRA else 0
@@ -693,6 +810,8 @@ class Importer:
             animal.created_at = created
         # Kept for the events, which are written after the flush.
         self.calvings[animal.id] = (last_calving, lactations)
+        if siniiga_keeper != (collection, doc.id):
+            self.siniiga_losers.append((animal, collection, doc.id, siniiga_keeper))
         return animal
 
     def _event(
@@ -779,7 +898,11 @@ class Importer:
                 continue
             animal = self._animal_ref(animal_collection, doc.data.get(field))
             if animal is None:
-                self._skip(collection)
+                if (animal_collection, ref_id(doc.data.get(field))) in self.dropped_animals:
+                    self.report.tally(collection).skipped += 1
+                    self.report.decided(f"{collection} {OWNER_DELETED}")
+                else:
+                    self._skip(collection)
                 continue
             yield doc, animal[0], animal[1]
 
@@ -871,10 +994,15 @@ class Importer:
                 to_group = event.payload.get("to_group_id")
                 last[event.animal_id] = uuid.UUID(to_group) if to_group else None
         for doc, animal_id, ranch_id in changes:
-            to_group = await self._move_target(doc, ranch_id)
+            to_group, why = await self._move_target(doc, ranch_id)
             on = self._on(doc, "group_change_date", animal_id)
+            if to_group is None and why is None:
+                self.report.tally(collection).skipped += 1
+                self.report.decided(MOVE_TO_GONE_POTRERO)
+                continue
             if to_group is None or on is None:
-                self._skip(collection, f"{collection} {doc.id}: potrero or date unknown; skipped.")
+                why = why or "no usable date"
+                self._skip(collection, f"{collection} {doc.id}: {why}; skipped.")
                 continue
             from_group = last.get(animal_id)
             last[animal_id] = to_group
@@ -895,8 +1023,11 @@ class Importer:
         for doc in self._docs(HERD_MILK):
             if self._seen(HERD_MILK, doc.id) is not None or (HERD_MILK, doc.id) in self.map:
                 continue
-            ranch_id = self.ranches.get(doc.parent_id or ref_id(doc.data.get("ranch_id")) or "")
+            ranch_ref = doc.parent_id or ref_id(doc.data.get("ranch_id"))
+            ranch_id = self.ranches.get(ranch_ref or "")
             on = day(doc.data.get("dateTime")) or day(doc.create_time)
+            if ranch_id is None and self._dropped(HERD_MILK, ranch_ref):
+                continue
             if ranch_id is None or on is None or on > self.today:
                 self._skip(
                     HERD_MILK,
@@ -1007,6 +1138,8 @@ class Importer:
             if self._seen(collection, doc.id) is not None or (collection, doc.id) in self.map:
                 continue
             ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
+            if ranch_id is None and self._dropped(collection, doc.data.get("ranch_id")):
+                continue
             when = doc.data.get("milkPriceDate")
             when = when if isinstance(when, dt.datetime) else doc.create_time
             price = number(doc.data.get("milkPrice"))
@@ -1057,7 +1190,8 @@ class Importer:
                 continue
             ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
             if ranch_id is None:
-                self._skip(collection)
+                if not self._dropped(collection, doc.data.get("ranch_id")):
+                    self._skip(collection)
                 continue
             category: TaskCategory | None = None
             if clean(doc.data.get("task_category")):

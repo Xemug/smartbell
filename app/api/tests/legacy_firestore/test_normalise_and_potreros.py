@@ -46,6 +46,8 @@ def test_stages_depend_on_sex_and_blank_is_auto() -> None:
     assert n.map_stage(Sex.HEMBRA, "Adult empty") is DevelopmentStage.VACA_ADULTA_VACIA
     assert n.map_stage(Sex.HEMBRA, "  ") is DevelopmentStage.AUTO
     assert n.map_stage(Sex.MACHO, "Pregnant") is None
+    # Seen in the live data; the founder chose Novillo (2026-12-04).
+    assert n.map_stage(Sex.MACHO, "Novillo/Ternero (9-24 meses) ") is DevelopmentStage.NOVILLO
 
 
 @pytest.mark.parametrize(
@@ -57,8 +59,8 @@ def test_stages_depend_on_sex_and_blank_is_auto() -> None:
         ("Veterinario", Role.MEDICO),
         ("Field technician", Role.TECNICO_CAMPO),
         ("Técnico de campo", Role.TECNICO_CAMPO),
-        ("Foreman", None),
-        ("Encargado", None),
+        ("Foreman", Role.ADMINISTRADOR),
+        ("Encargado ", Role.ADMINISTRADOR),
     ],
 )
 def test_roles(raw: str, expected: Role | None) -> None:
@@ -125,22 +127,30 @@ def test_rule_1_the_later_duplicate_gets_a_number() -> None:
 
 def test_rule_2_general_merges() -> None:
     [placed] = place("La Joya", [], [_legacy("g", " GENERAL ", 1)])
-    assert placed.merge_into_general
+    assert placed.merge_into is GroupPreset.GENERAL
     assert placed.line is not None and "se unió al potrero General" in placed.line
 
 
 def test_rule_3_a_preset_name_becomes_the_preset_once() -> None:
     placed = place("La Joya", [], [_legacy("a", "Secas", 1), _legacy("b", "secas", 2)])
     assert (placed[0].name, placed[0].preset) == ("Secas", GroupPreset.SECAS_RETO)
-    assert (placed[1].name, placed[1].preset) == ("secas (2)", None)
+    assert placed[0].merge_into is None
     assert placed[0].line is not None and "predefinido" in placed[0].line
-
-
-def test_rule_3_a_preset_the_ranch_has_already_is_an_ordinary_name() -> None:
-    [placed] = place(
-        "La Joya", [Existing("Enfermas", GroupPreset.ENFERMAS)], [_legacy("a", "Enfermas", 1)]
+    # The founder, 2026-12-04: a second "Secas" joins the first instead of being "secas (2)".
+    assert placed[1].merge_into is GroupPreset.SECAS_RETO
+    assert placed[1].line == (
+        'Rancho La Joya: el potrero "secas" se unió al potrero "Secas" porque estaba repetido.'
     )
-    assert (placed.name, placed.preset) == ("Enfermas (2)", None)
+
+
+def test_rule_3_a_preset_the_ranch_has_already_takes_it_in() -> None:
+    [placed] = place(
+        "La Joya",
+        [Existing("Secas o en reto", GroupPreset.SECAS_RETO)],
+        [_legacy("a", "Secas", 1)],
+    )
+    assert placed.merge_into is GroupPreset.SECAS_RETO
+    assert placed.line is not None and 'al potrero "Secas o en reto"' in placed.line
 
 
 def test_rule_4_a_name_used_in_the_new_app_gets_a_number() -> None:
