@@ -21,7 +21,7 @@ interface TreatmentFieldsProps {
   dateLabel?: string;
   /** Show what is missing: after a first try to save, so a fresh form is not all red. */
   showErrors?: boolean;
-  /** A heat synchronisation: 2 days out of production by default (§3.6). */
+  /** A heat synchronisation: no days out of production by default (§3.6). */
   heatSync?: boolean;
   /** Earliest date allowed, e.g. the animal's birth. */
   minDate?: string;
@@ -138,19 +138,26 @@ export function TreatmentFields({
         unit={days}
         value={value.withdrawalDays}
         onChange={(withdrawalDays) => set({ withdrawalDays })}
-        hint={
+        hint={[
           suggested === null
-            ? undefined
+            ? null
             : t('events.treatment.suggested', {
                 count: suggested,
                 defaultValue: 'Sugerido: {{count}} días',
-              })
-        }
+              }) + '.',
+          t('events.treatment.withdrawalHelp', { defaultValue: WITHDRAWAL_HELP }),
+        ]
+          .filter(Boolean)
+          .join(' ')}
         error={error('withdrawalDays')}
       />
     </div>
   );
 }
+
+// The defaults are a safety net: the label, or the vet for an extra-label use, decides.
+const WITHDRAWAL_HELP =
+  'Usa el retiro que indica la etiqueta o tu veterinario. Si el producto no está aprobado para vacas en lactancia, pide el dato a tu veterinario.';
 
 const ERROR_DEFAULTS: Record<string, string> = {
   type: 'Elige el tipo de tratamiento',

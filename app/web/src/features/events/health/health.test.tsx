@@ -114,7 +114,7 @@ describe('the bodies', () => {
     });
     expect(followupBody('CHANGE', treatment, DAY)?.payload).toMatchObject({
       outcome: 'CHANGE',
-      new_treatment: { type: 'ANTIBIOTICO', withdrawal_days: 10 },
+      new_treatment: { type: 'ANTIBIOTICO', withdrawal_days: 7 },
     });
   });
 });
@@ -131,7 +131,7 @@ describe('IllnessForm', () => {
       'La vaca se inflamó la ubre',
     );
     await choose(user, /Tipo de tratamiento/, 'Corticoide');
-    expect(screen.getByRole('textbox', { name: /Tiempo fuera de producción/ })).toHaveValue('21');
+    expect(screen.getByRole('textbox', { name: /Tiempo fuera de producción/ })).toHaveValue('4');
     await user.click(next);
 
     expect(await screen.findByText('Cambios por enfermedad y diagnóstico')).toBeInTheDocument();
@@ -164,7 +164,7 @@ describe('IllnessForm', () => {
             presentation: 'INYECCION',
             start_date: DAY,
             duration_days: 5,
-            withdrawal_days: 21,
+            withdrawal_days: 4,
           },
         },
       },
@@ -204,7 +204,7 @@ describe('AccidentForm', () => {
       payload: {
         type: 'ACCIDENT',
         description: 'Se cayó en un hoyo',
-        treatment: { type: 'ANTIBIOTICO', withdrawal_days: 10 },
+        treatment: { type: 'ANTIBIOTICO', withdrawal_days: 7 },
         diet_change: { reason: 'TRATAMIENTO', diet: 'Forraje' },
       },
     });
@@ -212,7 +212,7 @@ describe('AccidentForm', () => {
 });
 
 describe('MedicalTreatmentForm', () => {
-  it('suggests 2 days for a heat synchronisation', async () => {
+  it('suggests no withdrawal for a heat synchronisation', async () => {
     const user = userEvent.setup();
     const onClose = open('MEDICAL_TREATMENT');
     const submit = await screen.findByRole('button', { name: 'Registrar' });
@@ -221,14 +221,14 @@ describe('MedicalTreatmentForm', () => {
     // No drug type by default: it has to be picked.
     expect(submit).toBeDisabled();
     await choose(user, /^Tipo de tratamiento\s*\*?$/, 'Antiinflamatorio');
-    expect(screen.getByRole('textbox', { name: /Tiempo fuera de producción/ })).toHaveValue('2');
+    expect(screen.getByRole('textbox', { name: /Tiempo fuera de producción/ })).toHaveValue('0');
     await user.click(submit);
 
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
     expect(posts[0]?.payload).toMatchObject({
       type: 'MEDICAL_TREATMENT',
       kind: 'SINCRONIZACION_CELO',
-      treatment: { withdrawal_days: 2 },
+      treatment: { withdrawal_days: 0 },
     });
   });
 });

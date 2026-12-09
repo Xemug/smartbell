@@ -86,22 +86,25 @@ export function newTreatment(
   return { ...draft, withdrawalDays: days === null ? '' : String(days) };
 }
 
-// domain-model §3.6, as the API has it (smartbell/domain/withdrawal.py). Antiinflamatorio and
-// Quirúrgico have no value of their own.
-const WITHDRAWAL_BY_TYPE: Partial<Record<TreatmentType, number>> = {
-  CORTICOIDE: 21,
-  ANTIBIOTICO: 10,
-  ANTISEPTICO: 3,
-  ANTIBACTERIANO: 3,
-  ANTIMICROBIANO: 42,
+// domain-model §3.6, as the API has it (smartbell/domain/withdrawal.py): the longest common label
+// value per class, in days after the last dose. Quirúrgico has no value of its own.
+export const WITHDRAWAL_BY_TYPE: Partial<Record<TreatmentType, number>> = {
+  ANTIBIOTICO: 7,
+  ANTIBACTERIANO: 7,
+  ANTIMICROBIANO: 7,
+  CORTICOIDE: 4,
+  ANTIINFLAMATORIO: 3,
   ANTIPARASITARIO: 42,
+  ANTISEPTICO: 3,
   ANTIMICOTICO: 3,
 };
+/** When nothing is known (founder decision 2026-10-31). Explicit, not the table's max. */
 export const MAX_WITHDRAWAL_DAYS = 42;
-export const HEAT_SYNC_WITHDRAWAL_DAYS = 2;
+/** Heat-sync drugs carry no milk withdrawal on the label. */
+export const HEAT_SYNC_WITHDRAWAL_DAYS = 0;
 
 /**
- * The days out of production to suggest (§3.6): a topical drug none, a heat synchronisation 2,
+ * The days out of production to suggest (§3.6): a topical drug none, a heat synchronisation none,
  * else the drug's value, else the maximum. A surgery's withdrawal is the user's to enter (§3.6),
  * and with no type chosen yet there is nothing to suggest.
  */
