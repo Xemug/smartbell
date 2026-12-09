@@ -42,10 +42,13 @@ half first lets the UI be built against a stable, typed contract (`schema.d.ts`)
   date ordinal, UUID id, ≤1024 chars) → 422 `invalid_cursor` otherwise. The ranch always comes from
   `X-Ranch-Id`, never the cursor; a cursor from another ranch is just a position in your own list.
 - **Where the sort runs:** the priority is computed in Python (it depends on source, frequency and
-  kind), so the cursor's day is pushed into SQL (`due_date >= day`, or `<=` for overdue) and the rest
-  of the comparison happens in Python. A ranch's open future tasks are bounded (recurring tasks create
-  only their next instance), so this is fine for now; moving the priority into SQL is the next step
-  if lists grow.
+  kind), so SQL bounds the read to whole days: from the cursor's day to the day holding the
+  (limit + 1)th task past it (one `OFFSET limit LIMIT 1` probe on `ix_tasks_ranch_id_due_date`).
+  The exact order is then applied in Python. A page costs about its own size plus its edge days,
+  never the whole history. Moving the priority into SQL is the next step if single days grow large.
+- **Edits between pages:** the key is the display order, so renaming a task or changing its
+  frequency between pages can move it across the cursor (shown twice, or missed until a reload).
+  Inserts and completions don't do this.
 
 Assumptions (no answer needed to proceed, recorded here): the response becomes an envelope rather
 than keeping the bare array plus a header, because no client reads it yet. Out of scope: any UI.

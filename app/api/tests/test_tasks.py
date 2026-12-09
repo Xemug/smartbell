@@ -893,3 +893,23 @@ async def test_paging_stays_on_the_ranch(
     assert len([row for p in pages for row in p]) == 7
     assert overdue == []
     assert borrowed["items"] and set(_ids(borrowed["items"])) <= mine
+
+
+@pytest.mark.parametrize("limit", [1, 4, 5])
+async def test_paging_over_many_days_matches_one_answer_both_ways(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account, limit: int
+) -> None:
+    # Uneven days (0 to 3 tasks each), forward and in the overdue view, so pages end on, before
+    # and past the day each page's read is bounded by.
+    for offset in range(1, 13):
+        for n in range(offset % 4):
+            _add(tenant_db, owner, f"Futura {n}", FAR + dt.timedelta(days=offset))
+            _add(tenant_db, owner, f"Vencida {n}", TODAY - dt.timedelta(days=offset))
+    await tenant_db.commit()
+
+    for params in ({"from": FAR.isoformat()}, {"overdue": "true"}):
+        whole = await listed(tenant_api, owner, **params)
+        pages = await every_page(tenant_api, owner, limit, **params)
+        assert len(whole) == 18
+        assert [row["id"] for p in pages for row in p] == _ids(whole)
+        assert all(len(p) == limit for p in pages[:-1])

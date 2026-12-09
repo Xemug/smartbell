@@ -284,7 +284,8 @@ async def list_tasks(
     """The ranch's tasks due within [start, end], by date and then the §3.3 priority; the newest
     day first when `newest_first`. With `after` (a `position`), only the tasks past it, and with
     `limit`, at most that many. Keyset paging: a task added or closed before the cursor never
-    shifts the next page."""
+    shifts the next page. The key is the display order, so editing a task's title or frequency
+    between pages may move it across the cursor (shown twice, or not at all until a reload)."""
     query = select(Task).where(Task.ranch_id == ranch_id)
     if start is not None:
         query = query.where(Task.due_date >= start)
@@ -292,11 +293,25 @@ async def list_tasks(
         query = query.where(Task.due_date <= end)
     if status is not None:
         query = query.where(Task.status == status)
+    day: dt.date | None = None
     if after is not None:
-        # The day narrows the read in SQL; the rest of the key (priority, kind, title) is only
-        # known in Python.
+        # The cursor's day narrows the read in SQL; the rest of the key (priority, kind, title) is
+        # only known in Python.
         day = dt.date.fromordinal(-after[0] if newest_first else after[0])
         query = query.where(Task.due_date <= day if newest_first else Task.due_date >= day)
+    if limit is not None:
+        # Read whole days only up to the one holding the (limit + 1)th task past the cursor's day:
+        # those days alone fill the page and tell whether more follow, so a page costs about its
+        # own size (plus its edge days), never the whole history.
+        later = query if day is None else query.where(Task.due_date != day)
+        edge = await session.scalar(
+            later.with_only_columns(Task.due_date)
+            .order_by(Task.due_date.desc() if newest_first else Task.due_date)
+            .offset(limit)
+            .limit(1)
+        )
+        if edge is not None:
+            query = query.where(Task.due_date >= edge if newest_first else Task.due_date <= edge)
     rows = sorted(
         await session.scalars(query), key=lambda task: position(task, newest_first=newest_first)
     )
