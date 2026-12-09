@@ -8,42 +8,114 @@ summary: "Founder approved 2026-12-09: real import of the legacy Firestore (smar
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+The import (`legacy-firestore-import`) has only been dry-run against a local database. Nobody can
+yet sign in to staging and see their old herd, so the "migrated test user sees the same animals
+and milk history" check in that spec can't be done.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+It is the last rehearsal before production: the same code, the same live data, the real hosted
+database and RevenueCat's live Pro state. It lets the founder check real accounts on
+https://staging.smartbell.app before approving the production import.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- **Data only, in staging:** Cloud SQL `smartbell-2026-staging:us-central1:smartbell-db`, database
+  `smartbell`. Rows the import writes (users, ranches, members, potreros, animals, events, milk,
+  prices, tasks, `legacy_import_map`) and then `herd_daily_counts` from the backfill.
+- **Read-only:** live Firestore `smartbell-app-2025` through the `legacy-import-reader` identity.
+- **RevenueCat:** one subscriber GET per imported ranch owner. RevenueCat's v1 GET creates a
+  customer record for an id it doesn't know (noted in the import spec).
+- **Code:** none. `app/api/smartbell/legacy_firestore/` and `smartbell/jobs/backfill_herd_counts.py`
+  run as they are on `main`.
+- **Not touched:** production, IAM, ADC, Secret Manager values, the deploy.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+Audit (2026-12-09): the runbook in `docs/roadmap/legacy-firestore-import.md` matches the code.
+`read`, `import [--dry-run] [--revenuecat] [--remote-host]` and `jobs.backfill_herd_counts` exist
+as described, and staging was deployed from `main` on 2026-12-09 (migrations to head, including
+`0013_legacy_import`).
+
+1. **Fresh export (done, 2026-12-09).** `read` with ADC (the reader) into
+   `~/smartbell-legacy-export-2026-12-09` (mode 700, outside the repo; holds emails and phones).
+   This network drops gRPC to Google (IPv6 has no route; IPv4 TLS handshakes fail), so `read` ran
+   through a wrapper outside the repo that swaps the Firestore client to its REST transport. The
+   calls are the same read-only `stream()` calls. Counts: Users 345, Ranches 267, Groups 914,
+   Cows 214, Bulls 22, CowWeightHeight 157, BullWeightHeight 36, CowsDietChanges 67,
+   BullDietChanges 1, Group_cow_changes 78, Ranches/productionPerDays 657, cowProductionPerDay 161,
+   MilkPrices 64, Tasks 76, Cows_In_Production_change 1511 (counted, not imported); the rest 0.
+2. **Connect to staging (the founder runs this).** Through the Cloud SQL Auth Proxy on
+   127.0.0.1:6543, signed in with the founder's own gcloud login (`--gcloud-auth`), so ADC keeps
+   impersonating the reader. The DB password and RevenueCat key go from Secret Manager straight
+   into `~/.smartbell-staging.env` (mode 600) and are never printed. See "Founder's commands".
+3. **Dry run** against staging: the whole import in one transaction, rolled back. Report saved
+   next to the export, never in the repo. Counts go to the planner, then **stop** for
+   confirmation.
+4. **Real run** with `--revenuecat`, after the planner says yes.
+5. **Backfill:** `python -m smartbell.jobs.backfill_herd_counts`, same connection.
+6. **Report** counts and anomaly totals here, with no emails, phones or names.
+
+Assumptions (builder, 2026-12-09):
+
+- `ENV=dev` locally. The staging service runs with `ENV=prod`, which the import refuses without
+  `--production-approved`, and staging is not production. `ENV=dev` only fills defaults for values
+  left empty, and `DATABASE_URL` is set. The proxy listens on 127.0.0.1, so the import's
+  remote-host guard sees a local host; what makes it staging is the proxy's instance name, which
+  the commands spell out.
+- The import never passes `allow_sandbox`, so only real store purchases count as Pro, the same as
+  production will.
+- The export is the one taken today, not the 2026-12-03 one; re-runs are idempotent by doc id, so
+  production can import a newer export later.
+
+### Founder's commands
+
+Run these in a terminal on this Mac. Nothing here changes IAM, ADC or anything in the cloud.
+
+```
+# 1. Install the Cloud SQL Auth Proxy (Apple-silicon build) into ~/bin.
+mkdir -p ~/bin
+curl -fsSL -o ~/bin/cloud-sql-proxy \
+  https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.14.1/cloud-sql-proxy.darwin.arm64
+chmod +x ~/bin/cloud-sql-proxy
+
+# 2. Write the staging settings file. The password and key go into the file, never on screen.
+( umask 077
+  { echo "ENV=dev"
+    gcloud secrets versions access latest --secret=database-url --project=smartbell-2026-staging \
+      | sed -E 's#^(postgresql\+asyncpg://[^@]+)@/smartbell\?host=.*#DATABASE_URL=\1@127.0.0.1:6543/smartbell#'
+    printf 'REVENUECAT_SECRET_KEY='
+    gcloud secrets versions access latest --secret=revenuecat-secret-key --project=smartbell-2026-staging
+    echo
+  } > ~/.smartbell-staging.env )
+grep -c '^DATABASE_URL=postgresql+asyncpg://smartbell:.*@127.0.0.1:6543/smartbell$' ~/.smartbell-staging.env
+#    -> should print 1
+
+# 3. Start the proxy to STAGING with your own gcloud login, and leave this window open.
+~/bin/cloud-sql-proxy --gcloud-auth --port 6543 smartbell-2026-staging:us-central1:smartbell-db
+#    -> wait for "The proxy has started successfully and is ready for new connections!"
+```
+
+Then tell the agent "proxy is up". It runs the dry run and stops. When the run is over, press
+Ctrl-C in the proxy window and delete `~/.smartbell-staging.env` and the export folder.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S. Two commands and a backfill; the code exists and is tested. The time goes on the hand-offs.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [ ] A dry run against staging finishes; its counts and anomaly totals are recorded here with no
+      PII, and the planner confirms before the real run.
+- [ ] The real run with `--revenuecat` finishes, and its counts match the dry run's.
+- [ ] `backfill_herd_counts` finishes against staging.
+- [ ] Nothing was imported into production, and no IAM, ADC or secret was changed.
+- [ ] A migrated test user signs in on https://staging.smartbell.app and sees the same animals
+      and milk history as in the old app (human).
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- `gh run list --workflow deploy.yml --limit 3`: staging deployed from `main` (migrations at head)
+  before the run.
+- `cat ~/.config/gcloud/application_default_credentials.json | jq .service_account_impersonation_url`
+  still names `legacy-import-reader` after the run (ADC unchanged).
