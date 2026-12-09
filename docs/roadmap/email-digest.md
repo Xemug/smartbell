@@ -71,7 +71,12 @@ under `api/`, which does not exist).
 - **Provider:** Resend, free tier to start. SMTP stays available (dev uses Mailpit through it).
 - **Sender:** `Smartbell <alertas@smartbell.farm>` (`EMAIL_FROM` default). The web app itself is
   on smartbell.app, so links go there (`APP_BASE_URL`, required in prod when email is on).
-- **Send time:** 06:00 ranch local time.
+- **Send time:** 06:00 ranch local time. Single-timezone assumption: ranches store no zone yet,
+  and every one is treated as `America/Mexico_City` (`services.animals.RANCH_TIMEZONE`, as the
+  05:00 alert job does). The scheduler fires once at 06:00 Mexico City and the digest covers
+  every ranch's "today" in that zone. A ranch in another zone (Baja California, Quintana Roo,
+  Sonora) would get it at its own 05:00 or 07:00; per-ranch zones need a `ranches.timezone`
+  column and an hourly run, not built.
 - **Recipients:** every member, ON by default (a missing preference row means IN_APP + EMAIL,
   `notifications/preferences.DEFAULT_CHANNELS`), with the off switch.
 
@@ -85,8 +90,10 @@ under `api/`, which does not exist).
    `printf %s "<key>" | gcloud secrets create resend-api-key --data-file=- --project=<project>`
    and let the API service account read it (`gcloud secrets add-iam-policy-binding resend-api-key
    --member=serviceAccount:<api service account> --role=roles/secretmanager.secretAccessor`).
-5. Deploy (`scripts/deploy.sh <env>`, or merge to main). The digest job then sets
-   `EMAIL_PROVIDER=resend` by itself. Until the secret exists it runs and logs "skipped".
+5. Redeploy (`scripts/deploy.sh <env>`, or merge to main). Only then does the deploy create
+   the `smartbell-digest` Cloud Run job (with `EMAIL_PROVIDER=resend`) and its 06:00 Cloud
+   Scheduler entry. Without the secret a deploy prints `digest: skipped (no resend-api-key)`
+   and creates nothing new.
 6. Check the next morning's `smartbell-digest` logs for `DigestRun(sent=…)` and the usage line.
    On a paid tier, raise `EMAIL_DAILY_LIMIT` / `EMAIL_MONTHLY_LIMIT` to match.
 
