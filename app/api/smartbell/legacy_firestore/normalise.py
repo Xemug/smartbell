@@ -139,6 +139,8 @@ _MALE_STAGES = {
     "steer": DevelopmentStage.NOVILLO,
     "novillo": DevelopmentStage.NOVILLO,
     "torete": DevelopmentStage.NOVILLO,
+    # "Novillo/Ternero (9-24 meses)": 9 to 24 months is a novillo (founder, 2026-12-04).
+    "novillo/ternero": DevelopmentStage.NOVILLO,
     "bull": DevelopmentStage.TORO,
     "adult": DevelopmentStage.TORO,
     "toro": DevelopmentStage.TORO,
@@ -162,6 +164,10 @@ _ROLES = {
     "administrador": Role.ADMINISTRADOR,
     "administradora": Role.ADMINISTRADOR,
     "administrator": Role.ADMINISTRADOR,
+    # No foreman role exists (§7.8); the founder chose Admin for it (2026-12-04).
+    "encargado": Role.ADMINISTRADOR,
+    "encargada": Role.ADMINISTRADOR,
+    "foreman": Role.ADMINISTRADOR,
     "veterinario": Role.MEDICO,
     "veterinaria": Role.MEDICO,
     "veterinary": Role.MEDICO,
@@ -181,7 +187,7 @@ _ROLES = {
 
 
 def map_role(value: Any) -> Role | None:
-    """`workesList.rol`. No Foreman/Encargado role exists (§7.8): it doesn't map."""
+    """`workesList.rol`. Foreman/Encargado has no role of its own (§7.8): it is Admin."""
     return _lookup(_ROLES, value)
 
 

@@ -30,6 +30,10 @@ class Report:
     # field -> raw value -> how many times it didn't map
     unmapped: dict[str, Counter[str]] = field(default_factory=lambda: defaultdict(Counter))
     anomalies: list[str] = field(default_factory=list)
+    # What the founder decided to do with a known case (2026-12-04): counted, not an anomaly.
+    decisions: Counter[str] = field(default_factory=Counter)
+    # Animals that import without their SINIIGA because another animal keeps it.
+    siniiga_to_fix: list[str] = field(default_factory=list)
     potreros: list[str] = field(default_factory=list)
     left_behind: dict[str, int] = field(default_factory=dict)
     free_multi_ranch_owners: int | None = None  # None: Pro not checked
@@ -43,6 +47,9 @@ class Report:
 
     def anomaly(self, text: str) -> None:
         self.anomalies.append(text)
+
+    def decided(self, text: str) -> None:
+        self.decisions[text] += 1
 
     def render(self) -> str:
         out = [
@@ -64,6 +71,12 @@ class Report:
         for name, values in sorted(self.unmapped.items()):
             listed = ", ".join(f"{value} x{count}" for value, count in values.most_common())
             out.append(f"  {name}: {listed}")
+        out += ["", "Decided by the founder (counted, not anomalies):"]
+        out += [f"  {text}: {count}" for text, count in sorted(self.decisions.items())] or [
+            "  none"
+        ]
+        out += ["", f"SINIIGA para corregir en la app ({len(self.siniiga_to_fix)}):"]
+        out += [f"  {line}" for line in self.siniiga_to_fix] or ["  ninguno"]
         out += ["", f"Anomalies ({len(self.anomalies)}):"]
         out += [f"  {line}" for line in self.anomalies] or ["  none"]
         out += ["", f"Potreros renombrados o unidos ({len(self.potreros)}):"]
