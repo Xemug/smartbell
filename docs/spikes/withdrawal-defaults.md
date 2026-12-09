@@ -165,7 +165,8 @@ Also proposed for line 56 (the Treatment fields): "withdrawal_days (the form pre
 
 1. **Recalibrate §3.6 defaults (A).** `withdrawal.py`, `treatment.ts`, explicit `MAX_WITHDRAWAL_DAYS = 42`, helper text about label/vet, domain-model §3.6 and line 56, tests. Existing events keep their stored `withdrawal_days`. Only events saved with an empty value would re-project, so check whether any exist before shipping. Size S.
 2. **Dry-cow therapy withdrawal.** An intramammary route or a "terapia de secado" flag on the treatment, and the projection rule above at calving, with the early-calving warning. Size M.
-3. **Product catalog (B).** Starts from the founder's vets' top 10–20 products. Size M–L, scoped after the list arrives.
+3. **Edit withdrawal days after saving.** Today the event detail's Editar on an illness, accident or medical treatment changes only the comment (`EventDetailDialog.tsx`), so a farmer whose vet gives a different number after the event is saved can't correct it, except by deleting and re-recording, or by a Cambio de tratamiento for an illness or accident. The API's `editEvent` already accepts a replacement payload and re-projects `milk_withdrawal_until`, so this is web work: make the treatment block (at least duration and withdrawal days) editable. Found 2026-12-09. Size S. Worth shipping with card 1, since the new, shorter defaults make vet corrections more likely.
+4. **Product catalog (B).** Starts from the founder's vets' top 10–20 products. Size M–L, scoped after the list arrives.
 
 ## Open questions for the founder
 
