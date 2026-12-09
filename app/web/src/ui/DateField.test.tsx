@@ -158,6 +158,93 @@ describe('DateField', () => {
   });
 });
 
+describe('Calendar header and size', () => {
+  const open = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir calendario' }));
+    return screen.findByRole('grid');
+  };
+  const weekRows = (grid: HTMLElement) => within(grid).getAllByRole('gridcell').length / 7;
+  const header = () => screen.getByRole('button', { name: /Elegir el año/ });
+  const yearList = () =>
+    within(screen.getByRole('group', { name: 'Elegir el año' }))
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+
+  it('draws six week rows whatever the month', async () => {
+    // February 2027 starts on a Monday and fills four weeks; January 2027 needs five.
+    render(<Controlled initial="2027-02-10" />);
+    expect(weekRows(await open())).toBe(6);
+    await userEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
+    expect(header()).toHaveTextContent(/enero 2027/i);
+    expect(weekRows(screen.getByRole('grid'))).toBe(6);
+  });
+
+  it('opens a year grid from the header, with no month or year dropdowns', async () => {
+    const onChange = vi.fn();
+    render(<Controlled initial="2026-10-10" onChange={onChange} maxDate="today" />);
+    await open();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(header()).toHaveTextContent(/octubre 2026/i);
+    await userEvent.click(header());
+    expect(header()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('grid')).toBeNull();
+    // Oldest first, thirty years back with no lower limit, nothing past the upper one.
+    const years = yearList();
+    expect(years[0]).toBe('1996');
+    expect(years.at(-1)).toBe('2026');
+    expect(screen.getByRole('button', { name: '2026', pressed: true })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: '2019' }));
+    // Back on the days, same month, the picked year.
+    const grid = screen.getByRole('grid');
+    expect(header()).toHaveTextContent(/octubre 2019/i);
+    await userEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
+    await userEvent.click(
+      within(screen.getByRole('grid')).getByRole('button', { name: /14 de septiembre de 2019/ }),
+    );
+    expect(grid).not.toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith('2019-09-14');
+  });
+
+  it('stops the arrows at the limits and keeps a picked year inside them', async () => {
+    render(<Controlled initial="2026-10-10" maxDate="today" />);
+    await open();
+    expect(screen.getByRole('button', { name: 'Mes siguiente' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }));
+    expect(header()).toHaveTextContent(/octubre 2026/i);
+  });
+
+  it('starts the year list at the lower limit when one is set', async () => {
+    render(<DateField label="Fecha" value="2025-06-01" minDate="2024-03-05" maxDate="today" />);
+    await open();
+    await userEvent.click(header());
+    expect(yearList()).toEqual(['2024', '2025', '2026']);
+  });
+
+  it('reaches a typed date older than the default year range', async () => {
+    render(<Controlled initial="1990-06-15" maxDate="today" />);
+    await open();
+    expect(header()).toHaveTextContent(/junio 1990/i);
+    await userEvent.click(header());
+    expect(yearList()[0]).toBe('1990');
+  });
+
+  it('never inverts the range when only an old upper limit is set', async () => {
+    render(<DateField label="Fecha" value="1979-05-01" maxDate="1980-01-01" />);
+    await open();
+    await userEvent.click(header());
+    expect(yearList()).toContain('1979');
+    expect(yearList().at(-1)).toBe('1980');
+  });
+
+  it('shows one-letter weekday initials, Monday first', async () => {
+    render(<Controlled initial="2026-10-10" />);
+    const grid = await open();
+    // The weekday row is hidden from screen readers (they hear full names), so read the cells.
+    const heads = Array.from(grid.querySelectorAll('thead th'), (h) => h.textContent);
+    expect(heads).toEqual(['L', 'M', 'M', 'J', 'V', 'S', 'D']);
+  });
+});
+
 describe('DateRangeField', () => {
   function Range({
     onChange,
