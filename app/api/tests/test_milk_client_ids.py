@@ -4,6 +4,7 @@ last-write-wins rule."""
 
 import datetime as dt
 import uuid
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -45,7 +46,7 @@ async def herd(
 async def cows(
     api: AsyncClient,
     account: Account,
-    entries: list[tuple[uuid.UUID | None, uuid.UUID, str, str]],
+    entries: Sequence[tuple[uuid.UUID | None, uuid.UUID, str, str]],
     day: dt.date = DAY,
 ) -> Response:
     body = {

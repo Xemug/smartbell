@@ -318,8 +318,13 @@ async def test_a_late_earlier_event_re_derives_a_later_calvings_timing(
         assert late.status_code == 201, late.text
 
     in_order_cow = await new_cow(tenant_api, owner, "0101", last_calving_date="2025-06-01")
-    for payload, on in ((service(bull_id), days(-270)), (POSITIVE, days(-230)), (CALVING, None)):
-        response = await post(tenant_api, owner, in_order_cow, payload, on=on)
+    in_date_order: list[tuple[dict[str, Any], str | None]] = [
+        (service(bull_id), days(-270)),
+        (POSITIVE, days(-230)),
+        (CALVING, None),
+    ]
+    for payload, when in in_date_order:
+        response = await post(tenant_api, owner, in_order_cow, payload, on=when)
         assert response.status_code == 201, response.text
     in_order = response.json()["derived"]["calving_timing"]
 
