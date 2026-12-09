@@ -1,7 +1,7 @@
 ---
 id: idempotent-event-create-with-client-ids
 title: Idempotent create with client ids for events and milk logs
-summary: "Server half of offline capture (docs/spikes/offline.md §3): event and milk-log creates take an optional client UUID. A replay answers what is stored (events 200 instead of 201) and writes nothing; an id stored elsewhere, or of a deleted event, is a 409; racing replays both get the stored event; a later CALVING's timing is re-derived when an earlier event arrives late. One additive migration (0014, deleted_events)."
+summary: "Server half of offline capture (docs/spikes/offline.md §3): event and milk-log creates take an optional client UUID. A replay answers what is stored (events 200 instead of 201) and writes nothing; an id stored elsewhere, or of a deleted event, is a 409; racing replays both get the stored event; a later CALVING's timing is re-derived when an earlier event arrives late. One additive migration (0014: deleted_events, milk_log_ids)."
 ---
 
 # Idempotent create with client ids for events and milk logs
@@ -25,10 +25,12 @@ the server half; the web client starts sending ids in the queue-event-writes-off
 
 - `app/api/smartbell/schemas/event_api.py`: `EventCreate.id: UUID | None`.
 - `app/api/smartbell/services/events.py`: `record_event` (replay lookup, savepoint around the
-  insert, late-event re-derive of CALVING timing) and `delete_event` (writes a tombstone).
+  insert), `delete_event` (writes a tombstone), and re-deriving later CALVING timing after a
+  create, an edit or a delete.
 - `app/api/smartbell/routes/events.py`: 200 on a replay, 409 `event_id_conflict`.
-- `app/api/smartbell/models/events.py` + `migrations/versions/0014_deleted_events.py`: a new
-  `deleted_events` table (id, ranch_id, animal_id, deleted_at). Additive only.
+- `app/api/smartbell/models/events.py`, `models/milk.py` + `migrations/versions/0014_client_ids.py`:
+  new `deleted_events` (id, ranch_id, animal_id, deleted_at) and `milk_log_ids` tables. Additive
+  only.
 - `app/api/smartbell/schemas/milk.py`, `services/milk.py`, `routes/milk.py`: `HerdLogIn.id`,
   `CowLogEntry.id`, 409 `milk_log_id_conflict`.
 - `app/web/src/api/schema.d.ts`: regenerated. No UI change.
@@ -61,43 +63,42 @@ the server half; the web client starts sending ids in the queue-event-writes-off
    both get past the lookup; the loser's insert hits the primary key, its savepoint rolls back
    (with any group move), and it answers 409 `other_animal` (or the stored event, if it turns out
    to be the same animal).
-5. **Late events re-derive CALVING timing.** After an insert, every stored CALVING on that animal
-   dated later than the new event gets its `timing` re-derived as an edit of its date would. The
-   result no longer depends on arrival order. (Edits and deletes already re-project; they don't
-   re-derive other events' timing, as before. Out of scope.)
+5. **Later CALVING timing is re-derived.** After an insert, a delete, or an edit that moves the
+   date or replaces the payload, every stored CALVING on that animal dated later than the write
+   (for an edit, the earlier of its old and new dates) gets its `timing` re-derived as an edit of
+   its own date would. A calving's timing then depends on the events, not on the order they
+   arrived or were changed.
 6. **Multi-body saves** (an event and its follow-ups, posted one by one by `useRecordEvent`) are
    one queued mutation. Each body has its own id, so a replay of a partly saved set answers the
    saved ones (200) and creates the rest (201). There is no batch endpoint; none is needed.
 
 ### Milk logs (`POST /milk/herd-logs`, `POST /milk/cow-logs`)
-Both are already upserts on a natural key, so a plain replay never duplicated anything. The client
-id stops a **late** replay from undoing a correction made since:
-- `HerdLogIn.id`: the herd log's row id. If it is the stored log's id, the stored log comes back
-  (200, as always) and nothing is overwritten. The same id for another ranch or day: 409
-  `milk_log_id_conflict`.
-- `CowLogEntry.id`: each row's id. A body whose entries **all** carry ids that are already the
-  rows for that cow, day and destination is a replay: nothing is written, and the stored rows and
-  warnings come back. An id stored for another ranch, day, cow or destination is a 409. An id
-  twice in one body is a 422 `duplicate_id`. A body with some new ids is written as usual.
+Both were already upserts on a natural key, so a plain replay never duplicated anything. The client
+id stops a **late** replay from undoing anything done since. Every client id a create is accepted
+with is kept in `milk_log_ids` (id, ranch, day, and for a cow row its cow and destination), apart
+from the rows themselves, which keep server-made ids.
+- `HerdLogIn.id`: an id accepted before is a replay. It answers that day's herd log as it is now
+  (200, as always) and overwrites nothing. If the log was deleted since: 409
+  `{"code": "milk_log_id_conflict", "reason": "deleted"}`, and it is not recreated. The id
+  accepted for another ranch or day: 409 `other_log`.
+- `CowLogEntry.id`: a body whose entries **all** carry ids accepted before for that cow, day and
+  destination is a replay. Nothing is written, and the cows' day comes back as it is now: a row
+  corrected or dropped since stays so. It is answered before the cow checks, so it still answers
+  after a cow was removed. An id accepted for another ranch, day, cow or destination is a 409
+  `other_log`. An id twice in one body is a 422 `duplicate_id`. A body with some new ids is
+  written as usual.
 - **A different id for a day already logged** (a second device logging the same herd day or the
   same cow's day offline) keeps today's behaviour: the herd log is overwritten and the cow's day
-  is replaced: **the last write wins**. A row keeps its **first** id when its litres are replaced,
-  so the first device's replay is still recognised and can't undo the second one.
-- Known limit: if a correction drops one of a cow's destinations, that row is gone, so a later
-  replay of the original body is not recognised and writes the day again. The queue drains on
-  reconnect, before anyone corrects, so this is accepted.
-- Like events, a replay is answered before the cow checks, so it still answers after a cow was
-  removed. A client id inserted for another row at the same moment hits the primary key, rolls
-  back a savepoint and answers the same 409 (not a 500).
-- Follow-ups, not in this card: a **deleted** herd log (or a cow row dropped by a later body)
-  has no tombstone, so a late replay recreates it, as any re-post did before this card. A second
-  device's id is not kept when the row keeps its first, so *its* late retry can still overwrite
-  a later correction. Both need an id alias/tombstone table for milk; raise it if the queue
-  shows them in practice.
+  is replaced, so **the last write wins**. Its id is kept too, so that device's own late retry
+  can't undo a correction made after it.
+- Two requests that accept one id at the same moment: the loser's insert into `milk_log_ids`
+  hits the primary key, its savepoint rolls back, and it answers as a replay or a 409 (never
+  a 500).
 
 ### Decisions and conflicts
-- The spike said "No migration". Rule (3) `deleted` (orchestrator, 2026-12-09) can't be met
-  without a trace of deleted ids, so this card adds the one additive migration 0014.
+- The spike said "No migration". The `deleted` rule (orchestrator, 2026-12-09) and the milk
+  replay rules can't be met without a trace of deleted or superseded ids, so this card adds one
+  additive migration, 0014 (`deleted_events`, `milk_log_ids`).
 - The orchestrator asked for "same id, different body → 409". Implemented as type only (point 2):
   a body compare would turn a replay into a failure after any edit.
 
@@ -117,16 +118,17 @@ what make it more than a flag.
 - [x] Racing sends of one id both end with the stored event (or a 409 on another animal).
 - [x] A partly saved multi-body save resumes: saved bodies 200, the rest 201.
 - [x] Recording an earlier service after a later calving re-derives that calving's timing to
-  what in-order arrival gives.
+  what in-order arrival gives; editing that service's date re-derives it again.
 - [x] Non-UUID ids are 422.
-- [x] Milk: a herd-log or cow-log replay writes nothing and doesn't undo a correction; a second
-  device's different id overwrites (last write wins); ids of another ranch, day, cow or
-  destination are 409 `milk_log_id_conflict`.
+- [x] Milk: a herd-log or cow-log replay writes nothing and undoes no correction, including a
+  second device's late retry; a replay of a deleted herd log is 409 `deleted` and doesn't recreate
+  it; a dropped cow destination stays dropped; a second device's different id overwrites (last
+  write wins); ids of another ranch, day, cow or destination are 409 `other_log`.
 - [x] Migration 0014 upgrades and downgrades; `schema.d.ts` regenerated.
 - [ ] CI green.
 
 ## Verify
 
 `grep -n "uuid.uuid4()" app/api/smartbell/services/events.py` should show the create using
-`body.id or uuid.uuid4()`. `delete_event` should still write a `DeletedEvent`. If a batch event
+`body.id or uuid.uuid4()`. `delete_event` should still write a `DeletedEvent`, and the milk creates should still record their ids in `milk_log_ids`. If a batch event
 endpoint is ever added, it needs the same per-body replay rule.

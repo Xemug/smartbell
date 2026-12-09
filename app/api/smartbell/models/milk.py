@@ -4,7 +4,7 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from smartbell.db import Base
@@ -52,6 +52,21 @@ class MilkCowLog(Base):
     date: Mapped[dt.date]
     liters: Mapped[Decimal] = mapped_column(Numeric(7, 2))
     destination: Mapped[MilkDestination] = mapped_column(str_enum(MilkDestination, "destination"))
+    created_at: Mapped[dt.datetime] = created_at()
+
+
+class MilkLogId(Base):
+    """Every client id a milk-log create was accepted with (offline queue). A replay of one is
+    recognised even after its row was deleted, or kept another device's id when overwritten.
+    `animal_id` and `destination` are empty for a herd log."""
+
+    __tablename__ = "milk_log_ids"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    ranch_id: Mapped[RanchId]
+    date: Mapped[dt.date]
+    animal_id: Mapped[uuid.UUID | None]
+    destination: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[dt.datetime] = created_at()
 
 

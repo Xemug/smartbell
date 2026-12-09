@@ -1,6 +1,7 @@
-"""Tombstones of deleted events, so a replayed create with a client id can't recreate one.
+"""Client ids for replay-safe creates: tombstones of deleted events, and every accepted
+milk-log client id.
 
-Only adds a table. No existing row is touched.
+Only adds two tables. No existing row is touched.
 
 Revision ID: 0014
 Revises: 0013
@@ -41,8 +42,32 @@ def upgrade() -> None:
     op.create_index(
         op.f("ix_deleted_events_ranch_id"), "deleted_events", ["ranch_id"], unique=False
     )
+    op.create_table(
+        "milk_log_ids",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("ranch_id", sa.Uuid(), nullable=False),
+        sa.Column("date", sa.Date(), nullable=False),
+        sa.Column("animal_id", sa.Uuid(), nullable=True),
+        sa.Column("destination", sa.String(32), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["ranch_id"],
+            ["ranches.id"],
+            name=op.f("fk_milk_log_ids_ranch_id_ranches"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_milk_log_ids")),
+    )
+    op.create_index(op.f("ix_milk_log_ids_ranch_id"), "milk_log_ids", ["ranch_id"], unique=False)
 
 
 def downgrade() -> None:
+    op.drop_index(op.f("ix_milk_log_ids_ranch_id"), table_name="milk_log_ids")
+    op.drop_table("milk_log_ids")
     op.drop_index(op.f("ix_deleted_events_ranch_id"), table_name="deleted_events")
     op.drop_table("deleted_events")

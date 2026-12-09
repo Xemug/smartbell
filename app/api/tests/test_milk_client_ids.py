@@ -60,18 +60,18 @@ async def cows(
     return await api.post("/api/milk/cow-logs", headers=account.headers(), json=body)
 
 
-async def herd_rows(db: AsyncSession) -> list[tuple[uuid.UUID, Decimal]]:
+async def herd_rows(db: AsyncSession) -> list[tuple[dt.date, Decimal]]:
     rows = await db.scalars(select(MilkHerdLog).execution_options(populate_existing=True))
-    return [(row.id, row.total_liters) for row in rows]
+    return [(row.date, row.total_liters) for row in rows]
 
 
-async def cow_rows(db: AsyncSession) -> list[tuple[uuid.UUID, uuid.UUID, Decimal]]:
+async def cow_rows(db: AsyncSession) -> list[tuple[str, uuid.UUID, Decimal]]:
     rows = await db.scalars(
         select(MilkCowLog)
         .order_by(MilkCowLog.destination)
         .execution_options(populate_existing=True)
     )
-    return [(row.id, row.animal_id, row.liters) for row in rows]
+    return [(row.destination.value, row.animal_id, row.liters) for row in rows]
 
 
 # --- Herd log ----------------------------------------------------------------------------------
@@ -88,21 +88,21 @@ async def test_a_herd_log_replay_does_not_undo_a_correction_made_since(
 
     assert first.status_code == corrected.status_code == replay.status_code == 200
     assert replay.json()["total_liters"] == "512.00"
-    assert await herd_rows(tenant_db) == [(queued, Decimal("512.00"))]
+    assert await herd_rows(tenant_db) == [(DAY, Decimal("512.00"))]
 
 
 async def test_a_second_devices_herd_log_of_the_same_day_overwrites_it(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:
     """Two phones log the same day offline, each with its own id: the last to arrive wins, as
-    with any re-post, and the row keeps the first id."""
+    with any re-post."""
     first_id, second_id = uuid.uuid4(), uuid.uuid4()
     await herd(tenant_api, owner, "480", first_id)
 
     second = await herd(tenant_api, owner, "500", second_id)
 
     assert second.json()["total_liters"] == "500.00"
-    assert await herd_rows(tenant_db) == [(first_id, Decimal("500.00"))]
+    assert await herd_rows(tenant_db) == [(DAY, Decimal("500.00"))]
 
 
 async def test_a_herd_log_id_of_another_day_or_ranch_is_a_conflict(
@@ -120,7 +120,7 @@ async def test_a_herd_log_id_of_another_day_or_ranch_is_a_conflict(
     other_ranch = await herd(tenant_api, other, "1", log_id)
 
     assert other_day.status_code == other_ranch.status_code == 409
-    assert other_ranch.json() == {"detail": "milk_log_id_conflict"}
+    assert other_ranch.json() == {"detail": {"code": "milk_log_id_conflict", "reason": "other_log"}}
     assert "480" not in other_ranch.text
 
 
@@ -150,7 +150,7 @@ async def test_a_cow_log_replay_answers_the_stored_rows_without_writing(
     assert first.status_code == corrected.status_code == replay.status_code == 200
     assert replay.json()["logs"] == corrected.json()["logs"]
     assert sorted(await cow_rows(tenant_db)) == sorted(
-        [(ids[0], cow, Decimal("22.00")), (ids[1], cow, Decimal("4.00"))]
+        [("TANQUE", cow, Decimal("22.00")), ("BECERRAS", cow, Decimal("4.00"))]
     )
 
 
@@ -171,11 +171,11 @@ async def test_a_partly_stored_cow_log_body_is_written_again_whole(
 
     assert both.status_code == 200, both.text
     assert sorted(await cow_rows(tenant_db)) == sorted(
-        [(ids[0], first_cow, Decimal("20.00")), (ids[1], second_cow, Decimal("18.00"))]
+        [("TANQUE", first_cow, Decimal("20.00")), ("TANQUE", second_cow, Decimal("18.00"))]
     )
 
 
-async def test_a_second_devices_cow_log_replaces_her_day_and_the_row_keeps_its_first_id(
+async def test_a_second_devices_cow_log_replaces_her_day(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:
     cow = await add_cow(tenant_api, tenant_db, owner, "0100")
@@ -185,7 +185,7 @@ async def test_a_second_devices_cow_log_replaces_her_day_and_the_row_keeps_its_f
     second = await cows(tenant_api, owner, [(second_id, cow, "TANQUE", "21")])
 
     assert second.status_code == 200
-    assert await cow_rows(tenant_db) == [(first_id, cow, Decimal("21.00"))]
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("21.00"))]
 
 
 async def test_a_cow_log_id_of_another_row_or_ranch_is_a_conflict(
@@ -205,8 +205,8 @@ async def test_a_cow_log_id_of_another_row_or_ranch_is_a_conflict(
 
     for response in (on_other_cow, on_other_destination, on_other_day, on_other_ranch):
         assert response.status_code == 409, response.text
-        assert response.json() == {"detail": "milk_log_id_conflict"}
-    assert await cow_rows(tenant_db) == [(row_id, cow, Decimal("20.00"))]
+        assert response.json()["detail"] == {"code": "milk_log_id_conflict", "reason": "other_log"}
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("20.00"))]
 
 
 async def test_an_id_twice_in_one_body_is_refused(
@@ -271,5 +271,65 @@ async def test_a_cow_log_id_inserted_elsewhere_at_the_same_moment_is_a_conflict(
 
     assert calls == 2
     assert response.status_code == 409, response.text
-    assert response.json() == {"detail": "milk_log_id_conflict"}
-    assert await cow_rows(tenant_db) == [(row_id, cow, Decimal("20.00"))]
+    assert response.json()["detail"] == {"code": "milk_log_id_conflict", "reason": "other_log"}
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("20.00"))]
+
+
+async def test_a_second_devices_late_herd_retry_does_not_undo_a_correction(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """Every accepted id is kept, not only the one the row was created with."""
+    await herd(tenant_api, owner, "480", uuid.uuid4())
+    second_device = uuid.uuid4()
+    await herd(tenant_api, owner, "500", second_device)
+    await herd(tenant_api, owner, "512", uuid.uuid4())
+
+    retry = await herd(tenant_api, owner, "500", second_device)
+
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["total_liters"] == "512.00"
+    assert await herd_rows(tenant_db) == [(DAY, Decimal("512.00"))]
+
+
+async def test_a_replay_of_a_deleted_herd_log_does_not_bring_it_back(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    log_id = uuid.uuid4()
+    await herd(tenant_api, owner, "480", log_id)
+    deleted = await tenant_api.delete(f"/api/milk/herd-logs/{DAY}", headers=owner.headers())
+    assert deleted.status_code == 204
+
+    replay = await herd(tenant_api, owner, "480", log_id)
+
+    assert replay.status_code == 409
+    assert replay.json()["detail"] == {"code": "milk_log_id_conflict", "reason": "deleted"}
+    assert await herd_rows(tenant_db) == []
+
+
+async def test_a_second_devices_late_cow_retry_does_not_undo_a_correction(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "20")])
+    second_device = [(uuid.uuid4(), cow, "TANQUE", "21")]
+    await cows(tenant_api, owner, second_device)
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "18")])
+
+    retry = await cows(tenant_api, owner, second_device)
+
+    assert retry.status_code == 200, retry.text
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("18.00"))]
+
+
+async def test_a_cow_log_replay_does_not_bring_back_a_destination_dropped_since(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    body = [(uuid.uuid4(), cow, "TANQUE", "20"), (uuid.uuid4(), cow, "BECERRAS", "4")]
+    await cows(tenant_api, owner, body)
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "24")])
+
+    replay = await cows(tenant_api, owner, body)
+
+    assert replay.status_code == 200, replay.text
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("24.00"))]

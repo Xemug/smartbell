@@ -336,3 +336,31 @@ async def test_a_late_earlier_event_re_derives_a_later_calvings_timing(
     assert stored is not None
     assert in_order == "ANTICIPADO"  # Due in 13 days: the window is ±3.
     assert stored.payload["timing"] == in_order
+
+
+async def test_editing_an_earlier_service_re_derives_a_later_calvings_timing(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """Edits follow the same rule as late arrivals: the calving's timing follows the events."""
+    bull_id = await bull(tenant_api, owner)
+    cow = await new_cow(tenant_api, owner, "0100", last_calving_date="2025-06-01")
+    served = await post(tenant_api, owner, cow, service(bull_id), on=days(-270))
+    await post(tenant_api, owner, cow, POSITIVE, on=days(-230))
+    calving = await post(tenant_api, owner, cow, CALVING)
+    assert calving.json()["derived"]["calving_timing"] == "ANTICIPADO"
+
+    # The service was really 283 days ago: she calved on her due date.
+    edited = await tenant_api.patch(
+        f"/api/animals/{cow}/events/{served.json()['event']['id']}",
+        headers=owner.headers(),
+        json={"occurred_on": days(-283)},
+    )
+
+    assert edited.status_code == 200, edited.text
+    stored = await tenant_db.scalar(
+        select(Event)
+        .where(Event.id == uuid.UUID(calving.json()["event"]["id"]))
+        .execution_options(populate_existing=True)
+    )
+    assert stored is not None
+    assert stored.payload["timing"] == "ESPERADO"

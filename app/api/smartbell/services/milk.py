@@ -27,7 +27,7 @@ from smartbell.enums import (
     MilkWarning,
     Sex,
 )
-from smartbell.models import Animal, HerdDailyCount, MilkCowLog, MilkHerdLog
+from smartbell.models import Animal, HerdDailyCount, MilkCowLog, MilkHerdLog, MilkLogId
 from smartbell.services.animals import AnimalNotFound, AnimalRemoved, FieldError, get_animal
 
 CENTS = Decimal("0.01")
@@ -68,7 +68,33 @@ def _round(value: Decimal) -> Decimal:
 
 
 class MilkLogIdConflict(Exception):
-    """A 409: a client id names a milk log of another ranch, day, cow or destination."""
+    """A 409: the client id was accepted for another log (`other_log`: another ranch, day, cow or
+    destination), or for a herd log that has been deleted since (`deleted`)."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+async def _herd_replay(
+    session: AsyncSession, ranch_id: uuid.UUID, log_id: uuid.UUID, day: dt.date | None
+) -> MilkHerdLog | None:
+    """The day's herd log when `log_id` was accepted before (a replay), else None."""
+    known = await session.get(MilkLogId, log_id, populate_existing=True)
+    if known is None:
+        return None
+    if known.ranch_id != ranch_id or known.animal_id is not None:
+        raise MilkLogIdConflict("other_log")
+    if day is not None and known.date != day:
+        raise MilkLogIdConflict("other_log")
+    stored = await session.scalar(
+        select(MilkHerdLog)
+        .where(MilkHerdLog.ranch_id == ranch_id, MilkHerdLog.date == known.date)
+        .execution_options(populate_existing=True)
+    )
+    if stored is None:
+        raise MilkLogIdConflict("deleted")
+    return stored
 
 
 async def put_herd_log(
@@ -82,20 +108,16 @@ async def put_herd_log(
 ) -> MilkHerdLog:
     """Logs the herd's total for a day, overwriting that day's log if there is one.
 
-    With a client id: if it is the stored log's id, this is a replay (offline queue) and the
-    stored log comes back unchanged, so a late replay can't undo a correction made since. A new
-    id for a day already logged (a second device) overwrites it: the last write wins, and the
-    row keeps its first id.
+    With a client id (offline queue), every accepted id is kept in `milk_log_ids`. A replay of
+    one answers the day's log as it is now and overwrites nothing, so a late replay can't undo a
+    correction made since, nor bring back a deleted log (409 `deleted`). A new id for a day
+    already logged (a second device) overwrites it: the last write wins.
     """
-    if log_id is not None:
-        stored = await session.get(MilkHerdLog, log_id, populate_existing=True)
-        if stored is not None:
-            if stored.ranch_id != ranch_id or (day is not None and stored.date != day):
-                raise MilkLogIdConflict
-            return stored
+    if log_id is not None and (replay := await _herd_replay(session, ranch_id, log_id, day)):
+        return replay
     day = _log_date(day, today)
     statement = dialect_insert(session, MilkHerdLog).values(
-        id=log_id or uuid.uuid4(),
+        id=uuid.uuid4(),
         ranch_id=ranch_id,
         date=day,
         total_liters=total_liters,
@@ -107,17 +129,17 @@ async def put_herd_log(
     )
     try:
         async with session.begin_nested():
+            if log_id is not None:
+                session.add(MilkLogId(id=log_id, ranch_id=ranch_id, date=day))
+                await session.flush()
             await session.execute(statement)
     except IntegrityError:
-        # The same client id inserted for another day at the same moment.
+        # The same client id accepted at the same moment by another request.
         if log_id is None:
             raise
-        stored = await session.get(MilkHerdLog, log_id, populate_existing=True)
-        if stored is None:
-            raise
-        if stored.ranch_id != ranch_id or stored.date != day:
-            raise MilkLogIdConflict from None
-        return stored
+        if (replay := await _herd_replay(session, ranch_id, log_id, day)) is not None:
+            return replay
+        raise
     return (
         await session.scalars(
             select(MilkHerdLog)
@@ -200,8 +222,10 @@ async def put_cow_logs(
     Every cow must be an active female of the ranch; one bad entry refuses the whole body. Logs
     that break the withdrawal rule are saved and come back as warnings.
 
-    Client ids (offline queue): when every entry carries one and each is already the stored
-    row for that cow, day and destination, the body is a replay and nothing is written. An id
+    Client ids (offline queue): every accepted id is kept in `milk_log_ids`. When every entry
+    carries one that was accepted for that cow, day and destination, the body is a replay:
+    nothing is written and the cows' day comes back as it is now (a row deleted or replaced since
+    stays so). An id
     stored for another ranch, day, cow or destination is a 409. Otherwise the body replaces the
     cows' day as always (a second device's log of the same cows: the last write wins).
     """
@@ -239,9 +263,21 @@ async def put_cow_logs(
         animals = await _writable_cows(session, ranch_id, entries, ids)
         try:
             async with session.begin_nested():
+                for entry in entries:
+                    if entry.id is not None and entry.id not in stored_ids:
+                        session.add(
+                            MilkLogId(
+                                id=entry.id,
+                                ranch_id=ranch_id,
+                                date=day,
+                                animal_id=entry.animal_id,
+                                destination=entry.destination.value,
+                            )
+                        )
+                await session.flush()
                 await _replace_cow_logs(session, ranch_id, day, entries, ids)
         except IntegrityError:
-            # A client id inserted for another row at the same moment: a 409, as if seen first.
+            # A client id accepted for another row at the same moment: a 409, as if seen first.
             if not seen_ids:
                 raise
             await _stored_cow_log_ids(session, ranch_id, day, entries)
@@ -291,21 +327,28 @@ async def _writable_cows(
 async def _stored_cow_log_ids(
     session: AsyncSession, ranch_id: uuid.UUID, day: dt.date, entries: Sequence[CowEntry]
 ) -> set[uuid.UUID]:
-    """The entries' client ids that are stored already, each as that entry's row."""
+    """The entries' client ids accepted before, each for that entry's cow, day and destination
+    (a 409 otherwise). The row may have been replaced or deleted since."""
     wanted = {entry.id: entry for entry in entries if entry.id is not None}
     if not wanted:
         return set()
-    rows = list(await session.scalars(select(MilkCowLog).where(MilkCowLog.id.in_(wanted))))
-    for row in rows:
+    known = list(
+        await session.scalars(
+            select(MilkLogId)
+            .where(MilkLogId.id.in_(wanted))
+            .execution_options(populate_existing=True)
+        )
+    )
+    for row in known:
         entry = wanted[row.id]
         if (row.ranch_id, row.date, row.animal_id, row.destination) != (
             ranch_id,
             day,
             entry.animal_id,
-            entry.destination,
+            entry.destination.value,
         ):
-            raise MilkLogIdConflict
-    return {row.id for row in rows}
+            raise MilkLogIdConflict("other_log")
+    return {row.id for row in known}
 
 
 async def _replace_cow_logs(
@@ -315,18 +358,6 @@ async def _replace_cow_logs(
     entries: Sequence[CowEntry],
     ids: Sequence[uuid.UUID],
 ) -> None:
-    # A row keeps its first id when its litres are replaced, so a late replay of the body that
-    # created it is still recognised and can't undo the correction.
-    kept = {
-        (row.animal_id, row.destination): row.id
-        for row in await session.scalars(
-            select(MilkCowLog).where(
-                MilkCowLog.ranch_id == ranch_id,
-                MilkCowLog.date == day,
-                MilkCowLog.animal_id.in_(ids),
-            )
-        )
-    }
     await session.execute(
         delete(MilkCowLog).where(
             MilkCowLog.ranch_id == ranch_id, MilkCowLog.date == day, MilkCowLog.animal_id.in_(ids)
@@ -336,7 +367,7 @@ async def _replace_cow_logs(
     statement = dialect_insert(session, MilkCowLog).values(
         [
             {
-                "id": kept.get((entry.animal_id, entry.destination)) or entry.id or uuid.uuid4(),
+                "id": uuid.uuid4(),
                 "ranch_id": ranch_id,
                 "animal_id": entry.animal_id,
                 "date": day,

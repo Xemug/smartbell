@@ -811,19 +811,24 @@ async def _replay(
 
 
 async def _rederive_later_calvings(
-    session: AsyncSession, animal: Animal, settings: RanchSettings, event: Event
+    session: AsyncSession,
+    animal: Animal,
+    settings: RanchSettings,
+    after: dt.date,
+    exclude: uuid.UUID | None = None,
 ) -> None:
-    """An event that arrives after a later CALVING (an offline queue draining) changes what that
-    calving's timing should have been: re-derive it as an edit of its date would, so the result
-    doesn't depend on the order events arrive in."""
-    later = await session.scalars(
-        select(Event).where(
-            Event.animal_id == animal.id,
-            Event.type == EventType.CALVING,
-            Event.occurred_on > event.occurred_on,
-            Event.id != event.id,
-        )
+    """A write dated `after` changes what any later CALVING's timing should be: an event that
+    arrives late (an offline queue draining), or one edited or deleted. Re-derive each as an edit
+    of its date would, so the timing depends on the events, not on the order they were written.
+    The caller has flushed the write."""
+    query = select(Event).where(
+        Event.animal_id == animal.id,
+        Event.type == EventType.CALVING,
+        Event.occurred_on > after,
     )
+    if exclude is not None:
+        query = query.where(Event.id != exclude)
+    later = await session.scalars(query)
     for calving in later:
         try:
             payload = validate_event_payload(calving.type, calving.payload)
@@ -895,7 +900,7 @@ async def record_event(
             return replay
         raise
     await session.refresh(event)
-    await _rederive_later_calvings(session, animal, settings, event)
+    await _rederive_later_calvings(session, animal, settings, event.occurred_on, event.id)
     projection, alerts = await _after_write(session, animal, settings, today, event, stored)
     await _record_history(session, ctx, animal, stored)
     derived.loss = projection.losses.get(event.id)
@@ -947,6 +952,7 @@ async def edit_event(
     elif old is not None:
         until = await _withdrawal(session, animal, old, event.occurred_on, event.id)
         derived = EventDerived(withdrawal_until=until)
+    was_on = event.occurred_on
     if "occurred_on" in changes:
         event.occurred_on = on
     if "description" in changes:
@@ -955,6 +961,8 @@ async def edit_event(
         event.comments = body.comments
     reopen = await alert_sync.linked_to(session, event.id)
     await session.flush()
+    if body.payload is not None or "occurred_on" in changes:
+        await _rederive_later_calvings(session, animal, settings, min(was_on, on), event.id)
     projection, alerts = await _after_write(session, animal, settings, today, event, stored, reopen)
     await history.record(
         session,
@@ -1003,8 +1011,10 @@ async def delete_event(
     reopen = await alert_sync.linked_to(session, event.id)
     await alert_sync.detach_event(session, event.id)
     session.add(DeletedEvent(id=event.id, ranch_id=event.ranch_id, animal_id=event.animal_id))
+    deleted_on = event.occurred_on
     await session.delete(event)
     await session.flush()
+    await _rederive_later_calvings(session, animal, settings, deleted_on)
     projection, alerts = await _after_write(session, animal, settings, today, None, reopen=reopen)
     await history.record(
         session,

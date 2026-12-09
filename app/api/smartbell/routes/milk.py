@@ -80,7 +80,8 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="animal_removed") from error
     except milk.MilkLogIdConflict as error:
         await session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, detail="milk_log_id_conflict") from error
+        conflict = {"code": "milk_log_id_conflict", "reason": error.reason}
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=conflict) from error
     except milk.HerdLogNotFound as error:
         await session.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="herd_log_not_found") from error
