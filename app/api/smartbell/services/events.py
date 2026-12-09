@@ -10,6 +10,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 from sqlalchemy import String, cast, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.domain.groups import (
@@ -23,6 +24,7 @@ from smartbell.domain.repro import Projection, project
 from smartbell.domain.withdrawal import separates_milk, withdrawal_until
 from smartbell.enums import (
     NON_DELETABLE_EVENT_TYPES,
+    AlertStatus,
     AnimalKind,
     AnimalStatus,
     BullAvailability,
@@ -43,6 +45,7 @@ from smartbell.enums import (
 from smartbell.models import (
     Alert,
     Animal,
+    DeletedEvent,
     DeletionRequest,
     Event,
     Group,
@@ -109,6 +112,16 @@ class EventLocked(Exception):
         self.code = code
 
 
+class EventIdConflict(Exception):
+    """A 409: the client id of a create names an event it can't be a replay of. `reason` is
+    `deleted` (it was recorded, then deleted), `other_animal` (it belongs to another animal or
+    ranch) or `other_type` (the same animal, but a different kind of event)."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
 class AdminOnly(Exception):
     """A 403: only the Dueño or an Administrador may edit a repro event."""
 
@@ -120,6 +133,7 @@ class Written:
     animal: Animal
     projection: Projection
     open_alerts: list[Alert]
+    replayed: bool = False  # A create whose client id was already stored: nothing was written.
 
 
 @dataclass(frozen=True)
@@ -748,6 +762,82 @@ async def _unlinked_calf(session: AsyncSession, dam: Animal, on: dt.date) -> uui
     return next((calf.id for calf in calves if str(calf.id) not in named), None)
 
 
+async def _replay(
+    session: AsyncSession,
+    ctx: RanchContext,
+    animal_id: uuid.UUID,
+    body: EventCreate,
+    today: dt.date,
+) -> Written | None:
+    """The stored event when `body` is a replay of a create (its client id is already taken),
+    as the create answered it, with the animal and alerts as they are now. None for a new id.
+
+    Only the type is compared: the date, payload and notes may have been edited since, and the
+    server fills some payload fields itself (CALVING timing, a found calf, a move's from-group).
+    """
+    if body.id is None:
+        return None
+    event = await session.get(Event, body.id, populate_existing=True)
+    if event is None:
+        gone = await session.get(DeletedEvent, body.id)
+        if gone is None:
+            return None
+        same = gone.ranch_id == ctx.ranch_id and gone.animal_id == animal_id
+        raise EventIdConflict("deleted" if same else "other_animal")
+    if event.ranch_id != ctx.ranch_id or event.animal_id != animal_id:
+        raise EventIdConflict("other_animal")
+    if event.type is not body.payload.type:
+        raise EventIdConflict("other_type")
+    animal = await get_animal(session, ctx.ranch_id, animal_id)
+    settings = await session.get_one(RanchSettings, ctx.ranch_id)
+    projection = await compute_projection(session, animal, settings, today)
+    derived = EventDerived()
+    try:
+        stored: EventPayload | None = validate_event_payload(event.type, event.payload)
+    except ValueError:
+        stored = None
+    if stored is not None:
+        derived.withdrawal_until = await _withdrawal(
+            session, animal, stored, event.occurred_on, event.id
+        )
+        if isinstance(stored, CalvingPayload):
+            derived.calving_timing = stored.timing
+    derived.loss = projection.losses.get(event.id)
+    alerts = await session.scalars(
+        select(Alert).where(Alert.animal_id == animal.id, Alert.status == AlertStatus.PENDING)
+    )
+    open_alerts = sorted(alerts, key=lambda row: (row.window_start, row.kind))
+    return Written(event, derived, animal, projection, open_alerts, replayed=True)
+
+
+async def _rederive_later_calvings(
+    session: AsyncSession, animal: Animal, settings: RanchSettings, event: Event
+) -> None:
+    """An event that arrives after a later CALVING (an offline queue draining) changes what that
+    calving's timing should have been: re-derive it as an edit of its date would, so the result
+    doesn't depend on the order events arrive in."""
+    later = await session.scalars(
+        select(Event).where(
+            Event.animal_id == animal.id,
+            Event.type == EventType.CALVING,
+            Event.occurred_on > event.occurred_on,
+            Event.id != event.id,
+        )
+    )
+    for calving in later:
+        try:
+            payload = validate_event_payload(calving.type, calving.payload)
+        except ValueError:
+            continue  # Stored under an older schema: left as it is.
+        if not isinstance(payload, CalvingPayload):
+            continue
+        prior = await _prior_projection(session, animal, settings, calving.occurred_on, calving.id)
+        timing = _calving_timing(prior, calving.occurred_on) or payload.timing
+        if timing is not payload.timing:
+            payload.timing = timing
+            calving.payload = payload.model_dump(mode="json", exclude_none=True)
+
+
 async def record_event(
     session: AsyncSession,
     ctx: RanchContext,
@@ -755,7 +845,15 @@ async def record_event(
     body: EventCreate,
     today: dt.date,
 ) -> Written:
+    """Records the event. With a client id already stored for this animal, answers the stored
+    event instead (`replayed`), even if the animal can't take new events any more."""
+    if (replay := await _replay(session, ctx, animal_id, body, today)) is not None:
+        return replay
     animal = await _writable_animal(session, ctx.ranch_id, animal_id)
+    # Again under the animal's lock: a replay racing the first send on the same animal waited for
+    # it here, and now sees what it stored.
+    if (replay := await _replay(session, ctx, animal_id, body, today)) is not None:
+        return replay
     # A bull kept only as semen has his records frozen: nothing new is logged on him. His past
     # records stay, he can still sire by IA (that event is the cow's), and switching him back to
     # En rancho or Ambos thaws them.
@@ -771,22 +869,33 @@ async def record_event(
         if calf is not None:
             payload.calf_registered, payload.calf_animal_id = True, calf
     derived = await _derive(session, animal, settings, payload, body.occurred_on, None)
-    await _apply_group_change(session, ctx.ranch_id, animal, payload, on=body.occurred_on)
-    stored = validate_event_payload(payload.type, payload.model_dump(mode="json"))
-    event = Event(
-        id=uuid.uuid4(),
-        ranch_id=ctx.ranch_id,
-        animal_id=animal.id,
-        type=payload.type,
-        occurred_on=body.occurred_on,
-        recorded_by=ctx.user.id,
-        description=body.description,
-        comments=body.comments,
-        payload=stored.model_dump(mode="json", exclude_none=True),
-    )
-    session.add(event)
-    await session.flush()
+    try:
+        # A savepoint: if the client id was taken meanwhile (the same id sent for another animal
+        # at the same moment), the group move rolls back with the insert.
+        async with session.begin_nested():
+            await _apply_group_change(session, ctx.ranch_id, animal, payload, on=body.occurred_on)
+            stored = validate_event_payload(payload.type, payload.model_dump(mode="json"))
+            event = Event(
+                id=body.id or uuid.uuid4(),
+                ranch_id=ctx.ranch_id,
+                animal_id=animal.id,
+                type=payload.type,
+                occurred_on=body.occurred_on,
+                recorded_by=ctx.user.id,
+                description=body.description,
+                comments=body.comments,
+                payload=stored.model_dump(mode="json", exclude_none=True),
+            )
+            session.add(event)
+            await session.flush()
+    except IntegrityError:
+        if body.id is None:
+            raise
+        if (replay := await _replay(session, ctx, animal_id, body, today)) is not None:
+            return replay
+        raise
     await session.refresh(event)
+    await _rederive_later_calvings(session, animal, settings, event)
     projection, alerts = await _after_write(session, animal, settings, today, event, stored)
     await _record_history(session, ctx, animal, stored)
     derived.loss = projection.losses.get(event.id)
@@ -893,6 +1002,7 @@ async def delete_event(
         await _revert_group_change(session, animal, stored)
     reopen = await alert_sync.linked_to(session, event.id)
     await alert_sync.detach_event(session, event.id)
+    session.add(DeletedEvent(id=event.id, ranch_id=event.ranch_id, animal_id=event.animal_id))
     await session.delete(event)
     await session.flush()
     projection, alerts = await _after_write(session, animal, settings, today, None, reopen=reopen)

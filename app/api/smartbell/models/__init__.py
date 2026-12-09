@@ -1,7 +1,7 @@
 """Every ORM model. Importing this package registers all tables on `Base.metadata`."""
 
 from smartbell.models.animals import Animal, Group, derive_kind
-from smartbell.models.events import DeletionRequest, Event
+from smartbell.models.events import DeletedEvent, DeletionRequest, Event
 from smartbell.models.herd import HerdDailyCount
 from smartbell.models.legacy import LegacyImportMap
 from smartbell.models.milk import MilkCowLog, MilkHerdLog, MilkPrice
@@ -21,6 +21,7 @@ from smartbell.models.work import Alert, HistoryEntry, Task
 __all__ = [
     "Alert",
     "Animal",
+    "DeletedEvent",
     "DeletionRequest",
     "Event",
     "FakeDoorTap",

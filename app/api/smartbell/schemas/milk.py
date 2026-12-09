@@ -20,6 +20,9 @@ MAX_COW_ENTRIES = 3000
 class HerdLogIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # The client's id for the log (offline queue): a replay of a stored id answers the stored
+    # log and overwrites nothing. A new id for a day already logged overwrites it, as before.
+    id: uuid.UUID | None = None
     date: dt.date | None = None  # The ranch's today when omitted.
     total_liters: HerdLiters
 
@@ -35,6 +38,9 @@ class HerdLogOut(BaseModel):
 class CowLogEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # The client's id for this row (offline queue): a body whose entries are all stored already
+    # is a replay, answered without writing.
+    id: uuid.UUID | None = None
     animal_id: uuid.UUID
     destination: MilkDestination = MilkDestination.TANQUE
     liters: CowLiters

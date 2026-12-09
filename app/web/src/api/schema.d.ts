@@ -508,7 +508,9 @@ export interface paths {
     put?: never;
     /**
      * Record Event
-     * @description Records an event, re-projects the animal and opens or closes its alerts.
+     * @description Records an event, re-projects the animal and opens or closes its alerts. With a client
+     *     `id` that is already stored for this animal, answers that event with 200 and writes nothing,
+     *     so an offline queue can send it again safely.
      */
     post: operations['recordEvent'];
     delete?: never;
@@ -1492,6 +1494,8 @@ export interface components {
       'BETAMETASONA' | 'DEXAMETASONA' | 'CORTISONA' | 'PREDNISOLONA' | 'HIDROCORTISONA';
     /** CowLogEntry */
     CowLogEntry: {
+      /** Id */
+      id?: string | null;
       /**
        * Animal Id
        * Format: uuid
@@ -1728,6 +1732,8 @@ export interface components {
     DrugPresentation: 'TOPICO' | 'ORAL' | 'INYECCION';
     /** EventCreate */
     EventCreate: {
+      /** Id */
+      id?: string | null;
       /**
        * Occurred On
        * Format: date
@@ -2171,6 +2177,8 @@ export interface components {
     };
     /** HerdLogIn */
     HerdLogIn: {
+      /** Id */
+      id?: string | null;
       /** Date */
       date?: string | null;
       /** Total Liters */
@@ -4369,6 +4377,15 @@ export interface operations {
       };
     };
     responses: {
+      /** @description A replay of a stored client id: no write */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EventWritten'];
+        };
+      };
       /** @description Successful Response */
       201: {
         headers: {
@@ -4377,6 +4394,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['EventWritten'];
         };
+      };
+      /** @description `event_id_conflict` (`detail.reason`: deleted, other_animal, other_type), `animal_removed` or `bull_semen_only` */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

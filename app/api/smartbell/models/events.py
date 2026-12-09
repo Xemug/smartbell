@@ -47,6 +47,18 @@ def _validate_payload(_mapper: Mapper[Event], _connection: Connection, target: E
     target.payload = parsed.model_dump(mode="json", exclude_none=True)
 
 
+class DeletedEvent(Base):
+    """The id of a deleted event, so a replayed create (offline queue, client ids) can't bring it
+    back: the create answers 409 `event_id_conflict` instead. No FK: the event is gone."""
+
+    __tablename__ = "deleted_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    ranch_id: Mapped[RanchId]
+    animal_id: Mapped[uuid.UUID]
+    deleted_at: Mapped[dt.datetime] = created_at()
+
+
 class DeletionRequest(Base):
     __tablename__ = "deletion_requests"
 

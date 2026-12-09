@@ -64,6 +64,10 @@ class _Body(BaseModel):
 
 
 class EventCreate(_Body):
+    # The client's id for the event (a UUID it generates when the form is submitted), which makes
+    # the create safe to replay: the same id again answers 200 with the stored event, and never
+    # records it twice (docs/spikes/offline.md §3). Omitted, the server generates one.
+    id: uuid.UUID | None = None
     occurred_on: dt.date
     description: Annotated[str | None, Field(max_length=500)] = None
     comments: Annotated[str | None, Field(max_length=160)] = None

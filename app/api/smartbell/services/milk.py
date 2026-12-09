@@ -66,6 +66,10 @@ def _round(value: Decimal) -> Decimal:
 # --- Herd log ----------------------------------------------------------------------------------
 
 
+class MilkLogIdConflict(Exception):
+    """A 409: a client id names a milk log of another ranch, day, cow or destination."""
+
+
 async def put_herd_log(
     session: AsyncSession,
     ranch_id: uuid.UUID,
@@ -73,11 +77,28 @@ async def put_herd_log(
     day: dt.date | None,
     total_liters: Decimal,
     today: dt.date,
+    log_id: uuid.UUID | None = None,
 ) -> MilkHerdLog:
-    """Logs the herd's total for a day, overwriting that day's log if there is one."""
+    """Logs the herd's total for a day, overwriting that day's log if there is one.
+
+    With a client id: if it is the stored log's id, this is a replay (offline queue) and the
+    stored log comes back unchanged, so a late replay can't undo a correction made since. A new
+    id for a day already logged (a second device) overwrites it: the last write wins, and the
+    row keeps its first id.
+    """
+    if log_id is not None:
+        stored = await session.get(MilkHerdLog, log_id, populate_existing=True)
+        if stored is not None:
+            if stored.ranch_id != ranch_id or (day is not None and stored.date != day):
+                raise MilkLogIdConflict
+            return stored
     day = _log_date(day, today)
     statement = dialect_insert(session, MilkHerdLog).values(
-        id=uuid.uuid4(), ranch_id=ranch_id, date=day, total_liters=total_liters, entered_by=user_id
+        id=log_id or uuid.uuid4(),
+        ranch_id=ranch_id,
+        date=day,
+        total_liters=total_liters,
+        entered_by=user_id,
     )
     statement = statement.on_conflict_do_update(
         index_elements=["ranch_id", "date"],
@@ -143,6 +164,7 @@ class CowEntry:
     animal_id: uuid.UUID
     destination: MilkDestination
     liters: Decimal
+    id: uuid.UUID | None = None  # The client's id for the row.
 
 
 @dataclass(frozen=True)
@@ -164,9 +186,15 @@ async def put_cow_logs(
 
     Every cow must be an active female of the ranch; one bad entry refuses the whole body. Logs
     that break the withdrawal rule are saved and come back as warnings.
+
+    Client ids (offline queue): when every entry carries one and each is already the stored
+    row for that cow, day and destination, the body is a replay and nothing is written. An id
+    stored for another ranch, day, cow or destination is a 409. Otherwise the body replaces the
+    cows' day as always (a second device's log of the same cows: the last write wins).
     """
     day = _log_date(day, today)
     seen: set[tuple[uuid.UUID, MilkDestination]] = set()
+    seen_ids: set[uuid.UUID] = set()
     for index, entry in enumerate(entries):
         key = (entry.animal_id, entry.destination)
         if key in seen:
@@ -176,6 +204,13 @@ async def put_cow_logs(
                 "La vaca ya tiene litros para ese destino",
             )
         seen.add(key)
+        if entry.id is not None:
+            if entry.id in seen_ids:
+                raise _invalid(
+                    ("body", "entries", index, "id"), "duplicate_id", "El id ya está en el envío"
+                )
+            seen_ids.add(entry.id)
+    stored_ids = await _stored_cow_log_ids(session, ranch_id, day, entries)
 
     ids = list(dict.fromkeys(entry.animal_id for entry in entries))
     # Each cow's row is locked until commit, in id order so two bodies can't deadlock. Without
@@ -201,6 +236,59 @@ async def put_cow_logs(
                 ("body", "entries", index, "animal_id"), "not_a_cow", "Solo las hembras dan leche"
             )
 
+    replay = all(entry.id is not None for entry in entries) and len(stored_ids) == len(entries)
+    if not replay:
+        await _replace_cow_logs(session, ranch_id, day, entries, ids)
+    warnings = [
+        (entry.animal_id, warning)
+        for entry in entries
+        if (warning := withdrawal_warning(animals[entry.animal_id], day, entry.destination))
+        is not None
+    ]
+
+    logs = await list_cow_logs(session, ranch_id, day, ids)
+    return CowLogsResult(logs=list(logs), warnings=warnings)
+
+
+async def _stored_cow_log_ids(
+    session: AsyncSession, ranch_id: uuid.UUID, day: dt.date, entries: Sequence[CowEntry]
+) -> set[uuid.UUID]:
+    """The entries' client ids that are stored already, each as that entry's row."""
+    wanted = {entry.id: entry for entry in entries if entry.id is not None}
+    if not wanted:
+        return set()
+    rows = list(await session.scalars(select(MilkCowLog).where(MilkCowLog.id.in_(wanted))))
+    for row in rows:
+        entry = wanted[row.id]
+        if (row.ranch_id, row.date, row.animal_id, row.destination) != (
+            ranch_id,
+            day,
+            entry.animal_id,
+            entry.destination,
+        ):
+            raise MilkLogIdConflict
+    return {row.id for row in rows}
+
+
+async def _replace_cow_logs(
+    session: AsyncSession,
+    ranch_id: uuid.UUID,
+    day: dt.date,
+    entries: Sequence[CowEntry],
+    ids: Sequence[uuid.UUID],
+) -> None:
+    # A row keeps its first id when its litres are replaced, so a late replay of the body that
+    # created it is still recognised and can't undo the correction.
+    kept = {
+        (row.animal_id, row.destination): row.id
+        for row in await session.scalars(
+            select(MilkCowLog).where(
+                MilkCowLog.ranch_id == ranch_id,
+                MilkCowLog.date == day,
+                MilkCowLog.animal_id.in_(ids),
+            )
+        )
+    }
     await session.execute(
         delete(MilkCowLog).where(
             MilkCowLog.ranch_id == ranch_id, MilkCowLog.date == day, MilkCowLog.animal_id.in_(ids)
@@ -210,7 +298,7 @@ async def put_cow_logs(
     statement = dialect_insert(session, MilkCowLog).values(
         [
             {
-                "id": uuid.uuid4(),
+                "id": kept.get((entry.animal_id, entry.destination)) or entry.id or uuid.uuid4(),
                 "ranch_id": ranch_id,
                 "animal_id": entry.animal_id,
                 "date": day,
@@ -226,15 +314,6 @@ async def put_cow_logs(
             set_={"liters": statement.excluded.liters},
         )
     )
-    warnings = [
-        (entry.animal_id, warning)
-        for entry in entries
-        if (warning := withdrawal_warning(animals[entry.animal_id], day, entry.destination))
-        is not None
-    ]
-
-    logs = await list_cow_logs(session, ranch_id, day, ids)
-    return CowLogsResult(logs=list(logs), warnings=warnings)
 
 
 async def list_cow_logs(
