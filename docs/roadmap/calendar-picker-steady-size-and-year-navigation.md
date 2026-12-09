@@ -60,7 +60,7 @@ S: one shared component, library features already present; tests in the existing
       a day can be picked. There are no dropdowns ("opens a year grid from the header…").
 - [x] Years and months past `maxDate` / before `minDate` are not offered; the arrows stop there.
 - [x] CI green on the PR.
-- [ ] On a 375px phone, /vacas/nueva Fecha de nacimiento looks like the M2 mobile calendar, stays
+- [x] On a 375px phone, /vacas/nueva Fecha de nacimiento looks like the M2 mobile calendar, stays
       one size, and a birth year a few back takes two taps (human)
 
 ## Verify
