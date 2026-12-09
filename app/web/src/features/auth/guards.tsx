@@ -6,6 +6,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { invitationPath, pendingInvitation } from '../config/users/invitationLink';
 import { SplashScreen } from './SplashScreen';
 import { useAuth } from './useAuth';
+import { rememberLinkedRanch } from '../../app/linkedRanch';
 
 export const FIRST_COW_PATH = '/primera-vaca';
 
@@ -29,15 +30,22 @@ export function RequireAuth() {
   const location = useLocation();
   if (state.status === 'loading') return <SplashScreen />;
   if (state.status === 'sessionError') return <SessionError />;
-  if (state.status === 'signedOut')
+  if (state.status === 'signedOut') {
+    // An email link's ranch outlives the sign-in, even if the return path is lost on the way.
+    rememberLinkedRanch(location.search);
     return <Navigate to="/bienvenida" replace state={{ from: location }} />;
+  }
   return <Outlet />;
 }
 
 function safeReturnPath(state: unknown): string {
-  const from = (state as { from?: { pathname?: unknown } } | null)?.from?.pathname;
+  const from = (state as { from?: { pathname?: unknown; search?: unknown } } | null)?.from;
+  const path = from?.pathname;
   // Only an in-app path: never a protocol-relative "//host" that would leave the site.
-  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/';
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return '/';
+  // The query comes along: an email link's `?rancho=` picks the ranch it is about.
+  const search = typeof from?.search === 'string' && from.search.startsWith('?') ? from.search : '';
+  return path + search;
 }
 
 /** Home, log-in and sign-up. A new account goes to the first-cow step, others back in, and an

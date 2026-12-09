@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
 import { AuthContext, type AuthApi } from '../features/auth/useAuth';
 import { ActiveRanchProvider } from './ActiveRanchProvider';
+import { rememberLinkedRanch } from './linkedRanch';
 import { RanchSwitcher } from './RanchSwitcher';
 import { activeRanchKey, useActiveRanch } from './useActiveRanch';
 
@@ -190,6 +191,14 @@ describe('ActiveRanchProvider', () => {
     } finally {
       window.history.replaceState(null, '', '/');
     }
+  });
+
+  it('opens a linked ranch remembered before sign-in', async () => {
+    rememberLinkedRanch('?rancho=ranch-b');
+    renderWith();
+    expect(await screen.findByText(/loaded/)).toBeInTheDocument();
+    expect(switcher()).toHaveTextContent('Rancho B');
+    expect(sessionStorage.length).toBe(0);
   });
 
   it('ignores a linked ranch the user is not a member of', async () => {

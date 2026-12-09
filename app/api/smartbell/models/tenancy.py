@@ -41,6 +41,9 @@ class User(Base):
     last_name: Mapped[str | None] = mapped_column(String(100))
     phone: Mapped[str | None] = mapped_column(String(20))  # E.164
     email: Mapped[str] = mapped_column(String(320), unique=True)
+    # When a session first showed Firebase had confirmed the address. Email is only ever sent
+    # to a confirmed one: anyone can sign up with someone else's address.
+    email_verified_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     photo_url: Mapped[str | None] = mapped_column(String(2048))
     created_at: Mapped[dt.datetime] = created_at()
     last_active_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))

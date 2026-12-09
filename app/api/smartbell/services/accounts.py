@@ -76,6 +76,10 @@ async def open_session(
         if user is None:
             user, created = await _link_or_create(session, claims, email, profile)
         user.last_active_at = dt.datetime.now(dt.UTC)
+        # The address is the token's (Firebase keeps it in step with the account), and only a
+        # confirmed one may get email (`notifications.digest`).
+        if claims.email_verified and user.email_verified_at is None and user.email.lower() == email:
+            user.email_verified_at = user.last_active_at
         await session.commit()
     except IntegrityError:
         # A tab, or React's strict mode, got there first. Its transaction made the whole account,

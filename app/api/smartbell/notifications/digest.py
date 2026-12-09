@@ -1,10 +1,11 @@
 """The daily alert digest (docs/roadmap/email-digest.md; alerts-dashboard-reports.md 1.6).
 
-After the daily job has refreshed every ranch, each person with EMAIL among their channels for at
-least one of their ranches (`notifications.preferences`; on unless they turned it off) gets one
-email listing, across those ranches,
-the day's open automatic tasks: the alerts in their V4 costume (reconciliation-v4). Tasks due
-today or earlier count, as on the home list. Nobody gets an empty email.
+At 06:00 ranch time (`jobs.digest`, an hour after the daily job has refreshed every ranch), each
+person with EMAIL among their channels for at least one of their ranches (`notifications.
+preferences`: on unless they turned it off) gets one email listing, across those ranches, the
+day's open automatic tasks: the alerts in their V4 costume (reconciliation-v4). Tasks due today or
+earlier count, as on the home list, plus every milk withdrawal still running. Nobody gets an empty
+email, and the send-volume guard (`notifications.quota`) stops the run at the provider's limit.
 
 Sections, by task kind: sick or in withdrawal, in heat, pregnancy to confirm, about to calve, and
 every other automatic task by its title.
@@ -20,13 +21,30 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from smartbell.enums import AnimalStatus, NotificationChannel, TaskKind, TaskSource, TaskStatus
-from smartbell.models import Animal, Membership, NotificationPreference, Ranch, Task, User
+from smartbell.enums import (
+    AnimalStatus,
+    NotificationChannel,
+    NotificationStatus,
+    TaskKind,
+    TaskSource,
+    TaskStatus,
+)
+from smartbell.models import (
+    Animal,
+    Membership,
+    Notification,
+    NotificationPreference,
+    Ranch,
+    Task,
+    User,
+)
 from smartbell.notifications import preferences
 from smartbell.notifications.channels import Channel
 from smartbell.notifications.channels.email import email_channel
+from smartbell.notifications.quota import DEFAULT_LIMITS, Limits, Quota
 from smartbell.notifications.service import deliver
 from smartbell.notifications.templates import daily_digest
+from smartbell.security.permissions import Permission, effective
 from smartbell.services.alert_sync import animal_label
 from smartbell.settings import Settings
 
@@ -52,12 +70,16 @@ class DigestConfig:
 
     channel: Channel
     base_url: str
+    limits: Limits = DEFAULT_LIMITS
 
 
 def digest_config(settings: Settings) -> DigestConfig | None:
     """None while EMAIL_PROVIDER is unset: the job then skips the digest and logs it."""
     channel = email_channel(settings)
-    return None if channel is None else DigestConfig(channel, settings.app_base_url)
+    if channel is None:
+        return None
+    limits = Limits(settings.email_daily_limit, settings.email_monthly_limit)
+    return DigestConfig(channel, settings.app_base_url, limits)
 
 
 @dataclass(frozen=True)
@@ -66,6 +88,7 @@ class DigestRun:
     empty: int = 0
     skipped: int = 0  # Already sent today.
     failed: int = 0
+    capped: int = 0  # Not sent: the day's or month's email limit was reached.
 
 
 def ranch_link(base_url: str, ranch_id: uuid.UUID, path: str = "/") -> str:
@@ -75,21 +98,26 @@ def ranch_link(base_url: str, ranch_id: uuid.UUID, path: str = "/") -> str:
 
 async def email_ranches(session: AsyncSession) -> dict[uuid.UUID, list[uuid.UUID]]:
     """Who gets the digest, and for which ranches: every membership whose channels (stored, or
-    the default when there is no row) include EMAIL."""
+    the default when there is no row) include EMAIL, of a person whose address is confirmed and
+    who may see the ranch's animals (the digest lists them, as the task list does)."""
     rows = await session.execute(
-        select(Membership.user_id, Membership.ranch_id, NotificationPreference)
+        select(Membership, NotificationPreference)
+        .join(User, User.id == Membership.user_id)
         .join(Ranch, Ranch.id == Membership.ranch_id)
         .outerjoin(
             NotificationPreference,
             (NotificationPreference.user_id == Membership.user_id)
             & (NotificationPreference.ranch_id == Membership.ranch_id),
         )
+        .where(User.email_verified_at.is_not(None))
         .order_by(Ranch.name, Ranch.id)
     )
     wanted: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
-    for user_id, ranch_id, pref in rows:
+    for membership, pref in rows:
+        if Permission.ANIMALS_VIEW not in effective(membership.role, membership.permissions):
+            continue
         if NotificationChannel.EMAIL in preferences.effective(pref):
-            wanted[user_id].append(ranch_id)
+            wanted[membership.user_id].append(membership.ranch_id)
     return dict(wanted)
 
 
@@ -134,61 +162,105 @@ async def sections(
     ]
 
 
-async def send_one(
+async def digest_vars(
     session: AsyncSession,
-    user_id: uuid.UUID,
+    user: User,
     ranch_ids: list[uuid.UUID],
     today: dt.date,
-    channel: Channel,
     base_url: str,
-) -> str:
-    """Send `user_id` their digest. Returns "sent", "empty", "skipped" or "failed"."""
-    user = await session.get(User, user_id)
-    if user is None:
-        return "empty"
+) -> dict[str, Any] | None:
+    """The digest's template variables for `user`, or None when nothing is pending."""
     found = await sections(session, ranch_ids, today, base_url)
     if not found:
-        return "empty"
-    variables = {
+        return None
+    return {
         "user_name": user.first_name,
         "date": today.isoformat(),
         "app_url": f"{base_url}/",
         "settings_url": f"{base_url}{SETTINGS_PATH}",
         "sections": found,
     }
+
+
+def dedupe_key(today: dt.date) -> str:
+    return f"{daily_digest.NAME}:{today.isoformat()}"
+
+
+async def already_sent(session: AsyncSession, user_id: uuid.UUID, today: dt.date) -> bool:
+    status = await session.scalar(
+        select(Notification.status).where(
+            Notification.user_id == user_id,
+            Notification.channel == NotificationChannel.EMAIL,
+            Notification.dedupe_key == dedupe_key(today),
+        )
+    )
+    return status is not None and status is not NotificationStatus.FAILED
+
+
+async def send_one(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    ranch_ids: list[uuid.UUID],
+    today: dt.date,
+    config: DigestConfig,
+    quota: Quota,
+) -> str:
+    """Send `user_id` their digest. Returns "sent", "empty", "skipped", "capped" or "failed"."""
+    user = await session.get(User, user_id)
+    if user is None:
+        return "empty"
+    variables = await digest_vars(session, user, ranch_ids, today, config.base_url)
+    if variables is None:
+        return "empty"
+    if await already_sent(session, user_id, today):
+        return "skipped"
+    if not quota.allows():
+        return "capped"
     row = await deliver(
         session,
         user,
-        channel,
+        config.channel,
         daily_digest.NAME,
         variables,
-        deep_link=f"{base_url}/",
-        dedupe_key=f"{daily_digest.NAME}:{today.isoformat()}",
+        deep_link=f"{config.base_url}/",
+        dedupe_key=dedupe_key(today),
     )
     if row is None:
         return "skipped"
-    return "sent" if row.sent_at is not None else "failed"
+    if row.sent_at is None:
+        return "failed"
+    quota.record()
+    return "sent"
 
 
 async def send_all(
     sessionmaker: async_sessionmaker[AsyncSession],
     today: dt.date,
-    channel: Channel,
-    base_url: str,
+    config: DigestConfig,
 ) -> DigestRun:
-    """Every opted-in person's digest for `today`, each in its own session."""
+    """Every opted-in person's digest for `today`, each in its own session, within the quota."""
     async with sessionmaker() as session:
         wanted = await email_ranches(session)
+        # The provider counts by its own clock, as our rows are stamped: the real UTC day.
+        quota = await Quota.load(session, config.limits)
+    quota.report()
     counts: dict[str, int] = defaultdict(int)
     for user_id, ranch_ids in wanted.items():
         async with sessionmaker() as session:
             try:
-                outcome = await send_one(session, user_id, ranch_ids, today, channel, base_url)
+                outcome = await send_one(session, user_id, ranch_ids, today, config, quota)
             except Exception:
                 await session.rollback()
                 log.exception("daily digest failed for user %s", user_id)
                 outcome = "failed"
         counts[outcome] += 1
     run = DigestRun(**counts)
-    log.info("daily digest for %s: %s", today, run)
+    if run.capped:
+        log.error(
+            "daily digest for %s: email cap reached (%s), %d digests not sent today",
+            today,
+            quota.line(),
+            run.capped,
+        )
+    log.info("daily digest for %s: %s; %s", today, run, quota.line())
     return run

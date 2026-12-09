@@ -237,6 +237,22 @@ describe('auth', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/vacas'));
   });
 
+  it('an email link keeps its query, and its ranch, through the log-in redirect', async () => {
+    stubApi(() => Response.json(account(false)));
+    const router = renderApp(new FakeBackend(), '/vacas?rancho=ranch-9');
+    await screen.findByRole('link', { name: 'Iniciar Sesión' });
+    expect(sessionStorage.getItem('smartbell.linkedRanch')).toBe('ranch-9');
+    const from = router.state.location.state as { from: { pathname: string } };
+
+    await act(() => router.navigate('/entrar', { state: from }));
+    await user.type(await screen.findByLabelText('Correo electrónico'), 'ana@example.com');
+    await user.type(screen.getByLabelText('Contraseña', { selector: 'input' }), PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/vacas'));
+    expect(router.state.location.search).toBe('?rancho=ranch-9');
+  });
+
   it('a refused account is signed out with the reason', async () => {
     stubApi(() => Response.json({ detail: 'email_in_use' }, { status: 409 }));
     const backend = new FakeBackend();

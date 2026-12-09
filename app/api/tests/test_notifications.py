@@ -4,7 +4,9 @@ import asyncio
 import datetime as dt
 import email
 import email.policy
+import logging
 import os
+import ssl
 import uuid
 from email.message import EmailMessage
 from pathlib import Path
@@ -26,12 +28,14 @@ from smartbell.enums import (
     TaskSource,
     TaskStatus,
 )
-from smartbell.jobs.daily import RUN_AT_HOUR, run_all
-from smartbell.models import Membership, Notification, Ranch, Task
+from smartbell.jobs.daily import RUN_AT_HOUR, run_all, start_scheduler
+from smartbell.jobs.digest import DIGEST_AT_HOUR, run_digest
+from smartbell.models import Membership, Notification, Ranch, Task, User
 from smartbell.notifications import channels as base_channels
 from smartbell.notifications.channels import FileChannel, Message, mime
 from smartbell.notifications.channels.email import ResendChannel, SmtpChannel, email_channel
 from smartbell.notifications.digest import MAX_ROWS, DigestConfig, digest_config, send_all
+from smartbell.notifications.quota import DEFAULT_LIMITS, Limits
 from smartbell.notifications.templates import daily_digest, render
 from smartbell.routes.animals import get_today
 from smartbell.services.animals import RANCH_TIMEZONE
@@ -117,8 +121,10 @@ async def add_task(
     await db.commit()
 
 
-async def digest(schema: AsyncEngine, outbox: Outbox, on: dt.date = TODAY) -> Any:
-    return await send_all(make_sessionmaker(schema), on, outbox, BASE)
+async def digest(
+    schema: AsyncEngine, outbox: Outbox, on: dt.date = TODAY, limits: Limits = DEFAULT_LIMITS
+) -> Any:
+    return await send_all(make_sessionmaker(schema), on, DigestConfig(outbox, BASE, limits))
 
 
 async def two_ranches(
@@ -219,6 +225,39 @@ async def test_people_without_email_get_none(
     assert (await tenant_db.scalars(select(Notification.user_id))).all() == [owner.user_id]
 
 
+async def test_no_email_to_an_unconfirmed_address_or_a_member_who_cant_see_animals(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, schema: AsyncEngine, owner: Account
+) -> None:
+    other, _ = await two_ranches(tenant_api, tenant_db, owner)
+    # Anyone can sign up with someone else's address: unconfirmed, it gets nothing.
+    stranger = await sign_up(tenant_api, "unverified-stranger")
+    cow = await new_cow(tenant_api, stranger, "0100")
+    await add_task(tenant_db, stranger.ranch_id, cow, TaskKind.HEAT_OBSERVE)
+    # A Médico in Bravo whose owner took away ANIMALS_VIEW.
+    membership = await tenant_db.get_one(Membership, (owner.user_id, other.ranch_id))
+    membership.permissions = [code for code in membership.permissions if code != "ANIMALS_VIEW"]
+    await tenant_db.commit()
+    outbox = Outbox()
+
+    await digest(schema, outbox)
+
+    assert sorted(message.to for message in outbox.sent) == [
+        "other@example.com",
+        "owner@example.com",
+    ]
+    [mine] = outbox.to("owner@example.com")
+    assert "Rancho Bravo" not in mine.text and "Rancho Alegre" in mine.text
+
+
+async def test_a_confirmed_sign_in_marks_the_address_confirmed(
+    tenant_api: AsyncClient, tenant_db: AsyncSession
+) -> None:
+    unconfirmed = await sign_up(tenant_api, "unverified-ana")
+    confirmed = await sign_up(tenant_api, "luis")
+    assert (await tenant_db.get_one(User, unconfirmed.user_id)).email_verified_at is None
+    assert (await tenant_db.get_one(User, confirmed.user_id)).email_verified_at is not None
+
+
 async def test_nothing_pending_sends_nothing(
     tenant_api: AsyncClient, tenant_db: AsyncSession, schema: AsyncEngine, owner: Account
 ) -> None:
@@ -292,7 +331,7 @@ async def test_a_second_run_sends_nothing_new_and_a_failed_send_is_retried(
     assert (await digest(schema, outbox, day(1))).sent == 1
 
 
-async def test_the_daily_job_sends_the_digest_once_the_ranches_are_done(
+async def test_the_digest_job_runs_at_6_after_the_daily_job_and_only_with_email_on(
     tenant_api: AsyncClient, tenant_db: AsyncSession, schema: AsyncEngine, owner: Account
 ) -> None:
     served = day(-35)
@@ -304,16 +343,114 @@ async def test_the_daily_job_sends_the_digest_once_the_ranches_are_done(
         repro_stage_date=served.isoformat(),
         last_service_date=served.isoformat(),
     )
-    now = dt.datetime.combine(TODAY, dt.time(RUN_AT_HOUR), tzinfo=RANCH_TIMEZONE)
     sessions = make_sessionmaker(schema)
+    await run_all(sessions, dt.datetime.combine(TODAY, dt.time(RUN_AT_HOUR), tzinfo=RANCH_TIMEZONE))
+    at_six = dt.datetime.combine(TODAY, dt.time(DIGEST_AT_HOUR), tzinfo=RANCH_TIMEZONE)
 
-    await run_all(sessions, now)  # Email off: the job runs, nothing is sent or logged.
+    assert await run_digest(sessions, None, at_six) is None  # Email off: nothing sent or logged.
     assert (await tenant_db.scalars(select(Notification))).all() == []
 
     outbox = Outbox()
-    await run_all(sessions, now, DigestConfig(outbox, BASE))
+    run = await run_digest(sessions, DigestConfig(outbox, BASE), at_six)
+    assert run is not None and run.sent == 1
     [mine] = outbox.sent
     assert "POR CONFIRMAR PREÑEZ\n" in mine.text and "- vaca 0200 (Mi rancho)" in mine.text
+
+
+async def test_the_scheduler_runs_the_digest_an_hour_after_the_daily_job(
+    schema: AsyncEngine,
+) -> None:
+    scheduler = start_scheduler(make_sessionmaker(schema))
+    try:
+        hours = {
+            job_id: scheduler.get_job(job_id).next_run_time.astimezone(RANCH_TIMEZONE).hour
+            for job_id in ("daily-alerts", "daily-digest")
+        }
+        assert hours == {"daily-alerts": RUN_AT_HOUR, "daily-digest": DIGEST_AT_HOUR}
+        assert DIGEST_AT_HOUR == 6
+    finally:
+        scheduler.shutdown(wait=False)
+
+
+# --- The send-volume guard ------------------------------------------------------------------
+
+
+async def people_with_pending_tasks(
+    api: AsyncClient, db: AsyncSession, count: int, due: dt.date = TODAY
+) -> list[Account]:
+    accounts = []
+    for n in range(count):
+        account = await sign_up(api, f"farmer{n}")
+        cow = await new_cow(api, account, "0100")
+        await add_task(db, account.ranch_id, cow, TaskKind.HEAT_OBSERVE, due)
+        accounts.append(account)
+    return accounts
+
+
+async def test_at_the_daily_cap_the_rest_of_the_day_is_skipped_and_reported(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    schema: AsyncEngine,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    await people_with_pending_tasks(tenant_api, tenant_db, 5)
+    outbox = Outbox()
+    caplog.set_level(logging.INFO, logger="smartbell.notifications")
+
+    run = await digest(schema, outbox, limits=Limits(daily=3, monthly=3000))
+
+    assert (run.sent, run.capped) == (3, 2)
+    assert len(outbox.sent) == 3
+    assert len((await tenant_db.scalars(select(Notification))).all()) == 3  # Not queued.
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert errors == [
+        "daily digest for 2026-11-03: email cap reached (email usage: 3/3 today, "
+        "3/3000 this month (UTC)), 2 digests not sent today"
+    ]
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == ["email usage: 3/3 today, 3/3000 this month (UTC): 80% of a limit reached"]
+
+    # The same day again: those sent are skipped, the others still capped.
+    caplog.clear()
+    again = await digest(schema, Outbox(), limits=Limits(daily=3, monthly=3000))
+    assert (again.sent, again.skipped, again.capped) == (0, 3, 2)
+    assert "email usage: 3/3 today, 3/3000 this month (UTC): 80% of a limit reached" in [
+        r.getMessage() for r in caplog.records if r.levelno == logging.WARNING
+    ]
+
+
+async def test_the_monthly_cap_counts_the_whole_month(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, schema: AsyncEngine
+) -> None:
+    await people_with_pending_tasks(tenant_api, tenant_db, 2, day(-1))
+    limits = Limits(daily=100, monthly=3)
+    assert (await digest(schema, Outbox(), day(-1), limits)).sent == 2
+    # An earlier day of the month: older rows count against the month (by the real UTC clock).
+    old = dt.datetime.now(dt.UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    for row in (await tenant_db.scalars(select(Notification))).all():
+        row.created_at = old
+    await tenant_db.commit()
+
+    run = await digest(schema, Outbox(), TODAY, limits)
+
+    assert (run.sent, run.capped) == (1, 1)
+
+
+async def test_the_usage_line_is_logged_every_run(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    schema: AsyncEngine,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    await people_with_pending_tasks(tenant_api, tenant_db, 1)
+    caplog.set_level(logging.INFO, logger="smartbell.notifications")
+
+    await digest(schema, Outbox())
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert "email usage: 0/100 today, 0/3000 this month (UTC)" in messages
+    assert any(m.endswith("email usage: 1/100 today, 1/3000 this month (UTC)") for m in messages)
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
 # --- Preferences ----------------------------------------------------------------------------
@@ -464,7 +601,8 @@ async def test_the_smtp_channel_sends_a_multipart_email(monkeypatch: pytest.Monk
         def __exit__(self, *exc: object) -> None:
             calls.append(("quit",))
 
-        def starttls(self) -> None:
+        def starttls(self, context: ssl.SSLContext) -> None:
+            assert context.verify_mode is ssl.CERT_REQUIRED and context.check_hostname
             calls.append(("starttls",))
 
         def login(self, user: str, password: str) -> None:
@@ -497,7 +635,9 @@ async def test_the_resend_channel_posts_the_email_and_raises_on_errors() -> None
         return httpx.Response(200 if len(seen) == 1 else 422, json={"id": "x"})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        channel = ResendChannel("re_test", "SmartBell <a@b.test>", api_url=BASE, client=client)
+        channel = ResendChannel(
+            "re_test", "SmartBell <a@b.test>", api_url=BASE, client=client, sleep=no_sleep
+        )
         await channel.send(MESSAGE)
         with pytest.raises(httpx.HTTPStatusError):
             await channel.send(MESSAGE)
@@ -512,6 +652,32 @@ async def test_the_resend_channel_posts_the_email_and_raises_on_errors() -> None
         "html": "<p>Hola</p>",
         "text": "Hola",
     }
+
+
+async def no_sleep(seconds: float) -> None:
+    return None
+
+
+async def test_the_resend_channel_paces_calls_and_retries_rate_limits_and_outages() -> None:
+    answers = iter([429, 503, 200, 500, 500, 500, 500])
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(round(seconds, 1))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        status = next(answers)
+        headers = {"retry-after": "3"} if status == 429 else {}
+        return httpx.Response(status, json={}, headers=headers)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        channel = ResendChannel("re_x", "a@b.test", api_url=BASE, client=client, sleep=sleep)
+        await channel.send(MESSAGE)  # 429, 503, then sent.
+        retry_waits = [w for w in waits if w >= 1]
+        assert retry_waits == [3.0, 2.0]  # Retry-After first, then backoff 2**1.
+        with pytest.raises(httpx.HTTPStatusError):
+            await channel.send(MESSAGE)  # Four 500s: gives up.
+    assert all(w <= ResendChannel.MAX_WAIT for w in waits)
 
 
 def settings_with(**values: Any) -> Settings:
@@ -529,9 +695,24 @@ def test_email_is_off_until_a_provider_is_set() -> None:
     assert isinstance(smtp, SmtpChannel)
     resend = email_channel(settings_with(email_provider="resend", resend_api_key="re_x"))
     assert isinstance(resend, ResendChannel)
-    config = digest_config(settings_with(email_provider="console", app_base_url=f"{BASE}/"))
+    config = digest_config(
+        settings_with(email_provider="console", app_base_url=f"{BASE}/", email_daily_limit=7)
+    )
     assert config is not None and config.base_url == BASE
+    assert config.limits == Limits(daily=7, monthly=3000)
+    assert settings_with().email_from == "Smartbell <alertas@smartbell.farm>"
     with pytest.raises(ValueError, match="SMTP_HOST"):
         settings_with(email_provider="smtp")
     with pytest.raises(ValueError, match="RESEND_API_KEY"):
         settings_with(email_provider="resend")
+    prod: dict[str, Any] = {
+        "env": "prod",
+        "database_url": "postgresql+asyncpg://x/y",
+        "secret_key": "s",
+        "firebase_project_id": "smartbell-prod",
+        "email_provider": "resend",
+        "resend_api_key": "re_x",
+    }
+    with pytest.raises(ValueError, match="APP_BASE_URL"):
+        Settings.model_validate(prod)
+    assert Settings.model_validate(prod | {"app_base_url": "https://smartbell.farm"})

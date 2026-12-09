@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { setActiveRanchId } from '../api/client';
+import { takeLinkedRanch } from './linkedRanch';
 import { useOptionalAuth } from '../features/auth/useAuth';
 import { ActiveRanchContext, activeRanchKey, type Permission, type Ranch } from './useActiveRanch';
 
@@ -31,12 +32,6 @@ function writeStored(key: string | null, id: string) {
   }
 }
 
-// A link from an email (the daily digest) names its ranch: `/vacas/<id>?rancho=<ranch id>`.
-function readLinked(): string | null {
-  if (typeof window === 'undefined') return null;
-  return new URLSearchParams(window.location.search).get('rancho');
-}
-
 export function ActiveRanchProvider({ children }: { children: ReactNode }) {
   const auth = useOptionalAuth();
   const queryClient = useQueryClient();
@@ -49,7 +44,7 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
   });
   const storedId = chosen.key === storageKey ? chosen.id : readStored(storageKey);
   // Read once: the linked ranch wins until the person switches ranch themselves.
-  const [linkedId, setLinkedId] = useState(readLinked);
+  const [linkedId, setLinkedId] = useState(takeLinkedRanch);
 
   const ranches = useMemo<Ranch[]>(() => account?.ranches ?? stubRanches, [account]);
   const linked = account && ranches.some((ranch) => ranch.id === linkedId) ? linkedId : null;

@@ -43,7 +43,7 @@ under `api/`, which does not exist).
 - `notifications/service.py`: logs every send as a `Notification` row (PENDING, then SENT or
   FAILED). Migration 0014 adds `dedupe_key`, unique per user and channel: a digest is sent at
   most once per person and day, even if the job runs twice; a FAILED one is retried next run.
-- `notifications/digest.py`: after every ranch has run, each member with EMAIL on gets one email
+- `notifications/digest.py`: each member with EMAIL on gets one email
   across their ranches: the open automatic tasks due today or earlier, plus running milk
   withdrawals. Nobody gets an empty email. Links: `/vacas/<id>?rancho=<ranch id>`; the web app
   now opens the ranch a `?rancho=` link names (`ActiveRanchProvider`).
@@ -51,16 +51,44 @@ under `api/`, which does not exist).
   (IN_APP, EMAIL for now; at least one). The screen stays with the /config/mensajes card.
 - Dev: `docker compose up -d mailpit`, then run with `EMAIL_PROVIDER=smtp SMTP_HOST=localhost
   SMTP_PORT=1025 SMTP_STARTTLS=false`; mail shows at http://localhost:8025.
+- Email goes only to addresses Firebase
+  has confirmed (`users.email_verified_at`, set at sign-in; an imported user gets it at their
+  first confirmed sign-in) and only for ranches where the member may see animals (ANIMALS_VIEW).
+- `jobs/digest.py`: the digest runs on its own at **06:00 ranch time**, an hour after the daily
+  job (in-process scheduler, and the `smartbell-digest` Cloud Run job + Cloud Scheduler in
+  `scripts/deploy.sh`). It always sends for the real today; there is no `--today`.
+- Resend calls are paced to 2 a second and retried on 429/5xx/network errors with backoff.
+  SMTP verifies the server's certificate.
+- **Send-volume guard** (`notifications/quota.py`): emails counted per UTC day and month from our
+  `Notification` rows. Limits are `EMAIL_DAILY_LIMIT` / `EMAIL_MONTHLY_LIMIT` (default Resend free:
+  100 / 3000). Every run logs `email usage: N/100 today, M/3000 this month (UTC)`, which is the
+  line to watch in the `smartbell-digest` job's logs to know when to change tiers. A WARNING at
+  80% of either limit; at the cap the rest of that day is skipped (not queued), with an ERROR
+  saying how many digests were not sent.
 
-### Open decisions (defaults in place, founder to confirm)
+### Decisions (founder, 2026-12-09)
 
-- **Provider:** Resend vs SMTP. Both are built; neither is configured.
-- **Sender address and domain:** `EMAIL_FROM` (placeholder `alertas@smartbell.localhost`); the
-  domain needs SPF/DKIM before real sending.
-- **Send time:** right after the 05:00 ranch-time daily job.
-- **Who receives it:** every member, on by default (a missing preference row means IN_APP +
-  EMAIL, `notifications/preferences.DEFAULT_CHANNELS`); anyone can turn it off. Planner's
-  recommendation, pending.
+- **Provider:** Resend, free tier to start. SMTP stays available (dev uses Mailpit through it).
+- **Sender:** `Smartbell <alertas@smartbell.farm>` (`EMAIL_FROM` default). The web app itself is
+  on smartbell.app, so links go there (`APP_BASE_URL`, required in prod when email is on).
+- **Send time:** 06:00 ranch local time.
+- **Recipients:** every member, ON by default (a missing preference row means IN_APP + EMAIL,
+  `notifications/preferences.DEFAULT_CHANNELS`), with the off switch.
+
+### Going live (founder steps; nothing here was created by the build)
+
+1. Create the Resend account (free tier).
+2. In Resend, add the domain `smartbell.farm` and add the DNS records it shows (SPF, DKIM and,
+   if asked, the return-path MX) at the domain's registrar; wait until Resend shows it verified.
+3. Create a Resend API key with "sending access" only, for smartbell.farm.
+4. Store it as a secret in each Google Cloud project that should send (staging first):
+   `printf %s "<key>" | gcloud secrets create resend-api-key --data-file=- --project=<project>`
+   and let the API service account read it (`gcloud secrets add-iam-policy-binding resend-api-key
+   --member=serviceAccount:<api service account> --role=roles/secretmanager.secretAccessor`).
+5. Deploy (`scripts/deploy.sh <env>`, or merge to main). The digest job then sets
+   `EMAIL_PROVIDER=resend` by itself. Until the secret exists it runs and logs "skipped".
+6. Check the next morning's `smartbell-digest` logs for `DigestRun(sent=…)` and the usage line.
+   On a paid tier, raise `EMAIL_DAILY_LIMIT` / `EMAIL_MONTHLY_LIMIT` to match.
 
 ## Effort
 

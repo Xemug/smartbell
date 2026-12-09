@@ -57,11 +57,13 @@ async def put_preferences(
     ctx: Annotated[RanchContext, Depends(get_ranch_context)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> PreferencesOut:
+    # Read before the try: a rollback expires `ctx.user`, and reloading it can't happen here.
+    user_id, ranch_id = ctx.user.id, ctx.ranch_id
     try:
-        channels = await preferences.put(session, ctx.user.id, ctx.ranch_id, body.channels)
+        channels = await preferences.put(session, user_id, ranch_id, body.channels)
         await session.commit()
     except IntegrityError:  # The same person's other request created the row first.
         await session.rollback()
-        channels = await preferences.put(session, ctx.user.id, ctx.ranch_id, body.channels)
+        channels = await preferences.put(session, user_id, ranch_id, body.channels)
         await session.commit()
     return _out(channels)
