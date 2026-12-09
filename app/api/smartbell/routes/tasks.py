@@ -1,7 +1,10 @@
 """The tasks of the active ranch (`X-Ranch-Id`): the V4 home.
 
-    GET    /tasks?from=&to=&status=   by due date, then the §3.3 display priority; re-checks the
-                                      onboarding and promo rules first
+    GET    /tasks?from=&to=&status=&limit=&cursor=&overdue=
+                                      by due date, then the §3.3 display priority; re-checks the
+                                      onboarding and promo rules first. `limit` pages it ("load
+                                      more") with an opaque `cursor`; `overdue=true` is the
+                                      past-due view: open tasks due before today, newest day first
     GET    /tasks/{id}
     POST   /tasks                     a manual task
     PATCH  /tasks/{id}                edit an open manual task
@@ -13,7 +16,10 @@ Every member may read and manage tasks (`ANIMALS_VIEW`, which every role holds);
 that records an event or closes an alert takes `EVENTS_RECORD`, as the events and alerts APIs do.
 """
 
+import base64
+import binascii
 import datetime as dt
+import json
 import uuid
 from collections.abc import Sequence
 from typing import Annotated
@@ -26,7 +32,14 @@ from smartbell.enums import TaskKind, TaskSource, TaskStatus
 from smartbell.models import Task
 from smartbell.routes.animals import Today
 from smartbell.routes.events import _writing, _written
-from smartbell.schemas.tasks import TaskComplete, TaskCompleted, TaskCreate, TaskOut, TaskUpdate
+from smartbell.schemas.tasks import (
+    TaskComplete,
+    TaskCompleted,
+    TaskCreate,
+    TaskList,
+    TaskOut,
+    TaskUpdate,
+)
 from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
 from smartbell.services import alerts, tasks
@@ -83,6 +96,45 @@ def _invalid(field: str) -> HTTPException:
     )
 
 
+def _query_error(field: str, kind: str, msg: str) -> HTTPException:
+    return HTTPException(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail=[{"loc": ["query", field], "type": kind, "msg": msg}],
+    )
+
+
+# The cursor is the last row's `tasks.position` plus the direction it was read in, as base64url
+# JSON. Opaque to clients; it holds nothing the page didn't show, and the ranch always comes from
+# the request, never from the cursor.
+_ASC, _DESC = "a", "d"
+
+
+def _encode_cursor(key: tasks.SortKey, *, newest_first: bool) -> str:
+    raw = json.dumps([_DESC if newest_first else _ASC, *key], separators=(",", ":"))
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def _decode_cursor(cursor: str, *, newest_first: bool) -> tasks.SortKey:
+    try:
+        raw = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+        direction, day, bucket, kind, title, task_id = raw
+        ordinal = -day if direction == _DESC else day
+        valid = (
+            direction == (_DESC if newest_first else _ASC)
+            and all(type(n) is int for n in (day, bucket, kind))
+            and 1 <= ordinal <= dt.date.max.toordinal()
+            and isinstance(title, str)
+            and isinstance(task_id, str)
+        )
+        if valid:
+            uuid.UUID(task_id)
+    except (binascii.Error, UnicodeDecodeError, ValueError, TypeError):
+        valid = False
+    if not valid:
+        raise _query_error("cursor", "invalid_cursor", "Not a cursor for this list")
+    return (day, bucket, kind, title, task_id)
+
+
 @router.get("/tasks", operation_id="listTasks")
 async def list_tasks(
     ctx: Member,
@@ -91,16 +143,40 @@ async def list_tasks(
     start: Annotated[dt.date | None, Query(alias="from")] = None,
     end: Annotated[dt.date | None, Query(alias="to")] = None,
     task_status: Annotated[TaskStatus | None, Query(alias="status")] = TaskStatus.OPEN,
-) -> list[TaskOut]:
-    if start is not None and end is not None and end < start:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=[{"loc": ["query", "to"], "type": "range", "msg": "to is before from"}],
-        )
+    limit: Annotated[int | None, Query(ge=1, le=200)] = None,
+    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+    overdue: bool = False,
+) -> TaskList:
+    if overdue:
+        # The past-due filter: open tasks due before today, the most recent day first.
+        if end is not None:
+            raise _query_error("to", "overdue", "overdue sets to (yesterday)")
+        if task_status is not TaskStatus.OPEN:
+            raise _query_error("status", "overdue", "overdue lists open tasks only")
+        end = today - dt.timedelta(days=1)
+    elif start is not None and end is not None and end < start:
+        raise _query_error("to", "range", "to is before from")
+    after = _decode_cursor(cursor, newest_first=overdue) if cursor is not None else None
     await tasks.sync_ranch_rules(session, ctx.ranch_id, today)
     await session.commit()
-    rows = await tasks.list_tasks(session, ctx.ranch_id, start, end, task_status)
-    return await _many(session, rows)
+    if start is not None and end is not None and end < start:
+        return TaskList(items=[], next_cursor=None)  # overdue with `from` after yesterday
+    page = await tasks.list_tasks(
+        session,
+        ctx.ranch_id,
+        start,
+        end,
+        task_status,
+        newest_first=overdue,
+        after=after,
+        limit=limit,
+    )
+    next_cursor = (
+        _encode_cursor(tasks.position(page.rows[-1], newest_first=overdue), newest_first=overdue)
+        if page.more
+        else None
+    )
+    return TaskList(items=await _many(session, page.rows), next_cursor=next_cursor)
 
 
 @router.get("/tasks/{task_id}", operation_id="getTask")

@@ -38,6 +38,14 @@ class TaskOut(BaseModel):
     promo: bool  # Drawn with the red Smartbell border, no icon.
 
 
+class TaskList(BaseModel):
+    """A page of `GET /tasks`. `next_cursor` is opaque: pass it back as `cursor` (with the same
+    filters) for the next page; null when this page is the last."""
+
+    items: list[TaskOut]
+    next_cursor: str | None
+
+
 class _Body(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

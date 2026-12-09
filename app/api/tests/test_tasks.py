@@ -67,11 +67,35 @@ async def heat_alert(db: AsyncSession, cow: uuid.UUID) -> Alert:
     return next(iter(rows))
 
 
-async def listed(api: AsyncClient, account: Account, **params: str) -> list[dict[str, Any]]:
+async def page(api: AsyncClient, account: Account, **params: str) -> dict[str, Any]:
     response = await api.get("/api/tasks", headers=account.headers(), params=params)
     assert response.status_code == 200, response.text
-    rows: list[dict[str, Any]] = response.json()
+    body: dict[str, Any] = response.json()
+    return body
+
+
+async def listed(api: AsyncClient, account: Account, **params: str) -> list[dict[str, Any]]:
+    body = await page(api, account, **params)
+    assert body["next_cursor"] is None  # Unpaged: everything in one answer.
+    rows: list[dict[str, Any]] = body["items"]
     return rows
+
+
+async def every_page(
+    api: AsyncClient, account: Account, limit: int, **params: str
+) -> list[list[dict[str, Any]]]:
+    """Walk the list `limit` at a time, following `next_cursor` to the end."""
+    pages: list[list[dict[str, Any]]] = []
+    cursor: str | None = None
+    while True:
+        extra = {"cursor": cursor} if cursor else {}
+        body = await page(api, account, limit=str(limit), **params, **extra)
+        assert len(body["items"]) <= limit
+        pages.append(body["items"])
+        cursor = body["next_cursor"]
+        if cursor is None:
+            return pages
+        assert len(pages) < 50, "paging never ends"
 
 
 async def manual(api: AsyncClient, account: Account, **fields: Any) -> dict[str, Any]:
@@ -675,3 +699,197 @@ async def test_the_first_event_title_follows_an_edited_control_id(
     rows = {row["kind"]: row for row in await listed(tenant_api, owner)}
 
     assert rows["FIRST_EVENT"]["title"] == "Registrar primer evento de mi primer vaca - 0100-B"
+
+
+# --- Paging and the overdue view (tasks-api-paging-and-overdue-view-for-the-home-list) ----------
+
+FAR = TODAY + dt.timedelta(days=200)  # Past every alert and rule task the sign-up opens.
+
+
+def _add(
+    db: AsyncSession,
+    account: Account,
+    title: str,
+    due: dt.date,
+    kind: TaskKind = TaskKind.MANUAL,
+    source: TaskSource = TaskSource.MANUAL,
+    **fields: Any,
+) -> Task:
+    task = Task(
+        ranch_id=account.ranch_id, source=source, kind=kind, title=title, due_date=due, **fields
+    )
+    db.add(task)
+    return task
+
+
+async def _spread(db: AsyncSession, account: Account) -> None:
+    """Seven tasks over three days, with priority, kind and title ties to break."""
+    for offset, title, kind, source in [
+        (0, "Comprar sal", TaskKind.MANUAL, TaskSource.MANUAL),
+        (0, "Observar el celo", TaskKind.HEAT_OBSERVE, TaskSource.AUTOMATIC),
+        (0, "Seguimiento", TaskKind.HEALTH_FOLLOWUP, TaskSource.AUTOMATIC),
+        (1, "Arreglar cerca", TaskKind.MANUAL, TaskSource.MANUAL),
+        (1, "arreglar bebedero", TaskKind.MANUAL, TaskSource.MANUAL),
+        (2, "Arreglar cerca", TaskKind.MANUAL, TaskSource.MANUAL),
+        (2, "Arreglar cerca", TaskKind.MANUAL, TaskSource.MANUAL),
+    ]:
+        _add(db, account, title, FAR + dt.timedelta(days=offset), kind, source)
+    await db.commit()
+
+
+def _ids(rows: list[dict[str, Any]]) -> list[str]:
+    return [row["id"] for row in rows]
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3, 7, 50])
+async def test_paging_walks_the_same_order_as_one_answer(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account, limit: int
+) -> None:
+    await _spread(tenant_db, owner)
+    span = {"from": FAR.isoformat()}
+    whole = await listed(tenant_api, owner, **span)
+
+    pages = await every_page(tenant_api, owner, limit, **span)
+
+    assert len(whole) == 7
+    assert all(len(p) == limit for p in pages[:-1])  # Only the last page may be short.
+    assert [row["id"] for p in pages for row in p] == _ids(whole)
+
+
+async def test_a_page_ends_with_no_cursor_when_nothing_follows(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    await _spread(tenant_db, owner)
+
+    full = await page(tenant_api, owner, limit="7", **{"from": FAR.isoformat()})
+
+    assert (len(full["items"]), full["next_cursor"]) == (7, None)
+
+
+async def test_paging_is_stable_across_inserts_and_completions(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    await _spread(tenant_db, owner)
+    span = {"from": FAR.isoformat()}
+    first = await page(tenant_api, owner, limit="3", **span)
+    shown = _ids(first["items"])
+    # Meanwhile: a task lands before the cursor, another after it, and a shown one is completed.
+    _add(tenant_db, owner, "Antes", FAR)  # Day 0, a user task: sorts before what page 1 showed.
+    later = _add(tenant_db, owner, "Después", FAR + dt.timedelta(days=1))
+    await tenant_db.commit()
+    done = await tenant_api.post(
+        f"/api/tasks/{shown[0]}/complete", headers=owner.headers(), json={}
+    )
+    assert done.status_code == 200, done.text
+
+    rest: list[str] = []
+    cursor = first["next_cursor"]
+    while cursor:
+        body = await page(tenant_api, owner, limit="3", cursor=cursor, **span)
+        rest += _ids(body["items"])
+        cursor = body["next_cursor"]
+
+    assert not set(rest) & set(shown)  # Nothing repeats…
+    assert str(later.id) in rest  # …what landed after the cursor still comes…
+    assert len(rest) == 7 - 3 + 1  # …and nothing that was due after the cursor is skipped.
+
+
+async def test_the_overdue_view_lists_open_past_tasks_newest_day_first(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    yesterday, older = TODAY - dt.timedelta(days=1), TODAY - dt.timedelta(days=5)
+    _add(tenant_db, owner, "Hace cinco días", older)
+    _add(tenant_db, owner, "Ayer, usuario", yesterday)
+    _add(tenant_db, owner, "Ayer, salud", yesterday, TaskKind.HEALTH_FOLLOWUP, TaskSource.AUTOMATIC)
+    _add(tenant_db, owner, "Hoy", TODAY)  # Not overdue yet.
+    _add(tenant_db, owner, "Ayer, hecha", yesterday, status=TaskStatus.DONE)
+    await tenant_db.commit()
+
+    rows = await listed(tenant_api, owner, overdue="true")
+    pages = await every_page(tenant_api, owner, 1, overdue="true")
+
+    assert [row["title"] for row in rows] == ["Ayer, salud", "Ayer, usuario", "Hace cinco días"]
+    assert [row["id"] for p in pages for row in p] == _ids(rows)
+    # `from` still bounds it, and a `from` after yesterday leaves nothing overdue.
+    recent = await listed(tenant_api, owner, overdue="true", **{"from": yesterday.isoformat()})
+    assert [row["title"] for row in recent] == ["Ayer, salud", "Ayer, usuario"]
+    assert await listed(tenant_api, owner, overdue="true", **{"from": TODAY.isoformat()}) == []
+
+
+async def test_the_calendar_day_query_still_answers_one_day(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    await _spread(tenant_db, owner)
+    day = (FAR + dt.timedelta(days=1)).isoformat()
+
+    rows = await listed(tenant_api, owner, **{"from": day, "to": day})
+
+    assert [row["title"] for row in rows] == ["arreglar bebedero", "Arreglar cerca"]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"overdue": "true", "to": TODAY.isoformat()},
+        {"overdue": "true", "status": "DONE"},
+        {"cursor": "not-a-cursor"},
+        {"cursor": "WyJhIiwxLDIsMywieCIsInkiXQ"},  # Well-formed JSON, but not a task id.
+        {"cursor": "WyJhIiwwLDAsMCwieCIsIjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMCJd"},
+        {"limit": "0"},
+        {"limit": "201"},
+        {"cursor": "x" * 1025},
+    ],
+)
+async def test_bad_paging_parameters_are_refused(
+    tenant_api: AsyncClient, owner: Account, params: dict[str, str]
+) -> None:
+    response = await tenant_api.get("/api/tasks", headers=owner.headers(), params=params)
+    assert response.status_code == 422, response.text
+
+
+async def test_a_cursor_only_works_in_the_direction_it_was_read(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    await _spread(tenant_db, owner)
+    for offset in (1, 2):
+        _add(tenant_db, owner, "Vencida", TODAY - dt.timedelta(days=offset))
+    await tenant_db.commit()
+    forward = await page(tenant_api, owner, limit="1", **{"from": FAR.isoformat()})
+    back = await page(tenant_api, owner, limit="1", overdue="true")
+
+    crossed = [
+        await tenant_api.get(
+            "/api/tasks",
+            headers=owner.headers(),
+            params={"overdue": "true", "cursor": forward["next_cursor"]},
+        ),
+        await tenant_api.get(
+            "/api/tasks", headers=owner.headers(), params={"cursor": back["next_cursor"]}
+        ),
+    ]
+
+    assert [r.status_code for r in crossed] == [422, 422]
+
+
+async def test_paging_stays_on_the_ranch(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    other = await sign_up(tenant_api, "other")
+    await _spread(tenant_db, owner)
+    await _spread(tenant_db, other)
+    _add(tenant_db, other, "Vencida ajena", TODAY - dt.timedelta(days=1))
+    await tenant_db.commit()
+    rows = await tenant_db.scalars(select(Task).where(Task.ranch_id == owner.ranch_id))
+    mine = {str(task.id) for task in rows}
+    span = {"from": FAR.isoformat()}
+
+    pages = await every_page(tenant_api, owner, 2, **span)
+    overdue = await listed(tenant_api, owner, overdue="true")
+    # Their cursor on my list: a place in the order, never their tasks.
+    theirs = await page(tenant_api, other, limit="2", **span)
+    borrowed = await page(tenant_api, owner, cursor=theirs["next_cursor"], **span)
+
+    assert {row["id"] for p in pages for row in p} <= mine
+    assert len([row for p in pages for row in p]) == 7
+    assert overdue == []
+    assert borrowed["items"] and set(_ids(borrowed["items"])) <= mine

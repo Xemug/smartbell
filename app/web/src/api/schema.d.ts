@@ -2887,6 +2887,17 @@ export interface components {
       | 'MILK_WITHDRAWAL'
       | 'HEIFER_TO_REGISTER'
       | 'VACCINE_DUE';
+    /**
+     * TaskList
+     * @description A page of `GET /tasks`. `next_cursor` is opaque: pass it back as `cursor` (with the same
+     *     filters) for the next page; null when this page is the last.
+     */
+    TaskList: {
+      /** Items */
+      items: components['schemas']['TaskOut'][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
     /** TaskOut */
     TaskOut: {
       /**
@@ -4618,6 +4629,9 @@ export interface operations {
         from?: string | null;
         to?: string | null;
         status?: components['schemas']['TaskStatus'] | null;
+        limit?: number | null;
+        cursor?: string | null;
+        overdue?: boolean;
       };
       header?: {
         'x-ranch-id'?: string | null;
@@ -4633,7 +4647,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['TaskOut'][];
+          'application/json': components['schemas']['TaskList'];
         };
       };
       /** @description Validation Error */
