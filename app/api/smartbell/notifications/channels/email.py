@@ -58,7 +58,8 @@ class ResendChannel:
     """Resend's `POST /emails` (https://resend.com/docs/api-reference/emails/send-email).
 
     Paced to Resend's default rate limit (2 requests a second), and a rate-limited (429), server
-    (5xx) or network error is retried with backoff, so a burst of digests isn't lost to it.
+    (5xx) or network error is retried with backoff, so a burst of digests isn't lost to it. Each
+    try carries the message's Idempotency-Key, so a retry never delivers twice.
     """
 
     kind = NotificationChannel.EMAIL
@@ -82,12 +83,15 @@ class ResendChannel:
         self.sleep = sleep
         self._last = -math.inf
 
-    async def _post(self, body: dict[str, Any]) -> httpx.Response:
+    async def _post(self, body: dict[str, Any], idempotency_key: str | None) -> httpx.Response:
         wait = self._last + self.MIN_INTERVAL - time.monotonic()
         if wait > 0:
             await self.sleep(wait)
         self._last = time.monotonic()
         headers = {"Authorization": f"Bearer {self.api_key}"}
+        if idempotency_key:
+            # Resend drops a repeat within 24 hours, so a retry after a timeout can't send twice.
+            headers["Idempotency-Key"] = idempotency_key
         url = f"{self.api_url}/emails"
         if self.client is not None:
             return await self.client.post(url, json=body, headers=headers)
@@ -104,17 +108,19 @@ class ResendChannel:
 
     async def send(self, message: Message) -> None:
         mime(message, self.sender)  # The same header checks as every other email channel.
-        body = {
+        body: dict[str, Any] = {
             "from": self.sender,
             "to": [message.to],
             "subject": message.subject,
             "html": message.html,
             "text": message.text,
         }
+        if message.headers:
+            body["headers"] = dict(message.headers)
         for attempt in range(self.ATTEMPTS):
             last = attempt == self.ATTEMPTS - 1
             try:
-                response = await self._post(body)
+                response = await self._post(body, message.idempotency_key)
             except httpx.TransportError:
                 if last:
                     raise

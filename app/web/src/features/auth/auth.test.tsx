@@ -213,12 +213,12 @@ describe('auth', () => {
     stubApi(() => Response.json(account(false)));
     const router = renderApp(new FakeBackend(), '/vacas');
     await user.click(await screen.findByRole('link', { name: 'Iniciar Sesión' }));
-    // The Home link drops the state, so this checks the default: the tasks home.
+    // The Home link carries where the visitor was headed on to the form.
     await user.type(await screen.findByLabelText('Correo electrónico'), 'ana@example.com');
     await user.type(screen.getByLabelText('Contraseña', { selector: 'input' }), PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Ingresar' }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/vacas'));
   });
 
   it('a deep link survives the log-in redirect', async () => {
@@ -237,19 +237,17 @@ describe('auth', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/vacas'));
   });
 
-  it('an email link keeps its query, and its ranch, through the log-in redirect', async () => {
+  it('an email link survives the Home and log-in pages, query and ranch included', async () => {
     stubApi(() => Response.json(account(false)));
-    const router = renderApp(new FakeBackend(), '/vacas?rancho=ranch-9');
-    await screen.findByRole('link', { name: 'Iniciar Sesión' });
+    const router = renderApp(new FakeBackend(), '/vacas/cow-1?rancho=ranch-9');
+    // The real path: Home, its "Iniciar Sesión" link, then the form.
+    await user.click(await screen.findByRole('link', { name: 'Iniciar Sesión' }));
     expect(sessionStorage.getItem('smartbell.linkedRanch')).toBe('ranch-9');
-    const from = router.state.location.state as { from: { pathname: string } };
-
-    await act(() => router.navigate('/entrar', { state: from }));
     await user.type(await screen.findByLabelText('Correo electrónico'), 'ana@example.com');
     await user.type(screen.getByLabelText('Contraseña', { selector: 'input' }), PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Ingresar' }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/vacas'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/vacas/cow-1'));
     expect(router.state.location.search).toBe('?rancho=ranch-9');
   });
 

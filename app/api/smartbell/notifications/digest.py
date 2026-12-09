@@ -12,6 +12,7 @@ every other automatic task by its title.
 """
 
 import datetime as dt
+import hashlib
 import logging
 import uuid
 from collections import defaultdict
@@ -38,7 +39,7 @@ from smartbell.models import (
     Task,
     User,
 )
-from smartbell.notifications import preferences
+from smartbell.notifications import preferences, unsubscribe
 from smartbell.notifications.channels import Channel
 from smartbell.notifications.channels.email import email_channel
 from smartbell.notifications.quota import DEFAULT_LIMITS, Limits, Quota
@@ -59,7 +60,6 @@ SECTION_OF: dict[TaskKind, str] = {
     TaskKind.CALVING_OBSERVE: "POR_PARIR",
 }
 OTHER = "OTRAS"
-SETTINGS_PATH = "/config/mensajes"
 # Rows per section; the rest are counted ("y 12 más en Smartbell"), so the email stays readable.
 MAX_ROWS = 15
 
@@ -70,6 +70,7 @@ class DigestConfig:
 
     channel: Channel
     base_url: str
+    secret: str  # Signs each email's unsubscribe link (SECRET_KEY).
     limits: Limits = DEFAULT_LIMITS
 
 
@@ -79,7 +80,7 @@ def digest_config(settings: Settings) -> DigestConfig | None:
     if channel is None:
         return None
     limits = Limits(settings.email_daily_limit, settings.email_monthly_limit)
-    return DigestConfig(channel, settings.app_base_url, limits)
+    return DigestConfig(channel, settings.app_base_url, settings.secret_key, limits)
 
 
 @dataclass(frozen=True)
@@ -167,19 +168,24 @@ async def digest_vars(
     user: User,
     ranch_ids: list[uuid.UUID],
     today: dt.date,
-    base_url: str,
+    config: DigestConfig,
 ) -> dict[str, Any] | None:
     """The digest's template variables for `user`, or None when nothing is pending."""
-    found = await sections(session, ranch_ids, today, base_url)
+    found = await sections(session, ranch_ids, today, config.base_url)
     if not found:
         return None
     return {
         "user_name": user.first_name,
         "date": today.isoformat(),
-        "app_url": f"{base_url}/",
-        "settings_url": f"{base_url}{SETTINGS_PATH}",
+        "app_url": f"{config.base_url}/",
+        "unsubscribe_url": unsubscribe.link(config.base_url, user.id, config.secret),
         "sections": found,
     }
+
+
+def _turn(today: dt.date, user_id: uuid.UUID) -> str:
+    """A different order every day, so a send cap never leaves out the same people each day."""
+    return hashlib.sha256(f"{today.isoformat()}:{user_id}".encode()).hexdigest()
 
 
 def dedupe_key(today: dt.date) -> str:
@@ -209,7 +215,7 @@ async def send_one(
     user = await session.get(User, user_id)
     if user is None:
         return "empty"
-    variables = await digest_vars(session, user, ranch_ids, today, config.base_url)
+    variables = await digest_vars(session, user, ranch_ids, today, config)
     if variables is None:
         return "empty"
     if await already_sent(session, user_id, today):
@@ -224,6 +230,11 @@ async def send_one(
         variables,
         deep_link=f"{config.base_url}/",
         dedupe_key=dedupe_key(today),
+        headers={
+            # RFC 8058: mail clients show their own unsubscribe button, which POSTs to it.
+            "List-Unsubscribe": f"<{variables['unsubscribe_url']}>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
     )
     if row is None:
         return "skipped"
@@ -245,7 +256,7 @@ async def send_all(
         quota = await Quota.load(session, config.limits)
     quota.report()
     counts: dict[str, int] = defaultdict(int)
-    for user_id, ranch_ids in wanted.items():
+    for user_id, ranch_ids in sorted(wanted.items(), key=lambda item: _turn(today, item[0])):
         async with sessionmaker() as session:
             try:
                 outcome = await send_one(session, user_id, ranch_ids, today, config, quota)

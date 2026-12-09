@@ -5,7 +5,7 @@ One email per person across all their ranches. Variables:
     user_name   "Ana"
     date        "2026-11-03", the ranch day it covers
     app_url     the web app's home, for the button
-    settings_url  where email alerts are turned off
+    unsubscribe_url  the signed one-click link that turns these emails off
     sections    [{"key": "ENFERMOS", "rows": [{"label", "ranch", "link"}]}], in SECTIONS order,
                 empty ones left out; `label` is the animal ("vaquilla 0150") or, under OTRAS, the
                 task title; optional `more`, how many rows were left out
@@ -97,7 +97,7 @@ def render(variables: dict[str, Any]) -> Rendered:
     name = str(variables["user_name"])
     sections: list[dict[str, Any]] = variables["sections"]
     app_url = str(variables["app_url"])
-    settings_url = str(variables["settings_url"])
+    unsubscribe_url = str(variables["unsubscribe_url"])
     greeting = f"Qué tal {name}, iniciemos juntos un buen día."
     intro = (
         "Al ir a revisar tu rancho, encontramos información que es importante que confirmes, "
@@ -108,8 +108,8 @@ def render(variables: dict[str, Any]) -> Rendered:
         "cuidando a tus animales contigo."
     )
     footer = (
-        "Recibes este correo porque activaste las alertas por correo en SmartBell. "
-        "Puedes desactivarlas en Configuración, Mensajes."
+        "Recibes este resumen diario porque eres parte de un rancho en Smartbell. "
+        "Si no quieres recibirlo más, da click aquí:"
     )
     tables = "".join(
         _table(section["key"], section["rows"], int(section.get("more", 0))) for section in sections
@@ -124,7 +124,7 @@ def render(variables: dict[str, Any]) -> Rendered:
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
  style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden">
 <tr><td style="background:{GREEN};padding:20px 24px;color:#ffffff;font-size:20px;font-weight:700">
-SmartBell</td></tr>
+Smartbell</td></tr>
 <tr><td style="padding:28px 24px 8px">
 <h1 style="margin:0 0 16px;font-size:24px;line-height:30px;color:{INK}">
 Te invito a revisar tus ranchos</h1>
@@ -139,7 +139,8 @@ font-size:16px;font-weight:600;text-decoration:none">Ir a Smartbell</a></td></tr
 </td></tr>
 <tr><td style="padding:24px;font-size:12px;line-height:18px;color:{MUTED};
 border-top:1px solid {LINE}">{escape(footer)}
-<a href="{escape(settings_url)}" style="color:{MUTED}">Cambiar mis avisos</a></td></tr>
+<a href="{escape(unsubscribe_url)}" style="color:{MUTED}">
+Dejar de recibir estos correos</a></td></tr>
 </table></td></tr></table></body></html>
 """
     lines = ["Te invito a revisar tus ranchos", "", greeting, "", intro]
@@ -149,5 +150,5 @@ border-top:1px solid {LINE}">{escape(footer)}
         lines += [f"- {row['label']} ({row['ranch']}): {row['link']}" for row in section["rows"]]
         if section.get("more"):
             lines.append(_more(int(section["more"])))
-    lines += ["", closing, "", f"Ir a Smartbell: {app_url}", "", footer, settings_url]
+    lines += ["", closing, "", f"Ir a Smartbell: {app_url}", "", footer, unsubscribe_url]
     return Rendered(subject=SUBJECT, html=html, text="\n".join(lines) + "\n")

@@ -8,7 +8,9 @@ import asyncio
 import datetime as dt
 import logging
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from email import policy as email_policy
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Protocol
@@ -20,12 +22,17 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Message:
-    """One rendered message for one recipient: an email address, or a user id for in-app."""
+    """One rendered message for one recipient: an email address, or a user id for in-app.
+
+    `headers` are extra email headers (List-Unsubscribe); `idempotency_key` lets a provider drop
+    a repeat of the same send (a retry after a timeout whose first try did arrive)."""
 
     to: str
     subject: str
     html: str
     text: str
+    headers: Mapping[str, str] = field(default_factory=dict)
+    idempotency_key: str | None = None
 
 
 class Channel(Protocol):
@@ -55,13 +62,18 @@ class ConsoleChannel:
 
 def mime(message: Message, sender: str) -> EmailMessage:
     """The message as a multipart email: plain text, then the HTML alternative."""
-    for header in (message.to, message.subject, sender):
+    values = (message.to, message.subject, sender, *message.headers, *message.headers.values())
+    for header in values:
         if "\r" in header or "\n" in header:
             raise ValueError("email headers can't contain line breaks")
-    email = EmailMessage()
+    # Fold only past RFC 5322's 998-character limit: the default 78 makes Python encode a long
+    # List-Unsubscribe URL as =?utf-8?q?…?=, which mail clients don't read as a link.
+    email = EmailMessage(policy=email_policy.SMTP.clone(max_line_length=998))
     email["From"] = sender
     email["To"] = message.to
     email["Subject"] = message.subject
+    for name, value in message.headers.items():
+        email[name] = value
     email.set_content(message.text)
     email.add_alternative(message.html, subtype="html")
     return email

@@ -89,6 +89,7 @@ async def deliver(
     *,
     deep_link: str | None = None,
     dedupe_key: str | None = None,
+    headers: dict[str, str] | None = None,
 ) -> Notification | None:
     """Render `template` for `user`, send it on `channel` and log it. None if already sent."""
     rendered = render(template, variables)
@@ -97,7 +98,15 @@ async def deliver(
         return None
     to = user.email if channel.kind is NotificationChannel.EMAIL else str(user.id)
     try:
-        await channel.send(Message(to, rendered.subject, rendered.html, rendered.text))
+        message = Message(
+            to,
+            rendered.subject,
+            rendered.html,
+            rendered.text,
+            headers=headers or {},
+            idempotency_key=f"notification-{row.id}",
+        )
+        await channel.send(message)
     except Exception:
         log.exception("%s %s to user %s failed", channel.kind, template, user.id)
         row.status = NotificationStatus.FAILED

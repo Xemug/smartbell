@@ -30,8 +30,17 @@ from smartbell.enums import (
 )
 from smartbell.jobs.daily import RUN_AT_HOUR, run_all, start_scheduler
 from smartbell.jobs.digest import DIGEST_AT_HOUR, run_digest
-from smartbell.models import Membership, Notification, Ranch, Task, User
+from smartbell.models import (
+    Membership,
+    Notification,
+    NotificationPreference,
+    Ranch,
+    Task,
+    User,
+)
 from smartbell.notifications import channels as base_channels
+from smartbell.notifications import digest as digest_module
+from smartbell.notifications import unsubscribe
 from smartbell.notifications.channels import FileChannel, Message, mime
 from smartbell.notifications.channels.email import ResendChannel, SmtpChannel, email_channel
 from smartbell.notifications.digest import MAX_ROWS, DigestConfig, digest_config, send_all
@@ -43,6 +52,7 @@ from smartbell.settings import Settings
 from tests.conftest import Account, add_member, sign_up
 
 TODAY = dt.date(2026, 11, 3)
+SECRET = "test-secret"  # The tenant app's SECRET_KEY (conftest), which signs unsubscribe links.
 BASE = "https://app.smartbell.test"
 
 
@@ -124,7 +134,7 @@ async def add_task(
 async def digest(
     schema: AsyncEngine, outbox: Outbox, on: dt.date = TODAY, limits: Limits = DEFAULT_LIMITS
 ) -> Any:
-    return await send_all(make_sessionmaker(schema), on, DigestConfig(outbox, BASE, limits))
+    return await send_all(make_sessionmaker(schema), on, DigestConfig(outbox, BASE, SECRET, limits))
 
 
 async def two_ranches(
@@ -351,7 +361,7 @@ async def test_the_digest_job_runs_at_6_after_the_daily_job_and_only_with_email_
     assert (await tenant_db.scalars(select(Notification))).all() == []
 
     outbox = Outbox()
-    run = await run_digest(sessions, DigestConfig(outbox, BASE), at_six)
+    run = await run_digest(sessions, DigestConfig(outbox, BASE, SECRET), at_six)
     assert run is not None and run.sent == 1
     [mine] = outbox.sent
     assert "POR CONFIRMAR PREÑEZ\n" in mine.text and "- vaca 0200 (Mi rancho)" in mine.text
@@ -535,7 +545,7 @@ def sample_vars(name: str = "Ana", ranch: str = "Rancho Alegre") -> dict[str, An
         "user_name": name,
         "date": "2026-11-03",
         "app_url": f"{BASE}/",
-        "settings_url": f"{BASE}/config/mensajes",
+        "unsubscribe_url": f"{BASE}/api/notifications/unsubscribe?token=t",
         "sections": [
             {"key": key, "rows": [{"label": a, "ranch": r, "link": link} for a, r in found]}
             for key, found in rows.items()
@@ -550,7 +560,7 @@ def test_the_digest_renders_every_section_and_writes_a_preview(tmp_path: Path) -
         assert title in rendered.html and title.upper() in rendered.text
     assert "Te invito a revisar tus ranchos" in rendered.html
     assert "Ir a Smartbell" in rendered.html and f'href="{BASE}/"' in rendered.html
-    assert "Cambiar mis avisos" in rendered.html
+    assert "Dejar de recibir estos correos" in rendered.html
     # The preview the founder compares with Figma W 816-1866 (the one human acceptance item).
     folder = Path(os.environ.get("DIGEST_PREVIEW_DIR") or tmp_path)
     folder.mkdir(parents=True, exist_ok=True)
@@ -567,13 +577,26 @@ def test_the_digest_escapes_what_people_typed() -> None:
 
 # --- Channels -------------------------------------------------------------------------------
 
-MESSAGE = Message("ana@example.com", "Asunto ñ", "<p>Hola</p>", "Hola")
+MESSAGE = Message(
+    "ana@example.com", "Asunto ñ", "<p>Hola</p>", "Hola", idempotency_key="notification-1"
+)
+
+
+def test_a_long_unsubscribe_header_stays_a_plain_url() -> None:
+    url = f"{BASE}/api/notifications/unsubscribe?token={'a' * 32}.{'b' * 64}"
+    message = Message(
+        "ana@example.com", "s", "<p>x</p>", "x", headers={"List-Unsubscribe": f"<{url}>"}
+    )
+    raw = bytes(mime(message, "Smartbell <alertas@smartbell.farm>"))
+    assert f"List-Unsubscribe: <{url}>\r\n".encode() in raw
+    assert b"=?utf-8?" not in raw.split(b"\r\n\r\n")[0]
 
 
 def test_emails_refuse_header_injection() -> None:
     for bad in (
         Message("ana@example.com\r\nBcc: x@evil.test", "s", "", ""),
         Message("ana@example.com", "s\nBcc: x@evil.test", "", ""),
+        Message("ana@example.com", "s", "", "", headers={"X-A": "1\r\nBcc: x@evil.test"}),
     ):
         with pytest.raises(ValueError):
             mime(bad, "SmartBell <a@b.test>")
@@ -643,6 +666,7 @@ async def test_the_resend_channel_posts_the_email_and_raises_on_errors() -> None
             await channel.send(MESSAGE)
     request = seen[0]
     assert str(request.url) == f"{BASE}/emails"
+    assert request.headers["Idempotency-Key"] == "notification-1"
     assert request.headers["Authorization"] == "Bearer re_test"
     body = httpx.Response(200, content=request.content).json()
     assert body == {
@@ -700,6 +724,7 @@ def test_email_is_off_until_a_provider_is_set() -> None:
     )
     assert config is not None and config.base_url == BASE
     assert config.limits == Limits(daily=7, monthly=3000)
+    assert config.secret == "dev-only-insecure-secret-key"
     assert settings_with().email_from == "Smartbell <alertas@smartbell.farm>"
     with pytest.raises(ValueError, match="SMTP_HOST"):
         settings_with(email_provider="smtp")
@@ -716,3 +741,75 @@ def test_email_is_off_until_a_provider_is_set() -> None:
     with pytest.raises(ValueError, match="APP_BASE_URL"):
         Settings.model_validate(prod)
     assert Settings.model_validate(prod | {"app_base_url": "https://smartbell.farm"})
+
+
+# --- Unsubscribe -----------------------------------------------------------------------------
+
+UNSUBSCRIBE = "/api/notifications/unsubscribe"
+
+
+async def test_every_digest_carries_a_signed_one_click_unsubscribe(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, schema: AsyncEngine, owner: Account
+) -> None:
+    other, _ = await two_ranches(tenant_api, tenant_db, owner)
+    outbox = Outbox()
+    await digest(schema, outbox)
+    [mine] = outbox.to("owner@example.com")
+    link = unsubscribe.link(BASE, owner.user_id, SECRET)
+    assert mine.headers == {
+        "List-Unsubscribe": f"<{link}>",
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    }
+    assert link in mine.text and f'href="{link}"' in mine.html
+    assert mine.idempotency_key and mine.idempotency_key.startswith("notification-")
+    token = link.split("token=")[1]
+
+    # Opening the link (or a mail scanner doing so) only shows the button.
+    page = await tenant_api.get(UNSUBSCRIBE, params={"token": token})
+    assert page.status_code == 200 and 'method="post"' in page.text
+    assert (await tenant_db.scalars(select(NotificationPreference))).all() == []
+
+    # The button, or a mail client's one-click POST: email off in both ranches, in-app kept.
+    done = await tenant_api.post(
+        UNSUBSCRIBE, params={"token": token}, data={"List-Unsubscribe": "One-Click"}
+    )
+    assert done.status_code == 200 and "Listo" in done.text
+    for ranch in (owner.ranch_id, other.ranch_id):
+        got = await tenant_api.get(PREFS, headers=owner.headers(ranch))
+        assert got.json()["channels"] == ["IN_APP"]
+    assert (await tenant_api.post(UNSUBSCRIBE, params={"token": token})).status_code == 200
+
+    outbox = Outbox()
+    await digest(schema, outbox, day(1))
+    assert outbox.to("owner@example.com") == []
+    assert len(outbox.to("other@example.com")) == 1  # Only the owner left.
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+async def test_unsubscribe_refuses_forged_or_broken_tokens(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account, method: str
+) -> None:
+    victim = owner.user_id
+    forged = [
+        "",
+        "nope",
+        f"{victim.hex}",
+        f"{victim.hex}.{'0' * 64}",
+        unsubscribe.make_token(victim, "another-secret"),
+        f"{uuid.uuid4().hex}.{unsubscribe.make_token(victim, SECRET).split('.')[1]}",
+    ]
+    for token in forged:
+        response = await tenant_api.request(method, UNSUBSCRIBE, params={"token": token})
+        assert response.status_code == 400, token
+        assert "Enlace no válido" in response.text
+    assert (await tenant_db.scalars(select(NotificationPreference))).all() == []
+
+
+def test_the_send_order_changes_every_day() -> None:
+    people = [uuid.UUID(int=n) for n in range(1, 6)]
+    firsts = {
+        min(people, key=lambda person: digest_module._turn(day(n), person)) for n in range(30)
+    }
+    assert len(firsts) > 1  # Nobody is always last in line for a capped day.
+    order = sorted(people, key=lambda person: digest_module._turn(TODAY, person))
+    assert order == sorted(people, key=lambda person: digest_module._turn(TODAY, person))
