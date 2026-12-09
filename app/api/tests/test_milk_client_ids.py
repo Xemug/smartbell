@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.models import MilkCowLog, MilkHerdLog
 from smartbell.routes.animals import get_today
+from smartbell.services import milk as milk_service
 from tests.conftest import Account, sign_up
 from tests.test_milk import add_cow
 
@@ -219,3 +220,55 @@ async def test_an_id_twice_in_one_body_is_refused(
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["type"] == "duplicate_id"
+
+
+async def test_a_cow_log_replay_answers_even_after_the_cow_was_removed(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    body = [(uuid.uuid4(), cow, "TANQUE", "20")]
+    first = await cows(tenant_api, owner, body)
+    removed = await tenant_api.post(
+        f"/api/animals/{cow}/removal",
+        headers=owner.headers(),
+        json={"reason": "VENTA_OTRO_RANCHO"},
+    )
+    assert removed.status_code in (200, 204), removed.text
+
+    replay = await cows(tenant_api, owner, body)
+    new = await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "20")])
+
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["logs"] == first.json()["logs"]
+    assert new.status_code == 409
+    assert new.json() == {"detail": "animal_removed"}
+
+
+async def test_a_cow_log_id_inserted_elsewhere_at_the_same_moment_is_a_conflict(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    owner: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lookup ran before the other insert committed: the primary key catches it, and the
+    answer is the 409 the lookup would have given, not a 500."""
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    other_cow = await add_cow(tenant_api, tenant_db, owner, "0101")
+    row_id = uuid.uuid4()
+    await cows(tenant_api, owner, [(row_id, cow, "TANQUE", "20")])
+    real = milk_service._stored_cow_log_ids
+    calls = 0
+
+    async def blind_then_real(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        return set() if calls == 1 else await real(*args, **kwargs)
+
+    monkeypatch.setattr(milk_service, "_stored_cow_log_ids", blind_then_real)
+
+    response = await cows(tenant_api, owner, [(row_id, other_cow, "TANQUE", "20")])
+
+    assert calls == 2
+    assert response.status_code == 409, response.text
+    assert response.json() == {"detail": "milk_log_id_conflict"}
+    assert await cow_rows(tenant_db) == [(row_id, cow, Decimal("20.00"))]

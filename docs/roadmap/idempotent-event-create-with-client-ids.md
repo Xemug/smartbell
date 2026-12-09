@@ -86,8 +86,14 @@ id stops a **late** replay from undoing a correction made since:
 - Known limit: if a correction drops one of a cow's destinations, that row is gone, so a later
   replay of the original body is not recognised and writes the day again. The queue drains on
   reconnect, before anyone corrects, so this is accepted.
-- A cow-log replay still runs the cow checks (a cow removed meanwhile gives 409 `animal_removed`),
-  unlike events. Accepted: removal between a send and its retry is rare.
+- Like events, a replay is answered before the cow checks, so it still answers after a cow was
+  removed. A client id inserted for another row at the same moment hits the primary key, rolls
+  back a savepoint and answers the same 409 (not a 500).
+- Follow-ups, not in this card: a **deleted** herd log (or a cow row dropped by a later body)
+  has no tombstone, so a late replay recreates it, as any re-post did before this card. A second
+  device's id is not kept when the row keeps its first, so *its* late retry can still overwrite
+  a later correction. Both need an id alias/tombstone table for milk; raise it if the queue
+  shows them in practice.
 
 ### Decisions and conflicts
 - The spike said "No migration". Rule (3) `deleted` (orchestrator, 2026-12-09) can't be met

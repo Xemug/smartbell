@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import (
@@ -104,7 +105,19 @@ async def put_herd_log(
         index_elements=["ranch_id", "date"],
         set_={"total_liters": total_liters, "entered_by": user_id},
     )
-    await session.execute(statement)
+    try:
+        async with session.begin_nested():
+            await session.execute(statement)
+    except IntegrityError:
+        # The same client id inserted for another day at the same moment.
+        if log_id is None:
+            raise
+        stored = await session.get(MilkHerdLog, log_id, populate_existing=True)
+        if stored is None:
+            raise
+        if stored.ranch_id != ranch_id or stored.date != day:
+            raise MilkLogIdConflict from None
+        return stored
     return (
         await session.scalars(
             select(MilkHerdLog)
@@ -213,6 +226,43 @@ async def put_cow_logs(
     stored_ids = await _stored_cow_log_ids(session, ranch_id, day, entries)
 
     ids = list(dict.fromkeys(entry.animal_id for entry in entries))
+    replay = all(entry.id is not None for entry in entries) and len(stored_ids) == len(entries)
+    if replay:
+        # Already stored: answered even if a cow was removed since, as an event replay is.
+        animals = {
+            animal.id: animal
+            for animal in await session.scalars(
+                select(Animal).where(Animal.ranch_id == ranch_id, Animal.id.in_(ids))
+            )
+        }
+    else:
+        animals = await _writable_cows(session, ranch_id, entries, ids)
+        try:
+            async with session.begin_nested():
+                await _replace_cow_logs(session, ranch_id, day, entries, ids)
+        except IntegrityError:
+            # A client id inserted for another row at the same moment: a 409, as if seen first.
+            if not seen_ids:
+                raise
+            await _stored_cow_log_ids(session, ranch_id, day, entries)
+            raise
+    warnings = [
+        (entry.animal_id, warning)
+        for entry in entries
+        if (warning := withdrawal_warning(animals[entry.animal_id], day, entry.destination))
+        is not None
+    ]
+
+    logs = await list_cow_logs(session, ranch_id, day, ids)
+    return CowLogsResult(logs=list(logs), warnings=warnings)
+
+
+async def _writable_cows(
+    session: AsyncSession,
+    ranch_id: uuid.UUID,
+    entries: Sequence[CowEntry],
+    ids: Sequence[uuid.UUID],
+) -> dict[uuid.UUID, Animal]:
     # Each cow's row is locked until commit, in id order so two bodies can't deadlock. Without
     # it, two replacements of one cow's empty day both delete nothing and both insert, keeping
     # two destinations. FOR NO KEY UPDATE conflicts with itself but not with the key-share locks
@@ -235,19 +285,7 @@ async def put_cow_logs(
             raise _invalid(
                 ("body", "entries", index, "animal_id"), "not_a_cow", "Solo las hembras dan leche"
             )
-
-    replay = all(entry.id is not None for entry in entries) and len(stored_ids) == len(entries)
-    if not replay:
-        await _replace_cow_logs(session, ranch_id, day, entries, ids)
-    warnings = [
-        (entry.animal_id, warning)
-        for entry in entries
-        if (warning := withdrawal_warning(animals[entry.animal_id], day, entry.destination))
-        is not None
-    ]
-
-    logs = await list_cow_logs(session, ranch_id, day, ids)
-    return CowLogsResult(logs=list(logs), warnings=warnings)
+    return animals
 
 
 async def _stored_cow_log_ids(
