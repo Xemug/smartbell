@@ -25,7 +25,7 @@ Every illness, accident and medical treatment uses this table to set `milk_withd
 
 ## What it touches
 
-A spike: research and a recommendation, no product code. Output: `docs/spikes/withdrawal-defaults.md`, and proposed edits to `docs/domain-model.md` §3.6 (and line 56). Follow-up cards for whatever is chosen (API `smartbell/domain/withdrawal.py`, web `features/events/treatment/treatment.ts`).
+A spike: research and a recommendation, no product code. Output: `docs/spikes/withdrawal-defaults.md`, and proposed edits to `docs/domain-model.md` §3.6 (and line 56). Follow-up cards for whatever is chosen (API `app/api/smartbell/domain/withdrawal.py`, web `app/web/src/features/events/treatment/treatment.ts`; both hold the §3.6 constants, confirmed 2026-12-04).
 
 ## Approach
 
@@ -37,13 +37,19 @@ A spike: research and a recommendation, no product code. Output: `docs/spikes/wi
 3. Cover the cases §3.6 lacks: intramammary vs systemic, dry-cow therapy counted from calving, extra-label use (the vet's number always wins).
 4. Write the recommendation with sources; the founder decides; open the build card.
 
+## Finding (2026-12-04)
+
+See `docs/spikes/withdrawal-defaults.md`. In short: SENASICA publishes no class table and defers to each label. Corticoid (21), antimicrobiano (42) and anti-inflammatory (42) are far above every label found. The recommendation is **C**: recalibrate now (antibiótico/antibacteriano/antimicrobiano 7, corticoide 4, antiinflamatorio 3, sincronización 0, antiparasitario stays 42), add a dry-cow rule (45 d from the tube and ≥ 4 d after calving), and build a product catalog once the founder's vets name their top products. Three open questions for the founder are listed at the end of the spike.
+
+Assumption: the FARM/NMPF manual blocked automated download, so US values come from labels, FDA/CFR and FARAD instead.
+
 ## Effort
 
 S: research and a written recommendation, about a day. The build it leads to is sized separately.
 
 ## Acceptance
 
-- [ ] `docs/spikes/withdrawal-defaults.md` lists, per §3.6 class, common products with their label milk withdrawal and a source link.
-- [ ] It recommends A, B or C with the reasoning and the proposed new §3.6 values.
-- [ ] It covers dry-cow intramammary therapy and extra-label use.
+- [x] `docs/spikes/withdrawal-defaults.md` lists, per §3.6 class, common products with their label milk withdrawal and a source link.
+- [x] It recommends A, B or C with the reasoning and the proposed new §3.6 values.
+- [x] It covers dry-cow intramammary therapy and extra-label use.
 - [ ] The founder has chosen an option and the follow-up card exists in the backlog (human).
