@@ -16,7 +16,12 @@ Every ranch, once a day at 05:00 ranch time:
    state, including events entered late. Upserts per ranch and day;
 6. re-check the onboarding and promo task rules (`tasks.sync_ranch_rules`).
 
-Every step is idempotent, so a second run on the same day changes nothing, and a ranch that
+Then, once every ranch is done, it emails the daily digest (`notifications.digest`) to everyone
+who turned EMAIL on, listing the day's open automatic tasks across their ranches. Skipped, and
+logged, while EMAIL_PROVIDER is unset.
+
+Every step is idempotent, so a second run on the same day changes nothing (a digest is keyed by
+its day, so it is not sent again), and a ranch that
 fails is logged and skipped without stopping the others.
 
 Ways to run it:
@@ -38,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from smartbell.domain.repro import EventFact, project
 from smartbell.models import Animal, Event, Ranch, RanchSettings
+from smartbell.notifications import digest
 from smartbell.services import alert_sync, alerts, groups, herd_counts, tasks
 from smartbell.services.animals import RANCH_TIMEZONE
 from smartbell.services.projection import animal_facts, event_fact, repro_settings, write_projection
@@ -106,9 +112,11 @@ async def run_ranch(session: AsyncSession, ranch_id: uuid.UUID, today: dt.date) 
 
 
 async def run_all(
-    sessionmaker: async_sessionmaker[AsyncSession], now: dt.datetime | None = None
+    sessionmaker: async_sessionmaker[AsyncSession],
+    now: dt.datetime | None = None,
+    email: digest.DigestConfig | None = None,
 ) -> list[RanchRun]:
-    """The job for every ranch, each in its own transaction."""
+    """The job for every ranch, each in its own transaction, then the email digest."""
     today = ranch_today(now)
     async with sessionmaker() as session:
         ranch_ids = list(await session.scalars(select(Ranch.id).order_by(Ranch.created_at)))
@@ -122,16 +130,25 @@ async def run_all(
                 await session.rollback()
                 log.exception("daily job failed for ranch %s", ranch_id)
     log.info("daily job for %s: %d of %d ranches", today, len(runs), len(ranch_ids))
+    if email is None:
+        log.info("daily digest for %s skipped: EMAIL_PROVIDER is not set", today)
+    else:
+        try:
+            await digest.send_all(sessionmaker, today, email.channel, email.base_url)
+        except Exception:
+            log.exception("daily digest for %s failed", today)
     return runs
 
 
-def start_scheduler(sessionmaker: async_sessionmaker[AsyncSession]) -> AsyncIOScheduler:
+def start_scheduler(
+    sessionmaker: async_sessionmaker[AsyncSession], email: digest.DigestConfig | None = None
+) -> AsyncIOScheduler:
     """Run `run_all` every day at 05:00 ranch time, in the running event loop."""
     scheduler = AsyncIOScheduler(timezone=RANCH_TIMEZONE)
     scheduler.add_job(
         run_all,
         CronTrigger(hour=RUN_AT_HOUR, minute=0, timezone=RANCH_TIMEZONE),
-        args=[sessionmaker],
+        args=[sessionmaker, None, email],
         id="daily-alerts",
         coalesce=True,  # One run after downtime, not one per missed day.
         max_instances=1,
@@ -146,12 +163,14 @@ async def _main(today: dt.date | None) -> None:
     from smartbell.db import make_engine, make_sessionmaker
     from smartbell.settings import get_settings
 
-    engine = make_engine(get_settings().database_url)
+    settings = get_settings()
+    engine = make_engine(settings.database_url)
     try:
         now = None
         if today is not None:
             now = dt.datetime.combine(today, dt.time(RUN_AT_HOUR), tzinfo=RANCH_TIMEZONE)
-        for run in await run_all(make_sessionmaker(engine), now):
+        email = digest.digest_config(settings)
+        for run in await run_all(make_sessionmaker(engine), now, email):
             print(f"{run.ranch_id} {run.today}: {run.animals} animals, {run.expired} expired")
     finally:
         await engine.dispose()

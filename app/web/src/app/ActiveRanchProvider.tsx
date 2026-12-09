@@ -31,6 +31,12 @@ function writeStored(key: string | null, id: string) {
   }
 }
 
+// A link from an email (the daily digest) names its ranch: `/vacas/<id>?rancho=<ranch id>`.
+function readLinked(): string | null {
+  if (typeof window === 'undefined') return null;
+  return new URLSearchParams(window.location.search).get('rancho');
+}
+
 export function ActiveRanchProvider({ children }: { children: ReactNode }) {
   const auth = useOptionalAuth();
   const queryClient = useQueryClient();
@@ -41,10 +47,18 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
     key: storageKey,
     id: readStored(storageKey),
   });
-  const activeId = chosen.key === storageKey ? chosen.id : readStored(storageKey);
+  const storedId = chosen.key === storageKey ? chosen.id : readStored(storageKey);
+  // Read once: the linked ranch wins until the person switches ranch themselves.
+  const [linkedId, setLinkedId] = useState(readLinked);
 
   const ranches = useMemo<Ranch[]>(() => account?.ranches ?? stubRanches, [account]);
+  const linked = account && ranches.some((ranch) => ranch.id === linkedId) ? linkedId : null;
+  const activeId = linked ?? storedId;
   const activeRanch = ranches.find((ranch) => ranch.id === activeId) ?? ranches[0] ?? noRanch;
+  // Remembered like a switch, so the app reopens on it.
+  useEffect(() => {
+    if (linked) writeStored(storageKey, linked);
+  }, [linked, storageKey]);
   // Set during render, not in an effect: children's queries start in their effects, which run
   // before this component's own, and must already carry the right ranch.
   const currentId = account ? activeRanch.id || null : null;
@@ -58,6 +72,7 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
   const setActiveRanch = useCallback(
     (id: string) => {
       if (id === activeRanch.id || !ranches.some((ranch) => ranch.id === id)) return;
+      setLinkedId(null);
       setChosen({ key: storageKey, id });
       writeStored(storageKey, id);
       setActiveRanchId(id);

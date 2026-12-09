@@ -44,6 +44,24 @@ class Settings(BaseSettings):
     # default: Cloud Run scales to zero, so hosted deploys run `python -m smartbell.jobs.daily` on
     # a schedule instead, and several instances would each run it (harmless, it is idempotent).
     daily_job_enabled: bool = False
+    # Off-app notifications (`notifications`). EMAIL_PROVIDER picks how email leaves:
+    #   ""        off (the default): the daily digest is skipped and says so in the log;
+    #   "console" logs each email; "file" writes it to EMAIL_OUTBOX_DIR (dev, previews);
+    #   "smtp"    any SMTP server: Mailpit in dev (docker compose), or a provider's relay;
+    #   "resend"  Resend's HTTP API with RESEND_API_KEY.
+    # The provider and the sender are open decisions (docs/roadmap/email-digest.md).
+    email_provider: Literal["", "console", "file", "smtp", "resend"] = ""
+    email_from: str = "SmartBell <alertas@smartbell.localhost>"
+    email_outbox_dir: str = "outbox"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+    resend_api_key: str = ""
+    resend_api_url: str = "https://api.resend.com"
+    # Where links in emails point: the web app's origin, no trailing slash.
+    app_base_url: str = "http://localhost:5173"
 
     @field_validator("admin_emails", mode="before")
     @classmethod
@@ -70,6 +88,11 @@ class Settings(BaseSettings):
             raise ValueError(f"{names} must be set when ENV={self.env}")
         if self.firebase_auth_emulator_host and not self.firebase_project_id.startswith("demo-"):
             raise ValueError("FIREBASE_AUTH_EMULATOR_HOST needs a demo- FIREBASE_PROJECT_ID")
+        if self.email_provider == "smtp" and not self.smtp_host:
+            raise ValueError("SMTP_HOST must be set when EMAIL_PROVIDER=smtp")
+        if self.email_provider == "resend" and not self.resend_api_key:
+            raise ValueError("RESEND_API_KEY must be set when EMAIL_PROVIDER=resend")
+        self.app_base_url = self.app_base_url.rstrip("/")
         if self.env == "prod" and self.firebase_project_id.startswith("demo-"):
             raise ValueError("FIREBASE_PROJECT_ID can't be a demo- project when ENV=prod")
         return self

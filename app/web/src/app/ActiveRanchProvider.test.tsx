@@ -174,6 +174,36 @@ describe('ActiveRanchProvider', () => {
     expect(calls.every((call) => call.ranch === 'ranch-b')).toBe(true);
   });
 
+  it('opens the ranch an email link names, and remembers it', async () => {
+    localStorage.setItem(activeRanchKey('user-1'), 'ranch-a');
+    window.history.replaceState(null, '', '/vacas/cow-1?rancho=ranch-b');
+    try {
+      renderWith();
+      expect(await screen.findByText(/loaded/)).toBeInTheDocument();
+      expect(switcher()).toHaveTextContent('Rancho B');
+      expect(calls.every((call) => call.ranch === 'ranch-b')).toBe(true);
+      expect(localStorage.getItem(activeRanchKey('user-1'))).toBe('ranch-b');
+
+      await userEvent.click(switcher());
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Rancho A' }));
+      expect(switcher()).toHaveTextContent('Rancho A');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('ignores a linked ranch the user is not a member of', async () => {
+    window.history.replaceState(null, '', '/?rancho=ranch-other');
+    try {
+      renderWith();
+      await screen.findByText('loaded');
+      expect(switcher()).toHaveTextContent('Rancho A');
+      expect(calls.every((call) => call.ranch === 'ranch-a')).toBe(true);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('falls back to the first ranch when the stored one is gone', async () => {
     localStorage.setItem(activeRanchKey('user-1'), 'ranch-removed');
     renderWith();

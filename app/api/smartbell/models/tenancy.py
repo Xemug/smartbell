@@ -5,7 +5,16 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, Numeric, String, text
+from sqlalchemy import (
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from smartbell.db import Base
@@ -130,6 +139,9 @@ class RanchSettings(Base):
 
 class Notification(Base):
     __tablename__ = "notifications"
+    # One message per key: a daily digest is keyed by its day, so a second run of the job (or a
+    # second instance) can't send it twice. Messages without a key are never deduplicated.
+    __table_args__ = (UniqueConstraint("user_id", "channel", "dedupe_key"),)
 
     id: Mapped[UuidPk]
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -145,6 +157,7 @@ class Notification(Base):
         server_default=NotificationStatus.PENDING,
     )
     sent_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    dedupe_key: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[dt.datetime] = created_at()
 
 
