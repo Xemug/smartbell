@@ -79,7 +79,7 @@ S: two constant maps, one hint, two catalog strings, docs and test updates.
 - [x] Stored `withdrawal_days` are kept on re-projection; an empty one projects from the new table (domain tests).
 - [x] The helper text shows under "Tiempo fuera de producción", with or without a suggestion.
 - [x] `docs/domain-model.md` §3.6 and line 56 updated.
-- [ ] CI is green on the PR.
+- [x] CI is green on the PR.
 - [ ] Run the SQL above on production and confirm the count of events with an empty withdrawal (human).
 - [ ] Record an illness with Corticoide and with Antiinflamatorio, and a heat sync; see 4, 3 and 0 days suggested and the helper text (human).
 
