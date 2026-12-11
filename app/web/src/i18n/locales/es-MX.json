@@ -1517,6 +1517,7 @@
       "daysUnit": "días",
       "suggested_one": "Sugerido: {{count}} día",
       "suggested_other": "Sugerido: {{count}} días",
+      "withdrawalHelp": "Usa el retiro que indica la etiqueta o tu veterinario. Si el producto no está aprobado para vacas en lactancia, pide el dato a tu veterinario.",
       "errors": {
         "type": "Elige el tipo de tratamiento",
         "alsoType": "La cirugía necesita otro tratamiento: elige cuál",

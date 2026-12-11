@@ -16,6 +16,8 @@ Every ranch, once a day at 05:00 ranch time:
    state, including events entered late. Upserts per ranch and day;
 6. re-check the onboarding and promo task rules (`tasks.sync_ranch_rules`).
 
+The email digest of what this leaves open goes out an hour later (`jobs.digest`, 06:00).
+
 Every step is idempotent, so a second run on the same day changes nothing, and a ranch that
 fails is logged and skipped without stopping the others.
 
@@ -30,6 +32,7 @@ import datetime as dt
 import logging
 import uuid
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -41,6 +44,9 @@ from smartbell.models import Animal, Event, Ranch, RanchSettings
 from smartbell.services import alert_sync, alerts, groups, herd_counts, tasks
 from smartbell.services.animals import RANCH_TIMEZONE
 from smartbell.services.projection import animal_facts, event_fact, repro_settings, write_projection
+
+if TYPE_CHECKING:
+    from smartbell.notifications.digest import DigestConfig
 
 log = logging.getLogger(__name__)
 
@@ -125,8 +131,13 @@ async def run_all(
     return runs
 
 
-def start_scheduler(sessionmaker: async_sessionmaker[AsyncSession]) -> AsyncIOScheduler:
-    """Run `run_all` every day at 05:00 ranch time, in the running event loop."""
+def start_scheduler(
+    sessionmaker: async_sessionmaker[AsyncSession], email: "DigestConfig | None" = None
+) -> AsyncIOScheduler:
+    """Run `run_all` every day at 05:00 ranch time and the email digest at 06:00, in the running
+    event loop. The digest job only logs that it skipped while email is off (`email` None)."""
+    from smartbell.jobs.digest import DIGEST_AT_HOUR, run_digest
+
     scheduler = AsyncIOScheduler(timezone=RANCH_TIMEZONE)
     scheduler.add_job(
         run_all,
@@ -134,6 +145,16 @@ def start_scheduler(sessionmaker: async_sessionmaker[AsyncSession]) -> AsyncIOSc
         args=[sessionmaker],
         id="daily-alerts",
         coalesce=True,  # One run after downtime, not one per missed day.
+        max_instances=1,
+        misfire_grace_time=6 * 3600,
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        run_digest,
+        CronTrigger(hour=DIGEST_AT_HOUR, minute=0, timezone=RANCH_TIMEZONE),
+        args=[sessionmaker, email],
+        id="daily-digest",
+        coalesce=True,
         max_instances=1,
         misfire_grace_time=6 * 3600,
         replace_existing=True,

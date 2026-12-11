@@ -8,42 +8,69 @@ summary: "Server only. Extend GET /tasks (routes/tasks.py) per docs/roadmap/task
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+`GET /tasks` answers every task in a range in one response. The V4 home (docs/roadmap/tasks-home.md)
+needs "today first, then load more" and a past-due filter, and the API has neither: no page size, no
+cursor, and no way to ask for open tasks before today with the newest day first.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+The tasks home is the daily driver of V4. Its UI card depends on this API shape; landing the server
+half first lets the UI be built against a stable, typed contract (`schema.d.ts`).
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/api/smartbell/routes/tasks.py`: `GET /tasks` gains `limit`, `cursor` and `overdue`, and answers a
+  `TaskList` envelope (`{items, next_cursor}`) instead of a bare array.
+- `app/api/smartbell/services/tasks.py`: `list_tasks` pages with a keyset over `position()` (the
+  existing `sort_key` with the day as an ordinal, negated for newest-first).
+- `app/api/smartbell/schemas/tasks.py`: `TaskList`.
+- `app/web/src/api/schema.d.ts`: regenerated. No web code reads `listTasks` yet, so nothing else moves.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+- **Order** (unchanged): due date, §3.3 priority bucket, kind order, title (casefolded), id. The id
+  makes it a total order, so a cursor names one exact place.
+- **Paging:** `limit` (1–200; absent = everything, as before). When more rows follow, `next_cursor` is
+  an opaque base64url JSON of the last row's position plus the direction. The next request returns
+  only rows strictly after it, so a task added or closed before the cursor never shifts or repeats
+  the next page. Rows added after the cursor do appear.
+- **Overdue view:** `overdue=true` means open tasks with `due_date <= today - 1` (the ranch's
+  `Today`), newest day first, §3.3 order within a day. `from` still bounds it below. `to` or a
+  non-OPEN `status` with `overdue` is a 422. A `from` after yesterday answers an empty list.
+- **Calendar:** `from=to=<day>` works as before, read from `items`.
+- **Cursor safety:** decoded with strict shape/type checks (direction must match the view, valid
+  date ordinal, UUID id, ≤1024 chars) → 422 `invalid_cursor` otherwise. The ranch always comes from
+  `X-Ranch-Id`, never the cursor; a cursor from another ranch is just a position in your own list.
+- **Where the sort runs:** the priority is computed in Python (it depends on source, frequency and
+  kind), so SQL bounds the read to whole days: from the cursor's day to the day holding the
+  (limit + 1)th task past it (one `OFFSET limit LIMIT 1` probe on `ix_tasks_ranch_id_due_date`).
+  The exact order is then applied in Python. A page costs about its own size plus its edge days,
+  never the whole history. Moving the priority into SQL is the next step if single days grow large.
+- **Edits between pages:** the key is the display order, so renaming a task or changing its
+  frequency between pages can move it across the cursor (shown twice, or missed until a reload).
+  Inserts and completions don't do this.
+
+Assumptions (no answer needed to proceed, recorded here): the response becomes an envelope rather
+than keeping the bare array plus a header, because no client reads it yet. Out of scope: any UI.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S: one endpoint, one service function, tests and a regenerated schema.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [x] `GET /tasks?limit=N` pages through the same order as the unpaged list, with `next_cursor`
+      null on the last page (`test_paging_walks_the_same_order_as_one_answer`).
+- [x] Paging stays stable across inserts and completions between pages
+      (`test_paging_is_stable_across_inserts_and_completions`).
+- [x] `overdue=true` lists open tasks due before today, newest day first, and pages
+      (`test_the_overdue_view_lists_open_past_tasks_newest_day_first`).
+- [x] `from=to=<day>` still answers one day (`test_the_calendar_day_query_still_answers_one_day`).
+- [x] Pages and cursors never cross ranches (`test_paging_stays_on_the_ranch`); bad cursors and
+      parameters are a 422.
+- [x] `schema.d.ts` regenerated; CI green.
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+`grep -n "overdue\|cursor" app/api/smartbell/routes/tasks.py` still shows the parameters, and
+`app/web/src/api/schema.d.ts` still types `listTasks` as `TaskList`.

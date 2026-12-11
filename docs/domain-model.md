@@ -53,7 +53,7 @@ recorded_by, created_at, description, comments (≤160), payload (JSON, typed pe
 
 **Treatment** (embedded): type (ANTIBIOTICO, ANTISEPTICO, ANTIBACTERIANO, ANTIMICOTICO, QUIRURGICO,
 ANTIINFLAMATORIO, CORTICOIDE, ANTIMICROBIANO, ANTIPARASITARIO), corticoid_subtype?, presentation
-(TOPICO, ORAL, INYECCION), start_date, duration_days (default 5), withdrawal_days (the form pre-fills the type's §3.6 value, and a surgery's is entered by hand; left empty, §3.6 applies).
+(TOPICO, ORAL, INYECCION), start_date, duration_days (default 5), withdrawal_days (the form pre-fills the type's §3.6 value, a typed or vet-prescribed value always wins, and a surgery's is entered by hand; left empty, §3.6 applies).
 
 Deleting an event that is not deletable is refused. Deleting without the permission creates a
 **DeletionRequest** (event_id, requested_by, status), which goes to an admin.
@@ -115,7 +115,7 @@ alerts.
 | 3.3 | Next heat window | anchor + heat_cycle_days ± heat_window_days, where anchor = last heat, or calving, or negative check, or abortion. Post-calving expected heats fall in the 45-70 / 70-90 / 90-110 / 110-130 DIM buckets | "cada celo perdido hay que esperar 21 días" |
 | 3.4 | Pregnancy-check window | service_date + [preg_check_min_days, preg_check_max_days] ⚙ | not in design |
 | 3.5 | Expected calving window | service_date + gestation_days ± heat_window_days ⚙ | not in design (mock inconsistent) |
-| 3.6 | Milk withdrawal until | treatment start + duration_days + withdrawal_days. Defaults by type: corticoide 21, antibiótico 10, antiséptico 3, antibacteriano 3, antimicrobiano 42, antiparasitario 42, antimicótico 3, sincronización 2, tópico 0, quirúrgico = user-entered; unknown = maximum | withdrawal note |
+| 3.6 | Milk withdrawal until | treatment start + duration_days + withdrawal_days. Defaults by type, in days after the last dose (longest common label value; `docs/spikes/withdrawal-defaults.md`, founder-approved 2026-12-09): antibiótico 7, antibacteriano 7, antimicrobiano 7, corticoide 4, antiinflamatorio 3, antiparasitario 42, antiséptico 3, antimicótico 3, sincronización 0, tópico 0, quirúrgico = user-entered (the drug given with it decides); unknown = `MAX_WITHDRAWAL_DAYS` = 42 (an explicit constant, not the table's max). The label or the vet's number always wins | withdrawal note |
 | 3.7 | Dry-off date | expected_calving − 60 d | "Secas (60 días antes de parto)" |
 | 3.8 | Calving timing | before the window = ANTICIPADO, inside = ESPERADO, after = RETRASADO | calving copy |
 | 3.9 | Loss classification | days since service: <42 early embryonic death (logged as a negative check), 42–259 ABORTION, ≥260 CALVING (ANTICIPADO) | abortion note |

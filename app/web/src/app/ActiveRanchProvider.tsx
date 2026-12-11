@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { setActiveRanchId } from '../api/client';
+import { takeLinkedRanch } from './linkedRanch';
 import { useOptionalAuth } from '../features/auth/useAuth';
 import { ActiveRanchContext, activeRanchKey, type Permission, type Ranch } from './useActiveRanch';
 
@@ -41,10 +42,18 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
     key: storageKey,
     id: readStored(storageKey),
   });
-  const activeId = chosen.key === storageKey ? chosen.id : readStored(storageKey);
+  const storedId = chosen.key === storageKey ? chosen.id : readStored(storageKey);
+  // Read once: the linked ranch wins until the person switches ranch themselves.
+  const [linkedId, setLinkedId] = useState(takeLinkedRanch);
 
   const ranches = useMemo<Ranch[]>(() => account?.ranches ?? stubRanches, [account]);
+  const linked = account && ranches.some((ranch) => ranch.id === linkedId) ? linkedId : null;
+  const activeId = linked ?? storedId;
   const activeRanch = ranches.find((ranch) => ranch.id === activeId) ?? ranches[0] ?? noRanch;
+  // Remembered like a switch, so the app reopens on it.
+  useEffect(() => {
+    if (linked) writeStored(storageKey, linked);
+  }, [linked, storageKey]);
   // Set during render, not in an effect: children's queries start in their effects, which run
   // before this component's own, and must already carry the right ranch.
   const currentId = account ? activeRanch.id || null : null;
@@ -58,6 +67,7 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
   const setActiveRanch = useCallback(
     (id: string) => {
       if (id === activeRanch.id || !ranches.some((ranch) => ranch.id === id)) return;
+      setLinkedId(null);
       setChosen({ key: storageKey, id });
       writeStored(storageKey, id);
       setActiveRanchId(id);

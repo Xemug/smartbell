@@ -122,8 +122,8 @@ SECA_SERVED = DRY_OFF + dt.timedelta(days=60) - dt.timedelta(days=283)
 # Heifer "Primeriza": pregnant, calves on day 10 and becomes a lactating cow.
 FIRST_CALVING = day(10)
 HEIFER_SERVED = FIRST_CALVING - dt.timedelta(days=282)
-ILL_ON = day(4)  # Cow "A": mastitis with an antibiotic, so 5 days + 10 of withdrawal.
-WITHDRAWAL_END = ILL_ON + dt.timedelta(days=15)
+ILL_ON = day(4)  # Cow "A": mastitis with an antibiotic, so 5 days + 7 of withdrawal.
+WITHDRAWAL_END = ILL_ON + dt.timedelta(days=12)
 REMOVED_ON = day(12)  # Cow "Muerte" dies.
 
 
