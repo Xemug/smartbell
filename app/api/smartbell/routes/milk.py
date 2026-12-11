@@ -8,6 +8,9 @@
     GET    /milk/summary              production history in buckets plus the KPI tile
     GET    /milk/cows/{animal_id}     one cow's average and peak day
 
+Both POSTs take optional client ids (the offline queue): replaying a stored id writes nothing and
+answers what is stored; an id stored elsewhere is a 409 `milk_log_id_conflict`.
+
 Writing takes EVENTS_RECORD (logging is field work, like events); reading takes REPORTS_VIEW.
 Field refusals use FastAPI's validation shape, like the animal routes.
 """
@@ -75,6 +78,10 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
     except AnimalRemoved as error:
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, detail="animal_removed") from error
+    except milk.MilkLogIdConflict as error:
+        await session.rollback()
+        conflict = {"code": "milk_log_id_conflict", "reason": error.reason}
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=conflict) from error
     except milk.HerdLogNotFound as error:
         await session.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="herd_log_not_found") from error
@@ -87,7 +94,7 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
 async def put_herd_log(body: HerdLogIn, ctx: Writer, session: Session, today: Today) -> HerdLogOut:
     async with _writing(session):
         log = await milk.put_herd_log(
-            session, ctx.ranch_id, ctx.user.id, body.date, body.total_liters, today
+            session, ctx.ranch_id, ctx.user.id, body.date, body.total_liters, today, body.id
         )
         out = HerdLogOut.model_validate(log)
     return out
@@ -126,7 +133,8 @@ async def delete_herd_log(day: dt.date, ctx: Writer, session: Session) -> Respon
 @router.post("/cow-logs", response_model=CowLogsOut)
 async def put_cow_logs(body: CowLogsIn, ctx: Writer, session: Session, today: Today) -> CowLogsOut:
     entries = [
-        milk.CowEntry(entry.animal_id, entry.destination, entry.liters) for entry in body.entries
+        milk.CowEntry(entry.animal_id, entry.destination, entry.liters, entry.id)
+        for entry in body.entries
     ]
     async with _writing(session):
         result = await milk.put_cow_logs(session, ctx.ranch_id, body.date, entries, today)
