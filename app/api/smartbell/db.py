@@ -27,7 +27,12 @@ class Base(DeclarativeBase):
     )
 
 
-def make_engine(database_url: str) -> AsyncEngine:
+def make_engine(database_url: str, server_settings: dict[str, str] | None = None) -> AsyncEngine:
+    """`server_settings` (PostgreSQL only) are set on every connection, such as timeouts."""
+    if server_settings:
+        return create_async_engine(
+            database_url, pool_pre_ping=True, connect_args={"server_settings": server_settings}
+        )
     return create_async_engine(database_url, pool_pre_ping=True)
 
 

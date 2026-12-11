@@ -27,9 +27,11 @@ from smartbell.enums import (
 from smartbell.legacy_firestore.__main__ import _target_allowed
 from smartbell.legacy_firestore.export import Export, file_name
 from smartbell.legacy_firestore.importer import (
+    HERD_MILK,
     MOVE_TO_GONE_POTRERO,
     OWNER_DELETED,
     SAME_EMAIL,
+    Importer,
     run_import,
 )
 from smartbell.legacy_firestore.reader import read
@@ -1049,3 +1051,103 @@ async def test_of_two_old_accounts_with_one_email_the_one_with_the_ranch_is_impo
         session, Export(write_export(tmp_path / "again", docs)), dry_run=False, today=TODAY
     )
     assert again.tally("Ranches").created == 0 and again.tally("Users").created == 0
+
+
+def two_ranches_with_milk() -> list[dict[str, Any]]:
+    """The herd, plus a milk log in El Alto: two ranch steps that write, La Joya's first."""
+    return [*legacy_docs(), herd_log("r2", "p-alto", milk=50, dateTime=ts("2026-11-03"))]
+
+
+async def test_a_run_dropped_mid_ranch_resumes_where_it_stopped(
+    session: AsyncSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    export = Export(write_export(tmp_path, two_ranches_with_milk()))
+    whole = await run_import(session, export, dry_run=True, today=TODAY)
+    herd_milk = Importer._herd_milk
+
+    async def drop_in_el_alto(self: Importer) -> None:
+        if any(doc.id == "p-alto" for doc in self.export[HERD_MILK]):
+            raise ConnectionResetError("connection was closed in the middle of operation")
+        await herd_milk(self)
+
+    monkeypatch.setattr(Importer, "_herd_milk", drop_in_el_alto)
+    lines: list[str] = []
+    partial = Report(dry_run=False)
+    with pytest.raises(ConnectionResetError):
+        await run_import(
+            session, export, dry_run=False, today=TODAY, progress=lines.append, report=partial
+        )
+
+    # What the saved steps found is kept for the operator: a re-run won't list it again.
+    assert partial.tally("Users").created == whole.tally("Users").created
+    assert partial.potreros == whole.potreros
+    assert partial.siniiga_to_fix == whole.siniiga_to_fix != []  # La Joya's, saved
+
+    # The steps before the drop stayed saved; El Alto's step rolled back whole.
+    assert lines[0] == "users, ranches, members and potreros: saved"
+    assert lines[1].startswith("ranch 1/") and lines[1].endswith("(r1): saved")
+    assert len(lines) == 2
+    assert (
+        await count(session, Animal) == whole.tally("Cows").created + whole.tally("Bulls").created
+    )
+    alto = await session.scalar(select(Ranch.id).where(Ranch.name == "El Alto"))
+    assert alto is not None
+    assert await session.scalar(select(MilkHerdLog).where(MilkHerdLog.ranch_id == alto)) is None
+    assert await session.get(LegacyImportMap, (HERD_MILK, "p-alto")) is None
+    la_joya = await count(session, MilkHerdLog)
+    assert la_joya > 0
+
+    monkeypatch.setattr(Importer, "_herd_milk", herd_milk)
+    resumed = await run_import(session, export, dry_run=False, today=TODAY)
+
+    # Together the two runs did what one run would have: nothing twice, nothing missing.
+    assert resumed.tally(HERD_MILK).created == 1
+    assert resumed.tally("Cows").created == 0
+    assert resumed.tally("Cows").already == whole.tally("Cows").created
+    alto_logs = list(
+        await session.scalars(select(MilkHerdLog.total_liters).where(MilkHerdLog.ranch_id == alto))
+    )
+    assert alto_logs == [Decimal("50.00")]
+    assert await count(session, MilkHerdLog) == la_joya + 1
+    again = await run_import(session, export, dry_run=False, today=TODAY)
+    assert all(tally.created == 0 for tally in again.tallies.values())
+
+
+async def test_a_dry_run_saves_nothing_in_any_step(session: AsyncSession, tmp_path: Path) -> None:
+    lines: list[str] = []
+    report = await run_import(
+        session,
+        Export(write_export(tmp_path, two_ranches_with_milk())),
+        dry_run=True,
+        today=TODAY,
+        progress=lines.append,
+    )
+
+    assert report.tally(HERD_MILK).created > 0
+    assert lines and all(line.endswith("done (dry run, nothing saved)") for line in lines)
+    for model in (User, Ranch, Membership, Group, Animal, Event, MilkHerdLog, MilkPrice, Task):
+        assert await count(session, model) == 0, model.__name__
+    assert await count(session, LegacyImportMap) == 0
+
+
+async def test_pro_is_set_from_revenuecat_read_again_under_the_owners_lock(
+    session: AsyncSession, export: Export
+) -> None:
+    answers: list[Subscriber | None] = [
+        # The read up front says Pro, so the owner's ranches must change...
+        {"entitlements": {"Pro": {"expires_date": None, "product_identifier": "pro_life"}}},
+        # ...but by the time the import holds the owner's row, a webhook had taken it away.
+        None,
+    ]
+
+    async def changing(uid: str) -> Subscriber | None:
+        return answers.pop(0)
+
+    report = await run_import(
+        session, export, dry_run=False, today=TODAY, fetch_subscriber=changing
+    )
+
+    assert answers == []
+    plans = set(await session.scalars(select(Ranch.plan_id)))
+    assert plans == {None}
+    assert report.free_multi_ranch_owners == 1
