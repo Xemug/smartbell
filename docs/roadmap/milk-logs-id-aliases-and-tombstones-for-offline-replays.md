@@ -74,7 +74,7 @@ S: one branch of one service function, plus tests.
   replays with a 200, not a 500.
 - [x] Two devices' interleaved retries keep the latest correction.
 - [x] A replayed cow corrected since gets no warning for rows she no longer has.
-- [ ] CI is green on the PR.
+- [x] CI is green on the PR.
 
 ## Verify
 
