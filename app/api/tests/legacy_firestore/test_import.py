@@ -1072,8 +1072,16 @@ async def test_a_run_dropped_mid_ranch_resumes_where_it_stopped(
 
     monkeypatch.setattr(Importer, "_herd_milk", drop_in_el_alto)
     lines: list[str] = []
+    partial = Report(dry_run=False)
     with pytest.raises(ConnectionResetError):
-        await run_import(session, export, dry_run=False, today=TODAY, progress=lines.append)
+        await run_import(
+            session, export, dry_run=False, today=TODAY, progress=lines.append, report=partial
+        )
+
+    # What the saved steps found is kept for the operator: a re-run won't list it again.
+    assert partial.tally("Users").created == whole.tally("Users").created
+    assert partial.potreros == whole.potreros
+    assert partial.siniiga_to_fix == whole.siniiga_to_fix != []  # La Joya's, saved
 
     # The steps before the drop stayed saved; El Alto's step rolled back whole.
     assert lines[0] == "users, ranches, members and potreros: saved"
@@ -1120,3 +1128,26 @@ async def test_a_dry_run_saves_nothing_in_any_step(session: AsyncSession, tmp_pa
     for model in (User, Ranch, Membership, Group, Animal, Event, MilkHerdLog, MilkPrice, Task):
         assert await count(session, model) == 0, model.__name__
     assert await count(session, LegacyImportMap) == 0
+
+
+async def test_pro_is_set_from_revenuecat_read_again_under_the_owners_lock(
+    session: AsyncSession, export: Export
+) -> None:
+    answers: list[Subscriber | None] = [
+        # The read up front says Pro, so the owner's ranches must change...
+        {"entitlements": {"Pro": {"expires_date": None, "product_identifier": "pro_life"}}},
+        # ...but by the time the import holds the owner's row, a webhook had taken it away.
+        None,
+    ]
+
+    async def changing(uid: str) -> Subscriber | None:
+        return answers.pop(0)
+
+    report = await run_import(
+        session, export, dry_run=False, today=TODAY, fetch_subscriber=changing
+    )
+
+    assert answers == []
+    plans = set(await session.scalars(select(Ranch.plan_id)))
+    assert plans == {None}
+    assert report.free_multi_ranch_owners == 1

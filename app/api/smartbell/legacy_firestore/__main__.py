@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from smartbell.db import make_engine
 from smartbell.legacy_firestore.export import Export
 from smartbell.legacy_firestore.importer import run_import
+from smartbell.legacy_firestore.report import Report
 from smartbell.services import revenuecat
 from smartbell.services.animals import ranch_today
 from smartbell.settings import get_settings
@@ -72,6 +73,7 @@ async def _import(args: argparse.Namespace) -> int:
     export = Export(Path(args.export))
     postgres = settings.database_url.startswith("postgresql")
     engine = make_engine(settings.database_url, server_settings=TIMEOUTS if postgres else None)
+    report = Report(dry_run=args.dry_run)
     try:
         # One connection for the whole run: each step commits on it, with no pool check between.
         async with (
@@ -85,7 +87,18 @@ async def _import(args: argparse.Namespace) -> int:
                 today=args.today or ranch_today(),
                 fetch_subscriber=fetch,
                 progress=lambda line: print(line, file=sys.stderr, flush=True),
+                report=report,
             )
+    except BaseException:
+        # The steps saved before the error stay saved, and a re-run won't list what they found.
+        if not args.dry_run:
+            print(
+                "STOPPED PART WAY: only the steps marked saved above are saved. The report below"
+                " also counts the step that failed, which was rolled back.",
+                file=sys.stderr,
+            )
+            print(report.render())
+        raise
     finally:
         await engine.dispose()
     print(report.render())

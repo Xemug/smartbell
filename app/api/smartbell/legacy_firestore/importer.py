@@ -257,6 +257,7 @@ class Importer:
         self.price_days: set[tuple[uuid.UUID, dt.date]] = set()
         self.built: dict[tuple[str, str], Animal] = {}  # new animals, for the SINIIGA lines
         self.new_ranches: set[uuid.UUID] = set()
+        self.saved_losers = 0  # How many of `siniiga_losers` a committed step holds.
         # Each old animal's old ranch, for parents in a ranch whose step hasn't run yet.
         self.animal_ranch: dict[tuple[str, str], str | None] = {
             (collection, doc.id): ref_id(doc.data.get("ranch_id"))
@@ -347,12 +348,17 @@ class Importer:
         await self._load_records()
         keepers = await self._siniiga_keepers()
         units = split_by_ranch(self.full)
-        for n, (ranch_ref, part) in enumerate(units, 1):
-            self.export = part
-            await self._ranch_unit(keepers)
-            await self._checkpoint(f"ranch {n}/{len(units)} ({ranch_ref or 'no ranch'})")
+        try:
+            for n, (ranch_ref, part) in enumerate(units, 1):
+                self.export = part
+                await self._ranch_unit(keepers)
+                await self._checkpoint(f"ranch {n}/{len(units)} ({ranch_ref or 'no ranch'})")
+        except BaseException:
+            # The saved ranches' lines, or nobody sees them: a re-run counts those as "already".
+            self._siniiga_lines(self.siniiga_losers[: self.saved_losers])
+            raise
         self.export = self.full
-        self._siniiga_lines()
+        self._siniiga_lines(self.siniiga_losers)
         if self.several_herd_logs:
             self.report.anomaly(
                 f"{HERD_MILK}: {self.several_herd_logs} days had several logs; their litres were"
@@ -385,6 +391,7 @@ class Importer:
             return
         if self.session.in_transaction():
             await self.session.commit()
+        self.saved_losers = len(self.siniiga_losers)
         self.progress(f"{step}: saved")
 
     # --- What the database holds, read once -----------------------------------------------------
@@ -880,11 +887,13 @@ class Importer:
             keepers |= {number_: None for number_ in held if number_}
         return keepers
 
-    def _siniiga_lines(self) -> None:
+    def _siniiga_lines(self, losers: list[tuple[Animal, str, str, tuple[str, str] | None]]) -> None:
         """One line per animal that lost its SINIIGA, naming the one that kept it and why."""
-        for animal, collection, doc_id, keeper in self.siniiga_losers:
+        for animal, collection, doc_id, keeper in losers:
             if keeper is None:
                 where = "otro animal activo que ya está en la app"
+            elif keeper not in self.built:  # In a ranch the stopped run didn't get to.
+                where = f"el animal {keeper[0]} {keeper[1]}, que aún no se importa"
             else:
                 other = self.built[keeper]
                 ours, theirs = self.siniiga_rank[(collection, doc_id)], self.siniiga_rank[keeper]
@@ -1548,11 +1557,15 @@ class Importer:
                 continue
             pro: bool | None = revenuecat.has_active_pro(answer, now)
             if plans_now[owner_id] != {PRO_ENTITLEMENT if pro else None}:
-
-                async def known(_uid: str, answer: revenuecat.Subscriber | None = answer) -> Any:
-                    return answer
-
-                pro = await revenuecat.import_pro_entitlement(self.session, uid, known, now=now)
+                # Read again under the owner's lock, as the webhook does: a webhook that landed
+                # since the read above wrote a newer state, which a stale answer must not undo.
+                try:
+                    pro = await revenuecat.import_pro_entitlement(self.session, uid, fetch, now=now)
+                except revenuecat.RevenueCatUnavailable:
+                    self.report.anomaly(
+                        f"Pro not checked for {anon(uid)}: RevenueCat didn't answer."
+                    )
+                    continue
             if count > 1 and not pro:
                 free_multi += 1
         self.report.free_multi_ranch_owners = free_multi
@@ -1566,16 +1579,19 @@ async def run_import(
     today: dt.date,
     fetch_subscriber: revenuecat.FetchSubscriber | None = None,
     progress: Callable[[str], None] | None = None,
+    report: Report | None = None,
 ) -> Report:
     """A real run commits step by step and then Pro; a dry run rolls the one transaction back.
 
     On an error the step under way is rolled back and the steps before it stay saved: a re-run
-    skips them (see the module docstring). `progress` gets one line per step.
+    skips them (see the module docstring). `progress` gets one line per step. Pass `report` to
+    keep what the saved steps found when a run stops: a re-run counts those rows as "already" and
+    doesn't list their anomalies again.
     """
     if dry_run and fetch_subscriber is not None:
         # RevenueCat's v1 GET creates a customer for an unknown id: a dry run must change nothing.
         raise ValueError("A dry run can't ask RevenueCat.")
-    report = Report(dry_run=dry_run)
+    report = report or Report(dry_run=dry_run)
     try:
         await Importer(
             session, export, report, today, fetch_subscriber, dry_run=dry_run, progress=progress
