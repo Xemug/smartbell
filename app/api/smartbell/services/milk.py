@@ -256,7 +256,8 @@ async def put_cow_logs(
     write_ids = [animal_id for animal_id in ids if animal_id in fresh]
     animals: dict[uuid.UUID, Animal] = {}
     if writes:
-        animals = await _writable_cows(session, ranch_id, writes, write_ids)
+        # The whole body, so a refusal names the entry's index in it.
+        animals = await _writable_cows(session, ranch_id, entries, write_ids)
     if replayed := [animal_id for animal_id in ids if animal_id not in fresh]:
         # Already stored: answered even if the cow was removed since, as an event replay is.
         animals |= {
@@ -287,16 +288,17 @@ async def put_cow_logs(
                 raise
             await _stored_cow_log_ids(session, ranch_id, day, entries)
             raise
+    logs = await list_cow_logs(session, ranch_id, day, ids)
+    # From the rows as they are now, so a replayed cow corrected since isn't warned about the
+    # body's destinations. A written cow's rows are the body's entries.
     warnings = [
-        (entry.animal_id, warning)
-        for entry in entries
-        # A replayed cow deleted since has no animal left, and no rows to warn about.
-        if entry.animal_id in animals
-        and (warning := withdrawal_warning(animals[entry.animal_id], day, entry.destination))
+        (log.animal_id, warning)
+        for log in logs
+        # A replayed cow deleted since has no animal left.
+        if log.animal_id in animals
+        and (warning := withdrawal_warning(animals[log.animal_id], day, log.destination))
         is not None
     ]
-
-    logs = await list_cow_logs(session, ranch_id, day, ids)
     return CowLogsResult(logs=list(logs), warnings=warnings)
 
 
@@ -319,6 +321,8 @@ async def _writable_cows(
     )
     animals = {animal.id: animal for animal in found}
     for index, entry in enumerate(entries):
+        if entry.animal_id not in ids:
+            continue  # a replayed cow: nothing is written for her
         animal = animals.get(entry.animal_id)
         if animal is None:
             raise AnimalNotFound  # also another ranch's cow, so ids can't be probed

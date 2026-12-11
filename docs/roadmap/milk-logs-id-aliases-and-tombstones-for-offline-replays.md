@@ -52,8 +52,10 @@ Judge replays **per cow**, not per body:
   write wins. A cow with one stored entry and one new one counts as fresh input and is replaced
   whole.
 - Only the written cows are checked as writable (active female of the ranch) and locked.
-- Warnings skip a replayed cow deleted since (ERROR_REGISTRO), which used to raise a KeyError
-  (500) on a replay.
+- Warnings come from the rows as they are now (the returned `logs`), not from the body, so a
+  replayed cow corrected since isn't warned about destinations she no longer has. They skip a
+  replayed cow deleted since (ERROR_REGISTRO), which used to raise a KeyError (500).
+- A refusal (`not_a_cow`) still names the entry's index in the whole body.
 
 Out of scope: tombstones for single cow rows (an id stays known in `milk_log_ids`, which is
 enough), and the web queue itself.
@@ -71,6 +73,7 @@ S: one branch of one service function, plus tests.
 - [x] A cow removed since doesn't refuse a partly stored body; a cow deleted as ERROR_REGISTRO
   replays with a 200, not a 500.
 - [x] Two devices' interleaved retries keep the latest correction.
+- [x] A replayed cow corrected since gets no warning for rows she no longer has.
 - [ ] CI is green on the PR.
 
 ## Verify

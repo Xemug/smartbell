@@ -449,3 +449,45 @@ async def test_a_cow_log_replay_does_not_bring_back_a_destination_dropped_since(
 
     assert replay.status_code == 200, replay.text
     assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("24.00"))]
+
+
+async def test_a_replayed_cow_is_warned_about_her_rows_as_they_are_now(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """Her tank litres were moved to ANTIBIOTICOS since: no tank warning for rows that are gone."""
+    treated = await add_cow(
+        tenant_api, tenant_db, owner, "0100", withdrawal_until=DAY + dt.timedelta(days=2)
+    )
+    new_cow = await add_cow(tenant_api, tenant_db, owner, "0101")
+    stored = (uuid.uuid4(), treated, "TANQUE", "12")
+    first = await cows(tenant_api, owner, [stored])
+    await cows(tenant_api, owner, [(uuid.uuid4(), treated, "ANTIBIOTICOS", "12")])
+
+    retry = await cows(tenant_api, owner, [stored, (uuid.uuid4(), new_cow, "TANQUE", "20")])
+
+    assert first.json()["warnings"] == [{"animal_id": str(treated), "code": "WITHDRAWAL_TO_TANK"}]
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["warnings"] == []
+
+
+async def test_a_refusal_after_a_replayed_cow_names_its_index_in_the_body(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    bull = (
+        await tenant_api.post(
+            "/api/animals",
+            headers=owner.headers(),
+            json={"control_id": "Toro 1", "birth_date": "2022-01-15", "sex": "MACHO"},
+        )
+    ).json()["id"]
+    stored = (uuid.uuid4(), cow, "TANQUE", "20")
+    await cows(tenant_api, owner, [stored])
+
+    response = await cows(
+        tenant_api, owner, [stored, (uuid.uuid4(), uuid.UUID(bull), "TANQUE", "1")]
+    )
+
+    assert response.status_code == 422, response.text
+    error = response.json()["detail"][0]
+    assert (error["loc"], error["type"]) == (["body", "entries", "1", "animal_id"], "not_a_cow")
