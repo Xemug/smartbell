@@ -41,7 +41,7 @@ under `api/`, which does not exist).
   1.6. Sections: sick or in withdrawal, in heat, pregnancy to confirm, about to calve, other
   automatic tasks; 15 rows each, then "y N más". Animals are named by kind ("vaquilla 0150").
 - `notifications/service.py`: logs every send as a `Notification` row (PENDING, then SENT or
-  FAILED). Migration 0014 adds `dedupe_key`, unique per user and channel: a digest is sent at
+  FAILED). Migration 0015 adds `dedupe_key`, unique per user and channel: a digest is sent at
   most once per person and day, even if the job runs twice; a FAILED one is retried next run.
 - `notifications/digest.py`: each member with EMAIL on gets one email
   across their ranches: the open automatic tasks due today or earlier, plus running milk
