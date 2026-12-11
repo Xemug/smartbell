@@ -28,7 +28,13 @@ from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
 from smartbell.services import events
 from smartbell.services.animals import AnimalNotFound, AnimalRemoved, FieldError
-from smartbell.services.events import AdminOnly, EventLocked, EventNotFound, Written
+from smartbell.services.events import (
+    AdminOnly,
+    EventIdConflict,
+    EventLocked,
+    EventNotFound,
+    Written,
+)
 
 router = APIRouter(tags=["events"])
 
@@ -58,6 +64,10 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
     except EventLocked as error:
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, detail=error.code) from error
+    except EventIdConflict as error:
+        await session.rollback()
+        conflict = {"code": "event_id_conflict", "reason": error.reason}
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=conflict) from error
     except AdminOnly as error:
         await session.rollback()
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="admin_only") from error
@@ -113,14 +123,32 @@ async def list_bull_services(
 
 
 @router.post(
-    "/animals/{animal_id}/events", operation_id="recordEvent", status_code=status.HTTP_201_CREATED
+    "/animals/{animal_id}/events",
+    operation_id="recordEvent",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        200: {"model": EventWritten, "description": "A replay of a stored client id: no write"},
+        409: {
+            "description": "`event_id_conflict` (`detail.reason`: deleted, other_animal, "
+            "other_type), `animal_removed` or `bull_semen_only`"
+        },
+    },
 )
 async def record_event(
-    animal_id: uuid.UUID, body: EventCreate, ctx: Recorder, session: Session, today: Today
+    animal_id: uuid.UUID,
+    body: EventCreate,
+    ctx: Recorder,
+    session: Session,
+    today: Today,
+    response: Response,
 ) -> EventWritten:
-    """Records an event, re-projects the animal and opens or closes its alerts."""
+    """Records an event, re-projects the animal and opens or closes its alerts. With a client
+    `id` that is already stored for this animal, answers that event with 200 and writes nothing,
+    so an offline queue can send it again safely."""
     async with _writing(session):
         result = await events.record_event(session, ctx, animal_id, body, today)
+    if result.replayed:
+        response.status_code = status.HTTP_200_OK
     return _written(result)
 
 

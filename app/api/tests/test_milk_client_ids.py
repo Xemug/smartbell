@@ -1,0 +1,335 @@
+"""Client ids on milk-log creates (docs/roadmap/idempotent-event-create-with-client-ids.md): the
+offline queue replays a POST safely, and a second device's log of the same day keeps today's
+last-write-wins rule."""
+
+import datetime as dt
+import uuid
+from collections.abc import Sequence
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient, Response
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from smartbell.models import MilkCowLog, MilkHerdLog
+from smartbell.routes.animals import get_today
+from smartbell.services import milk as milk_service
+from tests.conftest import Account, sign_up
+from tests.test_milk import add_cow
+
+TODAY = dt.date(2026, 11, 20)
+DAY = dt.date(2026, 11, 18)
+
+
+@pytest.fixture(autouse=True)
+def pinned_today(tenant_app: FastAPI) -> None:
+    tenant_app.dependency_overrides[get_today] = lambda: TODAY
+
+
+@pytest.fixture
+async def owner(tenant_api: AsyncClient) -> Account:
+    return await sign_up(tenant_api, "owner")
+
+
+async def herd(
+    api: AsyncClient, account: Account, liters: str, log_id: uuid.UUID | str | None
+) -> Response:
+    body: dict[str, Any] = {"date": DAY.isoformat(), "total_liters": liters}
+    if log_id is not None:
+        body["id"] = str(log_id)
+    return await api.post("/api/milk/herd-logs", headers=account.headers(), json=body)
+
+
+async def cows(
+    api: AsyncClient,
+    account: Account,
+    entries: Sequence[tuple[uuid.UUID | None, uuid.UUID, str, str]],
+    day: dt.date = DAY,
+) -> Response:
+    body = {
+        "date": day.isoformat(),
+        "entries": [
+            {"animal_id": str(animal), "destination": destination, "liters": liters}
+            | ({"id": str(row_id)} if row_id is not None else {})
+            for row_id, animal, destination, liters in entries
+        ],
+    }
+    return await api.post("/api/milk/cow-logs", headers=account.headers(), json=body)
+
+
+async def herd_rows(db: AsyncSession) -> list[tuple[dt.date, Decimal]]:
+    rows = await db.scalars(select(MilkHerdLog).execution_options(populate_existing=True))
+    return [(row.date, row.total_liters) for row in rows]
+
+
+async def cow_rows(db: AsyncSession) -> list[tuple[str, uuid.UUID, Decimal]]:
+    rows = await db.scalars(
+        select(MilkCowLog)
+        .order_by(MilkCowLog.destination)
+        .execution_options(populate_existing=True)
+    )
+    return [(row.destination.value, row.animal_id, row.liters) for row in rows]
+
+
+# --- Herd log ----------------------------------------------------------------------------------
+
+
+async def test_a_herd_log_replay_does_not_undo_a_correction_made_since(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    queued = uuid.uuid4()
+    first = await herd(tenant_api, owner, "480", queued)
+    corrected = await herd(tenant_api, owner, "512", uuid.uuid4())
+
+    replay = await herd(tenant_api, owner, "480", queued)
+
+    assert first.status_code == corrected.status_code == replay.status_code == 200
+    assert replay.json()["total_liters"] == "512.00"
+    assert await herd_rows(tenant_db) == [(DAY, Decimal("512.00"))]
+
+
+async def test_a_second_devices_herd_log_of_the_same_day_overwrites_it(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """Two phones log the same day offline, each with its own id: the last to arrive wins, as
+    with any re-post."""
+    first_id, second_id = uuid.uuid4(), uuid.uuid4()
+    await herd(tenant_api, owner, "480", first_id)
+
+    second = await herd(tenant_api, owner, "500", second_id)
+
+    assert second.json()["total_liters"] == "500.00"
+    assert await herd_rows(tenant_db) == [(DAY, Decimal("500.00"))]
+
+
+async def test_a_herd_log_id_of_another_day_or_ranch_is_a_conflict(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    log_id = uuid.uuid4()
+    await herd(tenant_api, owner, "480", log_id)
+    other = await sign_up(tenant_api, "neighbour")
+
+    other_day = await tenant_api.post(
+        "/api/milk/herd-logs",
+        headers=owner.headers(),
+        json={"id": str(log_id), "date": "2026-11-19", "total_liters": "1"},
+    )
+    other_ranch = await herd(tenant_api, other, "1", log_id)
+
+    assert other_day.status_code == other_ranch.status_code == 409
+    assert other_ranch.json() == {"detail": {"code": "milk_log_id_conflict", "reason": "other_log"}}
+    assert "480" not in other_ranch.text
+
+
+async def test_a_milk_log_id_must_be_a_uuid(tenant_api: AsyncClient, owner: Account) -> None:
+    response = await herd(tenant_api, owner, "480", "123")
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "id"]
+
+
+# --- Cow logs ----------------------------------------------------------------------------------
+
+
+async def test_a_cow_log_replay_answers_the_stored_rows_without_writing(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    ids = [uuid.uuid4(), uuid.uuid4()]
+    body = [(ids[0], cow, "TANQUE", "20"), (ids[1], cow, "BECERRAS", "4")]
+    first = await cows(tenant_api, owner, body)
+    # Corrected since, from another screen with its own ids: the rows keep theirs.
+    correction = [(uuid.uuid4(), cow, "TANQUE", "22"), (uuid.uuid4(), cow, "BECERRAS", "4")]
+    corrected = await cows(tenant_api, owner, correction)
+
+    replay = await cows(tenant_api, owner, body)
+
+    assert first.status_code == corrected.status_code == replay.status_code == 200
+    assert replay.json()["logs"] == corrected.json()["logs"]
+    assert sorted(await cow_rows(tenant_db)) == sorted(
+        [("TANQUE", cow, Decimal("22.00")), ("BECERRAS", cow, Decimal("4.00"))]
+    )
+
+
+async def test_a_partly_stored_cow_log_body_is_written_again_whole(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """A body with ids, some new: not a replay, so it replaces the cows' day as before."""
+    first_cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    second_cow = await add_cow(tenant_api, tenant_db, owner, "0101")
+    ids = [uuid.uuid4(), uuid.uuid4()]
+    await cows(tenant_api, owner, [(ids[0], first_cow, "TANQUE", "20")])
+
+    both = await cows(
+        tenant_api,
+        owner,
+        [(ids[0], first_cow, "TANQUE", "20"), (ids[1], second_cow, "TANQUE", "18")],
+    )
+
+    assert both.status_code == 200, both.text
+    assert sorted(await cow_rows(tenant_db)) == sorted(
+        [("TANQUE", first_cow, Decimal("20.00")), ("TANQUE", second_cow, Decimal("18.00"))]
+    )
+
+
+async def test_a_second_devices_cow_log_replaces_her_day(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    first_id, second_id = uuid.uuid4(), uuid.uuid4()
+    await cows(tenant_api, owner, [(first_id, cow, "TANQUE", "20")])
+
+    second = await cows(tenant_api, owner, [(second_id, cow, "TANQUE", "21")])
+
+    assert second.status_code == 200
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("21.00"))]
+
+
+async def test_a_cow_log_id_of_another_row_or_ranch_is_a_conflict(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    other_cow = await add_cow(tenant_api, tenant_db, owner, "0101")
+    row_id = uuid.uuid4()
+    await cows(tenant_api, owner, [(row_id, cow, "TANQUE", "20")])
+    neighbour = await sign_up(tenant_api, "neighbour")
+    their_cow = await add_cow(tenant_api, tenant_db, neighbour, "0100")
+
+    on_other_cow = await cows(tenant_api, owner, [(row_id, other_cow, "TANQUE", "20")])
+    on_other_destination = await cows(tenant_api, owner, [(row_id, cow, "BECERRAS", "20")])
+    on_other_day = await cows(tenant_api, owner, [(row_id, cow, "TANQUE", "20")], TODAY)
+    on_other_ranch = await cows(tenant_api, neighbour, [(row_id, their_cow, "TANQUE", "20")])
+
+    for response in (on_other_cow, on_other_destination, on_other_day, on_other_ranch):
+        assert response.status_code == 409, response.text
+        assert response.json()["detail"] == {"code": "milk_log_id_conflict", "reason": "other_log"}
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("20.00"))]
+
+
+async def test_an_id_twice_in_one_body_is_refused(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    row_id = uuid.uuid4()
+
+    response = await cows(
+        tenant_api, owner, [(row_id, cow, "TANQUE", "20"), (row_id, cow, "BECERRAS", "2")]
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "duplicate_id"
+
+
+async def test_a_cow_log_replay_answers_even_after_the_cow_was_removed(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    body = [(uuid.uuid4(), cow, "TANQUE", "20")]
+    first = await cows(tenant_api, owner, body)
+    removed = await tenant_api.post(
+        f"/api/animals/{cow}/removal",
+        headers=owner.headers(),
+        json={"reason": "VENTA_OTRO_RANCHO"},
+    )
+    assert removed.status_code in (200, 204), removed.text
+
+    replay = await cows(tenant_api, owner, body)
+    new = await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "20")])
+
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["logs"] == first.json()["logs"]
+    assert new.status_code == 409
+    assert new.json() == {"detail": "animal_removed"}
+
+
+async def test_a_cow_log_id_inserted_elsewhere_at_the_same_moment_is_a_conflict(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    owner: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lookup ran before the other insert committed: the primary key catches it, and the
+    answer is the 409 the lookup would have given, not a 500."""
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    other_cow = await add_cow(tenant_api, tenant_db, owner, "0101")
+    row_id = uuid.uuid4()
+    await cows(tenant_api, owner, [(row_id, cow, "TANQUE", "20")])
+    real = milk_service._stored_cow_log_ids
+    calls = 0
+
+    async def blind_then_real(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        return set() if calls == 1 else await real(*args, **kwargs)
+
+    monkeypatch.setattr(milk_service, "_stored_cow_log_ids", blind_then_real)
+
+    response = await cows(tenant_api, owner, [(row_id, other_cow, "TANQUE", "20")])
+
+    assert calls == 2
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == {"code": "milk_log_id_conflict", "reason": "other_log"}
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("20.00"))]
+
+
+async def test_a_second_devices_late_herd_retry_does_not_undo_a_correction(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """Every accepted id is kept, not only the one the row was created with."""
+    await herd(tenant_api, owner, "480", uuid.uuid4())
+    second_device = uuid.uuid4()
+    await herd(tenant_api, owner, "500", second_device)
+    await herd(tenant_api, owner, "512", uuid.uuid4())
+
+    retry = await herd(tenant_api, owner, "500", second_device)
+
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["total_liters"] == "512.00"
+    assert await herd_rows(tenant_db) == [(DAY, Decimal("512.00"))]
+
+
+async def test_a_replay_of_a_deleted_herd_log_does_not_bring_it_back(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    log_id = uuid.uuid4()
+    await herd(tenant_api, owner, "480", log_id)
+    deleted = await tenant_api.delete(f"/api/milk/herd-logs/{DAY}", headers=owner.headers())
+    assert deleted.status_code == 204
+
+    replay = await herd(tenant_api, owner, "480", log_id)
+
+    assert replay.status_code == 409
+    assert replay.json()["detail"] == {"code": "milk_log_id_conflict", "reason": "deleted"}
+    assert await herd_rows(tenant_db) == []
+
+
+async def test_a_second_devices_late_cow_retry_does_not_undo_a_correction(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "20")])
+    second_device = [(uuid.uuid4(), cow, "TANQUE", "21")]
+    await cows(tenant_api, owner, second_device)
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "18")])
+
+    retry = await cows(tenant_api, owner, second_device)
+
+    assert retry.status_code == 200, retry.text
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("18.00"))]
+
+
+async def test_a_cow_log_replay_does_not_bring_back_a_destination_dropped_since(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    body = [(uuid.uuid4(), cow, "TANQUE", "20"), (uuid.uuid4(), cow, "BECERRAS", "4")]
+    await cows(tenant_api, owner, body)
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "24")])
+
+    replay = await cows(tenant_api, owner, body)
+
+    assert replay.status_code == 200, replay.text
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("24.00"))]
