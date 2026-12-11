@@ -84,6 +84,7 @@ chmod +x ~/bin/cloud-sql-proxy
   { echo "ENV=dev"
     gcloud secrets versions access latest --secret=database-url --project=smartbell-2026-staging \
       | sed -E 's#^(postgresql\+asyncpg://[^@]+)@/smartbell\?host=.*#DATABASE_URL=\1@127.0.0.1:6543/smartbell#'
+    echo   # the secret has no trailing newline
     printf 'REVENUECAT_SECRET_KEY='
     gcloud secrets versions access latest --secret=revenuecat-secret-key --project=smartbell-2026-staging
     echo
