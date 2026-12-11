@@ -837,7 +837,7 @@ async def test_the_calendar_day_query_still_answers_one_day(
         {"cursor": "WyJhIiwwLDAsMCwieCIsIjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMCJd"},
         {"limit": "0"},
         {"limit": "201"},
-        {"cursor": "x" * 1025},
+        {"cursor": "x" * 4097},
     ],
 )
 async def test_bad_paging_parameters_are_refused(
@@ -913,3 +913,19 @@ async def test_paging_over_many_days_matches_one_answer_both_ways(
         assert len(whole) == 18
         assert [row["id"] for p in pages for row in p] == _ids(whole)
         assert all(len(p) == limit for p in pages[:-1])
+
+
+@pytest.mark.parametrize("letter", ["é", "🐄", "ΐ", '"'])  # ΐ casefolds to three characters.
+async def test_a_cursor_after_the_longest_title_still_works(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account, letter: str
+) -> None:
+    longest = await manual(tenant_api, owner, title=letter * 200, due_date=FAR.isoformat())
+    later = _add(tenant_db, owner, "Después", FAR + dt.timedelta(days=1))
+    await tenant_db.commit()
+    span = {"from": FAR.isoformat()}
+
+    first = await page(tenant_api, owner, limit="1", **span)
+    second = await page(tenant_api, owner, limit="1", cursor=first["next_cursor"], **span)
+
+    assert _ids(first["items"]) == [longest["id"]]
+    assert _ids(second["items"]) == [str(later.id)]

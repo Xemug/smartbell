@@ -110,7 +110,9 @@ _ASC, _DESC = "a", "d"
 
 
 def _encode_cursor(key: tasks.SortKey, *, newest_first: bool) -> str:
-    raw = json.dumps([_DESC if newest_first else _ASC, *key], separators=(",", ":"))
+    raw = json.dumps(
+        [_DESC if newest_first else _ASC, *key], separators=(",", ":"), ensure_ascii=False
+    )
     return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
 
 
@@ -144,7 +146,9 @@ async def list_tasks(
     end: Annotated[dt.date | None, Query(alias="to")] = None,
     task_status: Annotated[TaskStatus | None, Query(alias="status")] = TaskStatus.OPEN,
     limit: Annotated[int | None, Query(ge=1, le=200)] = None,
-    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+    # Room for any cursor `_encode_cursor` makes: a 200-character title (TaskCreate's limit) is at
+    # most ~2.4 KB of UTF-8 once casefolded, ~3.3K characters of base64.
+    cursor: Annotated[str | None, Query(max_length=4096)] = None,
     overdue: bool = False,
 ) -> TaskList:
     if overdue:
