@@ -11,7 +11,8 @@ Three sources fill the list:
 - **manual** tasks are what people create: once, or recurring daily, weekly or monthly. Completing
   a recurring one creates its next instance.
 
-`list_tasks` sorts by due date, then by the display priority of §3.3.
+`list_tasks` sorts by due date, then by the display priority of §3.3, and pages with a keyset
+cursor over that order.
 """
 
 import calendar
@@ -251,14 +252,40 @@ async def sync_ranch_rules(session: AsyncSession, ranch_id: uuid.UUID, today: dt
 # --- Reads ---------------------------------------------------------------------------------------
 
 
+SortKey = tuple[int, int, int, str, str]
+
+
+def position(task: Task, *, newest_first: bool = False) -> SortKey:
+    """Where a task sits in the list: `sort_key` with the day as an ordinal, negated when the
+    newest day comes first (the overdue view). Within a day the §3.3 order always holds. The id
+    breaks every tie, so the order is total and a page cursor names one exact place."""
+    day, bucket, kind, title, task_id = sort_key(task)
+    ordinal = day.toordinal()
+    return (-ordinal if newest_first else ordinal, bucket, kind, title, task_id)
+
+
+@dataclass(frozen=True)
+class TaskPage:
+    rows: list[Task]
+    more: bool  # True when tasks remain after the last row
+
+
 async def list_tasks(
     session: AsyncSession,
     ranch_id: uuid.UUID,
     start: dt.date | None = None,
     end: dt.date | None = None,
     status: TaskStatus | None = TaskStatus.OPEN,
-) -> list[Task]:
-    """The ranch's tasks due within [start, end], by date and then the §3.3 priority."""
+    *,
+    newest_first: bool = False,
+    after: SortKey | None = None,
+    limit: int | None = None,
+) -> TaskPage:
+    """The ranch's tasks due within [start, end], by date and then the §3.3 priority; the newest
+    day first when `newest_first`. With `after` (a `position`), only the tasks past it, and with
+    `limit`, at most that many. Keyset paging: a task added or closed before the cursor never
+    shifts the next page. The key is the display order, so editing a task's title or frequency
+    between pages may move it across the cursor (shown twice, or not at all until a reload)."""
     query = select(Task).where(Task.ranch_id == ranch_id)
     if start is not None:
         query = query.where(Task.due_date >= start)
@@ -266,7 +293,33 @@ async def list_tasks(
         query = query.where(Task.due_date <= end)
     if status is not None:
         query = query.where(Task.status == status)
-    return sorted(await session.scalars(query), key=sort_key)
+    day: dt.date | None = None
+    if after is not None:
+        # The cursor's day narrows the read in SQL; the rest of the key (priority, kind, title) is
+        # only known in Python.
+        day = dt.date.fromordinal(-after[0] if newest_first else after[0])
+        query = query.where(Task.due_date <= day if newest_first else Task.due_date >= day)
+    if limit is not None:
+        # Read whole days only up to the one holding the (limit + 1)th task past the cursor's day:
+        # those days alone fill the page and tell whether more follow, so a page costs about its
+        # own size (plus its edge days), never the whole history.
+        later = query if day is None else query.where(Task.due_date != day)
+        edge = await session.scalar(
+            later.with_only_columns(Task.due_date)
+            .order_by(Task.due_date.desc() if newest_first else Task.due_date)
+            .offset(limit)
+            .limit(1)
+        )
+        if edge is not None:
+            query = query.where(Task.due_date >= edge if newest_first else Task.due_date <= edge)
+    rows = sorted(
+        await session.scalars(query), key=lambda task: position(task, newest_first=newest_first)
+    )
+    if after is not None:
+        rows = [row for row in rows if position(row, newest_first=newest_first) > after]
+    if limit is None or len(rows) <= limit:
+        return TaskPage(rows, more=False)
+    return TaskPage(rows[:limit], more=True)
 
 
 async def control_ids(session: AsyncSession, tasks: Sequence[Task]) -> dict[uuid.UUID, str]:
