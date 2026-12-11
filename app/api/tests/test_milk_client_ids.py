@@ -154,14 +154,16 @@ async def test_a_cow_log_replay_answers_the_stored_rows_without_writing(
     )
 
 
-async def test_a_partly_stored_cow_log_body_is_written_again_whole(
+async def test_a_partly_stored_cow_log_body_writes_only_its_new_cows(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:
-    """A body with ids, some new: not a replay, so it replaces the cows' day as before."""
+    """Replays are judged per cow: a queued body that gained a cow before its retry writes the
+    new cow and leaves the cow it already logged as she is now, correction included."""
     first_cow = await add_cow(tenant_api, tenant_db, owner, "0100")
     second_cow = await add_cow(tenant_api, tenant_db, owner, "0101")
     ids = [uuid.uuid4(), uuid.uuid4()]
     await cows(tenant_api, owner, [(ids[0], first_cow, "TANQUE", "20")])
+    await cows(tenant_api, owner, [(uuid.uuid4(), first_cow, "TANQUE", "17")])
 
     both = await cows(
         tenant_api,
@@ -171,7 +173,121 @@ async def test_a_partly_stored_cow_log_body_is_written_again_whole(
 
     assert both.status_code == 200, both.text
     assert sorted(await cow_rows(tenant_db)) == sorted(
-        [("TANQUE", first_cow, Decimal("20.00")), ("TANQUE", second_cow, Decimal("18.00"))]
+        [("TANQUE", first_cow, Decimal("17.00")), ("TANQUE", second_cow, Decimal("18.00"))]
+    )
+    assert sorted((log["animal_id"], log["liters"]) for log in both.json()["logs"]) == sorted(
+        [(str(first_cow), "17.00"), (str(second_cow), "18.00")]
+    )
+
+
+async def test_a_partly_stored_body_does_not_bring_back_a_dropped_destination(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    first_cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    second_cow = await add_cow(tenant_api, tenant_db, owner, "0101")
+    stored = [(uuid.uuid4(), first_cow, "TANQUE", "20"), (uuid.uuid4(), first_cow, "BECERRAS", "4")]
+    await cows(tenant_api, owner, stored)
+    await cows(tenant_api, owner, [(uuid.uuid4(), first_cow, "TANQUE", "24")])
+
+    retry = await cows(tenant_api, owner, [*stored, (uuid.uuid4(), second_cow, "TANQUE", "18")])
+
+    assert retry.status_code == 200, retry.text
+    assert sorted(await cow_rows(tenant_db)) == sorted(
+        [("TANQUE", first_cow, Decimal("24.00")), ("TANQUE", second_cow, Decimal("18.00"))]
+    )
+
+
+async def test_a_cow_with_one_new_entry_has_her_day_replaced_whole(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """A cow with any new entry is fresh input for her: the body replaces her day, as before."""
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    tank = (uuid.uuid4(), cow, "TANQUE", "20")
+    await cows(tenant_api, owner, [tank])
+
+    response = await cows(tenant_api, owner, [tank, (uuid.uuid4(), cow, "BECERRAS", "3")])
+
+    assert response.status_code == 200, response.text
+    assert sorted(await cow_rows(tenant_db)) == sorted(
+        [("TANQUE", cow, Decimal("20.00")), ("BECERRAS", cow, Decimal("3.00"))]
+    )
+
+
+async def test_a_partly_stored_body_answers_a_cow_removed_since(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """The removed cow is only replayed, so she doesn't refuse the new cow's log."""
+    removed_cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    new_cow = await add_cow(tenant_api, tenant_db, owner, "0101")
+    stored = (uuid.uuid4(), removed_cow, "TANQUE", "20")
+    await cows(tenant_api, owner, [stored])
+    removed = await tenant_api.post(
+        f"/api/animals/{removed_cow}/removal",
+        headers=owner.headers(),
+        json={"reason": "VENTA_OTRO_RANCHO"},
+    )
+    assert removed.status_code in (200, 204), removed.text
+
+    retry = await cows(tenant_api, owner, [stored, (uuid.uuid4(), new_cow, "TANQUE", "18")])
+
+    assert retry.status_code == 200, retry.text
+    assert sorted(await cow_rows(tenant_db)) == sorted(
+        [("TANQUE", removed_cow, Decimal("20.00")), ("TANQUE", new_cow, Decimal("18.00"))]
+    )
+
+
+async def test_a_replay_of_a_cow_deleted_as_a_mistake_is_answered(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """ERROR_REGISTRO deletes the cow: a replay of her log is answered, not a 500."""
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    body = [(uuid.uuid4(), cow, "TANQUE", "20")]
+    await cows(tenant_api, owner, body)
+    deleted = await tenant_api.post(
+        f"/api/animals/{cow}/removal",
+        headers=owner.headers(),
+        json={"reason": "ERROR_REGISTRO"},
+    )
+    assert deleted.status_code in (200, 204), deleted.text
+
+    replay = await cows(tenant_api, owner, body)
+
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["warnings"] == []
+
+
+async def test_two_devices_interleaved_retries_keep_the_latest_correction(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """Device A logs a cow, device B logs her and a second cow, someone corrects both, then both
+    devices retry: A's queued body has gained a third cow by then. Only that cow is written."""
+    first_cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    second_cow = await add_cow(tenant_api, tenant_db, owner, "0101")
+    third_cow = await add_cow(tenant_api, tenant_db, owner, "0102")
+    device_a = [(uuid.uuid4(), first_cow, "TANQUE", "20")]
+    device_b = [
+        (uuid.uuid4(), first_cow, "TANQUE", "21"),
+        (uuid.uuid4(), second_cow, "TANQUE", "15"),
+    ]
+    await cows(tenant_api, owner, device_a)
+    await cows(tenant_api, owner, device_b)
+    await cows(
+        tenant_api,
+        owner,
+        [(uuid.uuid4(), first_cow, "TANQUE", "19"), (uuid.uuid4(), second_cow, "TANQUE", "16")],
+    )
+
+    retry_b = await cows(tenant_api, owner, device_b)
+    retry_a = await cows(tenant_api, owner, [*device_a, (uuid.uuid4(), third_cow, "TANQUE", "12")])
+    retry_b_again = await cows(tenant_api, owner, device_b)
+
+    assert retry_b.status_code == retry_a.status_code == retry_b_again.status_code == 200
+    assert sorted(await cow_rows(tenant_db)) == sorted(
+        [
+            ("TANQUE", first_cow, Decimal("19.00")),
+            ("TANQUE", second_cow, Decimal("16.00")),
+            ("TANQUE", third_cow, Decimal("12.00")),
+        ]
     )
 
 
