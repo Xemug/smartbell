@@ -1,4 +1,4 @@
-"""The import itself: export files in, rows out, one transaction (audit §2.2 and §8).
+"""The import itself: export files in, rows out (audit §2.2 and §8).
 
 Stages run parents first, because the models have no relationships: users, ranches and members,
 potreros, animals and their events, parents, then the logs that hang off animals and ranches.
@@ -6,13 +6,20 @@ Each source document is looked up in `LegacyImportMap` first. One imported befor
 "already" and left as it is now, edits in the new app included. One whose row the owner has since
 deleted stays deleted, and so does everything that hung off it.
 
+A real run commits in steps, so a dropped connection loses one step and a re-run picks up there
+(the map makes every step idempotent): first the people, ranches, members and potreros, then each
+ranch's animals and records, then Pro. A dry run does it all in one transaction and rolls it back.
+The database is read up front in a few queries and written in bulk, never row by row: the import
+runs over a slow link to the hosted database (about 200 ms a round trip from the founder's Mac).
+
 Nothing here stops on a bad value: it imports the safe default and lists the value in the report.
 """
 
+import asyncio
 import datetime as dt
 import uuid
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from decimal import Decimal
 from typing import Any
 
@@ -75,8 +82,9 @@ from smartbell.models import (
 )
 from smartbell.schemas.events import AltaPayload
 from smartbell.security.permissions import preset
-from smartbell.services import groups as group_service
 from smartbell.services import revenuecat
+from smartbell.services.groups import GENERAL_DESCRIPTION, PRESET_NAMES
+from smartbell.services.plans import PRO_ENTITLEMENT
 from smartbell.services.projection import reproject_ranch
 
 FIRST_RANCH_NAME = "Mi rancho"
@@ -119,6 +127,17 @@ MAX_COW_LITERS = Decimal("99999.99")
 MAX_PRICE = Decimal("999999.99")
 MAX_KG = 99999.9
 MAX_COUNT = 1_000_000
+# Records that belong to an animal: they go with the animal's ranch.
+ANIMAL_RECORDS = (
+    ("CowWeightHeight", "Cows", "cow_id"),
+    ("BullWeightHeight", "Bulls", "bull_id"),
+    ("CowsDietChanges", "Cows", "cow_id"),
+    ("BullDietChanges", "Bulls", "bull_id"),
+    ("Group_cow_changes", "Cows", "cow_id"),
+    ("cowProductionPerDay", "Cows", "cow_id"),
+)
+# RevenueCat reads at once, for Pro (one HTTP call per owner, no database).
+REVENUECAT_CONCURRENCY = 8
 
 
 def ref_id(value: Any) -> str | None:
@@ -147,6 +166,44 @@ def _male_stage_by_age(born: dt.date, today: dt.date) -> DevelopmentStage:
     return DevelopmentStage.NOVILLO if months < 24 else DevelopmentStage.TORO
 
 
+class Part:
+    """One ranch's share of the export: what a per-ranch step reads in place of the whole."""
+
+    def __init__(self) -> None:
+        self.docs: dict[str, list[Doc]] = defaultdict(list)
+
+    def __getitem__(self, collection: str) -> list[Doc]:
+        return self.docs.get(collection, [])
+
+
+def split_by_ranch(export: Export) -> list[tuple[str | None, Part]]:
+    """Animals, their records, herd milk, prices and tasks, by the old ranch they belong to.
+
+    A record goes with its animal's ranch. Ranches come in the export's order, then ranch ids the
+    export has no ranch for, then None (no ranch at all): those import nothing, only count.
+    """
+    animal_ranch = {
+        (collection, doc.id): ref_id(doc.data.get("ranch_id"))
+        for collection in ("Cows", "Bulls")
+        for doc in export[collection]
+    }
+    parts: dict[str | None, Part] = defaultdict(Part)
+    for collection in ("Cows", "Bulls", "MilkPrices", "Tasks"):
+        for doc in export[collection]:
+            parts[ref_id(doc.data.get("ranch_id"))].docs[collection].append(doc)
+    for doc in export[HERD_MILK]:
+        parts[doc.parent_id or ref_id(doc.data.get("ranch_id"))].docs[HERD_MILK].append(doc)
+    for collection, animals, field in ANIMAL_RECORDS:
+        for doc in export[collection]:
+            animal = ref_id(doc.data.get(field))
+            parts[animal_ranch.get((animals, animal or ""))].docs[collection].append(doc)
+    order = {doc.id: n for n, doc in enumerate(export["Ranches"])}
+    return sorted(
+        parts.items(),
+        key=lambda item: (item[0] is None, order.get(item[0] or "", len(order)), item[0] or ""),
+    )
+
+
 class Importer:
     def __init__(
         self,
@@ -155,12 +212,18 @@ class Importer:
         report: Report,
         today: dt.date,
         fetch_subscriber: revenuecat.FetchSubscriber | None = None,
+        *,
+        dry_run: bool = True,
+        progress: Callable[[str], None] | None = None,
     ):
         self.session = session
-        self.export = export
+        self.export: Export | Part = export
+        self.full = export
         self.report = report
         self.today = today
         self.fetch_subscriber = fetch_subscriber
+        self.dry_run = dry_run
+        self.progress = progress or (lambda _line: None)
         self.map: dict[tuple[str, str], uuid.UUID] = {}
         self.gone: set[tuple[str, str]] = set()
         self.users: dict[str, uuid.UUID] = {}  # uid -> users.id
@@ -181,6 +244,26 @@ class Importer:
         self.touched: set[uuid.UUID] = set()  # ranches whose animals need re-projecting
         # LastCalving and LactatingCycle of new animals, for their events after the flush.
         self.calvings: dict[uuid.UUID, tuple[dt.date | None, int]] = {}
+        # What the database already holds, read once up front (see the module docstring).
+        self.users_by_uid: dict[str, User] = {}
+        self.taken_emails: set[str] = set()
+        self.memberships: set[tuple[uuid.UUID, uuid.UUID]] = set()
+        self.ranch_groups: dict[uuid.UUID, list[Group]] = defaultdict(list)
+        self.group_rows: dict[uuid.UUID, Group] = {}
+        self.animal_rows: dict[uuid.UUID, Animal] = {}  # held, so lookups never hit the database
+        self.control_ids: dict[uuid.UUID, set[str]] = defaultdict(set)
+        self.herd_days: set[tuple[uuid.UUID, dt.date]] = set()
+        self.cow_days: set[tuple[uuid.UUID, dt.date, MilkDestination]] = set()
+        self.price_days: set[tuple[uuid.UUID, dt.date]] = set()
+        self.built: dict[tuple[str, str], Animal] = {}  # new animals, for the SINIIGA lines
+        self.new_ranches: set[uuid.UUID] = set()
+        # Each old animal's old ranch, for parents in a ranch whose step hasn't run yet.
+        self.animal_ranch: dict[tuple[str, str], str | None] = {
+            (collection, doc.id): ref_id(doc.data.get("ranch_id"))
+            for collection in ("Cows", "Bulls")
+            for doc in export[collection]
+        }
+        self.several_herd_logs = 0
 
     # --- The map ----------------------------------------------------------------------------
 
@@ -248,13 +331,40 @@ class Importer:
     # --- Run --------------------------------------------------------------------------------
 
     async def run(self) -> Report:
-        self.report.left_behind = dict(self.export.left_behind)
+        self.report.left_behind = dict(self.full.left_behind)
         await self._load_map()
+        # Step 1: people, ranches, members and every ranch's potreros.
+        await self._load_people()
         await self._users()
         await self._ranches()
+        await self._load_memberships()
         await self._members()
+        await self._load_groups()
         await self._groups()
-        await self._animals()
+        await self._checkpoint("users, ranches, members and potreros")
+        # Step 2: each ranch's animals and records, one ranch at a time.
+        await self._seen_animals()
+        await self._load_records()
+        keepers = await self._siniiga_keepers()
+        units = split_by_ranch(self.full)
+        for n, (ranch_ref, part) in enumerate(units, 1):
+            self.export = part
+            await self._ranch_unit(keepers)
+            await self._checkpoint(f"ranch {n}/{len(units)} ({ranch_ref or 'no ranch'})")
+        self.export = self.full
+        self._siniiga_lines()
+        if self.several_herd_logs:
+            self.report.anomaly(
+                f"{HERD_MILK}: {self.several_herd_logs} days had several logs; their litres were"
+                " added up."
+            )
+        # Step 3: Pro, committed by the caller.
+        await self._pro()
+        await self.session.flush()
+        return self.report
+
+    async def _ranch_unit(self, keepers: dict[str, tuple[str, str] | None]) -> None:
+        await self._animals(keepers)
         await self._weights()
         await self._diets()
         await self._group_changes()
@@ -265,9 +375,112 @@ class Importer:
         await self.session.flush()
         for ranch_id in self.touched:
             await reproject_ranch(self.session, ranch_id, self.today)
-        await self._pro()
-        await self.session.flush()
-        return self.report
+        self.touched.clear()
+
+    async def _checkpoint(self, step: str) -> None:
+        """Ends a step: committed on a real run, so a re-run resumes after it."""
+        if self.dry_run:
+            await self.session.flush()
+            self.progress(f"{step}: done (dry run, nothing saved)")
+            return
+        if self.session.in_transaction():
+            await self.session.commit()
+        self.progress(f"{step}: saved")
+
+    # --- What the database holds, read once -----------------------------------------------------
+
+    async def _load_people(self) -> None:
+        uids = {doc.id for doc in self.export["Users"]} | {
+            uid for doc in self.export["Ranches"] if (uid := ref_id(doc.data.get("user_id")))
+        }
+        emails = {
+            email
+            for doc in self.export["Users"]
+            if (email := (clean(doc.data.get("email")) or "").lower())
+        }
+        if uids:
+            for user in await self.session.scalars(select(User).where(User.firebase_uid.in_(uids))):
+                self.users_by_uid[user.firebase_uid or ""] = user
+        if emails:
+            self.taken_emails = {
+                email
+                for email in await self.session.scalars(
+                    select(func.lower(User.email)).where(func.lower(User.email).in_(emails))
+                )
+                if email
+            }
+
+    async def _load_memberships(self) -> None:
+        if ranch_ids := [r for r in self.ranch_names if r not in self.new_ranches]:
+            self.memberships |= {
+                (user_id, ranch_id)
+                for user_id, ranch_id in await self.session.execute(
+                    select(Membership.user_id, Membership.ranch_id).where(
+                        Membership.ranch_id.in_(ranch_ids)
+                    )
+                )
+            }
+
+    async def _load_groups(self) -> None:
+        ranch_ids = list(self.ranch_names)
+        if not ranch_ids:
+            return
+        for group in await self.session.scalars(select(Group).where(Group.ranch_id.in_(ranch_ids))):
+            self.ranch_groups[group.ranch_id].append(group)
+            self.group_rows[group.id] = group
+
+    async def _load_records(self) -> None:
+        """Internal IDs, and the days that already have milk or a price: never written twice."""
+        ranch_ids = list(self.ranch_names)
+        if not ranch_ids:
+            return
+        for ranch_id, control_id in await self.session.execute(
+            select(Animal.ranch_id, Animal.control_id).where(Animal.ranch_id.in_(ranch_ids))
+        ):
+            self.control_ids[ranch_id].add(control_id)
+        self.herd_days = set(
+            (ranch_id, on)
+            for ranch_id, on in await self.session.execute(
+                select(MilkHerdLog.ranch_id, MilkHerdLog.date).where(
+                    MilkHerdLog.ranch_id.in_(ranch_ids)
+                )
+            )
+        )
+        self.price_days = set(
+            (ranch_id, on)
+            for ranch_id, on in await self.session.execute(
+                select(MilkPrice.ranch_id, MilkPrice.effective_on).where(
+                    MilkPrice.ranch_id.in_(ranch_ids)
+                )
+            )
+        )
+        if self.animal_rows:  # Only animals in the database can have logs already.
+            self.cow_days = set(
+                (animal_id, on, dest)
+                for animal_id, on, dest in await self.session.execute(
+                    select(MilkCowLog.animal_id, MilkCowLog.date, MilkCowLog.destination).where(
+                        MilkCowLog.animal_id.in_(list(self.animal_rows))
+                    )
+                )
+            )
+
+    def _general(self, ranch_id: uuid.UUID) -> Group:
+        """The ranch's General potrero, made the first time it's needed (as the app does)."""
+        for group in self.ranch_groups[ranch_id]:
+            if group.preset is GroupPreset.GENERAL:
+                return group
+        general = Group(
+            id=uuid.uuid4(),
+            ranch_id=ranch_id,
+            name=PRESET_NAMES[GroupPreset.GENERAL],
+            description=GENERAL_DESCRIPTION,
+            type=GroupType.PRESET,
+            preset=GroupPreset.GENERAL,
+        )
+        self.session.add(general)
+        self.ranch_groups[ranch_id].append(general)
+        self.group_rows[general.id] = general
+        return general
 
     # --- People and ranches -------------------------------------------------------------------
 
@@ -311,7 +524,7 @@ class Importer:
                 self.report.tally("Users").skipped += 1
                 self.report.decided(SAME_EMAIL)
                 continue
-            found = await self.session.scalar(select(User).where(User.firebase_uid == uid))
+            found = self.users_by_uid.get(uid)
             if found is not None:  # Signed in to the new app before the import ran.
                 self.users[uid] = found.id
                 self._remember("Users", uid, found.id)
@@ -320,10 +533,7 @@ class Importer:
             if not email:
                 self._skip("Users", f"Users {anon(uid)}: no email, so not imported.")
                 continue
-            taken = await self.session.scalar(
-                select(User.id).where(func.lower(User.email) == email)
-            )
-            if taken is not None:
+            if email[:320] in self.taken_emails or email in self.taken_emails:
                 self._skip(
                     "Users",
                     f"Users {anon(uid)}: the email is already on another account (in the new"
@@ -346,6 +556,8 @@ class Importer:
             if isinstance(created := doc.data.get("created_time"), dt.datetime):
                 user.created_at = created
             self.session.add(user)
+            self.taken_emails.add(user.email)
+            self.users_by_uid[uid] = user
             self.users[uid] = user.id
             self._remember("Users", uid, user.id)
         await self.session.flush()
@@ -353,6 +565,7 @@ class Importer:
     async def _ranches(self) -> None:
         uids = {doc.id for doc in self.export["Users"]}
         member_uids = set(self.users)
+        children: list[RanchSettings | Membership] = []
         for doc in self._docs("Ranches"):
             name = (clean(doc.data.get("ranch_name")) or FIRST_RANCH_NAME)[:120]
             if (target := self._seen("Ranches", doc.id)) is not None:
@@ -363,7 +576,7 @@ class Importer:
                 continue
             owner_uid = ref_id(doc.data.get("user_id"))
             owner = self.users.get(owner_uid or "")
-            if owner is None and owner_uid and await self._owner_deleted(owner_uid, uids):
+            if owner is None and owner_uid and self._owner_deleted(owner_uid, uids):
                 workers = doc.data.get("workesList")
                 if isinstance(workers, list) and any(
                     isinstance(w, dict) and ref_id(w.get("user")) in member_uids for w in workers
@@ -398,35 +611,33 @@ class Importer:
             if isinstance(created := doc.data.get("created_time"), dt.datetime):
                 ranch.created_at = created
             self.session.add(ranch)
-            await self.session.flush()
             declared = number(doc.data.get("total_cows"))
-            self.session.add_all(
-                [
-                    RanchSettings(
-                        ranch_id=ranch.id,
-                        target_cow_count=int(declared)
-                        if declared and declared <= MAX_COUNT
-                        else None,
-                    ),
-                    Membership(
-                        user_id=owner,
-                        ranch_id=ranch.id,
-                        role=Role.DUENO,
-                        permissions=preset(Role.DUENO),
-                    ),
-                ]
-            )
+            children += [
+                RanchSettings(
+                    ranch_id=ranch.id,
+                    target_cow_count=int(declared) if declared and declared <= MAX_COUNT else None,
+                ),
+                Membership(
+                    user_id=owner,
+                    ranch_id=ranch.id,
+                    role=Role.DUENO,
+                    permissions=preset(Role.DUENO),
+                ),
+            ]
+            self.memberships.add((owner, ranch.id))
+            self.new_ranches.add(ranch.id)
             self.ranches[doc.id] = ranch.id
             self.ranch_names[ranch.id] = name
             self._remember("Ranches", doc.id, ranch.id)
+        await self.session.flush()  # The ranches first: their settings and members point at them.
+        self.session.add_all(children)
         await self.session.flush()
 
-    async def _owner_deleted(self, uid: str, uids: set[str]) -> bool:
+    def _owner_deleted(self, uid: str, uids: set[str]) -> bool:
         """The owner deleted their account: not in a Users export that has users, nor in the app."""
         if not uids or uid in uids:
             return False  # No Users file read: can't tell, so it stays an anomaly.
-        found = await self.session.scalar(select(User.id).where(User.firebase_uid == uid))
-        return found is None
+        return uid not in self.users_by_uid
 
     async def _members(self) -> None:
         for doc in self.export["Ranches"]:
@@ -449,7 +660,7 @@ class Importer:
                 if user_id is None:
                     self._skip(MEMBERS, f"Ranches {doc.id}: member {anon(uid)} wasn't imported.")
                     continue
-                if await self.session.get(Membership, (user_id, ranch_id)) is not None:
+                if (user_id, ranch_id) in self.memberships:
                     self.report.tally(MEMBERS).already += 1  # Invited again in the new app.
                     continue
                 raw = worker.get("rol")
@@ -469,6 +680,7 @@ class Importer:
                         user_id=user_id, ranch_id=ranch_id, role=role, permissions=preset(role)
                     )
                 )
+                self.memberships.add((user_id, ranch_id))
                 self._remember(MEMBERS, key, user_id)
         await self.session.flush()
 
@@ -476,6 +688,7 @@ class Importer:
 
     async def _groups(self) -> None:
         by_ranch: dict[uuid.UUID, list[Doc]] = defaultdict(list)
+        new: list[Group] = []
         for doc in self._docs("Groups"):
             ranch_id = self.ranches.get(ref_id(doc.data.get("ranch_id")) or "")
             if (target := self._seen("Groups", doc.id)) is not None:
@@ -493,9 +706,7 @@ class Importer:
                 continue
             by_ranch[ranch_id].append(doc)
         for ranch_id, docs in by_ranch.items():
-            existing = list(
-                await self.session.scalars(select(Group).where(Group.ranch_id == ranch_id))
-            )
+            existing = list(self.ranch_groups[ranch_id])
             by_preset = {
                 group.preset: group.id
                 for group in existing
@@ -524,9 +735,9 @@ class Importer:
             for placement in placements:
                 if placement.merge_into is not None:
                     if placement.merge_into is GroupPreset.GENERAL:
-                        merged = await group_service.ensure_general(self.session, ranch_id)
+                        merged = self._general(ranch_id)
                     else:  # A preset the ranch has: one potrero.
-                        merged = await self.session.get_one(Group, by_preset[placement.merge_into])
+                        merged = self.group_rows[by_preset[placement.merge_into]]
                     if merged.description is None and descriptions[placement.doc_id]:
                         merged.description = (descriptions[placement.doc_id] or "")[:120]
                     group_id = merged.id
@@ -541,8 +752,9 @@ class Importer:
                         preset=placement.preset,
                         selection=GroupSelection.MANUAL,
                     )
-                    self.session.add(group)
-                    await self.session.flush()
+                    new.append(group)
+                    self.ranch_groups[ranch_id].append(group)
+                    self.group_rows[group.id] = group
                     group_id = group.id
                     if placement.preset is not None:
                         by_preset[placement.preset] = group_id
@@ -551,6 +763,10 @@ class Importer:
                 self.groups[placement.doc_id] = group_id
                 self._name_group(ranch_id, old_names[placement.doc_id], group_id)
                 self._remember("Groups", placement.doc_id, group_id)
+        # Rows with the same empty columns go in one statement: SQLAlchemy batches only those.
+        new.sort(key=lambda group: (group.description is None, group.preset is None))
+        self.session.add_all(new)
+        await self.session.flush()
 
     def _name_group(self, ranch_id: uuid.UUID, name: Any, group_id: uuid.UUID | None) -> None:
         """Remembers a potrero by its old name: the live app's moves name it, they don't link it.
@@ -597,7 +813,7 @@ class Importer:
                 return None, "more than one potrero had that name"
             return found, None
         if name_key[1] == potreros.GENERAL:  # Rule 2: "General" is the new app's General.
-            general = (await group_service.ensure_general(self.session, ranch_id)).id
+            general = self._general(ranch_id).id
             self.group_names[name_key] = general
             return general, None
         return None, None
@@ -664,13 +880,13 @@ class Importer:
             keepers |= {number_: None for number_ in held if number_}
         return keepers
 
-    def _siniiga_lines(self, built: dict[tuple[str, str], Animal]) -> None:
+    def _siniiga_lines(self) -> None:
         """One line per animal that lost its SINIIGA, naming the one that kept it and why."""
         for animal, collection, doc_id, keeper in self.siniiga_losers:
             if keeper is None:
                 where = "otro animal activo que ya está en la app"
             else:
-                other = built[keeper]
+                other = self.built[keeper]
                 ours, theirs = self.siniiga_rank[(collection, doc_id)], self.siniiga_rank[keeper]
                 why = (
                     ", que tiene más historial"
@@ -701,15 +917,25 @@ class Importer:
             return UNMAPPED_REMOVAL
         return mapped
 
-    async def _animals(self) -> None:
+    async def _seen_animals(self) -> None:
+        """Animals an earlier run imported, from every ranch, read in one query."""
+        targets: dict[tuple[str, str], uuid.UUID] = {}
         for collection in ("Cows", "Bulls"):
             for doc in self._docs(collection):
                 if (target := self._seen(collection, doc.id)) is not None:
-                    animal = await self.session.get_one(Animal, target)
-                    self.animals[(collection, doc.id)] = (target, animal.ranch_id)
-                    self.births[target] = animal.birth_date
-        keepers = await self._siniiga_keepers()
-        control_ids: dict[uuid.UUID, set[str]] = {}
+                    targets[(collection, doc.id)] = target
+        if not targets:
+            return
+        for animal in await self.session.scalars(
+            select(Animal).where(Animal.id.in_(list(targets.values())))
+        ):
+            self.animal_rows[animal.id] = animal
+        for source, target in targets.items():
+            animal = self.animal_rows[target]
+            self.animals[source] = (target, animal.ranch_id)
+            self.births[target] = animal.birth_date
+
+    async def _animals(self, keepers: dict[str, tuple[str, str] | None]) -> None:
         new: list[tuple[Animal, Doc, str]] = []
         for collection, sex in (("Cows", Sex.HEMBRA), ("Bulls", Sex.MACHO)):
             for doc in self.export[collection]:
@@ -722,28 +948,26 @@ class Importer:
                     else:
                         self._skip(collection, f"{collection} {doc.id}: its ranch wasn't imported.")
                     continue
-                if ranch_id not in control_ids:
-                    control_ids[ranch_id] = set(
-                        await self.session.scalars(
-                            select(Animal.control_id).where(Animal.ranch_id == ranch_id)
-                        )
-                    )
-                built = self._build_animal(doc, collection, sex, ranch_id, control_ids, keepers)
+                built = self._build_animal(
+                    doc, collection, sex, ranch_id, self.control_ids, keepers
+                )
                 if built is None:
                     continue
                 animal = built
                 self.session.add(animal)
+                self.animal_rows[animal.id] = animal
+                self.built[(collection, doc.id)] = animal
                 self.animals[(collection, doc.id)] = (animal.id, ranch_id)
                 self.births[animal.id] = animal.birth_date
                 self.touched.add(ranch_id)
                 self._remember(collection, doc.id, animal.id)
                 new.append((animal, doc, collection))
-        await self.session.flush()
-        self._siniiga_lines({(collection, doc.id): animal for animal, doc, collection in new})
+        if not new:
+            return
+        await self.session.flush()  # The animals first: their events and parents point at them.
         for animal, doc, collection in new:
             self._events_of_new_animal(animal, doc, collection)
             self._parents(animal, doc, collection)
-        await self.session.flush()
 
     def _build_animal(
         self,
@@ -947,9 +1171,14 @@ class Importer:
             if doc.data.get(field) is None:
                 continue
             parent = self._animal_ref(parent_collection, doc.data.get(field))
-            if parent is None:
+            # Ranches import one at a time, so a parent in a ranch not done yet isn't known by
+            # its row: its old ranch says it's in another one either way.
+            elsewhere = self.animal_ranch.get(
+                (parent_collection, ref_id(doc.data.get(field)) or "")
+            ) not in (None, ref_id(doc.data.get("ranch_id")))
+            if parent is None and not elsewhere:
                 self.report.anomaly(f"{collection} {doc.id}: {field} wasn't imported; left empty.")
-            elif parent[1] != animal.ranch_id:
+            elif parent is None or parent[1] != animal.ranch_id:
                 self.report.anomaly(
                     f"{collection} {doc.id}: {field} is in another ranch; left empty."
                 )
@@ -993,7 +1222,7 @@ class Importer:
             ("BullWeightHeight", "Bulls", "bull_id"),
         ):
             for doc, animal_id, ranch_id in list(self._record_docs(collection, animals, field)):
-                animal = await self.session.get_one(Animal, animal_id)
+                animal = self.animal_rows[animal_id]
                 for column, sources in birth_fields.items():
                     value = next(
                         (number(doc.data.get(s)) for s in sources if number(doc.data.get(s))), None
@@ -1015,7 +1244,6 @@ class Importer:
                         f"{collection} {doc.id}: weight with no usable date; dropped."
                     )
                 self._remember(collection, doc.id, target)
-        await self.session.flush()
 
     async def _diets(self) -> None:
         for collection, animals, field in (
@@ -1039,7 +1267,6 @@ class Importer:
                         payload[name] = value
                 event = self._event(animal_id, ranch_id, on, payload, self._creator(doc))
                 self._remember(collection, doc.id, event.id)
-        await self.session.flush()
 
     async def _group_changes(self) -> None:
         collection = "Group_cow_changes"
@@ -1085,7 +1312,6 @@ class Importer:
                 payload["from_group_id"] = str(from_group)
             event = self._event(animal_id, ranch_id, on, payload, self._creator(doc))
             self._remember(collection, doc.id, event.id)
-        await self.session.flush()
 
     # --- Milk, prices, tasks ------------------------------------------------------------------
 
@@ -1122,12 +1348,7 @@ class Importer:
                     f"{HERD_MILK}: {name} {on} has {total} L; out of range, skipped."
                 )
                 continue
-            row = await self.session.scalar(
-                select(MilkHerdLog.id).where(
-                    MilkHerdLog.ranch_id == ranch_id, MilkHerdLog.date == on
-                )
-            )
-            if row is not None:  # Logged in the new app, or by an earlier run: never changed.
+            if (ranch_id, on) in self.herd_days:  # Logged in the app or an earlier run: kept.
                 for _ in docs:
                     self._skip(HERD_MILK)
                 self.report.anomaly(
@@ -1142,13 +1363,10 @@ class Importer:
                 entered_by=self.users.get(ref_id(docs[-1].data.get("user_id")) or ""),
             )
             self.session.add(log)
+            self.herd_days.add((ranch_id, on))
             for doc in docs:
                 self._remember(HERD_MILK, doc.id, log.id)
-        if several:
-            self.report.anomaly(
-                f"{HERD_MILK}: {several} days had several logs; their litres were added up."
-            )
-        await self.session.flush()
+        self.several_herd_logs += several
 
     async def _cow_milk(self) -> None:
         collection = "cowProductionPerDay"
@@ -1173,15 +1391,9 @@ class Importer:
                 rows[(animal_id, on, dest)].append((doc, value))
         for (animal_id, on, dest), parts in rows.items():
             total = liters(sum(value for _, value in parts))
-            row = await self.session.scalar(
-                select(MilkCowLog.id).where(
-                    MilkCowLog.animal_id == animal_id,
-                    MilkCowLog.date == on,
-                    MilkCowLog.destination == dest,
-                )
-            )
-            if row is not None or total > MAX_COW_LITERS:
-                why = "already has a log in the new app" if row else f"{total} L is out of range"
+            logged = (animal_id, on, dest) in self.cow_days
+            if logged or total > MAX_COW_LITERS:
+                why = "already has a log in the new app" if logged else f"{total} L is out of range"
                 self.report.anomaly(f"{collection}: a cow's {on} {dest} {why}; skipped.")
                 for doc, _ in parts:
                     if doc.id not in skipped:
@@ -1197,10 +1409,10 @@ class Importer:
                 destination=dest,
             )
             self.session.add(log)
+            self.cow_days.add((animal_id, on, dest))
             for doc, _ in parts:
                 if (collection, doc.id) not in self.map:
                     self._remember(collection, doc.id, log.id)
-        await self.session.flush()
 
     async def _prices(self) -> None:
         collection = "MilkPrices"
@@ -1235,12 +1447,7 @@ class Importer:
             else:
                 self._remember(collection, doc.id, SUPERSEDED, created=False)
         for (ranch_id, on), (_, doc, per_liter) in latest.items():
-            row = await self.session.scalar(
-                select(MilkPrice.id).where(
-                    MilkPrice.ranch_id == ranch_id, MilkPrice.effective_on == on
-                )
-            )
-            if row is not None:  # Set in the new app, or by an earlier run: never changed.
+            if (ranch_id, on) in self.price_days:  # Set in the app or an earlier run: kept.
                 self._skip(
                     collection,
                     f"{collection}: {self.ranch_names[ranch_id]} {on} already has a price"
@@ -1251,8 +1458,8 @@ class Importer:
                 id=uuid.uuid4(), ranch_id=ranch_id, effective_on=on, price_per_liter=per_liter
             )
             self.session.add(price_row)
+            self.price_days.add((ranch_id, on))
             self._remember(collection, doc.id, price_row.id)
-        await self.session.flush()
 
     async def _tasks(self) -> None:
         collection = "Tasks"
@@ -1285,7 +1492,6 @@ class Importer:
             )
             self.session.add(task)
             self._remember(collection, doc.id, task.id)
-        await self.session.flush()
 
     # --- Pro ------------------------------------------------------------------------------------
 
@@ -1293,31 +1499,60 @@ class Importer:
         """How many owners of several ranches have no active Pro (plans-billing keeps them all).
 
         With a RevenueCat reader, also sets Pro on every imported owner's ranches from
-        RevenueCat's live state, never from the legacy `premium` field.
+        RevenueCat's live state, never from the legacy `premium` field. RevenueCat is read for
+        every owner at once; the database is only written for an owner whose ranches change.
         """
         # By account, not by old uid: two old accounts with one email are one owner now.
         owned: Counter[uuid.UUID] = Counter(
-            ranch.owner_user_id
-            for ranch in await self.session.scalars(
-                select(Ranch).where(Ranch.id.in_(list(self.ranches.values())))
+            await self.session.scalars(
+                select(Ranch.owner_user_id).where(Ranch.id.in_(list(self.ranches.values())))
             )
         )
         self.report.multi_ranch_owners = sum(1 for count in owned.values() if count > 1)
-        if self.fetch_subscriber is None:
+        if self.fetch_subscriber is None or not owned:
             return
+        uids = {
+            user_id: uid
+            for user_id, uid in await self.session.execute(
+                select(User.id, User.firebase_uid).where(User.id.in_(list(owned)))
+            )
+            if uid is not None
+        }
+        plans_now: dict[uuid.UUID, set[str | None]] = defaultdict(set)
+        for owner_id, plan in await self.session.execute(
+            select(Ranch.owner_user_id, Ranch.plan_id).where(Ranch.owner_user_id.in_(list(uids)))
+        ):
+            plans_now[owner_id].add(plan or None)
+        fetch = self.fetch_subscriber
+        gate = asyncio.Semaphore(REVENUECAT_CONCURRENCY)
+
+        async def read(uid: str) -> revenuecat.Subscriber | revenuecat.RevenueCatUnavailable | None:
+            async with gate:
+                try:
+                    return await fetch(uid)
+                except revenuecat.RevenueCatUnavailable as down:
+                    return down
+
+        answers = dict(
+            zip(uids, await asyncio.gather(*(read(uid) for uid in uids.values())), strict=True)
+        )
+        now = dt.datetime.now(dt.UTC)
         free_multi = 0
         for owner_id, count in owned.items():
-            uid = (await self.session.get_one(User, owner_id)).firebase_uid
-            if uid is None:
+            if owner_id not in uids:
                 continue
-            try:
-                pro = await revenuecat.import_pro_entitlement(
-                    self.session, uid, self.fetch_subscriber
-                )
-            except revenuecat.RevenueCatUnavailable:
+            uid, answer = uids[owner_id], answers[owner_id]
+            if isinstance(answer, revenuecat.RevenueCatUnavailable):
                 # Their ranches stay free until RevenueCat's next webhook or a re-run.
                 self.report.anomaly(f"Pro not checked for {anon(uid)}: RevenueCat didn't answer.")
                 continue
+            pro: bool | None = revenuecat.has_active_pro(answer, now)
+            if plans_now[owner_id] != {PRO_ENTITLEMENT if pro else None}:
+
+                async def known(_uid: str, answer: revenuecat.Subscriber | None = answer) -> Any:
+                    return answer
+
+                pro = await revenuecat.import_pro_entitlement(self.session, uid, known, now=now)
             if count > 1 and not pro:
                 free_multi += 1
         self.report.free_multi_ranch_owners = free_multi
@@ -1330,14 +1565,21 @@ async def run_import(
     dry_run: bool,
     today: dt.date,
     fetch_subscriber: revenuecat.FetchSubscriber | None = None,
+    progress: Callable[[str], None] | None = None,
 ) -> Report:
-    """One transaction: committed, or rolled back for a dry run (and on any error)."""
+    """A real run commits step by step and then Pro; a dry run rolls the one transaction back.
+
+    On an error the step under way is rolled back and the steps before it stay saved: a re-run
+    skips them (see the module docstring). `progress` gets one line per step.
+    """
     if dry_run and fetch_subscriber is not None:
         # RevenueCat's v1 GET creates a customer for an unknown id: a dry run must change nothing.
         raise ValueError("A dry run can't ask RevenueCat.")
     report = Report(dry_run=dry_run)
     try:
-        await Importer(session, export, report, today, fetch_subscriber).run()
+        await Importer(
+            session, export, report, today, fetch_subscriber, dry_run=dry_run, progress=progress
+        ).run()
     except BaseException:
         await session.rollback()
         raise
