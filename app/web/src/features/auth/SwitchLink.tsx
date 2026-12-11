@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { cx, focusRing } from '../../ui/cx';
 
@@ -12,10 +12,12 @@ export function SwitchLink({
   action: string;
   to: string;
 }) {
+  // Keeps where the visitor was headed when they switch between log-in and sign-up.
+  const { state } = useLocation();
   return (
     <p className="text-center text-primary type-body-md">
       {question}{' '}
-      <Link to={to} className={cx('font-semibold text-primary underline', focusRing)}>
+      <Link to={to} state={state} className={cx('font-semibold text-primary underline', focusRing)}>
         {action}
       </Link>
     </p>

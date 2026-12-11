@@ -1,5 +1,5 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { buttonClass } from '../../ui/buttonStyles';
 import { cx } from '../../ui/cx';
@@ -10,6 +10,8 @@ const big = 'h-control-lg w-56 px-5 type-label-lg';
 /** V 2901-5663. The barn photo isn't exported yet, so the splash gradient stands in for it. */
 export function WelcomePage() {
   const { t } = useTranslation();
+  // Where a signed-out visitor was headed (an email link, say) rides on to log-in and sign-up.
+  const { state } = useLocation();
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-10 bg-gradient-to-b from-primary-dark to-primary px-4 text-center text-button-text">
       <Illustration name="logo-white" alt={t('app.name')} className="w-60 max-w-full" />
@@ -19,12 +21,14 @@ export function WelcomePage() {
       <div className="flex flex-col items-center gap-6">
         <Link
           to="/entrar"
+          state={state}
           className={cx(buttonClass('fill'), big, 'bg-primary ring-1 ring-neutral-1/40')}
         >
           {t('auth.welcome.login')}
         </Link>
         <Link
           to="/registro"
+          state={state}
           className={cx(
             buttonClass('fill'),
             big,

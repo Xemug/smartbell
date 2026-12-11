@@ -96,6 +96,37 @@ else
   gcloud scheduler jobs create http smartbell-daily "${schedule[@]}" --quiet >/dev/null
 fi
 
+step "daily email digest (Cloud Run job, started by Cloud Scheduler at 06:00 Mexico City)"
+# Created only once the founder has added the resend-api-key secret (docs/roadmap/email-digest.md,
+# "Going live"): without it, the deploy creates nothing new for the digest.
+if has_secret resend-api-key; then
+  digest_env="$(mktemp)"
+  trap 'rm -f "$env_file" "$digest_env"' EXIT
+  cp "$env_file" "$digest_env"
+  cat >>"$digest_env" <<EOF
+APP_BASE_URL: https://$domain
+EMAIL_PROVIDER: resend
+EMAIL_FROM: Smartbell <alertas@smartbell.farm>
+EOF
+  gcloud run jobs deploy smartbell-digest --project="$project" --region="$region" \
+    --image="$image" --service-account="$api_sa" --set-cloudsql-instances="$sql" \
+    --set-secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest,RESEND_API_KEY=resend-api-key:latest" \
+    --env-vars-file="$digest_env" --command=python --args=-m,smartbell.jobs.digest \
+    --max-retries=0 --task-timeout=30m --quiet >/dev/null
+  digest_schedule=(--project="$project" --location="$region" --schedule="0 6 * * *"
+    --time-zone=America/Mexico_City --http-method=POST
+    --uri="https://run.googleapis.com/v2/projects/$project/locations/$region/jobs/smartbell-digest:run"
+    --oauth-service-account-email="$api_sa")
+  if gcloud scheduler jobs describe smartbell-digest --project="$project" --location="$region" \
+    >/dev/null 2>&1; then
+    gcloud scheduler jobs update http smartbell-digest "${digest_schedule[@]}" --quiet >/dev/null
+  else
+    gcloud scheduler jobs create http smartbell-digest "${digest_schedule[@]}" --quiet >/dev/null
+  fi
+else
+  echo "digest: skipped (no resend-api-key)"
+fi
+
 step "web app (Firebase Hosting)"
 (
   cd "$root/app/web"
