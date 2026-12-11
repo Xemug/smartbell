@@ -1517,6 +1517,7 @@
       "daysUnit": "days",
       "suggested_one": "Suggested: {{count}} day",
       "suggested_other": "Suggested: {{count}} days",
+      "withdrawalHelp": "Use the withdrawal on the label or from your vet. If the product is not approved for lactating cows, ask your vet for it.",
       "errors": {
         "type": "Choose the treatment type",
         "alsoType": "Surgery needs another treatment: choose which",

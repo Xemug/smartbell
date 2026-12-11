@@ -5,21 +5,26 @@ import datetime as dt
 from smartbell.enums import DrugPresentation, EventType, MedicalTreatmentKind, TreatmentType
 from smartbell.schemas.events import Treatment
 
-# §3.6. Each value is the top of the range in the withdrawal note, which is what the note asks for
-# when nobody says what was given. These are drug facts, not ranch preferences, so they don't live
-# in RanchSettings. ANTIINFLAMATORIO and QUIRURGICO have no value: they fall to the maximum.
+# §3.6. Each value is the longest common label value for the class, in days after the last dose
+# (docs/spikes/withdrawal-defaults.md, founder-approved 2026-12-09). The label or the vet's number
+# always wins: these only apply when nobody says. They are drug facts, not ranch preferences, so
+# they don't live in RanchSettings. QUIRURGICO has no value: the drug given with it decides.
 WITHDRAWAL_DAYS_BY_TYPE = {
-    TreatmentType.CORTICOIDE: 21,
-    TreatmentType.ANTIBIOTICO: 10,
-    TreatmentType.ANTISEPTICO: 3,
-    TreatmentType.ANTIBACTERIANO: 3,
-    TreatmentType.ANTIMICROBIANO: 42,
+    TreatmentType.ANTIBIOTICO: 7,
+    TreatmentType.ANTIBACTERIANO: 7,
+    TreatmentType.ANTIMICROBIANO: 7,
+    TreatmentType.CORTICOIDE: 4,
+    TreatmentType.ANTIINFLAMATORIO: 3,
     TreatmentType.ANTIPARASITARIO: 42,
+    TreatmentType.ANTISEPTICO: 3,
     TreatmentType.ANTIMICOTICO: 3,
 }
-HEAT_SYNC_WITHDRAWAL_DAYS = 2
+# Heat-sync drugs (dinoprost, cloprostenol, GnRH, CIDR) carry no milk withdrawal on the label.
+HEAT_SYNC_WITHDRAWAL_DAYS = 0
 TOPICAL_WITHDRAWAL_DAYS = 0
-MAX_WITHDRAWAL_DAYS = max(WITHDRAWAL_DAYS_BY_TYPE.values())
+# What applies when nothing is known (founder decision 2026-10-31). Explicit, not the table's max:
+# lowering a class must never quietly lower the safety net.
+MAX_WITHDRAWAL_DAYS = 42
 
 
 def withdrawal_days(treatment: Treatment, medical_kind: MedicalTreatmentKind | None = None) -> int:

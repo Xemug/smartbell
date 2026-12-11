@@ -454,12 +454,12 @@ async def test_a_milk_withdrawal_becomes_one_automatic_task(
         )
     ).all()
     assert [(t.kind, t.due_date, t.status, t.source) for t in tasks] == [
-        (TaskKind.MILK_WITHDRAWAL, day(15), TaskStatus.OPEN, TaskSource.AUTOMATIC)
+        (TaskKind.MILK_WITHDRAWAL, day(12), TaskStatus.OPEN, TaskSource.AUTOMATIC)
     ]
-    assert tasks[0].title == f"Separar la leche de vaca 0100 hasta el {day(15):%d/%m/%Y}"
+    assert tasks[0].title == f"Separar la leche de vaca 0100 hasta el {day(12):%d/%m/%Y}"
 
     # Once the withdrawal is over, the reminder is gone and its open task with it.
-    await run(tenant_db, owner, day(16))
+    await run(tenant_db, owner, day(13))
     task = await tenant_db.get_one(Task, tasks[0].id)
     assert task.status is TaskStatus.DELETED
 

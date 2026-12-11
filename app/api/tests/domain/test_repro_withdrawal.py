@@ -1,11 +1,15 @@
 """Milk withdrawal (docs/domain-model.md §3.6, §3.14)."""
 
 import datetime as dt
+import re
+from pathlib import Path
 
 import pytest
 
 from smartbell.domain.withdrawal import (
+    HEAT_SYNC_WITHDRAWAL_DAYS,
     MAX_WITHDRAWAL_DAYS,
+    WITHDRAWAL_DAYS_BY_TYPE,
     separates_milk,
     withdrawal_days,
     withdrawal_until,
@@ -30,12 +34,14 @@ def make(**fields: object) -> Treatment:
 @pytest.mark.parametrize(
     ("kind", "days"),
     [
-        (T.CORTICOIDE, 21),
-        (T.ANTIBIOTICO, 10),
-        (T.ANTISEPTICO, 3),
-        (T.ANTIBACTERIANO, 3),
-        (T.ANTIMICROBIANO, 42),
+        # Label values (docs/spikes/withdrawal-defaults.md, founder-approved 2026-12-09).
+        (T.ANTIBIOTICO, 7),
+        (T.ANTIBACTERIANO, 7),
+        (T.ANTIMICROBIANO, 7),
+        (T.CORTICOIDE, 4),
+        (T.ANTIINFLAMATORIO, 3),
         (T.ANTIPARASITARIO, 42),
+        (T.ANTISEPTICO, 3),
         (T.ANTIMICOTICO, 3),
     ],
 )
@@ -43,14 +49,23 @@ def test_default_by_type(kind: TreatmentType, days: int) -> None:
     assert withdrawal_days(make(type=kind)) == days
 
 
-@pytest.mark.parametrize("kind", [T.QUIRURGICO, T.ANTIINFLAMATORIO])
-def test_with_no_stated_value_and_no_default_the_maximum_applies(kind: TreatmentType) -> None:
-    assert withdrawal_days(make(type=kind)) == MAX_WITHDRAWAL_DAYS == 42
+def test_every_drug_but_surgery_has_its_own_default() -> None:
+    assert set(WITHDRAWAL_DAYS_BY_TYPE) == set(T) - {T.QUIRURGICO}
+
+
+def test_the_maximum_is_explicit_and_stays_42() -> None:
+    # The safety net for "nothing known" is not derived from the table, so lowering a class can
+    # never lower it.
+    assert MAX_WITHDRAWAL_DAYS == 42
+
+
+def test_surgery_with_no_drug_and_no_stated_value_gets_the_maximum() -> None:
+    assert withdrawal_days(make(type=T.QUIRURGICO)) == MAX_WITHDRAWAL_DAYS
 
 
 def test_surgery_takes_the_withdrawal_of_the_drug_given_with_it() -> None:
-    assert withdrawal_days(make(type=T.QUIRURGICO, also_type=T.CORTICOIDE)) == 21
-    assert withdrawal_days(make(type=T.QUIRURGICO, also_type=T.ANTIINFLAMATORIO)) == 42
+    assert withdrawal_days(make(type=T.QUIRURGICO, also_type=T.CORTICOIDE)) == 4
+    assert withdrawal_days(make(type=T.QUIRURGICO, also_type=T.ANTIINFLAMATORIO)) == 3
 
 
 def test_what_the_user_entered_wins() -> None:
@@ -62,8 +77,14 @@ def test_topical_has_no_restriction() -> None:
     assert withdrawal_days(make(presentation=DrugPresentation.TOPICO)) == 0
 
 
-def test_heat_synchronisation_is_two_days() -> None:
+def test_heat_synchronisation_has_no_withdrawal() -> None:
     days = withdrawal_days(make(), MedicalTreatmentKind.SINCRONIZACION_CELO)
+
+    assert days == 0
+
+
+def test_a_stated_value_still_wins_over_heat_synchronisation() -> None:
+    days = withdrawal_days(make(withdrawal_days=2), MedicalTreatmentKind.SINCRONIZACION_CELO)
 
     assert days == 2
 
@@ -110,10 +131,46 @@ def test_medical_treatment_uses_its_kind() -> None:
         treatment=treatment(10),
     )
 
-    assert run(event, today=11).milk_withdrawal_until == day(10 + 5 + 2)
+    # A heat sync has no withdrawal on the label: the milk is never separated.
+    assert run(event, today=11).milk_withdrawal_until is None
+
+
+def test_an_empty_withdrawal_projects_from_the_new_defaults() -> None:
+    # Events saved with no withdrawal_days re-project under the recalibrated table.
+    projection = run(illness(10, type=T.ANTIBIOTICO), today=11)
+
+    assert projection.milk_withdrawal_until == day(10 + 5 + 7)
+
+
+def test_a_stored_withdrawal_is_kept_whatever_the_table_says() -> None:
+    projection = run(illness(10, type=T.ANTIBIOTICO, withdrawal_days=10), today=11)
+
+    assert projection.milk_withdrawal_until == day(10 + 5 + 10)
 
 
 def test_heat_treatment_counts_for_the_milk() -> None:
     projection = run(calved(0), heat(50, HeatOutcome.DIRTY_MEDICATED), today=51)
 
     assert projection.milk_withdrawal_until == day(58)
+
+
+def test_the_web_form_suggests_the_same_table() -> None:
+    # The web mirrors §3.6 to pre-fill the form (treatment.ts). A drift would suggest one number
+    # and project another when the value is left empty.
+    source = (
+        Path(__file__).resolve().parents[3] / "web/src/features/events/treatment/treatment.ts"
+    ).read_text()
+    table = re.search(r"WITHDRAWAL_BY_TYPE[^{]*\{(.*?)\};", source, re.S)
+    assert table is not None
+    web = {
+        TreatmentType(name): int(days) for name, days in re.findall(r"(\w+): (\d+)", table.group(1))
+    }
+    assert web == WITHDRAWAL_DAYS_BY_TYPE
+
+    def constant(name: str) -> int:
+        found = re.search(rf"export const {name} = (\d+);", source)
+        assert found is not None
+        return int(found.group(1))
+
+    assert constant("MAX_WITHDRAWAL_DAYS") == MAX_WITHDRAWAL_DAYS
+    assert constant("HEAT_SYNC_WITHDRAWAL_DAYS") == HEAT_SYNC_WITHDRAWAL_DAYS

@@ -136,8 +136,8 @@ def treatment(**fields: Any) -> dict[str, Any]:
 
 
 ILLNESS = {"type": "ILLNESS", "illness": "MASTITIS", "treatment": treatment()}
-# Antibiotic: 5 days of treatment, then 10 of withdrawal (§3.6).
-ILLNESS_UNTIL = days(15)
+# Antibiotic: 5 days of treatment, then 7 of withdrawal (§3.6).
+ILLNESS_UNTIL = days(12)
 
 
 async def preset_group(db: AsyncSession, account: Account, preset: GroupPreset) -> uuid.UUID:
@@ -584,7 +584,28 @@ async def test_medical_treatment_for_heat_sync(tenant_api: AsyncClient, owner: A
         },
     )
 
+    # Heat-sync drugs carry no milk withdrawal on the label (§3.6): the milk is not separated.
     assert body["animal"]["is_sick"] is False
+    assert body["animal"]["milk_withdrawal_until"] is None
+    assert "HEALTH" not in open_kinds(body)
+
+
+async def test_medical_treatment_for_heat_sync_keeps_a_stated_withdrawal(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await new_cow(tenant_api, owner, "0100")
+
+    body = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {
+            "type": "MEDICAL_TREATMENT",
+            "kind": "SINCRONIZACION_CELO",
+            "treatment": treatment(type="ANTIINFLAMATORIO", withdrawal_days=2),
+        },
+    )
+
     assert body["animal"]["milk_withdrawal_until"] == days(7)  # 5 + 2 days.
     assert open_kinds(body)["HEALTH"] == (TODAY.isoformat(), days(7))
 
@@ -601,7 +622,7 @@ async def test_treatment_followup_success_cures_her_and_closes_the_health_alert(
     )
 
     assert body["animal"]["is_sick"] is False
-    assert body["animal"]["milk_withdrawal_until"] == days(12)  # The milk still waits.
+    assert body["animal"]["milk_withdrawal_until"] == days(9)  # The milk still waits.
     assert "HEALTH" not in open_kinds(body)
     health = [row for row in await alerts_of(tenant_db, animal_id) if row.kind is AlertKind.HEALTH]
     assert [row.status for row in health] == [AlertStatus.CONFIRMED]
@@ -624,13 +645,13 @@ async def test_treatment_followup_change_extends_the_withdrawal(
         {
             "type": "TREATMENT_FOLLOWUP",
             "outcome": "CHANGE",
-            "new_treatment": treatment(type="CORTICOIDE"),
+            "new_treatment": treatment(type="ANTIPARASITARIO"),
         },
     )
 
     assert body["animal"]["is_sick"] is True
-    assert body["animal"]["milk_withdrawal_until"] == days(26)  # 5 + 21 days.
-    assert open_kinds(body)["HEALTH"] == (days(-3), days(26))
+    assert body["animal"]["milk_withdrawal_until"] == days(47)  # 5 + 42 days.
+    assert open_kinds(body)["HEALTH"] == (days(-3), days(47))
 
 
 async def test_diet_change_closes_the_diet_alert(
@@ -1008,15 +1029,15 @@ async def test_editing_an_illness_moves_the_withdrawal(
         headers=owner.headers(),
         json={
             "comments": "Corregido",
-            "payload": ILLNESS | {"treatment": treatment(type="CORTICOIDE")},
+            "payload": ILLNESS | {"treatment": treatment(type="ANTIPARASITARIO")},
         },
     )
 
     assert response.status_code == 200, response.text
     edited = response.json()
     assert edited["event"]["comments"] == "Corregido"
-    assert edited["animal"]["milk_withdrawal_until"] == days(26)
-    assert open_kinds(edited)["HEALTH"] == (TODAY.isoformat(), days(26))
+    assert edited["animal"]["milk_withdrawal_until"] == days(47)  # 5 + 42 days.
+    assert open_kinds(edited)["HEALTH"] == (TODAY.isoformat(), days(47))
     statuses = sorted(
         (row.window_end, row.status)
         for row in await alerts_of(tenant_db, animal_id)
@@ -1024,7 +1045,7 @@ async def test_editing_an_illness_moves_the_withdrawal(
     )
     assert statuses == [
         (dt.date.fromisoformat(ILLNESS_UNTIL), AlertStatus.EXPIRED),
-        (TODAY + dt.timedelta(days=26), AlertStatus.PENDING),
+        (TODAY + dt.timedelta(days=47), AlertStatus.PENDING),
     ]
 
 
@@ -1358,9 +1379,9 @@ async def test_deleting_an_extension_brings_back_the_health_alert_it_replaced(
 ) -> None:
     animal_id = await new_cow(tenant_api, owner, "0100")
     await recorded(tenant_api, owner, animal_id, ILLNESS)
-    longer = ILLNESS | {"treatment": treatment(type="CORTICOIDE")}
+    longer = ILLNESS | {"treatment": treatment(type="ANTIPARASITARIO")}
     second = await recorded(tenant_api, owner, animal_id, longer)
-    assert open_kinds(second)["HEALTH"] == (TODAY.isoformat(), days(26))
+    assert open_kinds(second)["HEALTH"] == (TODAY.isoformat(), days(47))
 
     response = await tenant_api.delete(
         f"/api/animals/{animal_id}/events/{second['event']['id']}", headers=owner.headers()
@@ -1403,9 +1424,9 @@ async def test_a_followup_withdrawal_follows_the_treatment_it_changes(
         },
     )
 
-    # Heat sync keeps its 2 days (§3.14), not the corticoid's 21: 5 + 2 from today.
-    assert body["derived"]["withdrawal_until"] == days(7)
-    assert body["animal"]["milk_withdrawal_until"] == days(7)
+    # Heat sync keeps its 0 days (§3.6), not the corticoid's 4: the milk is never separated.
+    assert body["derived"]["withdrawal_until"] is None
+    assert body["animal"]["milk_withdrawal_until"] is None
 
 
 async def test_a_bulls_services_list_the_cows_he_served_newest_first(
