@@ -120,3 +120,61 @@ S. Two commands and a backfill; the code exists and is tested. The time goes on 
   before the run.
 - `cat ~/.config/gcloud/application_default_credentials.json | jq .service_account_impersonation_url`
   still names `legacy-import-reader` after the run (ADC unchanged).
+
+## Results
+
+### Dry run against staging, 2026-12-16
+
+The first two attempts (2026-12-11) never finished. The old import made about 8,500 round trips
+to the database, at about 200 ms each through the proxy, and staging closed the connection after
+about 30 minutes. Nothing was written. #73 made the import batched and resumable (about 1,100
+round trips, saved ranch by ranch), and #72 and #73 were deployed to staging (`008937b1`,
+migrations at 0015) before this run.
+
+Fresh proxy; `--dry-run`; 1 min 10 s; exit 0; all 256 ranch steps reported "dry run, nothing
+saved". Staging afterwards: users 1, ranches 1, animals 8, `legacy_import_map` 0, no open
+transactions. The numbers match a local run on a copy.
+
+| Collection | Read | Created | Already imported | Skipped |
+|---|---:|---:|---:|---:|
+| Users | 345 | 344 | 0 | 1 |
+| Ranches | 267 | 239 | 0 | 28 |
+| Ranches/workesList | 5 | 3 | 1 | 1 |
+| Groups | 914 | 829 | 0 | 85 |
+| Cows | 214 | 204 | 0 | 10 |
+| Bulls | 22 | 20 | 0 | 2 |
+| CowWeightHeight | 157 | 131 | 0 | 26 |
+| BullWeightHeight | 36 | 17 | 0 | 19 |
+| CowsDietChanges | 67 | 53 | 0 | 14 |
+| BullDietChanges | 1 | 0 | 0 | 1 |
+| Group_cow_changes | 78 | 25 | 0 | 53 |
+| Ranches/productionPerDays | 657 | 615 | 0 | 42 |
+| cowProductionPerDay | 161 | 126 | 0 | 35 |
+| MilkPrices | 64 | 41 | 0 | 23 |
+| Tasks | 76 | 38 | 0 | 38 |
+
+Left behind by design: `Cows_In_Production_change` 1,511. Values that don't map: none.
+
+Founder decisions (counted, not anomalies): 28 ranches of deleted accounts skipped, with what
+they hold; 73 ranches imported with no location; 20 potrero moves into a potrero that no longer
+exists skipped; 1 user left out as an email duplicate.
+
+Anomalies 81:
+
+| Anomaly | Count |
+|---|---:|
+| No usable birthday (default used) | 23 |
+| No internal ID (`SIN-ID-…`) | 17 |
+| SINIIGA doesn't parse (kept aside) | 17 |
+| MilkPrices unusable | 7 |
+| Ranch wasn't imported | 7 |
+| Internal ID used twice in a ranch (suffixed) | 5 |
+| Cow milk log with no date | 3 |
+| Member wasn't imported | 1 |
+| Herd days with several logs, litres added up (40 days) | 1 |
+
+SINIIGA numbers to fix in the app: 23. Potreros renamed or merged: 556. Owners of more than one
+ranch: 8.
+
+Before the real run, the planner pauses staging's `smartbell-digest` scheduler: it emails every
+member at 06:00, and the import adds 344 real customers.
