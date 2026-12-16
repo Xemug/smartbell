@@ -5,12 +5,15 @@ import json
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from google.protobuf.timestamp_pb2 import Timestamp  # type: ignore[import-untyped]
 from httpx import AsyncClient
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.exc import FlushError
 
 from smartbell.enums import (
     AnimalKind,
@@ -1111,6 +1114,30 @@ async def test_a_run_dropped_mid_ranch_resumes_where_it_stopped(
     assert await count(session, MilkHerdLog) == la_joya + 1
     again = await run_import(session, export, dry_run=False, today=TODAY)
     assert all(tally.created == 0 for tally in again.tallies.values())
+
+
+async def test_a_run_that_fails_in_a_flush_keeps_the_saved_ranches_report(
+    session: AsyncSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A failed flush rolls the session back and expires every row it holds, the saved
+    # ranches' animals too: their SINIIGA lines must not need them.
+    export = Export(write_export(tmp_path, two_ranches_with_milk()))
+    whole = await run_import(session, export, dry_run=True, today=TODAY)
+    herd_milk = Importer._herd_milk
+
+    async def clash_in_el_alto(self: Importer) -> None:
+        if any(doc.id == "p-alto" for doc in self.export[HERD_MILK]):
+            user = next(iter(self.full["Users"])).id
+            self.session.add(LegacyImportMap(collection="Users", doc_id=user, target_id=uuid4()))
+            await self.session.flush()
+        await herd_milk(self)
+
+    monkeypatch.setattr(Importer, "_herd_milk", clash_in_el_alto)
+    partial = Report(dry_run=False)
+    with pytest.raises((IntegrityError, FlushError)):
+        await run_import(session, export, dry_run=False, today=TODAY, report=partial)
+
+    assert partial.siniiga_to_fix == whole.siniiga_to_fix != []
 
 
 async def test_a_dry_run_saves_nothing_in_any_step(session: AsyncSession, tmp_path: Path) -> None:

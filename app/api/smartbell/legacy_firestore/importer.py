@@ -118,6 +118,8 @@ HISTORY = (
     ("cowProductionPerDay", "Cows", "cow_id"),
     ("Group_cow_changes", "Cows", "cow_id"),
 )
+# An animal that lost its SINIIGA: its ranch, control ID, old document and who kept the number.
+type _SiniigaLoser = tuple[uuid.UUID, str, str, str, tuple[str, str] | None]
 # The map's target for a document seen but with no row of its own: a price another price of the
 # same day replaced, or a move into the potrero the cow was already in.
 SUPERSEDED = uuid.UUID(int=0)
@@ -237,8 +239,10 @@ class Importer:
         self.dropped_ranches: set[str] = set()
         self.dropped_animals: set[tuple[str, str]] = set()
         # Shared SINIIGAs: each holder's (minus its history, registered), and who lost the number.
+        # Plain values, not rows: a failed flush expires every row, and the lines are still
+        # written then (see `run`).
         self.siniiga_rank: dict[tuple[str, str], tuple[int, dt.datetime]] = {}
-        self.siniiga_losers: list[tuple[Animal, str, str, tuple[str, str] | None]] = []
+        self.siniiga_losers: list[_SiniigaLoser] = []
         self.animals: dict[tuple[str, str], tuple[uuid.UUID, uuid.UUID]] = {}  # -> (id, ranch)
         self.births: dict[uuid.UUID, dt.date] = {}
         self.touched: set[uuid.UUID] = set()  # ranches whose animals need re-projecting
@@ -255,7 +259,7 @@ class Importer:
         self.herd_days: set[tuple[uuid.UUID, dt.date]] = set()
         self.cow_days: set[tuple[uuid.UUID, dt.date, MilkDestination]] = set()
         self.price_days: set[tuple[uuid.UUID, dt.date]] = set()
-        self.built: dict[tuple[str, str], Animal] = {}  # new animals, for the SINIIGA lines
+        self.built: dict[tuple[str, str], str] = {}  # new animals' control IDs, for SINIIGA lines
         self.new_ranches: set[uuid.UUID] = set()
         self.saved_losers = 0  # How many of `siniiga_losers` a committed step holds.
         # Each old animal's old ranch, for parents in a ranch whose step hasn't run yet.
@@ -887,9 +891,9 @@ class Importer:
             keepers |= {number_: None for number_ in held if number_}
         return keepers
 
-    def _siniiga_lines(self, losers: list[tuple[Animal, str, str, tuple[str, str] | None]]) -> None:
+    def _siniiga_lines(self, losers: list[_SiniigaLoser]) -> None:
         """One line per animal that lost its SINIIGA, naming the one that kept it and why."""
-        for animal, collection, doc_id, keeper in losers:
+        for ranch_id, control_id, collection, doc_id, keeper in losers:
             if keeper is None:
                 where = "otro animal activo que ya está en la app"
             elif keeper not in self.built:  # In a ranch the stopped run didn't get to.
@@ -904,9 +908,9 @@ class Importer:
                     if theirs[1] != ours[1]
                     else ""
                 )
-                where = f"el animal {other.control_id} ({keeper[0]} {keeper[1]}){why}"
+                where = f"el animal {other} ({keeper[0]} {keeper[1]}){why}"
             self.report.siniiga_to_fix.append(
-                f"Rancho {self.ranch_names[animal.ranch_id]}: el animal {animal.control_id}"
+                f"Rancho {self.ranch_names[ranch_id]}: el animal {control_id}"
                 f" ({collection} {doc_id}) se importó sin su SINIIGA porque lo conserva {where}."
             )
 
@@ -965,7 +969,7 @@ class Importer:
                 animal = built
                 self.session.add(animal)
                 self.animal_rows[animal.id] = animal
-                self.built[(collection, doc.id)] = animal
+                self.built[(collection, doc.id)] = animal.control_id
                 self.animals[(collection, doc.id)] = (animal.id, ranch_id)
                 self.births[animal.id] = animal.birth_date
                 self.touched.add(ranch_id)
@@ -1113,7 +1117,7 @@ class Importer:
         # Kept for the events, which are written after the flush.
         self.calvings[animal.id] = (last_calving, lactations)
         if siniiga_keeper != (collection, doc.id):
-            self.siniiga_losers.append((animal, collection, doc.id, siniiga_keeper))
+            self.siniiga_losers.append((ranch_id, control_id, collection, doc.id, siniiga_keeper))
         return animal
 
     def _event(
