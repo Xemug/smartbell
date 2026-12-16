@@ -222,12 +222,12 @@ async def put_cow_logs(
     Every cow must be an active female of the ranch; one bad entry refuses the whole body. Logs
     that break the withdrawal rule are saved and come back as warnings.
 
-    Client ids (offline queue): every accepted id is kept in `milk_log_ids`. When every entry
-    carries one that was accepted for that cow, day and destination, the body is a replay:
-    nothing is written and the cows' day comes back as it is now (a row deleted or replaced since
-    stays so). An id
-    stored for another ranch, day, cow or destination is a 409. Otherwise the body replaces the
-    cows' day as always (a second device's log of the same cows: the last write wins).
+    Client ids (offline queue): every accepted id is kept in `milk_log_ids`. Replays are judged
+    per cow: a cow whose entries all carry ids accepted before for her, that day and destination,
+    is left as she is now (a row deleted or replaced since stays so), even if she was removed
+    since. Every other cow in the body has her day replaced as always (a second device's log of
+    the same cow: the last write wins). So a queued body that gained a cow before its retry
+    writes only the new cow. An id stored for another ranch, day, cow or destination is a 409.
     """
     day = _log_date(day, today)
     seen: set[tuple[uuid.UUID, MilkDestination]] = set()
@@ -250,20 +250,26 @@ async def put_cow_logs(
     stored_ids = await _stored_cow_log_ids(session, ranch_id, day, entries)
 
     ids = list(dict.fromkeys(entry.animal_id for entry in entries))
-    replay = all(entry.id is not None for entry in entries) and len(stored_ids) == len(entries)
-    if replay:
-        # Already stored: answered even if a cow was removed since, as an event replay is.
-        animals = {
+    # A cow with any new entry (no id, or an id not accepted before) is written; the rest replay.
+    fresh = {entry.animal_id for entry in entries if entry.id not in stored_ids}
+    writes = [entry for entry in entries if entry.animal_id in fresh]
+    write_ids = [animal_id for animal_id in ids if animal_id in fresh]
+    animals: dict[uuid.UUID, Animal] = {}
+    if writes:
+        # The whole body, so a refusal names the entry's index in it.
+        animals = await _writable_cows(session, ranch_id, entries, write_ids)
+    if replayed := [animal_id for animal_id in ids if animal_id not in fresh]:
+        # Already stored: answered even if the cow was removed since, as an event replay is.
+        animals |= {
             animal.id: animal
             for animal in await session.scalars(
-                select(Animal).where(Animal.ranch_id == ranch_id, Animal.id.in_(ids))
+                select(Animal).where(Animal.ranch_id == ranch_id, Animal.id.in_(replayed))
             )
         }
-    else:
-        animals = await _writable_cows(session, ranch_id, entries, ids)
+    if writes:
         try:
             async with session.begin_nested():
-                for entry in entries:
+                for entry in writes:
                     if entry.id is not None and entry.id not in stored_ids:
                         session.add(
                             MilkLogId(
@@ -275,21 +281,24 @@ async def put_cow_logs(
                             )
                         )
                 await session.flush()
-                await _replace_cow_logs(session, ranch_id, day, entries, ids)
+                await _replace_cow_logs(session, ranch_id, day, writes, write_ids)
         except IntegrityError:
             # A client id accepted for another row at the same moment: a 409, as if seen first.
             if not seen_ids:
                 raise
             await _stored_cow_log_ids(session, ranch_id, day, entries)
             raise
+    logs = await list_cow_logs(session, ranch_id, day, ids)
+    # From the rows as they are now, so a replayed cow corrected since isn't warned about the
+    # body's destinations. A written cow's rows are the body's entries.
     warnings = [
-        (entry.animal_id, warning)
-        for entry in entries
-        if (warning := withdrawal_warning(animals[entry.animal_id], day, entry.destination))
+        (log.animal_id, warning)
+        for log in logs
+        # A replayed cow deleted since has no animal left.
+        if log.animal_id in animals
+        and (warning := withdrawal_warning(animals[log.animal_id], day, log.destination))
         is not None
     ]
-
-    logs = await list_cow_logs(session, ranch_id, day, ids)
     return CowLogsResult(logs=list(logs), warnings=warnings)
 
 
@@ -312,6 +321,8 @@ async def _writable_cows(
     )
     animals = {animal.id: animal for animal in found}
     for index, entry in enumerate(entries):
+        if entry.animal_id not in ids:
+            continue  # a replayed cow: nothing is written for her
         animal = animals.get(entry.animal_id)
         if animal is None:
             raise AnimalNotFound  # also another ranch's cow, so ids can't be probed
