@@ -106,11 +106,11 @@ S. Two commands and a backfill; the code exists and is tested. The time goes on 
 
 ## Acceptance
 
-- [ ] A dry run against staging finishes; its counts and anomaly totals are recorded here with no
+- [x] A dry run against staging finishes; its counts and anomaly totals are recorded here with no
       PII, and the planner confirms before the real run.
-- [ ] The real run with `--revenuecat` finishes, and its counts match the dry run's.
-- [ ] `backfill_herd_counts` finishes against staging.
-- [ ] Nothing was imported into production, and no IAM, ADC or secret was changed.
+- [x] The real run with `--revenuecat` finishes, and its counts match the dry run's.
+- [x] `backfill_herd_counts` finishes against staging.
+- [x] Nothing was imported into production, and no IAM, ADC or secret was changed.
 - [ ] A migrated test user signs in on https://staging.smartbell.app and sees the same animals
       and milk history as in the old app (human).
 
@@ -176,5 +176,37 @@ Anomalies 81:
 SINIIGA numbers to fix in the app: 23. Potreros renamed or merged: 556. Owners of more than one
 ranch: 8.
 
-Before the real run, the planner pauses staging's `smartbell-digest` scheduler: it emails every
-member at 06:00, and the import adds 344 real customers.
+Before the real run, the planner paused staging's `smartbell-digest` scheduler: it emails every
+member at 06:00, and the import adds 344 real customers. (The digest only emails users whose email
+is confirmed, and only a sign-in to staging sets that; the importer never does. The pause guards
+against a real customer signing in on staging.)
+
+### Real run against staging, 2026-12-16
+
+Founder approved; planner gave the go once the digest was paused. `--revenuecat`; 1 min 45 s;
+exit 0; all 257 steps reported "saved"; no errors and no RevenueCat-unavailable anomalies. Every
+count matches the dry run, and the 81 anomalies are the same. The Pro check ran: 8 owners of more
+than one ranch, none with an active Pro.
+
+`python -m smartbell.jobs.backfill_herd_counts`: exit 0, 2 min 23 s.
+
+Read-only staging totals afterwards:
+
+| Table | Rows |
+|---|---:|
+| users | 344 |
+| ranches | 240 (239 imported + 1 that was there before) |
+| memberships | 243 |
+| animals | 232 (224 imported + 8 that were there before) |
+| herd_daily_counts | 50,286 |
+| legacy_import_map | 2,703 |
+| ranches on Pro | 1 |
+| users with a confirmed email | 1 |
+
+The one user who was on staging before had signed in with a legacy account, so the import linked
+that account instead of making a second one. The report counts the link under "created", which is
+why users is 344 and not 345.
+
+A dry run straight afterwards created 0 in every collection: a re-run is safe. Nothing was
+imported into production, and no IAM, ADC or secret was changed. The digest scheduler stays paused
+until the planner resumes it.
