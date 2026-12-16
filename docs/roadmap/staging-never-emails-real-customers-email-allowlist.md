@@ -58,9 +58,10 @@ tested there on real-shaped data. One stray email from staging to a rancher cost
     `"cliente@gmail.com, luis@smartbell.farm"` is blocked, not sent to both.
   - deploy.sh pauses staging's schedule whether or not `resend-api-key` can be read, and stops
     the deploy if it can't read the schedule's state.
-- Assumption: deploy.sh does not resume the paused schedule by itself. A deploy that resumed it
-  would undo any later deliberate pause, so resuming is a one-time manual step. A deploy that
-  finds the schedule PAUSED prints the `resume` command.
+- A deploy resumes the schedule only if the deploy paused it. When a held deploy pauses the
+  schedule, it sets the schedule's description to a marker. The first deploy after the secret is
+  added resumes a schedule carrying that marker. A pause a person made, including the one from
+  2026-12-16, is never resumed by a deploy. The deploy prints the `resume` command for it instead.
 - Out of scope: production gets no list, and nothing changes for in-app notifications.
 
 ## Effort
@@ -85,8 +86,8 @@ some tests.
   --member=serviceAccount:smartbell-api@smartbell-2026-staging.iam.gserviceaccount.com
   --role=roles/secretmanager.secretAccessor`. (human)
 - [ ] After the next staging deploy, `gcloud run jobs describe smartbell-digest
-  --project=smartbell-2026-staging --region=us-central1` lists `EMAIL_ALLOWLIST`. Then resume the
-  schedule with `gcloud scheduler jobs resume smartbell-digest --project=smartbell-2026-staging
+  --project=smartbell-2026-staging --region=us-central1` lists `EMAIL_ALLOWLIST`. The
+  2026-12-16 pause was made by hand, so resume it by hand with `gcloud scheduler jobs resume smartbell-digest --project=smartbell-2026-staging
   --location=us-central1`. (human)
 - [ ] The next morning, the staging `smartbell-digest` log shows `DigestRun(...)`. Only test
   addresses received a digest; check the Resend dashboard's sent list. (human)
