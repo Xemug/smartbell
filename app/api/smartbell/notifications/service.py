@@ -5,6 +5,9 @@ so the log shows every attempt. A message with a `dedupe_key` is sent at most on
 channel: the unique key is claimed first, and only a FAILED attempt can be claimed again. A row
 left PENDING (the process died mid-send) is not retried, since the email may have gone out.
 
+An email to an address EMAIL_ALLOWLIST does not admit (`notifications.allowlist`) is skipped
+before anything is written: no row, no send.
+
 `deliver` commits: give it a session of its own.
 """
 
@@ -18,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import NotificationChannel, NotificationStatus
 from smartbell.models import Notification, User
+from smartbell.notifications.allowlist import Allowlisted
 from smartbell.notifications.channels import Channel, Message
 from smartbell.notifications.templates import render
 
@@ -91,12 +95,18 @@ async def deliver(
     dedupe_key: str | None = None,
     headers: dict[str, str] | None = None,
 ) -> Notification | None:
-    """Render `template` for `user`, send it on `channel` and log it. None if already sent."""
+    """Render `template` for `user`, send it on `channel` and log it. None if already sent, or
+    if the address is not on EMAIL_ALLOWLIST."""
     rendered = render(template, variables)
+    to = user.email if channel.kind is NotificationChannel.EMAIL else str(user.id)
+    if isinstance(channel, Allowlisted) and not channel.allows(to):
+        log.info(
+            "%s %s to user %s skipped: not on EMAIL_ALLOWLIST", channel.kind, template, user.id
+        )
+        return None
     row = await _claim(session, user, channel.kind, template, variables, deep_link, dedupe_key)
     if row is None:
         return None
-    to = user.email if channel.kind is NotificationChannel.EMAIL else str(user.id)
     try:
         message = Message(
             to,
