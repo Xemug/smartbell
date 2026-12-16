@@ -140,7 +140,7 @@ def email_channel(settings: Settings) -> Channel | None:
     """The email channel EMAIL_PROVIDER names, or None when email is off. Held to
     EMAIL_ALLOWLIST when that is set."""
     channel = _provider_channel(settings)
-    if channel is None or not settings.email_allowlist:
+    if channel is None or settings.email_allowlist is None:
         return channel
     return Allowlisted(channel, EmailAllowlist.parse(settings.email_allowlist))
 

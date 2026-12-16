@@ -103,18 +103,35 @@ step "daily email digest (Cloud Run job, started by Cloud Scheduler at 06:00 Mex
 # email-allowlist secret (EMAIL_ALLOWLIST), and without that secret it is held: nothing deployed,
 # and its schedule paused (docs/roadmap/staging-never-emails-real-customers-email-allowlist.md).
 digest_secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest,RESEND_API_KEY=resend-api-key:latest"
+# The digest schedule's state: ENABLED, PAUSED, or empty when there is none yet. Any other
+# failure to read it stops the deploy, so a schedule that should be paused is never left running.
+digest_schedule_state() {
+  local out
+  if out="$(gcloud scheduler jobs describe smartbell-digest --project="$project" \
+    --location="$region" --format='value(state)' 2>&1)"; then
+    echo "$out"
+  elif [[ "$out" == *NOT_FOUND* || "$out" == *"not found"* ]]; then
+    echo ""
+  else
+    echo "deploy: can't read the smartbell-digest schedule: $out" >&2
+    return 1
+  fi
+}
 digest_held=""
 if [[ "$env" == staging ]]; then
-  if has_secret email-allowlist; then
+  # Blank (or only commas) would mean "anyone": the app refuses it, and the deploy holds.
+  allowlist="$(gcloud secrets versions access latest --secret=email-allowlist --project="$project" \
+    2>/dev/null | tr -d ' ,\t\r\n' || true)"
+  if [[ -n "$allowlist" ]]; then
     digest_secrets+=",EMAIL_ALLOWLIST=email-allowlist:latest"
   else
     digest_held=1
   fi
+  unset allowlist
 fi
-if [[ -n "$digest_held" ]] && has_secret resend-api-key; then
-  echo "digest: held on staging (no email-allowlist secret, so it could email real customers)"
-  state="$(gcloud scheduler jobs describe smartbell-digest --project="$project" --location="$region" \
-    --format='value(state)' 2>/dev/null || true)"
+if [[ -n "$digest_held" ]]; then
+  echo "digest: held on staging (no usable email-allowlist secret, so it could email real customers)"
+  state="$(digest_schedule_state)"
   if [[ "$state" == ENABLED ]]; then
     gcloud scheduler jobs pause smartbell-digest --project="$project" --location="$region" \
       --quiet >/dev/null
@@ -143,6 +160,12 @@ EOF
     gcloud scheduler jobs update http smartbell-digest "${digest_schedule[@]}" --quiet >/dev/null
   else
     gcloud scheduler jobs create http smartbell-digest "${digest_schedule[@]}" --quiet >/dev/null
+  fi
+  # A deploy never resumes a paused schedule (that would undo a deliberate pause), so say so.
+  state="$(digest_schedule_state)"
+  if [[ "$state" == PAUSED ]]; then
+    echo "digest: the smartbell-digest schedule is PAUSED; to send, run: gcloud scheduler jobs" \
+      "resume smartbell-digest --project=$project --location=$region"
   fi
 else
   echo "digest: skipped (no resend-api-key)"

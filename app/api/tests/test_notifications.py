@@ -774,6 +774,14 @@ async def test_with_an_allowlist_only_listed_addresses_get_email_and_the_rest_le
         (["smartbell.farm"], "luis@notsmartbell.farm", False),
         (["smartbell.farm"], "smartbell.farm@gmail.com", False),
         ([], "ana@gmail.com", False),
+        # Never a string naming several people, or anything that isn't one plain address.
+        (["smartbell.farm"], "cliente@gmail.com, luis@smartbell.farm", False),
+        (["smartbell.farm"], "cliente@gmail.com luis@smartbell.farm", False),
+        (["smartbell.farm"], "cliente@gmail.com;luis@smartbell.farm", False),
+        (["smartbell.farm"], "Cliente <cliente@gmail.com>, <luis@smartbell.farm>", False),
+        (["smartbell.farm"], "cliente@gmail.com@smartbell.farm", False),
+        (["smartbell.farm"], "smartbell.farm", False),
+        (["smartbell.farm"], "@smartbell.farm", False),
     ],
 )
 def test_the_allowlist_matches_addresses_and_exact_domains(

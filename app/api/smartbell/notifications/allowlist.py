@@ -14,6 +14,9 @@ from dataclasses import dataclass
 
 from smartbell.notifications.channels import Channel, Message
 
+# Separators and display-name syntax, so `allows` never passes a string naming several people.
+_NOT_IN_AN_ADDRESS = frozenset(',;:<>()[]"\\')
+
 
 class NotAllowlisted(Exception):
     """An email to an address that EMAIL_ALLOWLIST does not admit."""
@@ -41,8 +44,18 @@ class EmailAllowlist:
         return cls(frozenset(addresses), frozenset(domains))
 
     def allows(self, address: str) -> bool:
+        """Only a single plain address can be allowed: a string holding several (an unchecked
+        legacy email like "a@gmail.com, b@smartbell.farm") would reach all of them."""
         address = address.strip().lower()
-        return address in self.addresses or address.rpartition("@")[2] in self.domains
+        local, _, domain = address.rpartition("@")
+        if (
+            not local
+            or "@" in local
+            or not domain
+            or any(c in _NOT_IN_AN_ADDRESS or c.isspace() for c in address)
+        ):
+            return False
+        return address in self.addresses or domain in self.domains
 
 
 class Allowlisted:

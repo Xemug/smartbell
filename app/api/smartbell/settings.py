@@ -57,8 +57,9 @@ class Settings(BaseSettings):
     email_from: str = "Smartbell <alertas@smartbell.farm>"
     # The only addresses email may go to (`notifications.allowlist`), so staging never emails a
     # real customer. Comma-separated addresses and domains: EMAIL_ALLOWLIST=smartbell.farm,
-    # ana@gmail.com. Unset (production) means anyone; staging's deploy always sets it.
-    email_allowlist: Annotated[list[str], NoDecode] = []
+    # ana@gmail.com. Unset (production) means anyone; staging's deploy always sets it. Set but
+    # empty is refused, so a blank secret can't quietly mean "anyone".
+    email_allowlist: Annotated[list[str] | None, NoDecode] = None
     # The send-volume guard (`notifications.quota`): emails per UTC day and month, by default
     # Resend's free tier. A WARNING is logged at 80%; at the cap the rest of the day is skipped.
     email_daily_limit: int = Field(default=100, ge=0)
@@ -101,7 +102,10 @@ class Settings(BaseSettings):
             raise ValueError("FIREBASE_AUTH_EMULATOR_HOST needs a demo- FIREBASE_PROJECT_ID")
         if self.email_provider == "smtp" and not self.smtp_host:
             raise ValueError("SMTP_HOST must be set when EMAIL_PROVIDER=smtp")
-        EmailAllowlist.parse(self.email_allowlist)  # Refuses an entry that is no address or domain.
+        if self.email_allowlist is not None:
+            if not self.email_allowlist:
+                raise ValueError("EMAIL_ALLOWLIST is set but lists no address or domain")
+            EmailAllowlist.parse(self.email_allowlist)  # Refuses an entry that is neither.
         if self.email_provider == "resend" and not self.resend_api_key:
             raise ValueError("RESEND_API_KEY must be set when EMAIL_PROVIDER=resend")
         self.app_base_url = self.app_base_url.rstrip("/")
