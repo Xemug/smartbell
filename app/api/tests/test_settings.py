@@ -103,3 +103,12 @@ def test_admin_emails_are_comma_separated_and_lowercased(
     monkeypatch.setenv("ADMIN_EMAILS", raw)
 
     assert Settings(_env_file=None).admin_emails == expected
+
+
+def test_email_allowlist_is_comma_separated_lowercased_and_off_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert Settings(_env_file=None).email_allowlist == []
+    monkeypatch.setenv("EMAIL_ALLOWLIST", " Smartbell.farm , ana@Gmail.com ,")
+
+    assert Settings(_env_file=None).email_allowlist == ["smartbell.farm", "ana@gmail.com"]

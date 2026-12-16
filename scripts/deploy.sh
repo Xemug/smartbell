@@ -98,8 +98,29 @@ fi
 
 step "daily email digest (Cloud Run job, started by Cloud Scheduler at 06:00 Mexico City)"
 # Created only once the founder has added the resend-api-key secret (docs/roadmap/email-digest.md,
-# "Going live"): without it, the deploy creates nothing new for the digest.
-if has_secret resend-api-key; then
+# "Going live"): without it, the deploy creates nothing new for the digest. Staging's copy of the
+# production data holds real customers, so there the digest only emails the addresses in the
+# email-allowlist secret (EMAIL_ALLOWLIST), and without that secret it is held: nothing deployed,
+# and its schedule paused (docs/roadmap/staging-never-emails-real-customers-email-allowlist.md).
+digest_secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest,RESEND_API_KEY=resend-api-key:latest"
+digest_held=""
+if [[ "$env" == staging ]]; then
+  if has_secret email-allowlist; then
+    digest_secrets+=",EMAIL_ALLOWLIST=email-allowlist:latest"
+  else
+    digest_held=1
+  fi
+fi
+if [[ -n "$digest_held" ]] && has_secret resend-api-key; then
+  echo "digest: held on staging (no email-allowlist secret, so it could email real customers)"
+  state="$(gcloud scheduler jobs describe smartbell-digest --project="$project" --location="$region" \
+    --format='value(state)' 2>/dev/null || true)"
+  if [[ "$state" == ENABLED ]]; then
+    gcloud scheduler jobs pause smartbell-digest --project="$project" --location="$region" \
+      --quiet >/dev/null
+    echo "digest: paused the smartbell-digest schedule"
+  fi
+elif has_secret resend-api-key; then
   digest_env="$(mktemp)"
   trap 'rm -f "$env_file" "$digest_env"' EXIT
   cp "$env_file" "$digest_env"
@@ -110,7 +131,7 @@ EMAIL_FROM: Smartbell <alertas@smartbell.farm>
 EOF
   gcloud run jobs deploy smartbell-digest --project="$project" --region="$region" \
     --image="$image" --service-account="$api_sa" --set-cloudsql-instances="$sql" \
-    --set-secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest,RESEND_API_KEY=resend-api-key:latest" \
+    --set-secrets="$digest_secrets" \
     --env-vars-file="$digest_env" --command=python --args=-m,smartbell.jobs.digest \
     --max-retries=0 --task-timeout=30m --quiet >/dev/null
   digest_schedule=(--project="$project" --location="$region" --schedule="0 6 * * *"

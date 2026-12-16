@@ -94,6 +94,8 @@ under `api/`, which does not exist).
    the `smartbell-digest` Cloud Run job (with `EMAIL_PROVIDER=resend`) and its 06:00 Cloud
    Scheduler entry. Without the secret a deploy prints `digest: skipped (no resend-api-key)`
    and creates nothing new.
+   On staging the digest also needs the `email-allowlist` secret, so it only reaches test
+   addresses (docs/roadmap/staging-never-emails-real-customers-email-allowlist.md).
 6. Check the next morning's `smartbell-digest` logs for `DigestRun(sent=…)` and the usage line.
    On a paid tier, raise `EMAIL_DAILY_LIMIT` / `EMAIL_MONTHLY_LIMIT` to match.
 

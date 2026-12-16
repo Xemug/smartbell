@@ -41,6 +41,7 @@ from smartbell.models import (
 from smartbell.notifications import channels as base_channels
 from smartbell.notifications import digest as digest_module
 from smartbell.notifications import unsubscribe
+from smartbell.notifications.allowlist import Allowlisted, EmailAllowlist, NotAllowlisted
 from smartbell.notifications.channels import FileChannel, Message, mime
 from smartbell.notifications.channels.email import ResendChannel, SmtpChannel, email_channel
 from smartbell.notifications.digest import MAX_ROWS, DigestConfig, digest_config, send_all
@@ -741,6 +742,70 @@ def test_email_is_off_until_a_provider_is_set() -> None:
     with pytest.raises(ValueError, match="APP_BASE_URL"):
         Settings.model_validate(prod)
     assert Settings.model_validate(prod | {"app_base_url": "https://smartbell.farm"})
+
+
+# --- EMAIL_ALLOWLIST ------------------------------------------------------------------------
+
+
+async def test_with_an_allowlist_only_listed_addresses_get_email_and_the_rest_leave_no_row(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, schema: AsyncEngine, owner: Account
+) -> None:
+    other, _ = await two_ranches(tenant_api, tenant_db, owner)
+    outbox = Outbox()
+    allowlisted = Allowlisted(outbox, EmailAllowlist.parse(["Other@Example.com"]))
+    config = DigestConfig(allowlisted, BASE, SECRET)
+
+    run = await send_all(make_sessionmaker(schema), TODAY, config)
+
+    assert (run.sent, run.skipped, run.failed) == (1, 1, 0)
+    assert [message.to for message in outbox.sent] == ["other@example.com"]
+    rows = (await tenant_db.scalars(select(Notification))).all()
+    assert [(row.user_id, row.status) for row in rows] == [(other.user_id, NotificationStatus.SENT)]
+
+
+@pytest.mark.parametrize(
+    ("entries", "address", "allowed"),
+    [
+        (["ana@gmail.com"], "Ana@Gmail.com", True),
+        (["ana@gmail.com"], "luis@gmail.com", False),
+        (["smartbell.farm"], "luis@smartbell.farm", True),
+        (["@smartbell.farm"], "luis@SMARTBELL.farm", True),
+        (["smartbell.farm"], "luis@mail.smartbell.farm", False),
+        (["smartbell.farm"], "luis@notsmartbell.farm", False),
+        (["smartbell.farm"], "smartbell.farm@gmail.com", False),
+        ([], "ana@gmail.com", False),
+    ],
+)
+def test_the_allowlist_matches_addresses_and_exact_domains(
+    entries: list[str], address: str, allowed: bool
+) -> None:
+    assert EmailAllowlist.parse(entries).allows(address) is allowed
+
+
+@pytest.mark.parametrize("entry", ["@", "ana@", "a@b@c.com", "ana @gmail.com"])
+def test_the_allowlist_refuses_an_entry_that_is_no_address_or_domain(entry: str) -> None:
+    with pytest.raises(ValueError, match="EMAIL_ALLOWLIST"):
+        settings_with(email_allowlist=entry)
+
+
+async def test_the_email_channel_is_held_to_the_allowlist_when_one_is_set() -> None:
+    assert isinstance(
+        email_channel(settings_with(email_provider="console")), base_channels.ConsoleChannel
+    )
+    held = email_channel(
+        settings_with(email_provider="console", email_allowlist=" smartbell.farm, ana@gmail.com")
+    )
+    assert isinstance(held, Allowlisted)
+    assert held.kind is NotificationChannel.EMAIL
+    assert held.allows("ana@gmail.com") and held.allows("luis@smartbell.farm")
+    assert not held.allows("cliente@gmail.com")
+
+    outbox = Outbox()
+    direct = Allowlisted(outbox, EmailAllowlist.parse(["smartbell.farm"]))
+    await direct.send(Message("luis@smartbell.farm", "s", "<p>h</p>", "t"))
+    with pytest.raises(NotAllowlisted):
+        await direct.send(Message("cliente@gmail.com", "s", "<p>h</p>", "t"))
+    assert [message.to for message in outbox.sent] == ["luis@smartbell.farm"]
 
 
 # --- Unsubscribe -----------------------------------------------------------------------------
