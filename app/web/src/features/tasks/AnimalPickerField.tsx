@@ -118,7 +118,15 @@ function AnimalSearch({ onPick }: { onPick: (animal: PickedAnimal | null) => voi
           <Spinner size={24} />
         </div>
       )}
-      {!page.isFetching && rows.length === 0 && (
+      {page.isError && !page.isFetching && (
+        <p role="alert" className="flex items-center justify-center gap-2 type-body-md text-error">
+          {t('tasks.form.searchError')}
+          <button type="button" className="underline" onClick={() => void page.refetch()}>
+            {t('tasks.retry')}
+          </button>
+        </p>
+      )}
+      {!page.isFetching && !page.isError && rows.length === 0 && (
         <p className="text-center type-body-md text-secondary-text">{t('tasks.form.noResults')}</p>
       )}
     </div>

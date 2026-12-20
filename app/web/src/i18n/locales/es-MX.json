@@ -1694,7 +1694,8 @@
       "saved": "Tarea creada",
       "error": "No se pudo guardar la tarea",
       "close": "Cerrar",
-      "noResults": "Sin resultados"
+      "noResults": "Sin resultados",
+      "searchError": "No se pudo buscar. Revisa tu conexión."
     },
     "frequency": {
       "ONCE": "Una vez",
@@ -1734,6 +1735,8 @@
       "title": "Contratar mi plan",
       "body": "Escríbenos por WhatsApp para contratar tu membresía.",
       "cta": "Contactar en WhatsApp"
-    }
+    },
+    "stillOpen": "El evento se guardó, pero la tarea sigue abierta. Ábrela para completarla.",
+    "detailLoadError": "No se pudo cargar la tarea"
   }
 }

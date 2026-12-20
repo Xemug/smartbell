@@ -10,6 +10,7 @@ import { toDisplay } from '../../ui/dates';
 import { iconCalendarCheck, iconTrash } from '../../ui/icons/glyphs';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
+import { ApiError } from '../animals/list/api';
 import { useMembers } from '../config/users/api';
 import { useCompleteTask, useDeleteTask, useTask } from './api';
 import { TaskScreen } from './TaskScreen';
@@ -55,9 +56,21 @@ export function TaskDetailPage() {
     );
   }
   if (task.isError) {
+    // A 404 is another ranch's task or a deleted one; anything else may pass on a retry.
+    const missing = task.error instanceof ApiError && task.error.code === 'task_not_found';
     return (
       <TaskScreen title={t('tasks.title')}>
-        <Banner tone="error">{t('tasks.detail.notFound')}</Banner>
+        <Banner tone="error">
+          {missing ? t('tasks.detail.notFound') : t('tasks.detailLoadError')}
+          {!missing && (
+            <>
+              {' '}
+              <button type="button" className="underline" onClick={() => void task.refetch()}>
+                {t('tasks.retry')}
+              </button>
+            </>
+          )}
+        </Banner>
       </TaskScreen>
     );
   }

@@ -328,3 +328,106 @@ describe('a manual task', () => {
     expect(screen.queryByRole('button', { name: 'Eliminar' })).toBeNull();
   });
 });
+
+describe('the edges', () => {
+  const heat = task({
+    id: 'h',
+    title: 'Observar el celo de vaca 123',
+    source: 'AUTOMATIC',
+    kind: 'HEAT_OBSERVE',
+    animal_id: 'a-1',
+    alert_id: 'al-1',
+  });
+
+  it('closes an automatic task by hand when the event left it open', async () => {
+    let open = true;
+    routes['GET /api/tasks'] = () => page(open ? [heat] : []);
+    routes['GET /api/tasks/h'] = () => Response.json(heat);
+    routes['POST /api/tasks/h/complete'] = () => {
+      open = false;
+      return Response.json({ task: { ...heat, status: 'DONE' } });
+    };
+    const user = userEvent.setup();
+    renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    await waitFor(() => expect(screen.queryByText('Observar el celo de vaca 123')).toBeNull());
+    expect(calls.filter((c) => c.path === '/api/tasks/h/complete')).toHaveLength(1);
+  });
+
+  it('says so when the event is in but the task could not be closed', async () => {
+    routes['GET /api/tasks'] = () => page([heat]);
+    routes['GET /api/tasks/h'] = () => Response.json(heat);
+    routes['POST /api/tasks/h/complete'] = () => Response.json({ detail: 'boom' }, { status: 500 });
+    const user = userEvent.setup();
+    renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    expect(
+      await screen.findByText(/El evento se guardó, pero la tarea sigue abierta/),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves the task alone when the user backs out of the form', async () => {
+    routes['GET /api/tasks'] = () => page([heat]);
+    openEvent = vi.fn(async () => false);
+    const user = userEvent.setup();
+    renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    expect(openEvent).toHaveBeenCalled();
+    expect(calls.some((c) => c.path.startsWith('/api/tasks/h'))).toBe(false);
+    expect(screen.getByText('Observar el celo de vaca 123')).toBeInTheDocument();
+  });
+
+  it('opens the detail, without Completada, for a member who cannot record events', async () => {
+    routes['GET /api/tasks'] = () => page([heat]);
+    routes['GET /api/tasks/h'] = () => Response.json(heat);
+    const user = userEvent.setup();
+    renderAt('/', ['ANIMALS_VIEW']);
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    expect(openEvent).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole('heading', { name: 'Observar el celo de vaca 123' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Completada' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Nuevo animal' })).toBeNull();
+  });
+
+  it('keeps the form when saving fails, and does not save a blank name', async () => {
+    routes['POST /api/tasks'] = () => Response.json({ detail: 'boom' }, { status: 500 });
+    const user = userEvent.setup();
+    renderAt('/tareas/nueva');
+
+    await user.type(await screen.findByRole('textbox', { name: /Nombre de la tarea/ }), '   ');
+    await user.click(screen.getByRole('button', { name: 'Guardar tarea' }));
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+
+    await user.type(
+      screen.getByRole('textbox', { name: /Nombre de la tarea/ }),
+      'Llamar al veterinario',
+    );
+    await user.click(screen.getByRole('button', { name: 'Guardar tarea' }));
+
+    expect(await screen.findByText('No se pudo guardar la tarea')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/tareas/nueva');
+  });
+
+  it('tells a missing task from one that failed to load', async () => {
+    routes['GET /api/tasks/gone'] = () =>
+      Response.json({ detail: 'task_not_found' }, { status: 404 });
+    routes['GET /api/tasks/flaky'] = () => Response.json({ detail: 'boom' }, { status: 500 });
+    const first = renderAt('/tareas/gone');
+    expect(await screen.findByText('Esta tarea ya no existe')).toBeInTheDocument();
+    first.unmount();
+
+    renderAt('/tareas/flaky');
+    expect(await screen.findByText('No se pudo cargar la tarea')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+});

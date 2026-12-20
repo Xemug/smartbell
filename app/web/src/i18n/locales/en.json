@@ -1694,7 +1694,8 @@
       "saved": "Task created",
       "error": "The task could not be saved",
       "close": "Close",
-      "noResults": "No results"
+      "noResults": "No results",
+      "searchError": "The search failed. Check your connection."
     },
     "frequency": {
       "ONCE": "Once",
@@ -1734,6 +1735,8 @@
       "title": "Buy my plan",
       "body": "Message us on WhatsApp to buy your membership.",
       "cta": "Contact on WhatsApp"
-    }
+    },
+    "stillOpen": "The event was saved, but the task is still open. Open it to complete it.",
+    "detailLoadError": "The task could not be loaded"
   }
 }

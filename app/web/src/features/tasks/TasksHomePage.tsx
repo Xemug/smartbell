@@ -86,13 +86,14 @@ export function TasksHomePage() {
           const fresh = await fetchTask(task.id);
           if (fresh.status === 'OPEN' && !RULE_KINDS.has(fresh.kind)) await completeTask(task.id);
         } catch {
-          // The list refresh below shows whatever state it is in.
+          // The event is in; say so, or the user may record it twice.
+          snackbar.show({ kind: 'error', message: t('tasks.stillOpen') });
         }
         await queryClient.invalidateQueries({ queryKey: taskKeys.all });
         return;
       }
       case 'complete':
-        markDone(task);
+        if (!complete.isPending) markDone(task);
         return;
       case 'navigate':
         navigate(action.to);
@@ -126,6 +127,7 @@ export function TasksHomePage() {
           </Chip>
           <Chip
             icon={iconCalendar}
+            aria-haspopup="dialog"
             selected={view.type === 'day'}
             aria-pressed={view.type === 'day'}
             onClick={() => setPickerOpen(true)}
@@ -193,7 +195,13 @@ export function TasksHomePage() {
       ))}
 
       {pages.hasNextPage && (
-        <LoadMore loading={pages.isFetchingNextPage} onLoad={() => void pages.fetchNextPage()} />
+        <LoadMore
+          loading={pages.isFetchingNextPage}
+          onLoad={() => {
+            // Never cut short a refresh (after completing a task): the stale pages would stay.
+            if (!pages.isFetching) void pages.fetchNextPage({ cancelRefetch: false });
+          }}
+        />
       )}
 
       {!desktop && (
