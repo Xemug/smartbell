@@ -1,7 +1,8 @@
 """Email that leaves the machine: SMTP (Mailpit in dev, or a provider's relay) or Resend.
 
 Nothing here creates an account or a key: both read their configuration from the settings, and
-with EMAIL_PROVIDER unset there is no email channel at all (`email_channel` returns None).
+with EMAIL_PROVIDER unset there is no email channel at all (`email_channel` returns None). With
+EMAIL_ALLOWLIST set, the channel only sends to the addresses it admits (`notifications.allowlist`).
 """
 
 import asyncio
@@ -15,6 +16,7 @@ from typing import Any
 import httpx
 
 from smartbell.enums import NotificationChannel
+from smartbell.notifications.allowlist import Allowlisted, EmailAllowlist
 from smartbell.notifications.channels import Channel, ConsoleChannel, FileChannel, Message, mime
 from smartbell.settings import Settings
 
@@ -135,7 +137,15 @@ class ResendChannel:
 
 
 def email_channel(settings: Settings) -> Channel | None:
-    """The email channel EMAIL_PROVIDER names, or None when email is off."""
+    """The email channel EMAIL_PROVIDER names, or None when email is off. Held to
+    EMAIL_ALLOWLIST when that is set."""
+    channel = _provider_channel(settings)
+    if channel is None or settings.email_allowlist is None:
+        return channel
+    return Allowlisted(channel, EmailAllowlist.parse(settings.email_allowlist))
+
+
+def _provider_channel(settings: Settings) -> Channel | None:
     match settings.email_provider:
         case "console":
             return ConsoleChannel()

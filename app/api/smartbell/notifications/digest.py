@@ -87,7 +87,7 @@ def digest_config(settings: Settings) -> DigestConfig | None:
 class DigestRun:
     sent: int = 0
     empty: int = 0
-    skipped: int = 0  # Already sent today.
+    skipped: int = 0  # Already sent today, or the address is not on EMAIL_ALLOWLIST.
     failed: int = 0
     capped: int = 0  # Not sent: the day's or month's email limit was reached.
 
