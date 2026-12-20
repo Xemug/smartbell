@@ -83,7 +83,6 @@ describe('AppShell', () => {
   });
 
   it.each([
-    [false, 'Reportes'],
     [false, 'Ranchos'],
     [true, 'Usuarios'],
   ])('fake door (desktop %s): %s opens the modal and stays put', async (desktop, tab) => {
@@ -119,7 +118,7 @@ describe('AppShell', () => {
 
   it('counts each fake-door tap by feature', async () => {
     const { fetch } = renderShell({ desktop: true });
-    await userEvent.click(screen.getByRole('button', { name: 'Reportes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ranchos' }));
     await screen.findByRole('dialog');
     await vi.waitFor(() => {
       const taps = fetch.mock.calls
@@ -131,7 +130,7 @@ describe('AppShell', () => {
     const tap = fetch.mock.calls
       .map(([request]) => request)
       .find((request) => new URL(request.url).pathname === '/api/support/fake-door-taps');
-    expect(await tap?.json()).toEqual({ feature: 'REPORTES' });
+    expect(await tap?.json()).toEqual({ feature: 'RANCHOS' });
   });
 
   it('uses the number and copy the api serves', async () => {
@@ -218,8 +217,15 @@ describe('AppShell', () => {
   });
 
   it('holds deep links to unbuilt features on a placeholder page', () => {
-    renderShell({ desktop: true, path: '/reportes' });
-    expect(screen.getByRole('heading', { name: 'Reportes' })).toBeInTheDocument();
+    renderShell({ desktop: true, path: '/ranchos' });
+    expect(screen.getByRole('heading', { name: 'Ranchos' })).toBeInTheDocument();
+  });
+
+  it('opens milk tracking from Reportes until the dashboard takes /reportes', async () => {
+    const { router } = renderShell({ desktop: true });
+    await userEvent.click(screen.getByRole('link', { name: 'Reportes' }));
+    expect(router.state.location.pathname).toBe('/reportes/leche');
+    expect(screen.getByRole('link', { name: 'Reportes' })).toHaveAttribute('aria-current', 'page');
   });
 });
 

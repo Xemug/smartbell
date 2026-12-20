@@ -16,6 +16,8 @@ First screen after onboarding; ties alerts and registry together.
 
 **Depends on:** `alert-engine`, `animal-lists`, `milk-api`.
 
+**Note (from `milk-screens`, 2026-12-20):** `/reportes` currently redirects to the milk page at `/reportes/leche`. This card takes over `/reportes` and links its milk row ("Lts/día promedio por vaca") to `/reportes/leche`.
+
 ## What it touches
 
 `app/api/smartbell/api/dashboard.py` (one aggregate endpoint), `app/web/src/features/dashboard/*`.
