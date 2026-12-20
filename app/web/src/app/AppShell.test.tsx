@@ -41,6 +41,8 @@ function renderShell({ desktop, path = '/', media, supportConfig = defaultConfig
     if (pathname === '/api/support/config') return Response.json(supportConfig);
     if (pathname === '/api/support/fake-door-taps') return new Response(null, { status: 204 });
     if (pathname === '/api/groups') return Response.json([]);
+    // The milk page behind Reportes: this suite only checks the navigation.
+    if (pathname.startsWith('/api/milk')) return Response.json({}, { status: 404 });
     if (pathname === '/api/animals')
       return Response.json({ items: [], total: 0, page: 1, page_size: 10 });
     return Response.json({ status: 'ok' });
