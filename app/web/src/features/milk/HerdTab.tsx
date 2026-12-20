@@ -116,7 +116,8 @@ function HerdLogCard({ today }: { today: string }) {
         rows={[
           {
             value: perCow != null ? formatLiters(perCow) : '–',
-            label: perCow != null ? t('milk.herd.kpiUnit') : t('milk.herd.kpiNone'),
+            // "Sin registro" only when nothing is logged; a log without cows in milk shows "–".
+            label: summary.data?.latest ? t('milk.herd.kpiUnit') : t('milk.herd.kpiNone'),
           },
         ]}
       />

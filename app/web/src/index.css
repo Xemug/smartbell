@@ -33,10 +33,10 @@
   .milk-chart-bar-current {
     fill: rgb(var(--color-primary-dark));
   }
-  .milk-chart-trend .recharts-area-curve {
+  .milk-chart-trend .recharts-line-curve {
     stroke: rgb(var(--color-alternate));
   }
   .milk-chart-trend .recharts-area-area {
-    fill: rgb(var(--color-alternate) / 0.25);
+    fill: rgb(var(--color-alternate) / 0.12);
   }
 }

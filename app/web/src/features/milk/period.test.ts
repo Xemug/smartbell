@@ -56,7 +56,11 @@ describe('chartPoints', () => {
     const days = [bucket('2026-12-14', '10'), bucket('2026-12-20', '12')];
     expect(chartPoints(days, 'week').map((p) => p.label)).toEqual(['Lun', 'Dom']);
     expect(chartPoints(days, 'month').map((p) => p.label)).toEqual(['Sem 1', 'Sem 2']);
-    const months = [bucket('2026-03-01', '1'), bucket('2026-04-01', '1'), bucket('2026-05-01', '1')];
+    const months = [
+      bucket('2026-03-01', '1'),
+      bucket('2026-04-01', '1'),
+      bucket('2026-05-01', '1'),
+    ];
     expect(chartPoints(months, 'quarter').map((p) => p.label)).toEqual(['Mar', 'Abr', 'May']);
   });
 

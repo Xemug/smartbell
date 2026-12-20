@@ -107,8 +107,9 @@ export function CowsTab({ today }: { today: string }) {
                 </li>
               ))}
             </ul>
+            {/* Above the fixed mobile tab bar (AppShell reserves 5rem for it); at the bottom on web. */}
             {writer && (
-              <div className="sticky bottom-0 bg-primary-background py-3">
+              <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] bg-primary-background py-3 lg:bottom-0">
                 <Button
                   type="submit"
                   disabled={filled.length === 0}
