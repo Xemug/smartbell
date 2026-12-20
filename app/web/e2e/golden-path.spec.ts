@@ -14,7 +14,13 @@ import { signUp } from './support/auth';
  * CI runs it in the `e2e` job.
  */
 
-test.use({ timezoneId: 'America/Mexico_City', actionTimeout: 15_000 });
+test.use({
+  timezoneId: 'America/Mexico_City',
+  actionTimeout: 15_000,
+  // The two widths v1 ships at: a small phone and a laptop.
+  viewport: async ({ isMobile }, use) =>
+    use(isMobile ? { width: 360, height: 780 } : { width: 1280, height: 800 }),
+});
 
 /** The ranch's date, as both the browser and the API see it. */
 let today = '';
@@ -85,7 +91,9 @@ test('a new account takes its first cow from sign-up through heat, pregnancy and
   await heat.getByRole('button', { name: 'Confirmar' }).click();
   await heat.getByRole('button', { name: 'Sí' }).click(); // clean
   await heat.getByRole('button', { name: 'Sí' }).click(); // inseminated
-  await expect(heat.getByTestId('heat-diagnosis')).toHaveText('Se inseminó a la vaca correctamente');
+  await expect(heat.getByTestId('heat-diagnosis')).toHaveText(
+    'Se inseminó a la vaca correctamente',
+  );
   await expect(heat.getByLabel('Fecha diagnóstico')).toHaveValue('05/03/2027');
   await heat.getByRole('button', { name: 'Agregar toro' }).click();
   await heat.getByLabel('Nombre').fill(`Toro ${cow}`);
@@ -111,7 +119,9 @@ test('a new account takes its first cow from sign-up through heat, pregnancy and
   await expect(page.getByText('Preñez registrada')).toBeVisible();
   await expect(check).toBeHidden();
   // 5 March + 283 days of gestation = 13 December, give or take three days.
-  await expect(banners).toContainText('Parto estimado entre los días 10 al 16 de diciembre de 2027');
+  await expect(banners).toContainText(
+    'Parto estimado entre los días 10 al 16 de diciembre de 2027',
+  );
 
   // 13 December: she calves on time.
   await setToday(page, '2027-12-13');
@@ -135,4 +145,23 @@ test('a new account takes its first cow from sign-up through heat, pregnancy and
   // Saving the calf saves the calving too ("Guardar parto" is only there to retry a failed save).
   await expect(page.getByText('Parto registrado')).toBeVisible();
   await expect(calving).toBeHidden();
+  // She starts a new lactation (DEL 0 today) and her calf joins the herd as a vaquilla.
+  await expect(banners).not.toContainText('Parto estimado');
+  await page.goto('/vacas');
+  await expect(
+    page.getByRole('row', { name: new RegExp(`${cow} .*Recién parida 0 `) }),
+  ).toBeVisible();
+  // "Vaquillas · 001" on the web, "Vaquillas 1" on a phone.
+  const heifers = page.getByRole('tab', { name: /^Vaquillas\D+0*1$/ });
+  await heifers.click();
+  await expect(page.getByRole('link', { name: calf, exact: true })).toBeVisible();
+});
+
+// The rest of the v1 path, waiting on the cards that build it (docs/roadmap/golden-path-e2e.md).
+// Each one joins the walk above, at its day, when its card ships.
+test.describe('the rest of the golden path', () => {
+  test.fixme('heat is recorded from its automatic task on the tasks home (tasks-home)', () => {});
+  test.fixme('the milk log takes her litres after calving (milk-screens)', () => {});
+  test.fixme('the General dashboard counts her and her calf (dashboard)', () => {});
+  test.fixme('the same walk runs in the store builds (mobile-store-release)', () => {});
 });
