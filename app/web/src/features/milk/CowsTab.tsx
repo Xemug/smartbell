@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import type { components } from '../../api/schema';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
@@ -13,17 +14,14 @@ import { NumberField } from '../../ui/NumberField';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
 import type { Animal } from '../animals/list/api';
-
-type CowLogsOut = components['schemas']['CowLogsOut'];
 import { useCows, useTodayCowLogs, type CowLog } from './api';
-import type { components } from '../../api/schema';
 import { destinationFor } from './destination';
 import { formatLiters, MAX_COW_LITERS, overMax } from './format';
 import { useQueuedWrite } from './useQueuedWrite';
 
 const cowName = (cow: Animal | undefined) => cow?.control_id ?? cow?.name ?? '–';
 
-type Warning = CowLogsOut['warnings'][number];
+type Warning = components['schemas']['CowLogsOut']['warnings'][number];
 
 /** The withdrawal-rule warnings of a save (saved anyway, domain-model §7.3): one snackbar per
  * kind, since milk in the tank and good milk thrown away call for different fixes. */
