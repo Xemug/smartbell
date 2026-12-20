@@ -15,7 +15,7 @@ import { useSnackbar } from '../../ui/useSnackbar';
 import type { Animal } from '../animals/list/api';
 import { useCows, useTodayCowLogs, type CowLog } from './api';
 import { destinationFor } from './destination';
-import { formatLiters } from './format';
+import { formatLiters, MAX_COW_LITERS, overMax } from './format';
 import { useQueuedWrite } from './useQueuedWrite';
 
 const cowName = (cow: Animal | undefined) => cow?.control_id ?? cow?.name ?? '–';
@@ -37,6 +37,8 @@ export function CowsTab({ today }: { today: string }) {
   const milking = (cows.data ?? []).filter((cow) => cow.lactation_state === 'LACTANDO');
   const pending = milking.filter((cow) => !logged.has(cow.id));
   const filled = pending.filter((cow) => values[cow.id]);
+  // One cow past the API's ceiling refuses the whole body, so the save waits for the fix.
+  const tooMuch = filled.some((cow) => overMax(values[cow.id] ?? '', MAX_COW_LITERS));
 
   if (cows.isPending || logs.isPending) {
     return (
@@ -91,7 +93,7 @@ export function CowsTab({ today }: { today: string }) {
             className="flex flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault();
-              if (filled.length > 0) submit();
+              if (filled.length > 0 && !tooMuch) submit();
             }}
           >
             <ul className="grid gap-3 lg:grid-cols-2">
@@ -112,7 +114,7 @@ export function CowsTab({ today }: { today: string }) {
               <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] bg-primary-background py-3 lg:bottom-0">
                 <Button
                   type="submit"
-                  disabled={filled.length === 0}
+                  disabled={filled.length === 0 || tooMuch}
                   loading={save.isPending}
                   fullWidth
                 >
@@ -157,6 +159,11 @@ function CowCard({
           value={value}
           onChange={onChange}
           disabled={disabled}
+          error={
+            overMax(value, MAX_COW_LITERS)
+              ? t('milk.errors.max', { max: MAX_COW_LITERS })
+              : undefined
+          }
           className="flex-1"
         />
       </div>
@@ -251,7 +258,11 @@ function LoggedToday({
             <Button variant="outline" onClick={() => setEditing(null)} disabled={save.isPending}>
               {t('milk.log.cancel')}
             </Button>
-            <Button onClick={saveEdit} disabled={!draft} loading={save.isPending}>
+            <Button
+              onClick={saveEdit}
+              disabled={!draft || overMax(draft, MAX_COW_LITERS)}
+              loading={save.isPending}
+            >
               {t('milk.log.save')}
             </Button>
           </>
@@ -263,6 +274,11 @@ function LoggedToday({
           unit="lts"
           value={draft}
           onChange={setDraft}
+          error={
+            overMax(draft, MAX_COW_LITERS)
+              ? t('milk.errors.max', { max: MAX_COW_LITERS })
+              : undefined
+          }
         />
       </Modal>
     </Card>

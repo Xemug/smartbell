@@ -1670,7 +1670,8 @@
       "field": "Registra tu producción del día",
       "placeholder": "Litros totales del día",
       "submit": "Actualizar producción",
-      "saved": "Producción del hato registrada: {{liters}} lts"
+      "saved": "Producción del hato registrada: {{liters}} lts",
+      "replaces": "Hoy ya registraste {{liters}} lts; al actualizar se reemplaza ese total."
     },
     "log": {
       "title": "Registros de leche en tanque",
@@ -1710,7 +1711,8 @@
     },
     "errors": {
       "save": "No se pudo guardar. Revisa tu conexión e intenta de nuevo.",
-      "load": "No se pudieron cargar los datos de leche."
+      "load": "No se pudieron cargar los datos de leche.",
+      "max": "Máximo {{max}} lts"
     },
     "destination": {
       "TANQUE": "Tanque",

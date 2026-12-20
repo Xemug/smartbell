@@ -28,6 +28,12 @@ describe('periodQuery', () => {
     });
   });
 
+  it('asks for weekly bars from the Monday three weeks before this one, any day of the week', () => {
+    // Wednesday: four whole Monday-start weeks, not 28 days that the server would widen to five.
+    expect(periodQuery('month', '2026-12-23').start).toBe('2026-11-30');
+    expect(periodQuery('month', '2026-12-21').start).toBe('2026-11-30'); // Monday
+  });
+
   it('asks for weekly bars over the last four weeks', () => {
     expect(periodQuery('month', today)).toEqual({
       granularity: 'WEEK',

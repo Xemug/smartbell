@@ -1,4 +1,4 @@
-import { addMonths, format, startOfMonth, subDays } from 'date-fns';
+import { addMonths, format, startOfMonth, startOfWeek, subDays, subWeeks } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 import type { components } from '../../api/schema';
@@ -13,7 +13,8 @@ export type Period = (typeof PERIODS)[number];
 
 /**
  * What each period asks `/milk/summary` for. Week: a bar per day (Lun…Dom). Month: a bar per
- * Monday-start week over the last 4 weeks (Sem 1…). Quarter, semester and year: a bar per calendar
+ * Monday-start week, this one and the 3 before (Sem 1…Sem 4: the server's weeks start on Monday,
+ * so a start mid-week would add a fifth, partial bar). Quarter, semester and year: a bar per calendar
  * month, the quarter's chart stretched to 6 or 12 months (spec: they reuse the monthly chart).
  */
 export function periodQuery(
@@ -25,7 +26,11 @@ export function periodQuery(
     case 'week':
       return { granularity: 'DAY', start: toIso(subDays(end, 6)), end: today };
     case 'month':
-      return { granularity: 'WEEK', start: toIso(subDays(end, 27)), end: today };
+      return {
+        granularity: 'WEEK',
+        start: toIso(subWeeks(startOfWeek(end, { weekStartsOn: 1 }), 3)),
+        end: today,
+      };
     case 'quarter':
       return { granularity: 'MONTH', start: monthsBack(end, 3), end: today };
     case 'semester':

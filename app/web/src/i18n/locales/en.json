@@ -1670,7 +1670,8 @@
       "field": "Log today's production",
       "placeholder": "Today's total litres",
       "submit": "Update production",
-      "saved": "Herd production logged: {{liters}} L"
+      "saved": "Herd production logged: {{liters}} L",
+      "replaces": "Today already has {{liters}} L; updating replaces that total."
     },
     "log": {
       "title": "Tank milk logs",
@@ -1710,7 +1711,8 @@
     },
     "errors": {
       "save": "Couldn't save. Check your connection and try again.",
-      "load": "Couldn't load the milk data."
+      "load": "Couldn't load the milk data.",
+      "max": "At most {{max}} L"
     },
     "destination": {
       "TANQUE": "Tank",

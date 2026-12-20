@@ -16,7 +16,7 @@ import { Select } from '../../ui/Select';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
 import { useDeleteHerdLog, useHerdLogs, useMilkSummary, type HerdLog } from './api';
-import { formatLiters } from './format';
+import { formatLiters, MAX_HERD_LITERS, overMax } from './format';
 import { chartPoints, longDate, periodQuery, PERIODS, type Period } from './period';
 import { ProductionChart } from './ProductionChart';
 import { useQueuedWrite } from './useQueuedWrite';
@@ -88,6 +88,9 @@ function HerdLogCard({ today }: { today: string }) {
   const [liters, setLiters] = useState('');
   const perCow = summary.data?.latest?.liters_per_cow;
   const writer = can('EVENTS_RECORD');
+  // The herd log is one total per day: saving again replaces it, so say what is there.
+  const todays = summary.data?.latest?.date === today ? summary.data.latest.total_liters : null;
+  const tooMuch = overMax(liters, MAX_HERD_LITERS);
 
   const submit = () => {
     save.mutate(
@@ -126,18 +129,26 @@ function HerdLogCard({ today }: { today: string }) {
           className="flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (liters) submit();
+            if (liters && !tooMuch) submit();
           }}
         >
           <NumberField
             label={t('milk.herd.field')}
+            hint={
+              todays !== null
+                ? t('milk.herd.replaces', { liters: formatLiters(todays) })
+                : undefined
+            }
+            error={
+              tooMuch ? t('milk.errors.max', { max: formatLiters(MAX_HERD_LITERS) }) : undefined
+            }
             placeholder={t('milk.herd.placeholder')}
             decimals={2}
             unit="lts"
             value={liters}
             onChange={setLiters}
           />
-          <Button type="submit" disabled={!liters} loading={save.isPending} fullWidth>
+          <Button type="submit" disabled={!liters || tooMuch} loading={save.isPending} fullWidth>
             {t('milk.herd.submit')}
           </Button>
         </form>
@@ -245,7 +256,11 @@ function TankLog({ today }: { today: string }) {
             <Button variant="outline" onClick={() => setEditing(null)} disabled={save.isPending}>
               {t('milk.log.cancel')}
             </Button>
-            <Button onClick={saveEdit} disabled={!draft} loading={save.isPending}>
+            <Button
+              onClick={saveEdit}
+              disabled={!draft || overMax(draft, MAX_HERD_LITERS)}
+              loading={save.isPending}
+            >
               {t('milk.log.save')}
             </Button>
           </>
@@ -257,6 +272,11 @@ function TankLog({ today }: { today: string }) {
           unit="lts"
           value={draft}
           onChange={setDraft}
+          error={
+            overMax(draft, MAX_HERD_LITERS)
+              ? t('milk.errors.max', { max: formatLiters(MAX_HERD_LITERS) })
+              : undefined
+          }
         />
       </Modal>
       <ConfirmDialog
