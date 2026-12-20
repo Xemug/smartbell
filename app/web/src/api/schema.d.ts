@@ -2735,6 +2735,8 @@ export interface components {
       can_edit: boolean;
       /** Animal Count */
       animal_count: number;
+      /** Target Cow Count */
+      target_cow_count: number | null;
     };
     /** RanchOut */
     RanchOut: {
