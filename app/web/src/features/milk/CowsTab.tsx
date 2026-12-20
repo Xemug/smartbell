@@ -13,12 +13,34 @@ import { NumberField } from '../../ui/NumberField';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
 import type { Animal } from '../animals/list/api';
+
+type CowLogsOut = components['schemas']['CowLogsOut'];
 import { useCows, useTodayCowLogs, type CowLog } from './api';
+import type { components } from '../../api/schema';
 import { destinationFor } from './destination';
 import { formatLiters, MAX_COW_LITERS, overMax } from './format';
 import { useQueuedWrite } from './useQueuedWrite';
 
 const cowName = (cow: Animal | undefined) => cow?.control_id ?? cow?.name ?? '–';
+
+type Warning = CowLogsOut['warnings'][number];
+
+/** The withdrawal-rule warnings of a save (saved anyway, domain-model §7.3): one snackbar per
+ * kind, since milk in the tank and good milk thrown away call for different fixes. */
+function useShowWarnings(byId: Map<string, Animal>) {
+  const { t } = useTranslation();
+  const snackbar = useSnackbar();
+  return (warnings: Warning[]) => {
+    const codes = [...new Set(warnings.map((w) => w.code))];
+    for (const code of codes) {
+      const ids = warnings
+        .filter((w) => w.code === code)
+        .map((w) => cowName(byId.get(w.animal_id)))
+        .join(', ');
+      snackbar.show({ kind: 'error', message: t(`milk.cows.warnings.${code}`, { ids }) });
+    }
+  };
+}
 
 /** Registro individual (v4-reports 1.3): a card per cow in milk not yet logged today. Saving
  * logs only the filled cards; saved cows leave the list for "Registradas hoy". */
@@ -34,6 +56,7 @@ export function CowsTab({ today }: { today: string }) {
 
   const byId = useMemo(() => new Map((cows.data ?? []).map((cow) => [cow.id, cow])), [cows.data]);
   const logged = useMemo(() => new Set((logs.data ?? []).map((log) => log.animal_id)), [logs.data]);
+  const showWarnings = useShowWarnings(byId);
   const milking = (cows.data ?? []).filter((cow) => cow.lactation_state === 'LACTANDO');
   const pending = milking.filter((cow) => !logged.has(cow.id));
   const filled = pending.filter((cow) => values[cow.id]);
@@ -47,7 +70,8 @@ export function CowsTab({ today }: { today: string }) {
       </span>
     );
   }
-  if (cows.isError || logs.isError) return <Banner tone="error">{t('milk.errors.load')}</Banner>;
+  // A failed refetch keeps what is on screen; only a first load that fails replaces it.
+  if (!cows.data || !logs.data) return <Banner tone="error">{t('milk.errors.load')}</Banner>;
 
   const submit = () => {
     const entries = filled.map((cow) => ({
@@ -67,10 +91,7 @@ export function CowsTab({ today }: { today: string }) {
                 : t('milk.cows.savedMany', { count: filled.length }),
             icon: iconCow,
           });
-          if (result.warnings.length > 0) {
-            const ids = result.warnings.map((w) => cowName(byId.get(w.animal_id))).join(', ');
-            snackbar.show({ kind: 'error', message: t('milk.cows.warning', { ids }) });
-          }
+          showWarnings(result.warnings);
           setValues({});
         },
         onError: () => snackbar.show({ kind: 'error', message: t('milk.errors.save') }),
@@ -185,6 +206,7 @@ function LoggedToday({
   const { t } = useTranslation();
   const snackbar = useSnackbar();
   const save = useQueuedWrite('milkCowLogs');
+  const showWarnings = useShowWarnings(byId);
   const [editing, setEditing] = useState<CowLog | null>(null);
   const [draft, setDraft] = useState('');
   if (logs.length === 0) return null;
@@ -203,8 +225,10 @@ function LoggedToday({
     save.mutate(
       { date: editing.date, entries },
       {
-        onSuccess: () => {
+        onSuccess: (result) => {
           snackbar.show({ message: t('milk.cows.savedOne', { id: name }), icon: iconCow });
+          // A correction can break the withdrawal rule too (a treatment recorded since).
+          showWarnings(result.warnings);
           setEditing(null);
         },
         onError: () => snackbar.show({ kind: 'error', message: t('milk.errors.save') }),

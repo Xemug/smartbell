@@ -39,7 +39,8 @@ function cow(id: string, fields: Record<string, unknown> = {}) {
     ...fields,
   };
 }
-const herd = [
+let herd: ReturnType<typeof cow>[];
+const baseHerd = [
   cow('v-001'),
   cow('v-002', { milk_withdrawal_until: '2999-01-01' }),
   cow('v-003', { lactation_state: 'SECA' }),
@@ -148,6 +149,7 @@ beforeEach(() => {
   herdLogs = [{ date: '2026-12-19', total_liters: '812.50', entered_by: null }];
   cowLogs = [];
   failWrites = false;
+  herd = baseHerd;
   warnings = [];
   localStorage.clear();
   vi.stubGlobal(
@@ -196,7 +198,14 @@ beforeEach(() => {
         ];
         return Response.json({ logs, warnings });
       }
-      if (key === 'GET /api/animals') return Response.json({ items: herd, total: herd.length });
+      if (key === 'GET /api/animals') {
+        const page = Number(url.searchParams.get('page') ?? 1);
+        const size = Number(url.searchParams.get('page_size') ?? 10);
+        return Response.json({
+          items: herd.slice((page - 1) * size, page * size),
+          total: herd.length,
+        });
+      }
       return Response.json({ detail: 'not_found' }, { status: 404 });
     }),
   );
@@ -368,7 +377,44 @@ describe('Registro individual', () => {
     await userEvent.clear(field);
     await userEvent.type(field, '12');
     await userEvent.click(screen.getByRole('button', { name: 'Actualizar producción' }));
-    expect(await screen.findByText('Revisa el retiro de leche de V-001')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Revisa el retiro: la leche de V-001 fue al tanque estando en retiro',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('reads every cow in milk past the first page of 100', async () => {
+    herd = Array.from({ length: 150 }, (_, i) => cow(`v-${String(i + 1).padStart(3, '0')}`));
+    renderAt('/reportes/leche?registro=individual');
+    expect(await screen.findByText('Producción vaca: V-150')).toBeInTheDocument();
+    const pages = calls.filter((c) => c.path === '/api/animals').map((c) => c.query.get('page'));
+    expect(pages).toEqual(['1', '2']);
+  });
+
+  it('shows the cows but no inputs or edits without EVENTS_RECORD', async () => {
+    cowLogs = [{ animal_id: 'v-004', date: today, destination: 'TANQUE', liters: '20.00' }];
+    renderAt('/reportes/leche?registro=individual', ['REPORTS_VIEW']);
+    expect(await screen.findByLabelText('Producción vaca: V-001')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Actualizar producción' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar V-004' })).not.toBeInTheDocument();
+  });
+
+  it('warns when a correction breaks the withdrawal rule', async () => {
+    cowLogs = [{ animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' }];
+    warnings = [{ animal_id: 'v-001', code: 'WITHDRAWAL_TO_TANK' }];
+    renderAt('/reportes/leche?registro=individual');
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar V-001' }));
+    const dialog = await screen.findByRole('dialog');
+    const field = within(dialog).getByLabelText('Lts Leche');
+    await userEvent.clear(field);
+    await userEvent.type(field, '18');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    expect(
+      await screen.findByText(
+        'Revisa el retiro: la leche de V-001 fue al tanque estando en retiro',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('edits a cow logged today, keeping her other destinations', async () => {

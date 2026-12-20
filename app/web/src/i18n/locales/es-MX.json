@@ -1702,12 +1702,15 @@
       "submit": "Actualizar producción",
       "savedOne": "Producción de la vaca {{id}} registrada",
       "savedMany": "Producción de {{count}} vacas registrada",
-      "warning": "Revisa el retiro de leche de {{ids}}",
       "allDone": "Ya registraste la producción de todas las vacas en ordeña de hoy.",
       "none": "No hay vacas en ordeña.",
       "doneTitle": "Registradas hoy",
       "edit": "Editar",
-      "editTitle": "Editar producción de {{id}}"
+      "editTitle": "Editar producción de {{id}}",
+      "warnings": {
+        "WITHDRAWAL_TO_TANK": "Revisa el retiro: la leche de {{ids}} fue al tanque estando en retiro",
+        "ANTIBIOTICS_OUTSIDE_WITHDRAWAL": "Revisa el retiro: {{ids}} no está en retiro y su leche se registró como antibióticos"
+      }
     },
     "errors": {
       "save": "No se pudo guardar. Revisa tu conexión e intenta de nuevo.",

@@ -63,7 +63,7 @@ function History({ today }: { today: string }) {
         <span className="flex justify-center p-8">
           <Spinner size={32} />
         </span>
-      ) : summary.isError ? (
+      ) : !summary.data ? (
         <Banner tone="error">{t('milk.errors.load')}</Banner>
       ) : (
         <>
@@ -120,7 +120,11 @@ function HerdLogCard({ today }: { today: string }) {
           {
             value: perCow != null ? formatLiters(perCow) : '–',
             // "Sin registro" only when nothing is logged; a log without cows in milk shows "–".
-            label: summary.data?.latest ? t('milk.herd.kpiUnit') : t('milk.herd.kpiNone'),
+            label: summary.data?.latest
+              ? t('milk.herd.kpiUnit')
+              : summary.isError
+                ? t('milk.errors.load')
+                : t('milk.herd.kpiNone'),
           },
         ]}
       />
@@ -210,7 +214,7 @@ function TankLog({ today }: { today: string }) {
         onChange={(value) => setDays(value as typeof days)}
         options={FILTERS.map((value) => ({ value, label: t(`milk.log.filters.${value}`) }))}
       />
-      {logs.isError ? (
+      {logs.isError && !logs.data ? (
         <Banner tone="error">{t('milk.errors.load')}</Banner>
       ) : (
         <DataTable<HerdLog>

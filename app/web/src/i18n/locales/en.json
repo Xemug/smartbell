@@ -1702,12 +1702,15 @@
       "submit": "Update production",
       "savedOne": "Production of cow {{id}} logged",
       "savedMany": "Production of {{count}} cows logged",
-      "warning": "Check the milk withdrawal of {{ids}}",
       "allDone": "You've logged every milking cow for today.",
       "none": "No cows in milk.",
       "doneTitle": "Logged today",
       "edit": "Edit",
-      "editTitle": "Edit the production of {{id}}"
+      "editTitle": "Edit the production of {{id}}",
+      "warnings": {
+        "WITHDRAWAL_TO_TANK": "Check the withdrawal: milk from {{ids}} went to the tank during withdrawal",
+        "ANTIBIOTICS_OUTSIDE_WITHDRAWAL": "Check the withdrawal: {{ids}} is not in withdrawal but her milk was logged as antibiotics"
+      }
     },
     "errors": {
       "save": "Couldn't save. Check your connection and try again.",
