@@ -72,8 +72,8 @@ S. A version-string change in two YAML files. Most of the work is reading change
 ## Acceptance
 
 - [x] No `actions/checkout@v4`, `actions/setup-node@v4`, `actions/setup-java@v4` or `astral-sh/setup-uv@v5` left in `.github/workflows`
-- [ ] All CI jobs (`api`, `web`, `scripts`, `legacy-firebase`) pass on the PR
-- [ ] CI runs on the PR no longer show the Node 20 deprecation annotation for checkout, setup-node or setup-java. setup-uv never appeared in it, so for setup-uv the check is that `api` passes on v7, which declares `using: node24`
+- [x] All CI jobs (`api`, `web`, `scripts`, `legacy-firebase`) pass on the PR
+- [x] CI runs on the PR no longer show the Node 20 deprecation annotation for checkout, setup-node or setup-java. setup-uv never appeared in it, so for setup-uv the check is that `api` passes on v7, which declares `using: node24`
 - [ ] After merge, the next staging deploy succeeds and its annotation names only the two google-github-actions (human)
 
 ## Verify
