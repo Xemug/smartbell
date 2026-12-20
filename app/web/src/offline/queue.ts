@@ -1,0 +1,126 @@
+import type { MutationOptions, QueryClient } from '@tanstack/react-query';
+
+import i18n from '../i18n';
+import { notify } from '../ui/useSnackbar';
+import { WriteRefused, WriteRetryable } from './errors';
+import { refusedWrites } from './refused';
+
+/**
+ * The offline write queue (docs/spikes/offline.md §3). A queued write is a TanStack mutation with
+ * a key per kind of write (`['recordEvent']`, `['milkHerdLog']`, …) whose variables are plain data:
+ * they are persisted to IndexedDB with the query cache and sent again after a reload, so nothing
+ * a send needs may live in a closure. See README.md in this folder.
+ */
+
+/** What every queued write's variables carry. */
+export interface QueuedVariables {
+  /** The write's own client id (each body it posts carries its own id too). */
+  id: string;
+  /** The ranch it was made in, sent as `X-Ranch-Id` even if the user switched ranch since. */
+  ranchId: string | null;
+}
+
+export interface SentContext<V, R> {
+  client: QueryClient;
+  vars: V;
+  result: R;
+  /** True when the user had already left the form: the write was queued or restored. */
+  queued: boolean;
+}
+
+export interface WriteKind<I, V extends QueuedVariables, R> {
+  /** The mutation key, and the refused list's `kind`. Persisted: never rename one. */
+  key: string;
+  /** Turns the form's input into the persisted variables, giving every body a client id. */
+  prepare(input: I, base: QueuedVariables & { today: string }): V;
+  /** Sends it. Throws a `WriteRetryable` to be sent again, a `WriteRefused` to end it. */
+  send(vars: V): Promise<R>;
+  /** One line naming it in the pending and refused lists: "Celo · Vaca 00001". */
+  describe(vars: V): string;
+  /** After the server took it: the confirmation snackbar and the refresh. */
+  onSent(context: SentContext<V, R>): Promise<void> | void;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyWriteKind = WriteKind<any, any, any>;
+
+export function defineWrite<I, V extends QueuedVariables, R>(kind: WriteKind<I, V, R>) {
+  return kind;
+}
+
+/** Waits between sends: doubling from `base`, up to `max`. Tests shorten it. */
+export const retryTiming = { base: 1000, max: 60_000 };
+
+/** Sends again only what the server didn't judge; a refusal is final. */
+export function shouldRetry(_failures: number, error: unknown): boolean {
+  return error instanceof WriteRetryable;
+}
+
+/** The refusal in words: our translation of its code, else the API's sentence. */
+export function refusalReason(error: unknown): string {
+  const t = i18n.t.bind(i18n);
+  if (error instanceof WriteRefused) {
+    const key = `offline.reasons.${error.code}`;
+    if (i18n.exists(key)) return t(key);
+    if (error.detail) return error.detail;
+  }
+  return t('offline.reasons.unknown');
+}
+
+/** A write the user had left was refused: it goes on the list to review, never retried. */
+export function refuse(kind: AnyWriteKind, vars: QueuedVariables, error: unknown) {
+  const label = kind.describe(vars);
+  refusedWrites.add({
+    id: vars.id,
+    kind: kind.key,
+    label,
+    code: error instanceof WriteRefused ? error.code : 'unknown',
+    detail: error instanceof WriteRefused ? error.detail : null,
+    at: new Date().toISOString(),
+  });
+  notify({
+    kind: 'error',
+    message: i18n.t('offline.refused', { what: label, reason: refusalReason(error) }),
+  });
+}
+
+/**
+ * The options every queued write runs with. Registered as mutation defaults when the app starts,
+ * so a write restored after a reload can be sent: its own form's callbacks are gone by then, so
+ * these treat it as queued.
+ */
+export function writeOptions(kind: AnyWriteKind): MutationOptions<unknown, Error, QueuedVariables> {
+  return {
+    mutationKey: [kind.key],
+    mutationFn: (vars) => kind.send(vars),
+    retry: shouldRetry,
+    retryDelay: (failures) => Math.min(retryTiming.base * 2 ** failures, retryTiming.max),
+    onSuccess: (result, vars, _context, { client }) =>
+      kind.onSent({ client, vars, result, queued: true }),
+    onError: (error, vars) => refuse(kind, vars, error),
+  };
+}
+
+export function isQueuedKey(key: readonly unknown[] | undefined, kinds: readonly AnyWriteKind[]) {
+  return !!key && kinds.some((kind) => kind.key === key[0]);
+}
+
+/**
+ * Calls `onQueued` once if the write couldn't go out at once: paused because the app is offline,
+ * or failed with a retryable error. Stops listening when it ends either way.
+ */
+export function watchQueued(client: QueryClient, id: string, onQueued: () => void): () => void {
+  const cache = client.getMutationCache();
+  const stop = cache.subscribe((event) => {
+    if (event.type !== 'updated') return;
+    const vars = event.mutation.state.variables as Partial<QueuedVariables> | undefined;
+    if (vars?.id !== id) return;
+    const { type } = event.action;
+    if (type === 'success' || type === 'error') stop();
+    else if (type === 'pause' || type === 'failed' || event.mutation.state.isPaused) {
+      stop();
+      onQueued();
+    }
+  });
+  return stop;
+}
