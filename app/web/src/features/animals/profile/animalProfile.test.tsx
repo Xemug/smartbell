@@ -875,7 +875,9 @@ describe('recording an event from the profile', () => {
     const register = await screen.findByRole('button', { name: 'Registrar diagnóstico' });
     await waitFor(() => expect(register).toBeEnabled());
     await userEvent.click(register);
-    expect(await screen.findByText('No se pudo registrar: el servidor no lo aceptó')).toBeInTheDocument();
+    expect(
+      await screen.findByText('No se pudo registrar: el servidor no lo aceptó'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Registro de celo' })).toBeInTheDocument();
   });
 

@@ -293,7 +293,9 @@ describe('Registro de preñez', () => {
     await click('Tacto');
     failPost = 1;
     await click('Registrar diagnóstico');
-    expect(await screen.findByText('No se pudo registrar: el servidor no lo aceptó')).toBeInTheDocument();
+    expect(
+      await screen.findByText('No se pudo registrar: el servidor no lo aceptó'),
+    ).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     await click('Registrar diagnóstico');
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
