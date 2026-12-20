@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { eventBody } from '../../../test/eventBodies';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActiveRanchProvider } from '../../../app/ActiveRanchProvider';
@@ -183,11 +184,13 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (request: Request) => {
       const url = new URL(request.url);
-      const text = await request.text();
+      const posted = request.method === 'POST' && url.pathname.endsWith('/events');
+      const text = await request.clone().text();
       calls.push({
         method: request.method,
         path: url.pathname,
-        body: text ? JSON.parse(text) : null,
+        // Event bodies carry a client id (offline queue): checked there, compared without it.
+        body: posted ? await eventBody(request) : text ? JSON.parse(text) : null,
       });
       const key = `${request.method} ${url.pathname}`;
       // After an Error al registrar she is gone: her own reads 404.

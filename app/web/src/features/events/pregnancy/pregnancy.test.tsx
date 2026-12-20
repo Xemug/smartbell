@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { eventBody } from '../../../test/eventBodies';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
@@ -62,7 +63,7 @@ beforeEach(() => {
           group(AUTO, { name: 'Automático', selection: 'AUTO' }),
         ]);
       if (request.method === 'POST' && url.pathname === '/api/animals/a-1/events') {
-        const body = JSON.parse(await request.text()) as { payload: { type: string } };
+        const body = (await eventBody(request)) as { payload: { type: string } };
         if (failPost === posts.length + 1) {
           failPost = null;
           return Response.json({ detail: 'boom' }, { status: 500 });
