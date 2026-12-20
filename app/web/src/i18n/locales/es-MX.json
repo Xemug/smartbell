@@ -1637,5 +1637,44 @@
         }
       }
     }
+  },
+  "offline": {
+    "savedOffline": "Guardado sin conexión; se enviará al recuperar la señal",
+    "refusedNow": "No se pudo registrar: {{reason}}",
+    "refused": "No se pudo registrar: {{what}} — {{reason}}",
+    "sent": "Enviado: {{what}}",
+    "eventLabel": "{{what}} · {{kind}} {{id}}",
+    "herdLogLabel": "Registro global {{date}} · {{liters}} l",
+    "cowLogsLabel_one": "Registro individual {{date}} · {{count}} vaca",
+    "cowLogsLabel_other": "Registro individual {{date}} · {{count}} vacas",
+    "chipPending_one": "{{count}} pendiente",
+    "chipPending_other": "{{count}} pendientes",
+    "chipRefused_one": "{{count}} sin registrar",
+    "chipRefused_other": "{{count}} sin registrar",
+    "panelTitle": "Registros sin enviar",
+    "pendingTitle": "Pendientes de enviar",
+    "pendingHint": "Se enviarán solos al recuperar la señal.",
+    "refusedTitle": "No se pudieron registrar",
+    "refusedHint": "El servidor los rechazó. Revísalos y regístralos de nuevo si hace falta.",
+    "discard": "Descartar",
+    "discardLabel": "Descartar: {{what}}",
+    "empty": "No hay registros sin enviar.",
+    "profilePending_one": "{{count}} evento pendiente de enviar: {{list}}",
+    "profilePending_other": "{{count}} eventos pendientes de enviar: {{list}}",
+    "reasons": {
+      "animal_removed": "el animal ya fue dado de baja",
+      "animal_not_found": "el animal ya no existe",
+      "bull_semen_only": "el toro está marcado como solo semen",
+      "before_birth": "la fecha es anterior al nacimiento",
+      "date_in_future": "la fecha no puede ser futura",
+      "deleted": "el registro se borró después",
+      "other_animal": "el registro pertenece a otro animal",
+      "other_type": "ya existe un registro distinto con ese identificador",
+      "other_log": "ya existe otro registro con ese identificador",
+      "admin_only": "solo un administrador puede hacerlo",
+      "not_a_cow": "uno de los animales no es una vaca",
+      "http_403": "no tienes permiso en este rancho",
+      "unknown": "el servidor no lo aceptó"
+    }
   }
 }

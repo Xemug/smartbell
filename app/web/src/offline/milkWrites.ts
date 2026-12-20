@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { parseISO } from 'date-fns';
 
 import { api } from '../api/client';
 import type { components } from '../api/schema';
@@ -39,11 +40,7 @@ async function sent(client: QueryClient, queued: boolean, what: string) {
 }
 
 function shortDate(day: string) {
-  const [year, month, date] = day.split('-').map(Number);
-  return new Date(year!, month! - 1, date!).toLocaleDateString(i18n.language, {
-    day: 'numeric',
-    month: 'short',
-  });
+  return parseISO(day).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
 }
 
 function describeHerdLog({ body }: { body: { date: string; total_liters: number | string } }) {
