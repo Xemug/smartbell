@@ -1711,6 +1711,11 @@
     "errors": {
       "save": "Couldn't save. Check your connection and try again.",
       "load": "Couldn't load the milk data."
+    },
+    "destination": {
+      "TANQUE": "Tank",
+      "BECERRAS": "Calves",
+      "ANTIBIOTICOS": "Antibiotics"
     }
   }
 }

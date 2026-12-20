@@ -40,7 +40,10 @@ export function ProductionChart({ points }: { points: ChartPoint[] }) {
           />
           <Tooltip
             cursor={false}
-            formatter={(value: number, name: string) => [`${value} ${t('milk.history.axis')}`, name]}
+            formatter={(value: number, name: string) => [
+              `${value} ${t('milk.history.axis')}`,
+              name,
+            ]}
           />
           <Bar dataKey="liters" name={t('milk.history.bars')} radius={[4, 4, 0, 0]} maxBarSize={32}>
             {points.map((point) => (

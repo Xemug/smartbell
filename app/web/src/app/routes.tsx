@@ -15,6 +15,7 @@ import {
   RECORDS_ROUTE,
 } from '../features/animals/profile/AnimalProfilePage';
 import { FIRST_COW_PATH } from '../features/auth/guards';
+import { MILK_PATH, MilkPage } from '../features/milk/MilkPage';
 import { GroupDetailPage } from '../features/groups/GroupDetailPage';
 import { GroupsPage } from '../features/groups/GroupsPage';
 import { HeiferGroupPage } from '../features/groups/HeiferGroupPage';
@@ -49,7 +50,9 @@ export const shellRoute: RouteObject = {
     { path: NEW_BULL_GROUP_PATH, element: <NewBullGroupPage /> },
     { path: `${HEIFER_GROUPS_PATH}/:key`, element: <HeiferGroupPage /> },
     { path: `${GROUPS_PATH}/:id`, element: <GroupDetailPage /> },
-    { path: '/reportes', element: <PlaceholderPage titleKey="nav.reportes" /> },
+    // Milk tracking lives under Reportes; `dashboard` takes /reportes over and links its milk row.
+    { path: '/reportes', element: <Navigate to={MILK_PATH} replace /> },
+    { path: MILK_PATH, element: <MilkPage /> },
     { path: '/ranchos', element: <PlaceholderPage titleKey="nav.ranchos" /> },
     { path: '/usuarios', element: <PlaceholderPage titleKey="nav.usuarios" /> },
     { path: '/config/perfil', element: <AccountPage /> },

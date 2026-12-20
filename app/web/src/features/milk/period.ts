@@ -58,7 +58,9 @@ function bucketLabel(bucket: Bucket, index: number, period: Period): string {
   const start = fromIso(bucket.start);
   if (period === 'week') return capitalise(format(start, 'EEE', { locale: es })).slice(0, 3);
   if (period === 'month') return `Sem ${index + 1}`;
-  return capitalise(format(start, 'MMM', { locale: es })).replace('.', '').slice(0, 3);
+  return capitalise(format(start, 'MMM', { locale: es }))
+    .replace('.', '')
+    .slice(0, 3);
 }
 
 const round1 = (value: number) => Math.round(value * 10) / 10;

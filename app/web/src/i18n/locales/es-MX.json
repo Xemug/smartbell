@@ -1711,6 +1711,11 @@
     "errors": {
       "save": "No se pudo guardar. Revisa tu conexión e intenta de nuevo.",
       "load": "No se pudieron cargar los datos de leche."
+    },
+    "destination": {
+      "TANQUE": "Tanque",
+      "BECERRAS": "Becerras",
+      "ANTIBIOTICOS": "Antibióticos"
     }
   }
 }

@@ -4,7 +4,7 @@ import { subDays } from 'date-fns';
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
 import { fromIso, toIso } from '../../ui/dates';
-import { ApiError, type Animal } from '../animals/list/api';
+import { animalKeys, ApiError, type Animal } from '../animals/list/api';
 import { periodQuery, type Period } from './period';
 
 export type HerdLog = components['schemas']['HerdLogOut'];
@@ -31,7 +31,8 @@ export const milkKeys = {
   summary: (period: Period, today: string) => ['milk', 'summary', period, today] as const,
   herdLogs: (days: number, today: string) => ['milk', 'herd-logs', days, today] as const,
   cowLogs: ['milk', 'cow-logs', 'today'] as const,
-  lactating: ['milk', 'lactating-cows'] as const,
+  // Under the animals' key, so an animal edit refreshes it and a milk save does not.
+  cows: [...animalKeys.all, 'milk-cows'] as const,
 };
 
 /** The production history for a rolling period ending `today`. */
@@ -77,11 +78,11 @@ export function useTodayCowLogs() {
 
 const PAGE = 100; // The API's largest page.
 
-/** Every active cow in milk: the list API has no lactation filter, so cows are read in pages and
- * filtered here. */
-export function useLactatingCows() {
+/** Every active cow of the ranch, read in pages: the list API has no lactation filter, so the
+ * per-cow log picks the cows in milk from these, and names logged cows from them too. */
+export function useCows() {
   return useQuery({
-    queryKey: milkKeys.lactating,
+    queryKey: milkKeys.cows,
     queryFn: async () => {
       const cows: Animal[] = [];
       for (let page = 1; ; page++) {
@@ -92,7 +93,7 @@ export function useLactatingCows() {
         cows.push(...data.items);
         if (page * PAGE >= data.total || data.items.length === 0) break;
       }
-      return cows.filter((cow) => cow.lactation_state === 'LACTANDO');
+      return cows;
     },
   });
 }
@@ -109,4 +110,3 @@ export function useDeleteHerdLog() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: milkKeys.all }),
   });
 }
-
