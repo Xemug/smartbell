@@ -1637,5 +1637,103 @@
         }
       }
     }
+  },
+  "tasks": {
+    "title": "Tasks",
+    "filters": {
+      "label": "Which tasks to show",
+      "today": "Today",
+      "overdue": "Overdue",
+      "pickDay": "Pick a day",
+      "day": "{{date}}"
+    },
+    "monthBar": "Tasks {{month}}",
+    "empty": {
+      "today": "You have no tasks today",
+      "overdue": "You have no overdue tasks",
+      "day": "No tasks on this day"
+    },
+    "loadMore": "Show more tasks",
+    "loadError": "Tasks could not be loaded",
+    "retry": "Retry",
+    "end": "No more tasks",
+    "newAnimal": "New animal",
+    "newTask": "New task",
+    "animalLinked": "Linked to an animal",
+    "assigned": "Assigned to a user",
+    "promo": "Promotion",
+    "markDone": "Mark as done: {{title}}",
+    "calendar": {
+      "title": "Pick a day",
+      "show": "Show tasks"
+    },
+    "banner": {
+      "title": "Finish registering your cows to improve your profitability",
+      "registered": "Cows registered",
+      "progress": "Cows registered of {{declared}} declared",
+      "current": "Current estimate",
+      "total": "Total extra estimate",
+      "close": "Close"
+    },
+    "form": {
+      "title": "New task",
+      "name": "Task name",
+      "date": "Task date",
+      "frequency": "Frequency",
+      "category": "Category",
+      "animal": "Animal linked to the task",
+      "animalPlaceholder": "Select an animal if needed",
+      "animalSearch": "Search by ID",
+      "animalNone": "No animal",
+      "assignee": "Assign",
+      "assigneePlaceholder": "Select a user",
+      "assigneeNone": "Unassigned",
+      "notes": "Notes",
+      "notesPlaceholder": "Important notes for the new task, such as purchases or calls to make.",
+      "save": "Save task",
+      "saved": "Task created",
+      "error": "The task could not be saved",
+      "close": "Close",
+      "noResults": "No results"
+    },
+    "frequency": {
+      "ONCE": "Once",
+      "DAILY": "Daily",
+      "WEEKLY": "Weekly",
+      "MONTHLY": "Monthly"
+    },
+    "category": {
+      "CAMBIO_POTRERO": "Paddock change",
+      "DIETA": "Diet",
+      "REPRODUCCION": "Reproduction",
+      "SALUD": "Health",
+      "OTRA": "Other"
+    },
+    "detail": {
+      "date": "Task date",
+      "assignee": "User assigned to the task",
+      "assigneeUnknown": "Ranch user",
+      "animal": "Animal",
+      "notes": "Notes",
+      "frequency": "Frequency",
+      "category": "Category",
+      "delete": "Delete",
+      "complete": "Done",
+      "completed": "Task completed",
+      "deleted": "Task deleted",
+      "error": "The task could not be updated",
+      "notFound": "This task no longer exists",
+      "closed": "This task is already closed",
+      "confirmTitle": "Delete the task?",
+      "confirmBody": "“{{title}}” will be removed from the list.",
+      "cancel": "Cancel",
+      "close": "Close",
+      "openEvent": "Record event"
+    },
+    "plan": {
+      "title": "Buy my plan",
+      "body": "Message us on WhatsApp to buy your membership.",
+      "cta": "Contact on WhatsApp"
+    }
   }
 }

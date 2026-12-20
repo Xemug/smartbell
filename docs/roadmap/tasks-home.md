@@ -37,6 +37,35 @@ Per v4-onboarding-dashboard-tasks.md §1.9–1.12 and uikit-product.md S3–S4 (
 
 **API this needs (extend `GET /tasks` in `app/api/smartbell/routes/tasks.py`):** today it takes `from`, `to` and `status`, returning everything in range sorted by date then priority. Add paging (`limit` plus a cursor over `(due_date, priority, kind order, title, id)`) for load more, and an overdue view (`to=yesterday`, newest first) for the past-due filter. The calendar picker already works with `from=to=<day>`.
 
+## Audit and assumptions (builder, 2026-12-20)
+
+- **Premise holds.** `GET /tasks` already has the paging (`limit` + opaque `cursor`) and the
+  `overdue=true` view (card `tasks-api-paging-and-overdue-view-for-the-home-list`), so this card
+  is the web side plus one field: `GET /ranch` now returns `target_cow_count` (the declared herd),
+  which nothing exposed before and the value banner needs.
+- **Built in** `app/web/src/features/tasks/`: `TasksHomePage` (route `/`), `NewTaskPage`
+  (`/tareas/nueva`), `TaskDetailPage` (`/tareas/:id`); the pure rules are in `taskList.ts`.
+- **Today first, then later days.** "Hoy" reads `from=to=today` page by page, then `from=tomorrow`;
+  an infinite-scroll sentinel plus a "Ver más tareas" button pull the next page. The view lives in
+  the URL (`?vista=vencidas`, `?dia=YYYY-MM-DD`) so back returns to it.
+- **What a tap does.** Automatic heat/inseminate → `openEvent(…, 'HEAT', taskId)`; pregnancy
+  check, calving, treatment follow-up and diet change open their forms the same way. If the task is
+  still open after the event is recorded, the home closes it with `POST /tasks/{id}/complete`.
+  Kinds with no form yet (dry-off, close-up, last-calving confirm, withdrawal, vaccine) open the
+  detail, where Completada confirms the alert. The tutorial completes from its checkbox; Registrar
+  mis vacas goes to the animal form; first event and calf-to-register go to the cow's profile;
+  Contratar mi plan opens a WhatsApp modal with the payment message (billing isn't built).
+- **Permissions.** Without `EVENTS_RECORD` automatic tasks open the detail and Completada is hidden
+  on tasks with an alert; Nuevo animal needs `ANIMALS_CREATE`; Asignar needs `USERS_VIEW` (the
+  members list).
+- **Form.** Name ≤60 and notes ≤150 (shipped limits), date defaults to today, frequency defaults to
+  "Una vez" (the frame's "Diaria" placeholder would make every new task recur), category "Otra".
+- **Eliminar asks first** (a confirm dialog), though none is drawn; only manual tasks can be deleted.
+- **Value banner** shows only while registered cows < declared herd; with no declared herd it stays
+  hidden. Closing it hides it for the browser session, per ranch.
+- **Web layout (≥960px):** no V frame exists for it, so the list is a centred column with
+  Nuevo animal / Nueva tarea beside the filters, and the form and detail are a centred card.
+
 ## Effort
 
 M.

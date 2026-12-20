@@ -1,0 +1,168 @@
+import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+
+import { useActiveRanch } from '../../app/useActiveRanch';
+import { Banner } from '../../ui/Banner';
+import { Button } from '../../ui/Button';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
+import { toDisplay } from '../../ui/dates';
+import { iconCalendarCheck, iconTrash } from '../../ui/icons/glyphs';
+import { Spinner } from '../../ui/Spinner';
+import { useSnackbar } from '../../ui/useSnackbar';
+import { useMembers } from '../config/users/api';
+import { useCompleteTask, useDeleteTask, useTask } from './api';
+import { TaskScreen } from './TaskScreen';
+import { TASKS_PATH, canComplete } from './taskList';
+
+/** A read-only fact: label over a boxed value, as 3099-10595 draws them. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="type-body-md text-primary">{label}</dt>
+      <dd className="rounded-moon-i-sm border border-neutral-2 bg-primary-background px-3 py-2 type-body-lg text-primary-text">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * "Detalle tarea" (v4 §1.11, 3099-10595): the date, the assignee and notes (only if any), with
+ * Eliminar (manual tasks only) and Completada, which closes it and takes it off the list.
+ */
+export function TaskDetailPage() {
+  const { t } = useTranslation();
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const snackbar = useSnackbar();
+  const { can } = useActiveRanch();
+  const task = useTask(id);
+  const complete = useCompleteTask();
+  const remove = useDeleteTask();
+  const members = useMembers({
+    enabled: can('USERS_VIEW') && Boolean(task.data?.assignee_user_id),
+  });
+  const [confirming, setConfirming] = useState(false);
+
+  if (task.isPending) {
+    return (
+      <TaskScreen title={t('tasks.title')}>
+        <div className="flex justify-center p-8">
+          <Spinner size={32} />
+        </div>
+      </TaskScreen>
+    );
+  }
+  if (task.isError) {
+    return (
+      <TaskScreen title={t('tasks.title')}>
+        <Banner tone="error">{t('tasks.detail.notFound')}</Banner>
+      </TaskScreen>
+    );
+  }
+
+  const row = task.data;
+  const assignee = row.assignee_user_id
+    ? members.data?.find((member) => member.user_id === row.assignee_user_id)
+    : undefined;
+  const assigneeName = assignee
+    ? [assignee.first_name, assignee.last_name].filter(Boolean).join(' ')
+    : t('tasks.detail.assigneeUnknown');
+  // "Encabezado: Nombre tarea + ID animal": automatic titles already carry the ID.
+  const title =
+    row.animal_control_id && !row.title.includes(row.animal_control_id)
+      ? `${row.title} ${row.animal_control_id}`
+      : row.title;
+  const open = row.status === 'OPEN';
+  const deletable = open && row.source === 'MANUAL';
+  const completable = canComplete(row, can('EVENTS_RECORD'));
+
+  const done = (message: string) => {
+    snackbar.show({ kind: 'success', message });
+    navigate(TASKS_PATH);
+  };
+  const failed = () => snackbar.show({ kind: 'error', message: t('tasks.detail.error') });
+
+  return (
+    <TaskScreen title={title}>
+      {!open && <Banner tone="info">{t('tasks.detail.closed')}</Banner>}
+      <dl className="flex flex-col gap-4">
+        <Fact label={t('tasks.detail.date')}>{toDisplay(row.due_date)}</Fact>
+        {row.frequency !== 'ONCE' && (
+          <Fact label={t('tasks.detail.frequency')}>{t(`tasks.frequency.${row.frequency}`)}</Fact>
+        )}
+        {row.source === 'MANUAL' && row.category && (
+          <Fact label={t('tasks.detail.category')}>{t(`tasks.category.${row.category}`)}</Fact>
+        )}
+        {row.animal_id && (
+          <Fact label={t('tasks.detail.animal')}>
+            <Link to={`/vacas/${row.animal_id}`} className="text-primary underline">
+              {row.animal_control_id ?? t('tasks.detail.animal')}
+            </Link>
+          </Fact>
+        )}
+        {row.assignee_user_id && <Fact label={t('tasks.detail.assignee')}>{assigneeName}</Fact>}
+        {row.notes && (
+          <Fact label={t('tasks.detail.notes')}>
+            <span className="whitespace-pre-line">{row.notes}</span>
+          </Fact>
+        )}
+      </dl>
+      {(deletable || completable) && (
+        <div className="grid auto-cols-fr grid-flow-col gap-3">
+          {deletable && (
+            <Button
+              variant="danger"
+              size="lg"
+              leadingIcon={iconTrash}
+              fullWidth
+              onClick={() => setConfirming(true)}
+            >
+              {t('tasks.detail.delete')}
+            </Button>
+          )}
+          {completable && (
+            <Button
+              variant="success"
+              size="lg"
+              leadingIcon={iconCalendarCheck}
+              fullWidth
+              loading={complete.isPending}
+              onClick={() =>
+                complete.mutate(row.id, {
+                  onSuccess: () => done(t('tasks.detail.completed')),
+                  onError: failed,
+                })
+              }
+            >
+              {t('tasks.detail.complete')}
+            </Button>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('tasks.detail.confirmTitle')}
+        description={t('tasks.detail.confirmBody', { title: row.title })}
+        confirmLabel={t('tasks.detail.delete')}
+        cancelLabel={t('tasks.detail.cancel')}
+        danger
+        loading={remove.isPending}
+        onConfirm={() =>
+          remove.mutate(row.id, {
+            onSuccess: () => {
+              setConfirming(false);
+              done(t('tasks.detail.deleted'));
+            },
+            onError: () => {
+              setConfirming(false);
+              failed();
+            },
+          })
+        }
+      />
+    </TaskScreen>
+  );
+}
