@@ -1676,6 +1676,10 @@
       "http_403": "no tienes permiso en este rancho",
       "unknown": "el servidor no lo aceptó"
     },
-    "changesLabel": "{{what}}: cambios de dieta o potrero"
+    "changesLabel": "{{what}}: cambios de dieta o potrero",
+    "storageFailed": "No se pudo guardar en este teléfono. Deja la app abierta hasta que los registros pendientes se envíen.",
+    "chipUnstored_one": "{{count}} sin guardar",
+    "chipUnstored_other": "{{count}} sin guardar",
+    "storageBanner": "Este teléfono no está guardando los registros pendientes: si cierras la app, se pierden. Déjala abierta hasta que se envíen."
   }
 }

@@ -2,6 +2,7 @@ import { useMutationState } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { cx, focusRing } from '../ui/cx';
 import { iconAlertTriangle, iconClock } from '../ui/icons/glyphs';
@@ -11,6 +12,7 @@ import type { QueuedVariables } from './queue';
 import { refusalReason } from './queue';
 import { WriteRefused } from './errors';
 import { refusedWrites, useRefusedWrites } from './refused';
+import { useDeviceStorageFailing } from './storage';
 import { kindFor } from './writes';
 
 /** The writes still waiting to be sent, each named in words. */
@@ -36,9 +38,12 @@ export function PendingWritesChip() {
   const { t } = useTranslation();
   const pending = usePendingWrites();
   const refused = useRefusedWrites();
+  const storageFailing = useDeviceStorageFailing();
   const [open, setOpen] = useState(false);
   if (!pending.length && !refused.length) return null;
-  const warn = refused.length > 0;
+  // Pending writes only in memory outrank refusals: closing the app would lose them.
+  const unstored = storageFailing && pending.length > 0;
+  const warn = unstored || refused.length > 0;
   return (
     <>
       <button
@@ -51,12 +56,15 @@ export function PendingWritesChip() {
         )}
       >
         <Icon icon={warn ? iconAlertTriangle : iconClock} size={16} />
-        {warn
-          ? t('offline.chipRefused', { count: refused.length })
-          : t('offline.chipPending', { count: pending.length })}
+        {unstored
+          ? t('offline.chipUnstored', { count: pending.length })
+          : warn
+            ? t('offline.chipRefused', { count: refused.length })
+            : t('offline.chipPending', { count: pending.length })}
       </button>
       <Modal open={open} onOpenChange={setOpen} title={t('offline.panelTitle')} closeButton>
         <div className="flex flex-col gap-6">
+          {unstored && <Banner tone="error">{t('offline.storageBanner')}</Banner>}
           {pending.length > 0 && (
             <section aria-labelledby="offline-pending" className="flex flex-col gap-2">
               <h3 id="offline-pending" className="type-title-sm text-primary-text">

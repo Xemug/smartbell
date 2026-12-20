@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query-persist-client';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createStore } from 'idb-keyval';
+import { createStore, type UseStore } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setActiveRanchId } from '../api/client';
@@ -18,6 +18,7 @@ import { PendingWritesChip } from './PendingWritesChip';
 import { createQueryClient, indexedDbPersister, persistOptions } from './persist';
 import { retryTiming, setQueueOwner } from './queue';
 import { refusedWrites } from './refused';
+import { deviceStorage } from './storage';
 import { useQueuedWrite } from './useQueuedWrite';
 
 const COW = { id: 'a-1', kind: 'VACA' as const, control_id: '00001' };
@@ -111,6 +112,7 @@ afterEach(() => {
   onlineManager.setOnline(true);
   setActiveRanchId(null);
   setQueueOwner(null);
+  deviceStorage.ok();
 });
 
 const events = () => sent.filter((s) => s.path === '/api/animals/a-1/events');
@@ -443,5 +445,71 @@ describe('review fixes', () => {
     vi.restoreAllMocks();
     expect(restored?.clientState.mutations).toHaveLength(1);
     expect(restored?.clientState.queries).toEqual([]);
+  });
+});
+
+describe('when the device cannot store the queue', () => {
+  it('warns, and keeps warning in the chip until a save works', async () => {
+    const broken: UseStore = () =>
+      Promise.reject(new Error('Connection to Indexed Database server lost'));
+    const persister = indexedDbPersister(broken);
+    const client = createQueryClient();
+    renderApp(client);
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('1 pendiente');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(() => persistQueryClientSave({ ...persistOptions(persister), queryClient: client }));
+    error.mockRestore();
+
+    expect(
+      await screen.findByText(
+        'No se pudo guardar en este teléfono. Deja la app abierta hasta que los registros pendientes se envíen.',
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '1 sin guardar' }));
+    expect(
+      await screen.findByText(/Este teléfono no está guardando los registros pendientes/),
+    ).toBeInTheDocument();
+
+    // A save that works clears it.
+    await act(() =>
+      persistQueryClientSave({
+        ...persistOptions(indexedDbPersister(createStore('test-ok', 'offline'))),
+        queryClient: client,
+      }),
+    );
+    expect(deviceStorage.failing()).toBe(false);
+  });
+
+  it('leaves a store it could not read alone, so a later launch can still send its writes', async () => {
+    const real = createStore('test-unreadable', 'offline');
+    const before = createQueryClient();
+    renderApp(before);
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('1 pendiente');
+    await persistQueryClientSave({
+      ...persistOptions(indexedDbPersister(real)),
+      queryClient: before,
+    });
+
+    // This launch can't read it: nothing is restored, and nothing overwrites or deletes it.
+    let fail = true;
+    const flaky: UseStore = (mode, callback) =>
+      fail ? ((fail = false), Promise.reject(new Error('lost'))) : real(mode, callback);
+    const persister = indexedDbPersister(flaky);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await persister.restoreClient()).toBeUndefined();
+    error.mockRestore();
+    await persister.persistClient({
+      timestamp: Date.now(),
+      buster: 'v1',
+      clientState: { mutations: [], queries: [] },
+    });
+    await persister.removeClient();
+
+    const later = await indexedDbPersister(real).restoreClient();
+    expect(later?.clientState.mutations).toHaveLength(1);
   });
 });

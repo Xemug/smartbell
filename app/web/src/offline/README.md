@@ -34,6 +34,8 @@ or the app being killed.
   person's account. Each write also carries its maker's user id: a write still retrying or
   restored is held while no one is signed in and dropped if someone else signs in.
 - **Requests time out after 20 s**; only network errors and timeouts are retried.
+- **If the device can't store the queue**, the user is told to keep the app open (`storage.ts`),
+  and a store that can't be read is never overwritten or deleted that session.
 - **Never rename a kind's `key`**, and bump `BUSTER` only when the stored shapes can no longer be
   read: either loses the writes waiting on devices.
 

@@ -68,7 +68,9 @@ As the spike's §3 web steps, with these decisions:
 6. **Persistence.** IndexedDB via `idb-keyval`. Cached screens are kept 7 days (query `gcTime` 7
    days, so a cow seen this week still opens offline); queued writes are kept until sent, however
    old the store is. Only pending queued writes are persisted, and they are restored paused so
-   `resumePausedMutations` sends them. Storage errors are logged. The buster is a fixed `v1`, not the app
+   `resumePausedMutations` sends them. If the device refuses a save, the user is warned
+   (snackbar, a red "N sin guardar" chip and a banner in its list: keep the app open); a store that
+   can't be read is left alone for the session, so a later launch can still send what it holds. The buster is a fixed `v1`, not the app
    version: a new deploy must not drop the queue.
 7. **Connectivity.** `onlineManager` (browser `online`/`offline`), its real state at start-up, and
    a resume on `visibilitychange`/`focus`. `@capacitor/network` and the `App` `resume` hook are
