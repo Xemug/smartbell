@@ -1,13 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { getActiveRanchId } from '../api/client';
 import i18n from '../i18n';
 import { iconClock } from '../ui/icons/glyphs';
 import { notify } from '../ui/useSnackbar';
-import { newId } from './errors';
+import { newId, WriteDropped } from './errors';
 import {
+  afterSend,
+  getQueueOwner,
   refusalReason,
   refuse,
   watchQueued,
@@ -48,33 +50,44 @@ export function useQueuedWrite<K extends WriteKey>(
   latest.current = callbacks;
   // The writes this form still waits on. Once one is queued, the form has let it go.
   const attended = useRef(new Set<string>());
+  // A form closed mid-send (a back gesture) can't show a refusal: it goes on the list instead.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const mutation = useMutation<ResultOf<K>, Error, VarsOf<K>>({
     ...(writeOptions(kind) as object),
     onSuccess: async (result, vars, _context, { client: owner }) => {
       const waited = attended.current.delete(vars.id);
-      await kind.onSent({ client: owner, vars, result, queued: !waited });
-      if (waited) latest.current.onSent?.(result, vars);
+      await afterSend(() => kind.onSent({ client: owner, vars, result, queued: !waited }));
+      if (waited) await afterSend(() => latest.current.onSent?.(result, vars));
     },
     onError: (error, vars) => {
-      if (!attended.current.delete(vars.id)) {
-        refuse(kind, vars, error);
-        return;
-      }
-      notify({
-        kind: 'error',
-        message: i18n.t('offline.refusedNow', { reason: refusalReason(error) }),
-      });
+      const waited = attended.current.delete(vars.id);
+      if (!waited || !mounted.current) refuse(kind, vars, error);
+      if (!waited || error instanceof WriteDropped) return;
+      if (mounted.current)
+        notify({
+          kind: 'error',
+          message: i18n.t('offline.refusedNow', { reason: refusalReason(error) }),
+        });
       latest.current.onRefused?.(error, vars);
     },
   });
 
   const submit = (input: InputOf<K>) => {
-    const vars = kind.prepare(input, {
-      id: newId(),
-      ranchId: getActiveRanchId(),
-      today: format(new Date(), 'yyyy-MM-dd'),
-    });
+    const vars = {
+      ...kind.prepare(input, {
+        id: newId(),
+        ranchId: getActiveRanchId(),
+        today: format(new Date(), 'yyyy-MM-dd'),
+      }),
+      userId: getQueueOwner(),
+    } as VarsOf<K>;
     attended.current.add(vars.id);
     watchQueued(client, vars.id, () => {
       if (!attended.current.delete(vars.id)) return;

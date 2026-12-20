@@ -1675,6 +1675,7 @@
       "not_a_cow": "uno de los animales no es una vaca",
       "http_403": "no tienes permiso en este rancho",
       "unknown": "el servidor no lo aceptó"
-    }
+    },
+    "changesLabel": "{{what}}: cambios de dieta o potrero"
   }
 }

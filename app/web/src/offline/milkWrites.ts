@@ -27,6 +27,7 @@ export const milkKeys = { all: ['milk'] as const };
 interface MilkVars<B> {
   id: string;
   ranchId: string | null;
+  userId: string | null;
   body: B;
 }
 
@@ -62,8 +63,9 @@ export const milkHerdLogWrite = defineWrite<
     return { id, ranchId, body: { ...input, id: input.id ?? id, date: input.date ?? today } };
   },
   async send({ ranchId, body }) {
-    const { data, error, response } = await attempt(() =>
+    const { data, error, response } = await attempt((signal) =>
       api.POST('/api/milk/herd-logs', {
+        signal,
         body,
         headers: ranchId ? { 'X-Ranch-Id': ranchId } : undefined,
       }),
@@ -94,8 +96,9 @@ export const milkCowLogsWrite = defineWrite<
     };
   },
   async send({ ranchId, body }) {
-    const { data, error, response } = await attempt(() =>
+    const { data, error, response } = await attempt((signal) =>
       api.POST('/api/milk/cow-logs', {
+        signal,
         body,
         headers: ranchId ? { 'X-Ranch-Id': ranchId } : undefined,
       }),

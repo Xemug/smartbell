@@ -2,7 +2,7 @@ import type { MutationOptions, QueryClient } from '@tanstack/react-query';
 
 import i18n from '../i18n';
 import { notify } from '../ui/useSnackbar';
-import { WriteRefused, WriteRetryable } from './errors';
+import { WriteDropped, WriteRefused, WriteRetryable } from './errors';
 import { refusedWrites } from './refused';
 
 /**
@@ -18,6 +18,26 @@ export interface QueuedVariables {
   id: string;
   /** The ranch it was made in, sent as `X-Ranch-Id` even if the user switched ranch since. */
   ranchId: string | null;
+  /** Who made it. It is held while no one is signed in and dropped if someone else signs in. */
+  userId: string | null;
+}
+
+let owner: string | null = null;
+
+/** The AuthProvider says who is signed in (null: no one, or not known yet). */
+export function setQueueOwner(userId: string | null) {
+  owner = userId;
+}
+
+export function getQueueOwner(): string | null {
+  return owner;
+}
+
+/** Before every send: a write is only ever sent with its own maker's account. */
+function checkOwner(vars: QueuedVariables) {
+  if (!vars.userId) return;
+  if (owner === null) throw new WriteRetryable(null);
+  if (owner !== vars.userId) throw new WriteDropped();
 }
 
 export interface SentContext<V, R> {
@@ -32,7 +52,7 @@ export interface WriteKind<I, V extends QueuedVariables, R> {
   /** The mutation key, and the refused list's `kind`. Persisted: never rename one. */
   key: string;
   /** Turns the form's input into the persisted variables, giving every body a client id. */
-  prepare(input: I, base: QueuedVariables & { today: string }): V;
+  prepare(input: I, base: Omit<QueuedVariables, 'userId'> & { today: string }): Omit<V, 'userId'>;
   /** Sends it. Throws a `WriteRetryable` to be sent again, a `WriteRefused` to end it. */
   send(vars: V): Promise<R>;
   /** One line naming it in the pending and refused lists: "Celo · Vaca 00001". */
@@ -69,6 +89,7 @@ export function refusalReason(error: unknown): string {
 
 /** A write the user had left was refused: it goes on the list to review, never retried. */
 export function refuse(kind: AnyWriteKind, vars: QueuedVariables, error: unknown) {
+  if (error instanceof WriteDropped) return;
   const label = kind.describe(vars);
   refusedWrites.add({
     id: vars.id,
@@ -92,13 +113,28 @@ export function refuse(kind: AnyWriteKind, vars: QueuedVariables, error: unknown
 export function writeOptions(kind: AnyWriteKind): MutationOptions<unknown, Error, QueuedVariables> {
   return {
     mutationKey: [kind.key],
-    mutationFn: (vars) => kind.send(vars),
+    mutationFn: (vars) => {
+      checkOwner(vars);
+      return kind.send(vars);
+    },
     retry: shouldRetry,
     retryDelay: (failures) => Math.min(retryTiming.base * 2 ** failures, retryTiming.max),
     onSuccess: (result, vars, _context, { client }) =>
-      kind.onSent({ client, vars, result, queued: true }),
+      afterSend(() => kind.onSent({ client, vars, result, queued: true })),
     onError: (error, vars) => refuse(kind, vars, error),
   };
+}
+
+/**
+ * Runs what follows a send. It must not throw: TanStack would then call `onError`, and a write the
+ * server stored would be listed as refused.
+ */
+export async function afterSend(work: () => unknown): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    console.error('offline queue: after a send', error);
+  }
 }
 
 export function isQueuedKey(key: readonly unknown[] | undefined, kinds: readonly AnyWriteKind[]) {

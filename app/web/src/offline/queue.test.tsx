@@ -16,7 +16,7 @@ import { failure, WriteRefused, WriteRetryable } from './errors';
 import { milkCowLogsWrite, milkHerdLogWrite } from './milkWrites';
 import { PendingWritesChip } from './PendingWritesChip';
 import { createQueryClient, indexedDbPersister, persistOptions } from './persist';
-import { retryTiming } from './queue';
+import { retryTiming, setQueueOwner } from './queue';
 import { refusedWrites } from './refused';
 import { useQueuedWrite } from './useQueuedWrite';
 
@@ -36,6 +36,8 @@ let sent: Sent[];
 let answers: (number | { status: number; detail: unknown } | 'network')[];
 let stored: Set<string>;
 let calls: { sent: number; queued: number; refused: number };
+/** When set, POSTs wait for it. */
+let hold: Promise<void> | null;
 
 function Form() {
   const write = useQueuedWrite('recordEvent', {
@@ -76,6 +78,8 @@ beforeEach(() => {
   answers = [];
   stored = new Set();
   calls = { sent: 0, queued: 0, refused: 0 };
+  hold = null;
+  setQueueOwner(null);
   retryTiming.base = 5;
   localStorage.clear();
   refusedWrites.reset();
@@ -87,6 +91,7 @@ beforeEach(() => {
       const url = new URL(request.url);
       const body = JSON.parse(await request.text()) as Record<string, unknown>;
       sent.push({ path: url.pathname, ranch: request.headers.get('X-Ranch-Id'), body });
+      if (hold) await hold;
       const answer = answers.shift() ?? 201;
       if (answer === 'network') throw new TypeError('Failed to fetch');
       if (typeof answer === 'object')
@@ -105,6 +110,7 @@ afterEach(() => {
   retryTiming.base = 1000;
   onlineManager.setOnline(true);
   setActiveRanchId(null);
+  setQueueOwner(null);
 });
 
 const events = () => sent.filter((s) => s.path === '/api/animals/a-1/events');
@@ -261,6 +267,7 @@ describe('reading an answer', () => {
 
 describe('milk writes', () => {
   const base = { id: 'w-1', ranchId: 'ranch-1', today: '2026-12-20' };
+  const made = <T,>(vars: T) => ({ ...vars, userId: null });
 
   it('fix the day when made and give every entry a client id', () => {
     expect(milkHerdLogWrite.prepare({ total_liters: 350 }, base).body).toEqual({
@@ -283,7 +290,7 @@ describe('milk writes', () => {
   });
 
   it('send with the ranch they were made in', async () => {
-    const vars = milkHerdLogWrite.prepare({ total_liters: 350 }, base);
+    const vars = made(milkHerdLogWrite.prepare({ total_liters: 350 }, base));
     answers = [200];
     await milkHerdLogWrite.send(vars);
     expect(sent).toEqual([
@@ -296,8 +303,145 @@ describe('milk writes', () => {
   });
 
   it('treat a deleted log as refused', async () => {
-    const vars = milkHerdLogWrite.prepare({ total_liters: 350 }, base);
+    const vars = made(milkHerdLogWrite.prepare({ total_liters: 350 }, base));
     answers = [{ status: 409, detail: { code: 'milk_log_id_conflict', reason: 'deleted' } }];
     await expect(milkHerdLogWrite.send(vars)).rejects.toMatchObject({ code: 'deleted' });
+  });
+});
+
+describe('review fixes', () => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('counts a save whose follow-up was refused as recorded, and lists the changes once queued', async () => {
+    const client = createQueryClient();
+    renderApp(client);
+    // Online: the form hears it was sent, the snackbar says the changes failed, no list item.
+    answers = [201, { status: 409, detail: 'animal_removed' }];
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(
+      await screen.findByText(
+        'Celo registrado, pero no se guardaron los cambios de dieta o potrero. Regístralos desde su perfil.',
+      ),
+    ).toBeInTheDocument();
+    expect(calls.sent).toBe(1);
+    expect(refusedWrites.list()).toEqual([]);
+
+    // Queued: the changes not saved go on the list with the reason.
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('Guardado sin conexión; se enviará al recuperar la señal');
+    answers = [201, { status: 409, detail: 'animal_removed' }];
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() =>
+      expect(refusedWrites.list()).toMatchObject([
+        { label: 'Celo · Vaca 00001: cambios de dieta o potrero', code: 'animal_removed' },
+      ]),
+    );
+    await wait(30);
+    expect(events()).toHaveLength(4);
+  });
+
+  it('lists a refusal that arrives after the form closed mid-send', async () => {
+    let release = () => {};
+    hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const client = createQueryClient();
+    const view = renderApp(client);
+    answers = [{ status: 409, detail: 'animal_removed' }];
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(events()).toHaveLength(1));
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <SnackbarProvider>
+          <PendingWritesChip />
+        </SnackbarProvider>
+      </QueryClientProvider>,
+    );
+    release();
+    await waitFor(() => expect(refusedWrites.list()).toHaveLength(1));
+    expect(calls.refused).toBe(1);
+  });
+
+  it('holds a write while no one is signed in and drops it if someone else signs in', async () => {
+    setQueueOwner('u-ana');
+    const client = createQueryClient();
+    renderApp(client);
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('1 pendiente');
+
+    // Ana signs out: nothing goes out, even online.
+    setQueueOwner(null);
+    act(() => onlineManager.setOnline(true));
+    await wait(50);
+    expect(events()).toEqual([]);
+
+    // Beto signs in on the same phone: Ana's write is dropped, never sent with his account.
+    setQueueOwner('u-beto');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /pendiente/ })).not.toBeInTheDocument(),
+    );
+    expect(events()).toEqual([]);
+    expect(refusedWrites.list()).toEqual([]);
+  });
+
+  it('sends a held write once its maker signs back in', async () => {
+    setQueueOwner('u-ana');
+    const client = createQueryClient();
+    renderApp(client);
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('1 pendiente');
+    setQueueOwner(null);
+    act(() => onlineManager.setOnline(true));
+    await wait(50);
+    expect(events()).toEqual([]);
+    setQueueOwner('u-ana');
+    expect(await screen.findByText('Vaca 00001: celo registrado')).toBeInTheDocument();
+    expect(events()).toHaveLength(2);
+  });
+
+  it('restores a write stored mid-retry, and lists it if the server then refuses it', async () => {
+    const store = createStore('test-mid-retry', 'offline');
+    const options = persistOptions(indexedDbPersister(store));
+    const before = createQueryClient();
+    const view = renderApp(before);
+    retryTiming.base = 60_000;
+    answers = ['network'];
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('Guardado sin conexión; se enviará al recuperar la señal');
+    expect(before.getMutationCache().getAll()[0]?.state.isPaused).toBe(false);
+    await persistQueryClientSave({ ...options, queryClient: before });
+    view.unmount();
+    before.clear();
+
+    retryTiming.base = 5;
+    const after = createQueryClient();
+    await persistQueryClientRestore({ ...options, queryClient: after });
+    renderApp(after, false);
+    answers = [{ status: 409, detail: 'animal_removed' }];
+    await act(() => after.resumePausedMutations());
+    await waitFor(() => expect(refusedWrites.list()).toMatchObject([{ code: 'animal_removed' }]));
+    expect(await screen.findByRole('button', { name: '1 sin registrar' })).toBeInTheDocument();
+  });
+
+  it('keeps queued writes in a store older than the cache age, dropping only the screens', async () => {
+    const store = createStore('test-old', 'offline');
+    const persister = indexedDbPersister(store);
+    const before = createQueryClient();
+    before.setQueryData(['animals', 'detail', 'a-1'], COW);
+    renderApp(before);
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('1 pendiente');
+    await persistQueryClientSave({ ...persistOptions(persister), queryClient: before });
+    const stored = await persister.restoreClient();
+    // Eight days later.
+    vi.spyOn(Date, 'now').mockReturnValue((stored?.timestamp ?? 0) + 8 * 24 * 60 * 60 * 1000);
+    const restored = await persister.restoreClient();
+    vi.restoreAllMocks();
+    expect(restored?.clientState.mutations).toHaveLength(1);
+    expect(restored?.clientState.queries).toEqual([]);
   });
 });

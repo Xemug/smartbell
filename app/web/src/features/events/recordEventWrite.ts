@@ -6,6 +6,7 @@ import { animalKeys } from '../animals/list/api';
 import type { AnimalDetail } from '../animals/profile/api';
 import { attempt, failure, newId, WriteRefused } from '../../offline/errors';
 import { defineWrite } from '../../offline/queue';
+import { refusedWrites } from '../../offline/refused';
 import { EVENT_ICONS, recordedKey, type EventKind } from './eventTypes';
 
 export type EventCreate = components['schemas']['EventCreate'];
@@ -22,6 +23,7 @@ export interface RecordEventInput {
 export interface RecordEventVars {
   id: string;
   ranchId: string | null;
+  userId: string | null;
   animalId: string;
   /** For the snackbar and the lists, which name the animal. */
   animal: { kind: AnimalDetail['kind']; control_id: string };
@@ -37,6 +39,8 @@ export interface RecordEventOutcome {
   total: number;
   /** For an abortion, the class the API recorded it as (domain-model §3.9). */
   loss: components['schemas']['LossKind'] | null;
+  /** Why the first follow-up not saved was refused. */
+  refusal: { code: string; detail: string | null } | null;
 }
 
 /**
@@ -69,9 +73,11 @@ export const recordEventWrite = defineWrite<RecordEventInput, RecordEventVars, R
   async send({ animalId, ranchId, bodies }) {
     let saved = 0;
     let loss: RecordEventOutcome['loss'] = null;
+    let refusal: RecordEventOutcome['refusal'] = null;
     for (const body of bodies) {
-      const { data, error, response } = await attempt(() =>
+      const { data, error, response } = await attempt((signal) =>
         api.POST('/api/animals/{animal_id}/events', {
+          signal,
           params: { path: { animal_id: animalId } },
           body,
           headers: ranchId ? { 'X-Ranch-Id': ranchId } : undefined,
@@ -79,14 +85,17 @@ export const recordEventWrite = defineWrite<RecordEventInput, RecordEventVars, R
       );
       if (!data) {
         const failed = failure(response.status, error);
-        if (saved > 0 && failed instanceof WriteRefused) break;
+        if (saved > 0 && failed instanceof WriteRefused) {
+          refusal = { code: failed.code, detail: failed.detail };
+          break;
+        }
         throw failed;
       }
       // Optional here: a follow-up's response, or a stubbed one, may not carry it.
       if (saved === 0) loss = (data as Partial<typeof data>).derived?.loss ?? null;
       saved += 1;
     }
-    return { saved, total: bodies.length, loss };
+    return { saved, total: bodies.length, loss, refusal };
   },
   describe({ recorded, animal }) {
     return i18n.t('offline.eventLabel', {
@@ -112,6 +121,16 @@ export const recordEventWrite = defineWrite<RecordEventInput, RecordEventVars, R
             what: what.toLowerCase(),
           })
         : what;
+    // Sent after the user left: the changes not saved go on the list, so they aren't forgotten.
+    if (queued && result.saved < result.total)
+      refusedWrites.add({
+        id: `${vars.id}:changes`,
+        kind: recordEventWrite.key,
+        label: t('offline.changesLabel', { what: recordEventWrite.describe(vars) }),
+        code: result.refusal?.code ?? 'unknown',
+        detail: result.refusal?.detail ?? null,
+        at: new Date().toISOString(),
+      });
     notify(
       result.saved < result.total
         ? { kind: 'error', message: t('events.changesFailed', { what: message }) }

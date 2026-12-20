@@ -1675,6 +1675,7 @@
       "not_a_cow": "one of the animals isn't a cow",
       "http_403": "you have no permission on this ranch",
       "unknown": "the server didn't accept it"
-    }
+    },
+    "changesLabel": "{{what}}: diet or potrero changes"
   }
 }

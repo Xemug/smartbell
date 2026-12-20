@@ -9,7 +9,7 @@ import { createStore, del, get, set, type UseStore } from 'idb-keyval';
 import { isQueuedKey } from './queue';
 import { registerQueuedWrites, writeKinds } from './writes';
 
-/** How long a cached screen or a queued write is kept on the device. */
+/** How long a cached screen is kept on the device. A queued write is kept until it is sent. */
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /**
@@ -21,19 +21,30 @@ export const BUSTER = 'v1';
 const KEY = 'smartbell-query-cache';
 
 /**
- * The query cache and the queued writes, in IndexedDB. Restored writes come back paused, so
- * `resumePausedMutations` sends them: one stored mid-retry (not paused at the time) would
- * otherwise sit in the cache, pending, forever.
+ * The query cache and the queued writes, in IndexedDB.
+ * - Restored writes come back paused, so `resumePausedMutations` sends them: one stored mid-retry
+ *   (not paused at the time) would otherwise sit in the cache, pending, forever.
+ * - Past `MAX_AGE` only the cached screens are dropped. The library's own `maxAge` would drop the
+ *   writes too, so it is off (see `persistOptions`) and the age is judged here.
+ * - A failed save is logged rather than left as an unhandled rejection; the write is still in
+ *   memory and goes out if the app stays open.
  */
 export function indexedDbPersister(
   store: UseStore = createStore('smartbell', 'offline'),
 ): Persister {
   return {
-    persistClient: (client) => set(KEY, client, store),
+    persistClient: async (client) => {
+      try {
+        await set(KEY, client, store);
+      } catch (error) {
+        console.error('offline queue: could not store the cache', error);
+      }
+    },
     restoreClient: async () => {
       const client = await get<PersistedClient>(KEY, store);
       if (!client) return undefined;
       for (const mutation of client.clientState.mutations) mutation.state.isPaused = true;
+      if (Date.now() - client.timestamp > MAX_AGE) client.clientState.queries = [];
       return client;
     },
     removeClient: () => del(KEY, store),
@@ -52,7 +63,8 @@ export function persistOptions(
 ): Omit<PersistQueryClientOptions, 'queryClient'> {
   return {
     persister,
-    maxAge: MAX_AGE,
+    // Judged by the persister, which keeps the writes (see `indexedDbPersister`).
+    maxAge: Infinity,
     buster: BUSTER,
     dehydrateOptions: { shouldDehydrateMutation: shouldPersistMutation },
   };

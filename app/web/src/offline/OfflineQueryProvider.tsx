@@ -28,6 +28,7 @@ export function OfflineQueryProvider({
       client={client}
       persistOptions={options}
       onSuccess={() => resumeQueuedWrites(client)}
+      onError={() => console.error('offline queue: the stored cache could not be restored')}
     >
       {children}
     </PersistQueryClientProvider>

@@ -25,6 +25,14 @@ export class WriteRefused extends Error {
   }
 }
 
+/** Made by someone who has signed out since: never sent with another person's account. */
+export class WriteDropped extends Error {
+  constructor() {
+    super('write_dropped');
+    this.name = 'WriteDropped';
+  }
+}
+
 const RETRYABLE = new Set([401, 408, 429]);
 
 /**
@@ -52,13 +60,24 @@ export function failure(status: number, error: unknown): WriteRetryable | WriteR
   return new WriteRefused(status, `http_${status}`);
 }
 
-/** Runs one request. A fetch that throws (no signal, DNS, a dropped socket) is retryable. */
-export async function attempt<T>(send: () => Promise<T>): Promise<T> {
+/** How long one request may hang before the write is queued and sent again. */
+export const REQUEST_TIMEOUT = 20_000;
+
+/**
+ * Runs one request with a time limit. A fetch that rejects (no signal, DNS, a dropped socket) or
+ * times out is retryable: the client ids make sending it again safe. Anything else thrown is a
+ * bug, not the network, and is left to end the write.
+ */
+export async function attempt<T>(send: (signal: AbortSignal) => Promise<T>): Promise<T> {
   try {
-    return await send();
+    return await send(AbortSignal.timeout(REQUEST_TIMEOUT));
   } catch (error) {
-    if (error instanceof WriteRefused || error instanceof WriteRetryable) throw error;
-    throw new WriteRetryable(null);
+    const network =
+      error instanceof TypeError ||
+      (error instanceof DOMException &&
+        (error.name === 'AbortError' || error.name === 'TimeoutError'));
+    if (network) throw new WriteRetryable(null);
+    throw error;
   }
 }
 
