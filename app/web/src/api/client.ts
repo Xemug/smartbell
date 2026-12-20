@@ -24,6 +24,11 @@ export function setActiveRanchId(id: string | null) {
   activeRanchId = id;
 }
 
+/** The ranch calls act on now. A queued write keeps the one it was made in (see src/offline). */
+export function getActiveRanchId(): string | null {
+  return activeRanchId;
+}
+
 // Every call carries the active ranch, and the API's guard checks the user belongs to it.
 api.use({
   onRequest({ request }) {
