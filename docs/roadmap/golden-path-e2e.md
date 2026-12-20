@@ -59,8 +59,9 @@ Assumptions (logged, not asked):
 
 - The cow is registered through `/vacas/nueva` until `onboarding-hub` builds the first-cow form;
   "home" is checked as reachable (the health placeholder) until `tasks-home` replaces it.
-- The browser clock ticks (`setSystemTime`) rather than freezing (`setFixedTime`): with a frozen
-  `Date.now()` a click in the launcher hung indefinitely.
+- The browser clock ticks (`setSystemTime`) rather than freezing (`setFixedTime`), so nothing in
+  the page that waits for time to pass can stall. (A local run with a frozen clock stalled in the
+  launcher, but the Mac may have slept during it, so that is not proof either way.)
 - The job runs only `golden-path`; the other e2e specs need a seeded fixture herd and stay manual.
 
 ## Effort

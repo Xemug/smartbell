@@ -28,8 +28,8 @@ let today = '';
 async function setToday(page: Page, iso: string) {
   today = iso;
   // Midday in Mexico, so the browser's date is the ranch's date whatever the machine's zone. The
-  // clock keeps ticking from there (setSystemTime, not setFixedTime: a frozen Date.now() can hang
-  // anything in the page that waits for time to pass).
+  // clock keeps ticking from there (setSystemTime, not setFixedTime), so nothing in the page that
+  // waits for time to pass can stall.
   await page.clock.setSystemTime(new Date(`${iso}T12:00:00-06:00`));
 }
 
