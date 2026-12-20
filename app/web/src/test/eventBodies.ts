@@ -10,3 +10,12 @@ export async function eventBody(request: Request): Promise<any> {
   if (typeof id !== 'string' || !UUID.test(id)) throw new Error(`event posted without a client id`);
   return body;
 }
+
+/** Like `eventBody`, for a mock that also sees event POSTs made outside the queue (a potrero
+ * move from the profile), which carry no id. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function eventBodyMaybeQueued(request: Request): Promise<any> {
+  const body = JSON.parse(await request.text()) as Record<string, unknown>;
+  delete body.id;
+  return body;
+}

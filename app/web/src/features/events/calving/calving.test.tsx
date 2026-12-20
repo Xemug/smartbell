@@ -108,7 +108,7 @@ beforeEach(() => {
             { ...detail({ id: 'c-1', kind: 'VAQUILLA', control_id: '00099' }), created_ids: [] },
             { status: 201 },
           );
-        if (failCalving) return Response.json({ detail: 'boom' }, { status: 500 });
+        if (failCalving) return Response.json({ detail: 'boom' }, { status: 409 });
         return Response.json({ animal: cow, open_alerts: [] }, { status: 201 });
       }
       return Response.json({ detail: 'not_mocked' }, { status: 404 });
