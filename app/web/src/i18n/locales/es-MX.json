@@ -1637,5 +1637,80 @@
         }
       }
     }
+  },
+  "milk": {
+    "title": "Producción de leche",
+    "tabsLabel": "Registros de leche",
+    "tabs": {
+      "global": "Registro global",
+      "individual": "Registro individual"
+    },
+    "history": {
+      "title": "Historial de producción",
+      "period": "Periodo",
+      "periods": {
+        "week": "Última semana",
+        "month": "Último mes",
+        "quarter": "Último trimestre",
+        "semester": "Último semestre",
+        "year": "Último año"
+      },
+      "range": "Del {{start}} al {{end}}",
+      "axis": "lts",
+      "bars": "Litros por día",
+      "trend": "Tendencia",
+      "empty": "Aún no hay producción registrada en este periodo.",
+      "chartLabel": "Gráfica de producción: {{summary}}"
+    },
+    "herd": {
+      "title": "Registro de producción diario del hato",
+      "kpi": "Producción de Leche",
+      "kpiUnit": "lts/día promedio por vaca",
+      "kpiNone": "Sin registro",
+      "field": "Registra tu producción del día",
+      "placeholder": "Litros totales del día",
+      "submit": "Actualizar producción",
+      "saved": "Producción del hato registrada: {{liters}} lts"
+    },
+    "log": {
+      "title": "Registros de leche en tanque",
+      "filter": "Filtro de registros de producción de leche",
+      "filters": {
+        "7": "Últimos 7 días",
+        "30": "Últimos 30 días",
+        "90": "Últimos 90 días"
+      },
+      "date": "Fecha",
+      "liters": "Lts Leche",
+      "edit": "Editar",
+      "delete": "Eliminar",
+      "empty": "No hay registros en este periodo.",
+      "editTitle": "Editar registro del {{date}}",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "updated": "Registro del {{date}} actualizado",
+      "deleteTitle": "¿Eliminar el registro?",
+      "deleteBody": "Se eliminará la producción del {{date}} ({{liters}} lts).",
+      "deleted": "Registro del {{date}} eliminado"
+    },
+    "cows": {
+      "title": "Registro de producción diario por vaca",
+      "card": "Producción vaca: {{id}}",
+      "placeholder": "Producción individual en lt",
+      "withdrawal": "En retiro: la leche va a antibióticos",
+      "submit": "Actualizar producción",
+      "savedOne": "Producción de la vaca {{id}} registrada",
+      "savedMany": "Producción de {{count}} vacas registrada",
+      "warning": "Revisa el retiro de leche de {{ids}}",
+      "allDone": "Ya registraste la producción de todas las vacas en ordeña de hoy.",
+      "none": "No hay vacas en ordeña.",
+      "doneTitle": "Registradas hoy",
+      "edit": "Editar",
+      "editTitle": "Editar producción de {{id}}"
+    },
+    "errors": {
+      "save": "No se pudo guardar. Revisa tu conexión e intenta de nuevo.",
+      "load": "No se pudieron cargar los datos de leche."
+    }
   }
 }

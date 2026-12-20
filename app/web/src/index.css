@@ -15,3 +15,28 @@
     transform: translateY(100%);
   }
 }
+
+/* The milk production chart (features/milk/ProductionChart): Recharts draws SVG, whose colour
+   attributes can't read the tokens, so the classes it is given paint it here. */
+@layer components {
+  .milk-chart .recharts-cartesian-axis-tick-value,
+  .milk-chart .recharts-label {
+    fill: rgb(var(--color-secondary-text));
+    font-size: 12px;
+  }
+  .milk-chart-grid line {
+    stroke: rgb(var(--color-neutral-2));
+  }
+  .milk-chart-bar {
+    fill: rgb(var(--color-tertiary));
+  }
+  .milk-chart-bar-current {
+    fill: rgb(var(--color-primary-dark));
+  }
+  .milk-chart-trend .recharts-area-curve {
+    stroke: rgb(var(--color-alternate));
+  }
+  .milk-chart-trend .recharts-area-area {
+    fill: rgb(var(--color-alternate) / 0.25);
+  }
+}

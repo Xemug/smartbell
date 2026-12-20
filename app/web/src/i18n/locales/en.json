@@ -1637,5 +1637,80 @@
         }
       }
     }
+  },
+  "milk": {
+    "title": "Milk production",
+    "tabsLabel": "Milk logs",
+    "tabs": {
+      "global": "Herd log",
+      "individual": "Per-cow log"
+    },
+    "history": {
+      "title": "Production history",
+      "period": "Period",
+      "periods": {
+        "week": "Last week",
+        "month": "Last month",
+        "quarter": "Last quarter",
+        "semester": "Last semester",
+        "year": "Last year"
+      },
+      "range": "{{start}} to {{end}}",
+      "axis": "L",
+      "bars": "Litres per day",
+      "trend": "Trend",
+      "empty": "No production logged in this period yet.",
+      "chartLabel": "Production chart: {{summary}}"
+    },
+    "herd": {
+      "title": "Herd daily production log",
+      "kpi": "Milk production",
+      "kpiUnit": "L/day average per cow",
+      "kpiNone": "Not logged",
+      "field": "Log today's production",
+      "placeholder": "Today's total litres",
+      "submit": "Update production",
+      "saved": "Herd production logged: {{liters}} L"
+    },
+    "log": {
+      "title": "Tank milk logs",
+      "filter": "Milk log filter",
+      "filters": {
+        "7": "Last 7 days",
+        "30": "Last 30 days",
+        "90": "Last 90 days"
+      },
+      "date": "Date",
+      "liters": "Litres",
+      "edit": "Edit",
+      "delete": "Delete",
+      "empty": "No logs in this period.",
+      "editTitle": "Edit the log of {{date}}",
+      "save": "Save",
+      "cancel": "Cancel",
+      "updated": "Log of {{date}} updated",
+      "deleteTitle": "Delete the log?",
+      "deleteBody": "The production of {{date}} ({{liters}} L) will be deleted.",
+      "deleted": "Log of {{date}} deleted"
+    },
+    "cows": {
+      "title": "Daily production per cow",
+      "card": "Cow production: {{id}}",
+      "placeholder": "Individual production in L",
+      "withdrawal": "In withdrawal: milk goes to antibiotics",
+      "submit": "Update production",
+      "savedOne": "Production of cow {{id}} logged",
+      "savedMany": "Production of {{count}} cows logged",
+      "warning": "Check the milk withdrawal of {{ids}}",
+      "allDone": "You've logged every milking cow for today.",
+      "none": "No cows in milk.",
+      "doneTitle": "Logged today",
+      "edit": "Edit",
+      "editTitle": "Edit the production of {{id}}"
+    },
+    "errors": {
+      "save": "Couldn't save. Check your connection and try again.",
+      "load": "Couldn't load the milk data."
+    }
   }
 }
