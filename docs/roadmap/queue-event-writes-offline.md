@@ -65,9 +65,10 @@ As the spike's §3 web steps, with these decisions:
    - Refused while the form waits: "No se pudo registrar: <reason>", the form stays open.
    - Refused after the form let go: snackbar "No se pudo registrar: <qué> — <motivo>", and it goes
      on the refused list (the chip turns red: "N sin registrar") until discarded.
-6. **Persistence.** IndexedDB via `idb-keyval`, `maxAge` 7 days, query `gcTime` 7 days (so a cow
-   seen this week still opens offline). Only pending queued writes are persisted, and they are
-   restored paused so `resumePausedMutations` sends them. The buster is a fixed `v1`, not the app
+6. **Persistence.** IndexedDB via `idb-keyval`. Cached screens are kept 7 days (query `gcTime` 7
+   days, so a cow seen this week still opens offline); queued writes are kept until sent, however
+   old the store is. Only pending queued writes are persisted, and they are restored paused so
+   `resumePausedMutations` sends them. Storage errors are logged. The buster is a fixed `v1`, not the app
    version: a new deploy must not drop the queue.
 7. **Connectivity.** `onlineManager` (browser `online`/`offline`), its real state at start-up, and
    a resume on `visibilitychange`/`focus`. `@capacitor/network` and the `App` `resume` hook are
@@ -83,7 +84,17 @@ today. The milk screens themselves are `milk-screens`, which calls `useQueuedWri
 
 - **Sign-out drops the queue.** `AuthProvider` already calls `queryClient.clear()` on sign-out so
   one person's data isn't sent with the next person's account; that now also drops unsent writes
-  and the refused list. A warning before signing out with writes pending is a possible follow-up.
+  and the refused list. Each write also carries who made it: a write still retrying, or restored
+  after a reload, is held while no one is signed in and dropped if someone else signs in. A
+  warning before signing out with writes pending is a follow-up.
+- **Requests time out after 20 s**, so a send that hangs at the edge of coverage queues instead of
+  leaving the form spinning. Only network errors and timeouts are retried; a bug in our code ends
+  the write.
+- **Follow-ups not saved** (a refused diet or potrero change after the event went in) go on the
+  refused list once the write was queued; in the form, the snackbar says so as before.
+- **Follow-ups (not in this card):** several browser tabs each store the whole cache under one key,
+  so the last tab to save wins (the Capacitor build has one webview); a write retrying for a
+  permanent reason (an account with no user row) shows as pending with no discard.
 - **Online 5xx changed meaning.** A 500 used to keep the form open with "Falla de conexión"; it is
   now queued and retried, like no answer. Tests that used a 500 for "the save failed" use a 409.
 - **Milk invalidation.** A sent milk log refreshes queries under `['milk']` and `['animals']`;
@@ -99,20 +110,22 @@ restored) and its tests.
 ## Acceptance
 
 - [x] An event recorded offline closes the form with the offline snackbar, shows as "1 pendiente"
-  in the header and on her profile, and is sent once when the signal returns, to the ranch it was
-  made in, with the success snackbar (`src/offline/queue.test.tsx`).
+      in the header and on her profile, and is sent once when the signal returns, to the ranch it was
+      made in, with the success snackbar (`src/offline/queue.test.tsx`).
 - [x] A queued write survives a reload: restored from IndexedDB and sent from the stored copy.
 - [x] Every event body carries a UUID client id; a send whose answer was lost is sent again with
-  the same ids and the server stores nothing twice.
+      the same ids and the server stores nothing twice.
 - [x] No answer and 5xx are retried; a 4xx refusal is not. Refused while the form waits: the reason
-  shows and the form stays open. Refused after it closed: it goes on the refused list with its
-  reason and can be discarded.
+      shows and the form stays open. Refused after it closed: it goes on the refused list with its
+      reason and can be discarded.
+- [x] A write is never sent with another person's account; queued writes outlive the cache age;
+      a refusal after the form closed mid-send is listed.
 - [x] Milk herd and cow logs are queued kinds with client ids and a fixed day; a `deleted` replay
-  is refused, not retried.
+      is refused, not retried.
 - [x] Typecheck, lint and the web tests for events, the profile, the shell and auth pass.
 - [ ] CI green.
 - [ ] Record a heat with the phone in airplane mode, kill and reopen the app, turn the signal back
-  on: the heat appears once in her bitácora (human, on a real phone).
+      on: the heat appears once in her bitácora (human, on a real phone).
 
 ## Verify
 

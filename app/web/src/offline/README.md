@@ -31,7 +31,9 @@ or the app being killed.
 - **A write that can't go out at once is queued**: the form closes with "Guardado sin conexión",
   and the success snackbar (naming the animal) comes when it is sent.
 - **Sign-out drops the queue and the cache**, so one person's records never go out with the next
-  person's account.
+  person's account. Each write also carries its maker's user id: a write still retrying or
+  restored is held while no one is signed in and dropped if someone else signs in.
+- **Requests time out after 20 s**; only network errors and timeouts are retried.
 - **Never rename a kind's `key`**, and bump `BUSTER` only when the stored shapes can no longer be
   read: either loses the writes waiting on devices.
 
