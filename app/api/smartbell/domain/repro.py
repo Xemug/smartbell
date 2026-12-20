@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from typing import Any
 
-from smartbell.domain.withdrawal import separates_milk, withdrawal_until
+from smartbell.domain.withdrawal import kind_withdrawal_until, separates_milk, withdrawal_until
 from smartbell.enums import (
     AlertKind,
     DevelopmentStage,
@@ -448,8 +448,13 @@ class _Fold:
             case IllnessPayload() | AccidentPayload():
                 self.sick_since = self.sick_since or on
                 self.treat(event_type, payload.treatment, on)
-            case MedicalTreatmentPayload():
+            case MedicalTreatmentPayload() if payload.treatment is not None:
                 self.treat(event_type, payload.treatment, on, payload.kind)
+            case MedicalTreatmentPayload():
+                self.treating = (event_type, payload.kind)
+                until = kind_withdrawal_until(payload)
+                if until is not None:
+                    self.withdraw(until, on)
             case TreatmentFollowupPayload():
                 self.on_followup(payload, on)
 
@@ -566,9 +571,13 @@ class _Fold:
         if not separates_milk(event_type, treatment, medical_kind):
             return
         until = withdrawal_until(treatment, medical_kind)
+        self.withdraw(until, on, health_episode=event_type is not EventType.HEAT)
+
+    def withdraw(self, until: dt.date, on: dt.date, health_episode: bool = True) -> None:
+        """Milk out until `until`; a health episode (not a medicated heat) also runs that long."""
         # Never shortened: a later, milder drug doesn't clear what the earlier one left in the milk.
         self.withdrawal_until = max(until, self.withdrawal_until or until)
-        if event_type is not EventType.HEAT:
+        if health_episode:
             if self.health_until is not None and self.health_until < on:
                 self.health_from = self.health_until = None  # That episode ran out on its own.
             self.health_from = self.health_from or on

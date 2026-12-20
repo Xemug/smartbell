@@ -6,9 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from smartbell.domain.repro import EventFact, ReminderKind
 from smartbell.domain.withdrawal import (
     HEAT_SYNC_WITHDRAWAL_DAYS,
     MAX_WITHDRAWAL_DAYS,
+    WITHDRAWAL_DAYS_BY_KIND,
     WITHDRAWAL_DAYS_BY_TYPE,
     separates_milk,
     withdrawal_days,
@@ -133,6 +135,76 @@ def test_medical_treatment_uses_its_kind() -> None:
 
     # A heat sync has no withdrawal on the label: the milk is never separated.
     assert run(event, today=11).milk_withdrawal_until is None
+
+
+K = MedicalTreatmentKind
+
+
+def by_kind(offset: int, kind: MedicalTreatmentKind, **fields: object) -> EventFact:
+    """A medical treatment as the ID03 form sends it: no drug."""
+    return fact(EventType.MEDICAL_TREATMENT, offset, kind=kind, start_date=day(offset), **fields)
+
+
+@pytest.mark.parametrize(
+    ("kind", "days"),
+    [
+        (K.SINCRONIZACION_CELO, 0),
+        (K.HORMONAS_CRECIMIENTO, 0),
+        (K.VACUNAS, 0),
+        # No default: the product decides, so the form requires it; the API falls back to 42.
+        (K.REDUCCION_LECHE, MAX_WITHDRAWAL_DAYS),
+        (K.OTROS, MAX_WITHDRAWAL_DAYS),
+    ],
+)
+def test_a_drugless_medical_treatment_defaults_by_kind(
+    kind: MedicalTreatmentKind, days: int
+) -> None:
+    projection = run(calved(0), by_kind(50, kind), today=51)
+
+    assert projection.milk_withdrawal_until == (day(50 + days) if days else None)
+
+
+def test_a_drugless_medical_treatment_uses_the_days_entered() -> None:
+    projection = run(calved(0), by_kind(50, K.VACUNAS, withdrawal_days=3), today=51)
+
+    # Start + withdrawal: the form asks for no duration.
+    assert projection.milk_withdrawal_until == day(53)
+
+
+def test_zero_days_raise_no_milk_withdrawal_reminder() -> None:
+    # §3.14: a medical treatment separates the milk only when the milk is affected.
+    projection = run(calved(0), by_kind(50, K.OTROS, withdrawal_days=0), today=51)
+
+    assert projection.milk_withdrawal_until is None
+    assert all(r.kind is not ReminderKind.MILK_WITHDRAWAL for r in projection.reminders)
+
+
+def test_a_drugless_treatment_never_shortens_an_earlier_withdrawal() -> None:
+    projection = run(
+        calved(0),
+        illness(50, withdrawal_days=10),
+        by_kind(52, K.OTROS, withdrawal_days=1),
+        today=53,
+    )
+
+    assert projection.milk_withdrawal_until == day(65)
+
+
+def test_a_change_of_treatment_follows_a_drugless_medical_treatment() -> None:
+    # The follow-up is judged as the medical treatment (§3.14): 0 days separate nothing.
+    projection = run(
+        calved(0),
+        by_kind(50, K.VACUNAS),
+        followup(52, success=False, withdrawal_days=0),
+        today=53,
+    )
+
+    assert projection.milk_withdrawal_until is None
+
+
+def test_only_the_kinds_with_a_label_value_have_a_default() -> None:
+    assert set(WITHDRAWAL_DAYS_BY_KIND) == set(K) - {K.REDUCCION_LECHE, K.OTROS}
+    assert WITHDRAWAL_DAYS_BY_KIND[K.SINCRONIZACION_CELO] == HEAT_SYNC_WITHDRAWAL_DAYS
 
 
 def test_an_empty_withdrawal_projects_from_the_new_defaults() -> None:

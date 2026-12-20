@@ -112,7 +112,8 @@ The prototype's "today" is **15 Oct 2019**, inferred from DIM values: 18•Sep�
 ### 1.8 ID03 Medical treatment (Registro de tratamiento médico)
 - M 2071:260359, result M 2086:0; W 2017:342096.
 - Fields: `Tipo de tratamiento` (dropdown, no default, placeholder `Selecciona un tipo`). Options (M 2076:182173): `Sincronización hormonal para celo, Reducción de producción de leche, Vacunas, Otros`; the notes add `Hormonas de crecimiento`. Also `Fecha inicio tratamiento` (today), `Descripción tratamiento` (placeholder `¿Como es el tratamiento?`), and on web `Cambios por tratamiento:` Dieta/Potrero (optional).
-- Result: bitácora `Salud | Tratamiento medico`.
+- Web build: kind, `Fecha inicio de tratamiento`, description, as in the frame, plus one field it lacks: `Tiempo fuera de producción (días)`, pre-filled from the kind (domain-model §3.6) with `Sugerido: N días` and the label/vet helper text, always editable. Changing the kind re-suggests until the user types a number. Sincronización, Hormonas de crecimiento and Vacunas suggest 0; Reducción de producción de leche and Otros start empty and block `Registrar` until filled (assumed, planner, 2026-12-19). No drug list: the API stores `kind`, `start_date`, `withdrawal_days` and no `treatment`.
+- Result: bitácora `Salud | Tratamiento medico`. The detail (1.9) shows a `Tratamiento médico` block with the kind, the start and the days out of production.
 
 ### 1.9 Bitácora event detail (Cow_Profile_Event_02)
 - M 2100:57 (illness), M 2102:165479 (calving), M 2102:165631 (accident), M 2134:1443, M 2186:174749; patterns sheet M 2119:170403 (screenshot). Web: W 2017:342883 (view), W 2017:343005 (edit), W 2017:343130 (delete confirm).
