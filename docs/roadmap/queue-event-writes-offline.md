@@ -123,7 +123,7 @@ restored) and its tests.
 - [x] Milk herd and cow logs are queued kinds with client ids and a fixed day; a `deleted` replay
       is refused, not retried.
 - [x] Typecheck, lint and the web tests for events, the profile, the shell and auth pass.
-- [ ] CI green.
+- [x] CI green.
 - [ ] Record a heat with the phone in airplane mode, kill and reopen the app, turn the signal back
       on: the heat appears once in her bitácora (human, on a real phone).
 
