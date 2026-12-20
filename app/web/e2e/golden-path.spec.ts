@@ -18,8 +18,8 @@ test.use({
   timezoneId: 'America/Mexico_City',
   actionTimeout: 15_000,
   // The two widths v1 ships at: a small phone and a laptop.
-  viewport: async ({ isMobile }, use) =>
-    use(isMobile ? { width: 360, height: 780 } : { width: 1280, height: 800 }),
+  viewport: async ({ isMobile }, provide) =>
+    provide(isMobile ? { width: 360, height: 780 } : { width: 1280, height: 800 }),
 });
 
 /** The ranch's date, as both the browser and the API see it. */

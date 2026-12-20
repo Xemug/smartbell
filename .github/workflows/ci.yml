@@ -59,6 +59,74 @@ jobs:
       - run: npm run test
       - run: npm run build
 
+  # The golden path (app/web/e2e/golden-path.spec.ts) against the whole stack: scripts/dev.sh on
+  # this Postgres, with the Auth emulator and the API's test-only clock (TEST_CLOCK_ENABLED).
+  # The other e2e specs need a seeded fixture herd and stay manual.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: smartbell
+          POSTGRES_PASSWORD: smartbell
+          POSTGRES_DB: smartbell
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smartbell -d smartbell"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql+asyncpg://smartbell:smartbell@localhost:5432/smartbell
+      SKIP_DOCKER: "1"
+      TEST_CLOCK_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: uv sync --locked
+        working-directory: app/api
+      - run: npm ci
+        working-directory: app/web
+      - run: npx playwright install --with-deps chromium
+        working-directory: app/web
+      - name: Start the stack
+        run: |
+          scripts/dev.sh > "$RUNNER_TEMP/dev.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            if curl -fs http://localhost:5173/api/health >/dev/null \
+              && curl -fs http://127.0.0.1:9099/ >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/dev.log"
+          exit 1
+      - run: npx playwright test golden-path
+        working-directory: app/web
+      - name: Stack log
+        if: failure()
+        run: cat "$RUNNER_TEMP/dev.log"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: app/web/test-results
+          retention-days: 7
+
   scripts:
     runs-on: ubuntu-latest
     steps:
