@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useActiveRanch } from '../../../app/useActiveRanch';
 import { useIsDesktop } from '../../../app/useIsDesktop';
 import { Banner } from '../../../ui/Banner';
+import { PendingEventsBanner } from '../../events/PendingEventsBanner';
 import { Button } from '../../../ui/Button';
 import { cx, focusRing } from '../../../ui/cx';
 import { iconArrowLeft, iconBull, iconCow, iconHeifer, type Glyph } from '../../../ui/icons/glyphs';
@@ -185,6 +186,8 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
             : t('profile.title', { kind, id: animal.control_id })}
         </h1>
       </header>
+
+      <PendingEventsBanner animalId={animal.id} />
 
       {banners.length > 0 && (
         <div className="flex flex-col gap-2" data-testid="profile-banners">

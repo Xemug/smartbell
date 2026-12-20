@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { PendingWritesChip } from '../offline/PendingWritesChip';
 import { cx } from '../ui/cx';
 import { iconBell } from '../ui/icons/glyphs';
 import { Icon } from '../ui/icons/Icon';
@@ -17,6 +18,7 @@ export function MobileHeader() {
       <div className="flex min-w-0 flex-1">
         <RanchSwitcher onDark />
       </div>
+      <PendingWritesChip />
       <AvatarMenu showCount />
     </header>
   );

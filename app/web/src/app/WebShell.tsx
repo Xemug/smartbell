@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { PendingWritesChip } from '../offline/PendingWritesChip';
 import { cx } from '../ui/cx';
 import { iconBell } from '../ui/icons/glyphs';
 import { Icon } from '../ui/icons/Icon';
@@ -33,6 +34,7 @@ export function WebHeader({ onFakeDoor }: { onFakeDoor: (id: NavId) => void }) {
           </NavEntry>
         ))}
       </nav>
+      <PendingWritesChip />
       <Link
         to="/config/mensajes"
         aria-label={t('shell.notifications', { count: unreadCount })}
