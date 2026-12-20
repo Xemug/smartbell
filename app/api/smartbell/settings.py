@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     resend_api_url: str = "https://api.resend.com"
     # Where links in emails point: the web app's origin, no trailing slash.
     app_base_url: str = DEV_APP_BASE_URL
+    # Test-only: lets an `X-Test-Today: YYYY-MM-DD` header set the ranch's date for that request
+    # (`routes.animals.get_today`), so the end-to-end suite (app/web/e2e/golden-path.spec.ts) can
+    # walk a cow through months of her cycle. Anyone could move a ranch's clock with it, so it is
+    # refused when ENV=prod, and no deploy sets it.
+    test_clock_enabled: bool = False
 
     @field_validator("admin_emails", "email_allowlist", mode="before")
     @classmethod
@@ -111,6 +116,8 @@ class Settings(BaseSettings):
         self.app_base_url = self.app_base_url.rstrip("/")
         if self.env == "prod" and self.email_provider and self.app_base_url == DEV_APP_BASE_URL:
             raise ValueError("APP_BASE_URL must be set when ENV=prod and EMAIL_PROVIDER is set")
+        if self.env == "prod" and self.test_clock_enabled:
+            raise ValueError("TEST_CLOCK_ENABLED can't be set when ENV=prod")
         if self.env == "prod" and self.firebase_project_id.startswith("demo-"):
             raise ValueError("FIREBASE_PROJECT_ID can't be a demo- project when ENV=prod")
         return self
