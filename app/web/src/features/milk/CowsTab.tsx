@@ -13,17 +13,10 @@ import { NumberField } from '../../ui/NumberField';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
 import type { Animal } from '../animals/list/api';
-import { useCows, useTodayCowLogs, type CowLog, type MilkDestination } from './api';
+import { useCows, useTodayCowLogs, type CowLog } from './api';
+import { destinationFor } from './destination';
 import { formatLiters } from './format';
 import { useQueuedWrite } from './useQueuedWrite';
-
-/** Where a cow's milk goes when logged here: antibiotics while she is in withdrawal, so the
- * withdrawal rule (domain-model §7.3) holds without a picker; the tank otherwise. */
-export function destinationFor(cow: Animal, today: string): MilkDestination {
-  return cow.milk_withdrawal_until && cow.milk_withdrawal_until >= today
-    ? 'ANTIBIOTICOS'
-    : 'TANQUE';
-}
 
 const cowName = (cow: Animal | undefined) => cow?.control_id ?? cow?.name ?? '–';
 
