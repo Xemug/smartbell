@@ -8,11 +8,14 @@ summary: "CI shows Node 20 deprecation warnings. Bump actions/checkout, setup-no
 
 ## Problem
 
-Every CI and Deploy run on `main` carries the annotation "Node.js 20 is deprecated. The following
-actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4,
-actions/setup-node@v4, google-github-actions/auth@v2, google-github-actions/setup-gcloud@v2"
-(checked 2026-12-19 on CI run 50574969060 and Deploy run 50573294552). `actions/setup-java@v4` and
-`astral-sh/setup-uv@v5` also declare `using: node20` in their `action.yml`. The runner forces them
+CI and Deploy runs on `main` carry a "Node.js 20 is deprecated. The following actions target
+Node.js 20 but are being forced to run on Node.js 24: …" annotation, and the list differs by job
+(checked 2026-12-19). In CI run 50574969060, `legacy-firebase` lists actions/checkout@v4,
+actions/setup-java@v4 and actions/setup-node@v4, plus a separate "setup-java v4 is deprecated"
+note. `web` lists checkout and setup-node, and `scripts` lists checkout only. Both jobs in Deploy
+run 50573294552 list actions/checkout@v4, actions/setup-node@v4, google-github-actions/auth@v2 and
+google-github-actions/setup-gcloud@v2. The `api` job shows no annotation, but `astral-sh/setup-uv@v5`
+still declares `using: node20` in its `action.yml`. The runner forces all of these
 onto Node 24 today. When GitHub removes that fallback, actions still built for Node 20 may break.
 
 ## Why
@@ -70,7 +73,7 @@ S. A version-string change in two YAML files. Most of the work is reading change
 
 - [x] No `actions/checkout@v4`, `actions/setup-node@v4`, `actions/setup-java@v4` or `astral-sh/setup-uv@v5` left in `.github/workflows`
 - [ ] All CI jobs (`api`, `web`, `scripts`, `legacy-firebase`) pass on the PR
-- [ ] CI runs on the PR no longer show the Node 20 deprecation annotation for the bumped actions
+- [ ] CI runs on the PR no longer show the Node 20 deprecation annotation for checkout, setup-node or setup-java. setup-uv never appeared in it, so for setup-uv the check is that `api` passes on v7, which declares `using: node24`
 - [ ] After merge, the next staging deploy succeeds and its annotation names only the two google-github-actions (human)
 
 ## Verify
