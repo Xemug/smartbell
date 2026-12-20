@@ -17,6 +17,7 @@ Nothing here stops on a bad value: it imports the safe default and lists the val
 
 import asyncio
 import datetime as dt
+import re
 import uuid
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
@@ -100,6 +101,11 @@ COW_MILK_DESTINATIONS = {
 UNMAPPED_REMOVAL = RemovalReason.VENTA_OTRO_RANCHO
 # The founder's decisions (2026-12-04), as the report counts them.
 OWNER_DELETED = "under a ranch whose owner deleted their account: skipped"
+# The founder's decision (2026-12-19): the team's throwaway logins (test02@smartbell.com ...) and
+# the ranches only they own stay behind, so they never reach the new app nor get its email.
+TEST_ACCOUNT = re.compile(r"test\d+@smartbell\.com")
+TEST_USERS = "Users that are Smartbell test accounts (testNN@smartbell.com): left out"
+TEST_OWNED = "under a ranch owned by a Smartbell test account: skipped"
 SAME_EMAIL = (
     "Users with no ranch sharing an email with an old account that has one: left out (that one"
     " is imported)"
@@ -235,8 +241,10 @@ class Importer:
         # (ranch, the old potrero name as `key` reads it) -> potrero; None when two share it.
         self.group_names: dict[tuple[uuid.UUID, str], uuid.UUID | None] = {}
         self.name_ids: dict[tuple[uuid.UUID, str], set[uuid.UUID]] = defaultdict(set)
-        # Ranches skipped because their owner deleted their account, and the animals in them.
-        self.dropped_ranches: set[str] = set()
+        # Ranches skipped with all they hold (old doc id -> why, as the report says it), and the
+        # animals in them: their owner deleted their account, or is a test account.
+        self.dropped_ranches: dict[str, str] = {}
+        self.test_uids: set[str] = set()
         self.dropped_animals: set[tuple[str, str]] = set()
         # Shared SINIIGAs: each holder's (minus its history, registered), and who lost the number.
         # Plain values, not rows: a failed flush expires every row, and the lines are still
@@ -326,11 +334,12 @@ class Importer:
             self.report.anomaly(why)
 
     def _dropped(self, collection: str, ranch_ref: Any) -> bool:
-        """Skips a document of a ranch whose owner deleted their account (founder's decision)."""
-        if ref_id(ranch_ref) not in self.dropped_ranches:
+        """Skips a document of a ranch left behind with all it holds (founder's decisions)."""
+        why = self.dropped_ranches.get(ref_id(ranch_ref) or "")
+        if why is None:
             return False
         self.report.tally(collection).skipped += 1
-        self.report.decided(f"{collection} {OWNER_DELETED}")
+        self.report.decided(f"{collection} {why}")
         return True
 
     # --- Run --------------------------------------------------------------------------------
@@ -535,6 +544,11 @@ class Importer:
                 self.report.tally("Users").skipped += 1
                 self.report.decided(SAME_EMAIL)
                 continue
+            if TEST_ACCOUNT.fullmatch((clean(doc.data.get("email")) or "").lower()):
+                self.test_uids.add(uid)
+                self.report.tally("Users").skipped += 1
+                self.report.decided(TEST_USERS)
+                continue
             found = self.users_by_uid.get(uid)
             if found is not None:  # Signed in to the new app before the import ran.
                 self.users[uid] = found.id
@@ -587,7 +601,9 @@ class Importer:
                 continue
             owner_uid = ref_id(doc.data.get("user_id"))
             owner = self.users.get(owner_uid or "")
-            if owner is None and owner_uid and self._owner_deleted(owner_uid, uids):
+            tested = owner_uid in self.test_uids
+            if owner is None and owner_uid and (tested or self._owner_deleted(owner_uid, uids)):
+                whose = "is a test account" if tested else "deleted their account"
                 workers = doc.data.get("workesList")
                 if isinstance(workers, list) and any(
                     isinstance(w, dict) and ref_id(w.get("user")) in member_uids for w in workers
@@ -595,14 +611,17 @@ class Importer:
                     # Someone else still works it: not the case the founder decided. Support looks.
                     self._skip(
                         "Ranches",
-                        f"Ranches {doc.id}: its owner deleted their account, but it has members;"
-                        " skipped.",
+                        f"Ranches {doc.id}: its owner {whose}, but it has members; skipped.",
                     )
                     continue
-                # The founder's decision: nobody could see it, so it stays behind with all of it.
-                self.dropped_ranches.add(doc.id)
+                # The founder's decisions: it stays behind with all of it.
+                self.dropped_ranches[doc.id] = TEST_OWNED if tested else OWNER_DELETED
                 self.report.tally("Ranches").skipped += 1
-                self.report.decided("Ranches whose owner deleted their account: skipped")
+                self.report.decided(
+                    "Ranches owned by a Smartbell test account: skipped"
+                    if tested
+                    else "Ranches whose owner deleted their account: skipped"
+                )
                 continue
             if owner is None:
                 self._skip("Ranches", f"Ranches {doc.id}: its owner wasn't imported; skipped.")
@@ -668,6 +687,10 @@ class Importer:
                 if self._seen(MEMBERS, key) is not None or (MEMBERS, key) in self.map:
                     continue
                 user_id = self.users.get(uid)
+                if user_id is None and uid in self.test_uids:
+                    self.report.tally(MEMBERS).skipped += 1
+                    self.report.decided(f"{MEMBERS}: a Smartbell test account, left out")
+                    continue
                 if user_id is None:
                     self._skip(MEMBERS, f"Ranches {doc.id}: member {anon(uid)} wasn't imported.")
                     continue

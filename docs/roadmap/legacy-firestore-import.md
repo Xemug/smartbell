@@ -138,6 +138,15 @@ the founder", not as an anomaly.
    A move whose potrero can't be told apart (two potreros had the name), wasn't imported, or that
    was made in another ranch stays an anomaly.
 7. **An unreadable `Ranches.location`**: the ranch imports with no location; the owner can set it.
+
+### Founder's decision on test accounts (2026-12-19)
+
+8. **Smartbell test accounts** (`testNN@smartbell.com`, the team's throwaway logins): left out,
+   and so is every ranch only they own, with everything under it, like decision 1. A test
+   account's place on a real ranch's `workesList` is left out too. A test-owned ranch that a real
+   person still works is an anomaly for support. Other `@smartbell.com` accounts (`soporte@`,
+   named people) import as usual. A re-run leaves rows an earlier run already made: the rule
+   keeps them out of an import into a fresh database (production).
 8. **Two old accounts with one email** (the same person): the one that owns or works a ranch is
    imported, whatever its order, and the empty one is left out. So the ranch is kept and the
    login the person uses keeps working; signing in with the empty account's login gets

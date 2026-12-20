@@ -34,6 +34,8 @@ from smartbell.legacy_firestore.importer import (
     MOVE_TO_GONE_POTRERO,
     OWNER_DELETED,
     SAME_EMAIL,
+    TEST_OWNED,
+    TEST_USERS,
     Importer,
     run_import,
 )
@@ -854,6 +856,59 @@ async def test_a_ranch_whose_owner_deleted_their_account_stays_behind_with_all_o
     assert not [line for line in report.anomalies if "gone" in line]
     assert "Ranches r-nomail: its owner wasn't imported; skipped." in report.anomalies
     assert report.tally("Ranches").skipped == 2
+
+
+async def test_smartbell_test_accounts_and_the_ranches_only_they_own_stay_behind(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    mine = "Ranches/r-test"
+    docs = [
+        *legacy_docs(),
+        doc("Users", "uid-test", email=" Test07@Smartbell.com", userName="Usuario"),
+        # Not the throwaway pattern: imported like anyone.
+        doc("Users", "uid-team", email="tester@smartbell.com", userName="Equipo"),
+        doc("Ranches", "r-test", ranch_name="Prueba", user_id=ref("Users/uid-test")),
+        doc(
+            "Cows", "c-test", Cow_Internall_ID="700", Birthday=ts("2020-01-01"), ranch_id=ref(mine)
+        ),
+        doc("Tasks", "t-test", ranch_id=ref(mine), task_name="Vacunar"),
+        # A test account owns this one, but a real person works it: support looks.
+        doc(
+            "Ranches",
+            "r-test-worked",
+            ranch_name="Prueba trabajada",
+            user_id=ref("Users/uid-test"),
+            workesList=[{"user": ref("Users/uid-vet"), "rol": "Veterinario"}],
+        ),
+        # The test account works a real ranch: left out of it, no anomaly.
+        doc(
+            "Ranches",
+            "r-real",
+            ranch_name="Real",
+            user_id=ref("Users/uid-boss"),
+            workesList=[{"user": ref("Users/uid-test"), "rol": "Veterinario"}],
+        ),
+    ]
+    report = await run_import(
+        session, Export(write_export(tmp_path, docs)), dry_run=False, today=TODAY
+    )
+
+    emails = set(await session.scalars(select(User.email)))
+    assert "test07@smartbell.com" not in emails
+    assert "tester@smartbell.com" in emails
+    assert await session.scalar(select(Ranch).where(Ranch.name == "Prueba")) is None
+    assert await session.scalar(select(Ranch).where(Ranch.name == "Real")) is not None
+    assert await session.scalar(select(Animal).where(Animal.control_id == "700")) is None
+    assert report.decisions[TEST_USERS] == 1
+    assert report.decisions["Ranches owned by a Smartbell test account: skipped"] == 1
+    assert report.decisions[f"Cows {TEST_OWNED}"] == 1
+    assert report.decisions[f"Tasks {TEST_OWNED}"] == 1
+    assert report.decisions["Ranches/workesList: a Smartbell test account, left out"] == 1
+    assert (
+        "Ranches r-test-worked: its owner is a test account, but it has members; skipped."
+        in report.anomalies
+    )
+    assert not [line for line in report.anomalies if anon("uid-test") in line]
 
 
 def siniiga_pair(**second: Any) -> list[dict[str, Any]]:
