@@ -451,7 +451,8 @@ class _Fold:
             case MedicalTreatmentPayload() if payload.treatment is not None:
                 self.treat(event_type, payload.treatment, on, payload.kind)
             case MedicalTreatmentPayload():
-                self.treating = (event_type, payload.kind)
+                # No drug, so nothing a follow-up could change: it keeps following what it did
+                # (an illness keeps separating the milk, §3.14).
                 until = kind_withdrawal_until(payload)
                 if until is not None:
                     self.withdraw(until, on)

@@ -417,6 +417,8 @@ async def _withdrawal(
                 parsed = validate_event_payload(row.type, row.payload)
             except ValueError:
                 continue  # The fold skips it too.
+            if isinstance(parsed, MedicalTreatmentPayload) and parsed.treatment is None:
+                continue  # No drug to follow up: the fold skips it too.
             event_type = row.type
             if isinstance(parsed, MedicalTreatmentPayload):
                 kind = parsed.kind

@@ -657,6 +657,31 @@ async def test_medical_treatment_without_a_drug_counts_from_its_start(
     assert open_kinds(body)["HEALTH"] == (days(-1), days(3))
 
 
+async def test_a_change_after_a_vaccine_is_judged_as_the_illness(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await new_cow(tenant_api, owner, "0100")
+    sick = ILLNESS | {"treatment": treatment(start_date=days(-3), withdrawal_days=0)}
+    await recorded(tenant_api, owner, animal_id, sick, on=days(-3))
+    vaccine = {"type": "MEDICAL_TREATMENT", "kind": "VACUNAS", "start_date": days(-2)}
+    await recorded(tenant_api, owner, animal_id, vaccine, on=days(-2))
+
+    body = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {
+            "type": "TREATMENT_FOLLOWUP",
+            "outcome": "CHANGE",
+            "new_treatment": treatment(withdrawal_days=0, duration_days=2),
+        },
+    )
+
+    # The vaccine has no drug to change: an illness's treatment always separates the milk.
+    assert body["derived"]["withdrawal_until"] == days(2)
+    assert body["animal"]["milk_withdrawal_until"] == days(2)
+
+
 async def test_treatment_followup_success_cures_her_and_closes_the_health_alert(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:

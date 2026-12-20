@@ -53,6 +53,8 @@ Dependencies: #50 (health flows) merged.
 
 - API shape: `MedicalTreatmentPayload` takes either the old `treatment` or `start_date` (+ optional `withdrawal_days`), never both. Drugless: until = start + days, no duration; days left out fall back to the kind's default, else 42. Old events project unchanged, so no migration.
 - `services/alert_sync.py` needed no change: the §3.14 alert follows the projection's withdrawal, which is None at 0 days.
+- A drugless treatment is never what a follow-up follows: after illness → vaccine → cambio de tratamiento, the change is still judged as the illness and separates the milk (review fix). A typed 0 on any kind is an explicit override: no withdrawal.
+- `test_the_web_form_suggests_the_same_kind_defaults` guards the web mirror of the kind table.
 - The bitácora row label stays `Tratamiento médico`; the kind and days show in the event detail block.
 
 ## Effort
