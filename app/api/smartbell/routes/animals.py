@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -59,8 +59,23 @@ router = APIRouter(tags=["animals"])
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 
-def get_today() -> dt.date:
-    """The ranch's date. A dependency, so tests can pin it."""
+TEST_TODAY_HEADER = "X-Test-Today"
+
+
+def get_today(request: Request) -> dt.date:
+    """The ranch's date. A dependency, so tests can pin it.
+
+    With TEST_CLOCK_ENABLED (refused when ENV=prod) an `X-Test-Today: YYYY-MM-DD` header pins it
+    for the request instead, for the end-to-end suite. Without the setting the header is ignored.
+    """
+    pinned = request.headers.get(TEST_TODAY_HEADER)
+    if pinned and request.app.state.settings.test_clock_enabled:
+        try:
+            return dt.date.fromisoformat(pinned)
+        except ValueError:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, f"{TEST_TODAY_HEADER} must be YYYY-MM-DD"
+            ) from None
     return ranch_today()
 
 

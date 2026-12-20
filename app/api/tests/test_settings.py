@@ -78,6 +78,36 @@ def test_the_emulator_is_refused_with_a_real_project(env: str) -> None:
         )
 
 
+def test_prod_refuses_the_test_clock() -> None:
+    with pytest.raises(ValidationError, match="TEST_CLOCK_ENABLED can't be set when ENV=prod"):
+        Settings(
+            _env_file=None,
+            env="prod",
+            database_url="postgresql+asyncpg://u:p@db/smartbell",
+            secret_key="s",
+            firebase_project_id="smartbell-app-2025",
+            test_clock_enabled=True,
+        )
+
+
+@pytest.mark.parametrize("env", ["dev", "test"])
+def test_the_test_clock_is_off_by_default_and_allowed_outside_prod(env: str) -> None:
+    def settings(test_clock_enabled: bool | None = None) -> Settings:
+        clock = {} if test_clock_enabled is None else {"test_clock_enabled": test_clock_enabled}
+        return Settings.model_validate(
+            {
+                "env": env,
+                "database_url": "sqlite+aiosqlite://",
+                "secret_key": "s",
+                "firebase_project_id": "demo-smartbell",
+            }
+            | clock
+        )
+
+    assert settings().test_clock_enabled is False
+    assert settings(test_clock_enabled=True).test_clock_enabled is True
+
+
 def test_prod_refuses_a_demo_project() -> None:
     with pytest.raises(ValidationError, match="can't be a demo- project"):
         Settings(
