@@ -17,6 +17,7 @@ from smartbell.enums import (
     CalvingTiming,
     DeletionRequestStatus,
     EventType,
+    EventWarning,
     LossKind,
     ServiceMethod,
 )
@@ -123,6 +124,9 @@ class EventDerived(BaseModel):
     # service. The event keeps type ABORTION; the projection reads it as this class.
     loss: LossKind | None = None
     withdrawal_until: dt.date | None = None
+    # Cautions about an event the server still recorded, e.g. a heat sync on a pregnant cow. The
+    # form asks first; this is for writes that did not (a queued offline save, another client).
+    warnings: list[EventWarning] = Field(default_factory=list)
 
 
 class AlertOut(BaseModel):

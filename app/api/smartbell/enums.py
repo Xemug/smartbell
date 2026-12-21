@@ -320,6 +320,15 @@ class MedicalTreatmentKind(_Name):
     OTROS = auto()
 
 
+class EventWarning(_Name):
+    """A caution the server attaches to a write it accepted (`EventDerived.warnings`). Not stored:
+    worked out again on every write, so a queued offline save surfaces it when it syncs."""
+
+    # Hormonal heat sync (prostaglandin) on a cow that is GESTANTE or SECA on its date: it can
+    # abort her. Vets sometimes induce on purpose, so it is a warning, not a refusal.
+    HEAT_SYNC_PREGNANT = auto()
+
+
 class TreatmentFollowupOutcome(_Name):
     SUCCESS = auto()
     CHANGE = auto()

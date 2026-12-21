@@ -1791,6 +1791,8 @@ export interface components {
       loss?: components['schemas']['LossKind'] | null;
       /** Withdrawal Until */
       withdrawal_until?: string | null;
+      /** Warnings */
+      warnings?: components['schemas']['EventWarning'][];
     };
     /** EventOut */
     EventOut: {
@@ -1880,6 +1882,13 @@ export interface components {
           )
         | null;
     };
+    /**
+     * EventWarning
+     * @description A caution the server attaches to a write it accepted (`EventDerived.warnings`). Not stored:
+     *     worked out again on every write, so a queued offline save surfaces it when it syncs.
+     * @enum {string}
+     */
+    EventWarning: 'HEAT_SYNC_PREGNANT';
     /** EventWritten */
     EventWritten: {
       event: components['schemas']['EventOut'];
@@ -2438,6 +2447,8 @@ export interface components {
       start_date?: string | null;
       /** Withdrawal Days */
       withdrawal_days?: number | null;
+      /** Pregnancy Warning Acknowledged */
+      pregnancy_warning_acknowledged?: boolean | null;
     };
     /** MemberOut */
     MemberOut: {

@@ -1571,6 +1571,11 @@
           "REDUCCION_LECHE": "Reducción de producción de leche",
           "VACUNAS": "Vacunas",
           "OTROS": "Otros"
+        },
+        "pregnantWarning": {
+          "title": "¿Sincronizar a una {{kind}} gestante?",
+          "body": "La {{kind}} {{id}} está gestante. Las sincronizaciones con prostaglandina pueden hacerla abortar. Regístralo solo si es a propósito (por indicación del veterinario).",
+          "confirm": "Registrar de todos modos"
         }
       },
       "followup": {

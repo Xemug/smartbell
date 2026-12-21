@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ConfirmDialog } from '../../../ui/ConfirmDialog';
 import { DateField } from '../../../ui/DateField';
 import { NumberField } from '../../../ui/NumberField';
 import { Select } from '../../../ui/Select';
@@ -9,6 +10,7 @@ import { Wizard } from '../../../ui/Wizard';
 import { today } from '../eventTypes';
 import type { EventFlowProps } from '../flows';
 import {
+  heatSyncNeedsWarning,
   MEDICAL_KINDS,
   medicalBody,
   medicalErrors,
@@ -38,7 +40,10 @@ export function MedicalTreatmentForm({
     setDraftState((current) => updateMedical(current, patch));
     setDirty(true);
   };
+  const [warning, setWarning] = useState(false);
   const body = medicalBody(draft);
+  const needsWarning = heatSyncNeedsWarning(draft.kind, animal.repro_state);
+  const kindLabel = t(`profile.kinds.${animal.kind}`).toLowerCase();
   // A fresh form is not all red: Registrar stays off until the kind is picked.
   const errors = draft.kind ? medicalErrors(draft) : {};
   const error = (key: string | undefined) =>
@@ -51,7 +56,11 @@ export function MedicalTreatmentForm({
       steps={[t('events.health.medical.step')]}
       step={0}
       onBack={cancel}
-      onNext={() => body && record(body)}
+      onNext={() => {
+        if (!body) return;
+        if (needsWarning) setWarning(true);
+        else record(body);
+      }}
       nextDisabled={!body}
       nextLoading={recording}
       finishLabel={t('events.registrar')}
@@ -100,6 +109,22 @@ export function MedicalTreatmentForm({
           error={error(errors.withdrawalDays)}
         />
       </div>
+      <ConfirmDialog
+        danger
+        open={warning}
+        onOpenChange={setWarning}
+        loading={recording}
+        title={t('events.health.medical.pregnantWarning.title', { kind: kindLabel })}
+        description={t('events.health.medical.pregnantWarning.body', {
+          kind: t(`profile.kinds.${animal.kind}`),
+          id: animal.control_id,
+        })}
+        confirmLabel={t('events.health.medical.pregnantWarning.confirm')}
+        onConfirm={() => {
+          const acknowledged = medicalBody(draft, true);
+          if (acknowledged) record(acknowledged);
+        }}
+      />
     </Wizard>
   );
 }

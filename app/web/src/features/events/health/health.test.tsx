@@ -272,6 +272,33 @@ describe('MedicalTreatmentForm', () => {
     });
   });
 
+  it('asks before a heat sync on a pregnant cow and records the confirmation', async () => {
+    cow = { ...cow, repro_state: 'GESTANTE' };
+    const user = userEvent.setup();
+    const onClose = open('MEDICAL_TREATMENT');
+    const submit = await screen.findByRole('button', { name: 'Registrar' });
+    await choose(user, /Tipo de tratamiento médico/, 'Sincronización hormonal para celo');
+    await user.click(submit);
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/pueden hacerla abortar/)).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(posts).toHaveLength(0);
+
+    await user.click(submit);
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Registrar de todos modos',
+      }),
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
+    expect(posts[0]?.payload).toMatchObject({
+      kind: 'SINCRONIZACION_CELO',
+      pregnancy_warning_acknowledged: true,
+    });
+  });
+
   it('blocks Registrar on Otros until the days are entered', async () => {
     const user = userEvent.setup();
     const onClose = open('MEDICAL_TREATMENT');
