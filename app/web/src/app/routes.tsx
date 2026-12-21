@@ -34,14 +34,19 @@ import { AccountPage } from '../features/config/account/AccountPage';
 import { RanchPage } from '../features/config/ranch/RanchPage';
 import { EditUserPage, NewUserPage } from '../features/config/users/UserFormPage';
 import { UsersPage } from '../features/config/users/UsersPage';
-import { HomePage } from '../pages/HomePage';
+import { NewTaskPage } from '../features/tasks/NewTaskPage';
+import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
+import { NEW_TASK_PATH, TASK_ROUTE } from '../features/tasks/taskList';
+import { TasksHomePage } from '../features/tasks/TasksHomePage';
 import { AppShell } from './AppShell';
 import { PlaceholderPage } from './PlaceholderPage';
 
 export const shellRoute: RouteObject = {
   element: <AppShell />,
   children: [
-    { path: '/', element: <HomePage /> },
+    { path: '/', element: <TasksHomePage /> },
+    { path: NEW_TASK_PATH, element: <NewTaskPage /> },
+    { path: TASK_ROUTE, element: <TaskDetailPage /> },
     // Held for `onboarding-hub`, which builds the first-cow form.
     { path: FIRST_COW_PATH, element: <PlaceholderPage titleKey="auth.firstCow" /> },
     { path: ANIMALS_PATH, element: <AnimalListPage /> },

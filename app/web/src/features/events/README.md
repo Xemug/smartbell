@@ -49,9 +49,10 @@ pieces here, so each flow only draws its own steps.
 `useEventLauncher().openEvent(animalId, kind, taskId?)` opens a flow directly and resolves
 `true` once the event is recorded, so an automatic task can close itself, and `false` if the
 user backed out. With a `taskId` the snackbar names the animal ("Vaca 00001: celo
-registrado"), since no profile is behind it. The tasks screen does not exist yet:
-`tasks-home` wires its automatic tasks to this later. `events.test.tsx` covers it with a
-stand-in task.
+registrado"), since no profile is behind it. The tasks home (`features/tasks`) opens it for the
+automatic tasks in `TASK_EVENTS` (`taskList.ts`): heat and inseminate → HEAT, pregnancy check,
+calving, treatment follow-up and diet change. `events.test.tsx` covers the launcher with a
+stand-in task; `tasks/tasks.test.tsx` covers the home's side.
 
 ## Health flows
 

@@ -45,6 +45,7 @@ function renderShell({ desktop, path = '/', media, supportConfig = defaultConfig
     if (pathname.startsWith('/api/milk')) return Response.json({}, { status: 404 });
     if (pathname === '/api/animals')
       return Response.json({ items: [], total: 0, page: 1, page_size: 10 });
+    if (pathname === '/api/tasks') return Response.json({ items: [], next_cursor: null });
     return Response.json({ status: 'ok' });
   });
   vi.stubGlobal('fetch', fetch);

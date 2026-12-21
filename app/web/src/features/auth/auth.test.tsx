@@ -84,6 +84,9 @@ function stubApi(session: () => Response): ApiCall[] {
         body: text ? JSON.parse(text) : null,
       });
       if (request.url.endsWith('/api/auth/session')) return session();
+      if (new URL(request.url).pathname === '/api/tasks') {
+        return Response.json({ items: [], next_cursor: null });
+      }
       return Response.json({ status: 'ok' });
     }),
   );
@@ -358,7 +361,7 @@ describe('auth', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     await waitFor(() =>
-      expect(calls.find((call) => call.url === '/api/health')?.authorization).toBe(
+      expect(calls.find((call) => call.url === '/api/tasks')?.authorization).toBe(
         'Bearer token-for-ana@example.com',
       ),
     );
