@@ -8,8 +8,8 @@ destination), so re-entering a value overwrites it, and two requests at once can
 import datetime as dt
 import uuid
 from collections import defaultdict
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
@@ -97,16 +97,28 @@ async def _herd_replay(
     return stored
 
 
+def herd_values(liters: Mapping[MilkDestination, Decimal]) -> dict[str, Decimal]:
+    """The herd log's litre columns for litres by destination (missing ones are zero)."""
+    by = {destination: liters.get(destination, Decimal(0)) for destination in MilkDestination}
+    return {
+        "tanque_liters": by[MilkDestination.TANQUE],
+        "becerras_liters": by[MilkDestination.BECERRAS],
+        "antibioticos_liters": by[MilkDestination.ANTIBIOTICOS],
+        "total_liters": sum(by.values(), Decimal(0)),
+    }
+
+
 async def put_herd_log(
     session: AsyncSession,
     ranch_id: uuid.UUID,
     user_id: uuid.UUID,
     day: dt.date | None,
-    total_liters: Decimal,
+    liters: Mapping[MilkDestination, Decimal],
     today: dt.date,
     log_id: uuid.UUID | None = None,
 ) -> MilkHerdLog:
-    """Logs the herd's total for a day, overwriting that day's log if there is one.
+    """Logs the herd's litres by destination for a day, overwriting that day's log if there is
+    one. A destination left out counts as zero; `total_liters` is their sum.
 
     With a client id (offline queue), every accepted id is kept in `milk_log_ids`. A replay of
     one answers the day's log as it is now and overwrites nothing, so a late replay can't undo a
@@ -116,16 +128,12 @@ async def put_herd_log(
     if log_id is not None and (replay := await _herd_replay(session, ranch_id, log_id, day)):
         return replay
     day = _log_date(day, today)
+    values = herd_values(liters)
     statement = dialect_insert(session, MilkHerdLog).values(
-        id=uuid.uuid4(),
-        ranch_id=ranch_id,
-        date=day,
-        total_liters=total_liters,
-        entered_by=user_id,
+        id=uuid.uuid4(), ranch_id=ranch_id, date=day, entered_by=user_id, **values
     )
     statement = statement.on_conflict_do_update(
-        index_elements=["ranch_id", "date"],
-        set_={"total_liters": total_liters, "entered_by": user_id},
+        index_elements=["ranch_id", "date"], set_={**values, "entered_by": user_id}
     )
     try:
         async with session.begin_nested():
@@ -171,6 +179,52 @@ async def delete_herd_log(session: AsyncSession, ranch_id: uuid.UUID, day: dt.da
 
 
 # --- Cow logs ----------------------------------------------------------------------------------
+
+
+class CowLogNotFound(Exception):
+    pass
+
+
+async def cow_history(
+    session: AsyncSession, ranch_id: uuid.UUID, animal_id: uuid.UUID, start: dt.date, end: dt.date
+) -> Sequence[MilkCowLog]:
+    """One cow's logs between two days (inclusive), newest first. Another ranch's cow is a
+    not-found, so ids can't be probed; a removed cow's history still reads."""
+    animal = await session.get(Animal, animal_id)
+    if animal is None or animal.ranch_id != ranch_id:
+        raise AnimalNotFound
+    return (
+        await session.scalars(
+            select(MilkCowLog)
+            .where(
+                MilkCowLog.ranch_id == ranch_id,
+                MilkCowLog.animal_id == animal_id,
+                MilkCowLog.date.between(start, end),
+            )
+            .order_by(MilkCowLog.date.desc(), MilkCowLog.destination)
+        )
+    ).all()
+
+
+async def delete_cow_log(
+    session: AsyncSession,
+    ranch_id: uuid.UUID,
+    animal_id: uuid.UUID,
+    day: dt.date,
+    destination: MilkDestination,
+) -> None:
+    """Deletes one row. A queued replay of it later leaves it deleted: replays never rewrite a
+    cow whose ids were all accepted before (see `put_cow_logs`)."""
+    result = await session.execute(
+        delete(MilkCowLog).where(
+            MilkCowLog.ranch_id == ranch_id,
+            MilkCowLog.animal_id == animal_id,
+            MilkCowLog.date == day,
+            MilkCowLog.destination == destination,
+        )
+    )
+    if not result.rowcount:  # type: ignore[attr-defined]
+        raise CowLogNotFound
 
 
 def in_withdrawal(animal: Animal, day: dt.date) -> bool:
@@ -552,6 +606,9 @@ class BucketTotals:
     # days, today's count standing in for the days with no record (`lactating_fallback_days`).
     avg_lactating_cows: Decimal | None = None
     lactating_fallback_days: int = 0
+    # The herd logs' litres by destination: summed, and averaged over the logged days.
+    herd_by_destination: dict[MilkDestination, Decimal] = field(default_factory=dict)
+    avg_daily_by_destination: dict[MilkDestination, Decimal] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -564,6 +621,8 @@ class Summary:
     # because the day has no record.
     latest_lactating_cows: int | None = None
     latest_lactating_fallback: bool = False
+    # The latest day's tank litres per cow: the "Leche en tanque" KPI (milk for sale).
+    latest_tank_per_cow: Decimal | None = None
 
 
 async def summary(
@@ -589,9 +648,13 @@ async def summary(
 
     herd = (
         await session.execute(
-            select(MilkHerdLog.date, MilkHerdLog.total_liters).where(
-                MilkHerdLog.ranch_id == ranch_id, MilkHerdLog.date.between(first, last_end)
-            )
+            select(
+                MilkHerdLog.date,
+                MilkHerdLog.total_liters,
+                MilkHerdLog.tanque_liters,
+                MilkHerdLog.becerras_liters,
+                MilkHerdLog.antibioticos_liters,
+            ).where(MilkHerdLog.ranch_id == ranch_id, MilkHerdLog.date.between(first, last_end))
         )
     ).all()
     cow_rows = (
@@ -608,9 +671,19 @@ async def summary(
 
     herd_by_bucket: dict[dt.date, list[Decimal]] = defaultdict(list)
     cows_by_bucket: dict[dt.date, list[int | None]] = defaultdict(list)
-    for day, liters in herd:
-        herd_by_bucket[bucket_start(day, granularity)].append(Decimal(liters))
-        cows_by_bucket[bucket_start(day, granularity)].append(recorded.get(day))
+    herd_destinations: dict[dt.date, dict[MilkDestination, Decimal]] = defaultdict(
+        lambda: {destination: Decimal(0) for destination in MilkDestination}
+    )
+    for day, liters, tanque, becerras, antibioticos in herd:
+        key = bucket_start(day, granularity)
+        herd_by_bucket[key].append(Decimal(liters))
+        cows_by_bucket[key].append(recorded.get(day))
+        for destination, value in (
+            (MilkDestination.TANQUE, tanque),
+            (MilkDestination.BECERRAS, becerras),
+            (MilkDestination.ANTIBIOTICOS, antibioticos),
+        ):
+            herd_destinations[key][destination] += Decimal(value)
     destinations: dict[dt.date, dict[MilkDestination, Decimal]] = defaultdict(
         lambda: {destination: Decimal(0) for destination in MilkDestination}
     )
@@ -651,6 +724,18 @@ async def summary(
                 },
                 avg_lactating_cows=_round(avg_cows) if avg_cows is not None else None,
                 lactating_fallback_days=fallback_days,
+                herd_by_destination={
+                    destination: _round(value)
+                    for destination, value in herd_destinations[cursor].items()
+                },
+                avg_daily_by_destination=(
+                    {
+                        destination: _round(value / len(days))
+                        for destination, value in herd_destinations[cursor].items()
+                    }
+                    if days
+                    else {}
+                ),
             )
         )
         cursor = following
@@ -684,4 +769,9 @@ async def summary(
         buckets=buckets,
         latest_lactating_cows=latest_cows,
         latest_lactating_fallback=latest_fallback,
+        latest_tank_per_cow=(
+            per_cow(latest.tanque_liters, latest_cows)
+            if latest is not None and latest_cows is not None
+            else None
+        ),
     )
