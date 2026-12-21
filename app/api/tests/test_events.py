@@ -426,6 +426,34 @@ async def test_a_calf_registered_the_day_she_calved_adds_no_late_row(
         assert [row for row in events.json() if row["late_calf"] is not None] == []
 
 
+async def test_a_calf_of_another_dam_adds_no_late_row(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    """A calving may name a calf whose dam is another cow: neither cow's bitácora gets a late
+    row, since the row needs both the calf's dam and the calving naming her."""
+    served = TODAY - dt.timedelta(days=283)
+    cow_a = await pregnant_cow(tenant_api, owner, served.isoformat())
+    cow_b = await new_cow(tenant_api, owner, "0320")
+    calf = await tenant_api.post(
+        "/api/animals",
+        headers=owner.headers(),
+        json={"control_id": "0321", "birth_date": "2026-07-01", "dam_id": cow_b},
+    )
+    assert calf.status_code == 201, calf.text
+    await recorded(
+        tenant_api,
+        owner,
+        cow_a,
+        {"type": "CALVING", "calf_registered": True, "calf_animal_id": calf.json()["id"]},
+        on="2026-07-01",
+    )
+
+    for animal_id in (cow_a, cow_b):
+        events = await tenant_api.get(f"/api/animals/{animal_id}/events", headers=owner.headers())
+        assert events.status_code == 200, events.text
+        assert [row for row in events.json() if row["late_calf"] is not None] == []
+
+
 async def test_a_calving_saved_after_its_calf_answers_it(
     tenant_api: AsyncClient, owner: Account
 ) -> None:
