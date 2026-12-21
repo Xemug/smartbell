@@ -7,6 +7,7 @@ import {
   iconLogOut,
   iconMessage,
   iconSettings,
+  iconTrash,
   iconUser,
   iconUsers,
 } from '../ui/icons/glyphs';
@@ -21,6 +22,7 @@ import { ADMIN_SUPPORT_PATH, useIsAdmin } from '../features/admin/useIsAdmin';
 import { useOptionalAuth } from '../features/auth/useAuth';
 import { useSupportLinks } from './support';
 import { cx } from '../ui/cx';
+import { DELETION_REQUESTS_PATH } from '../features/tasks/taskList';
 
 const configItems: { key: string; path: string; icon: Glyph }[] = [
   { key: 'profile', path: '/config/perfil', icon: iconUser },
@@ -33,7 +35,7 @@ export function AvatarMenu({ showCount = false }: { showCount?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const auth = useOptionalAuth();
-  const { unreadCount } = useActiveRanch();
+  const { unreadCount, can } = useActiveRanch();
   const links = useSupportLinks();
   const isAdmin = useIsAdmin();
   const count = showCount ? unreadCount : 0;
@@ -55,6 +57,12 @@ export function AvatarMenu({ showCount = false }: { showCount?: boolean }) {
               {t(`config.${item.key}`)}
             </Menu.Item>
           ))}
+          {can('ANIMALS_DELETE') && (
+            <Menu.Item className={menuItem} onSelect={() => navigate(DELETION_REQUESTS_PATH)}>
+              <Icon icon={iconTrash} size={20} />
+              {t('deletionRequests.title')}
+            </Menu.Item>
+          )}
           {isAdmin && (
             <Menu.Item className={menuItem} onSelect={() => navigate(ADMIN_SUPPORT_PATH)}>
               <Icon icon={iconHelpCircle} size={20} />

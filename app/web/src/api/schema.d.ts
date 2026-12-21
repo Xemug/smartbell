@@ -564,6 +564,66 @@ export interface paths {
     patch: operations['editEvent'];
     trace?: never;
   };
+  '/api/deletion-requests': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Deletion Requests
+     * @description The ranch's pending deletion requests, oldest first.
+     */
+    get: operations['listDeletionRequests'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/deletion-requests/{request_id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve Deletion Request
+     * @description Deletes the event and re-projects the animal, as a direct deletion does.
+     */
+    post: operations['approveDeletionRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/deletion-requests/{request_id}/reject': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reject Deletion Request
+     * @description Keeps the event; records who rejected the request and when.
+     */
+    post: operations['rejectDeletionRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/alerts': {
     parameters: {
       query?: never;
@@ -1596,11 +1656,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
-      /**
-       * Event Id
-       * Format: uuid
-       */
-      event_id: string;
+      /** Event Id */
+      event_id: string | null;
       /** Requested By */
       requested_by: string | null;
       status: components['schemas']['DeletionRequestStatus'];
@@ -1609,6 +1666,10 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Reviewed By */
+      reviewed_by?: string | null;
+      /** Reviewed At */
+      reviewed_at?: string | null;
     };
     /**
      * DeletionRequestStatus
@@ -1830,6 +1891,11 @@ export interface components {
       /** Deletable */
       deletable: boolean;
       loss?: components['schemas']['LossKind'] | null;
+      /**
+       * Deletion Requested
+       * @default false
+       */
+      deletion_requested: boolean;
     };
     /**
      * EventType
@@ -2564,6 +2630,35 @@ export interface components {
       /** Dim */
       dim: number | null;
     };
+    /**
+     * PendingDeletionOut
+     * @description A request waiting for an approver: the event it would delete and the animal it belongs to.
+     */
+    PendingDeletionOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Requested By */
+      requested_by: string | null;
+      /** Requested By Name */
+      requested_by_name: string | null;
+      event: components['schemas']['EventOut'];
+      /**
+       * Animal Id
+       * Format: uuid
+       */
+      animal_id: string;
+      /** Animal Control Id */
+      animal_control_id: string;
+      animal_kind: components['schemas']['AnimalKind'];
+    };
     /** PeriodOut */
     PeriodOut: {
       /**
@@ -2940,7 +3035,8 @@ export interface components {
       | 'DIET_CHANGE'
       | 'MILK_WITHDRAWAL'
       | 'HEIFER_TO_REGISTER'
-      | 'VACCINE_DUE';
+      | 'VACCINE_DUE'
+      | 'DELETION_REVIEW';
     /**
      * TaskList
      * @description A page of `GET /tasks`. `next_cursor` is opaque: pass it back as `cursor` (with the same
@@ -4579,6 +4675,131 @@ export interface operations {
         content: {
           'application/json': components['schemas']['EventWritten'];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listDeletionRequests: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingDeletionOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  approveDeletionRequest: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EventDeleted'];
+        };
+      };
+      /** @description request_not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request_closed (already decided), or animal_removed */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rejectDeletionRequest: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeletionRequestOut'];
+        };
+      };
+      /** @description request_not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request_closed (already decided) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

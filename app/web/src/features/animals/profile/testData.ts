@@ -80,6 +80,7 @@ export function event(
     deletable: !['ALTA', 'HEAT', 'PREGNANCY_CHECK', 'CALVING', 'ABORTION', 'REMOVAL'].includes(
       type,
     ),
+    deletion_requested: false,
     ...fields,
   };
 }
