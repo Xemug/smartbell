@@ -447,6 +447,12 @@ async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> No
     herd = {m.date: m.total_liters for m in await session.scalars(select(MilkHerdLog))}
     # Two logs on 1 Nov (Mexico City days) add up: 325 + 280.
     assert herd == {dt.date(2026, 11, 1): 605, dt.date(2026, 11, 2): 310}
+    # The old app's split is kept: milk → tank, milkHeifers → becerras, milkAntibiotics.
+    split = {
+        m.date: (m.tanque_liters, m.becerras_liters, m.antibioticos_liters)
+        for m in await session.scalars(select(MilkHerdLog))
+    }
+    assert split == {dt.date(2026, 11, 1): (580, 20, 5), dt.date(2026, 11, 2): (310, 0, 0)}
     cow_milk = {m.destination: m.liters for m in await session.scalars(select(MilkCowLog))}
     assert cow_milk == {MilkDestination.TANQUE: 20, MilkDestination.ANTIBIOTICOS: 3}
     [price] = list(await session.scalars(select(MilkPrice)))
