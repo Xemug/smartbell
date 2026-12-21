@@ -10,7 +10,15 @@ import { detail } from '../../animals/profile/testData';
 import type { EventKind } from '../eventTypes';
 import { EventWizard } from '../EventWizard';
 import { newTreatment } from '../treatment/treatment';
-import { accidentBody, followupBody, illnessBody, medicalBody, NO_CHANGES } from './health';
+import {
+  accidentBody,
+  followupBody,
+  illnessBody,
+  medicalBody,
+  newMedicalDraft,
+  NO_CHANGES,
+  updateMedical,
+} from './health';
 
 const TODAY = new Date(2026, 10, 28, 9);
 const DAY = '2026-11-28';
@@ -99,12 +107,38 @@ describe('the bodies', () => {
     ).toMatchObject({ type: 'ACCIDENT', group_change: { to_group_id: 'g-dry' } });
   });
 
-  it('needs the kind of a medical treatment', () => {
-    expect(medicalBody({ kind: '', description: '', treatment })).toBeNull();
-    expect(medicalBody({ kind: 'VACUNAS', description: '', treatment })?.payload).toMatchObject({
-      type: 'MEDICAL_TREATMENT',
-      kind: 'VACUNAS',
+  it('sends a medical treatment with its kind, start and days, and no drug', () => {
+    const fresh = newMedicalDraft(DAY);
+    expect(medicalBody(fresh)).toBeNull();
+    const vaccine = updateMedical(fresh, { kind: 'VACUNAS', description: ' Rabia ' });
+    expect(medicalBody(vaccine)).toEqual({
+      occurred_on: DAY,
+      description: 'Rabia',
+      payload: { type: 'MEDICAL_TREATMENT', kind: 'VACUNAS', start_date: DAY, withdrawal_days: 0 },
     });
+  });
+
+  it.each([
+    ['SINCRONIZACION_CELO', '0'],
+    ['HORMONAS_CRECIMIENTO', '0'],
+    ['VACUNAS', '0'],
+    ['REDUCCION_LECHE', ''],
+    ['OTROS', ''],
+  ] as const)('suggests the days for %s', (kind, days) => {
+    const draft = updateMedical(newMedicalDraft(DAY), { kind });
+    expect(draft.withdrawalDays).toBe(days);
+    // No suggestion: the user has to enter it before it can be saved.
+    expect(medicalBody(draft) === null).toBe(days === '');
+  });
+
+  it('stops re-suggesting the days once the user typed them', () => {
+    let draft = updateMedical(newMedicalDraft(DAY), { kind: 'OTROS' });
+    draft = updateMedical(draft, { kind: 'VACUNAS' });
+    expect(draft.withdrawalDays).toBe('0');
+    draft = updateMedical(draft, { withdrawalDays: '3' });
+    draft = updateMedical(draft, { kind: 'OTROS' });
+    expect(draft.withdrawalDays).toBe('3');
+    expect(medicalBody(draft)?.payload).toMatchObject({ kind: 'OTROS', withdrawal_days: 3 });
   });
 
   it('records a cure today and a change with its new treatment', () => {
@@ -213,24 +247,46 @@ describe('AccidentForm', () => {
 });
 
 describe('MedicalTreatmentForm', () => {
-  it('suggests no withdrawal for a heat synchronisation', async () => {
+  it('asks for the kind, date, description and days, and no drug (M 2071:260359)', async () => {
     const user = userEvent.setup();
     const onClose = open('MEDICAL_TREATMENT');
     const submit = await screen.findByRole('button', { name: 'Registrar' });
     expect(submit).toBeDisabled();
+    expect(screen.queryByText('Presentación')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /^Tipo de tratamiento\s*\*?$/ })).toBeNull();
     await choose(user, /Tipo de tratamiento médico/, 'Sincronización hormonal para celo');
-    // No drug type by default: it has to be picked.
-    expect(submit).toBeDisabled();
-    await choose(user, /^Tipo de tratamiento\s*\*?$/, 'Antiinflamatorio');
-    expect(screen.getByRole('textbox', { name: /Tiempo fuera de producción/ })).toHaveValue('0');
+    const days = screen.getByRole('textbox', { name: /Tiempo fuera de producción/ });
+    expect(days).toHaveValue('0');
+    expect(screen.getByText(/Sugerido: 0 días/)).toBeInTheDocument();
     await user.click(submit);
 
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
-    expect(posts[0]?.payload).toMatchObject({
-      type: 'MEDICAL_TREATMENT',
-      kind: 'SINCRONIZACION_CELO',
-      treatment: { withdrawal_days: 0 },
+    expect(posts[0]).toEqual({
+      occurred_on: DAY,
+      description: null,
+      payload: {
+        type: 'MEDICAL_TREATMENT',
+        kind: 'SINCRONIZACION_CELO',
+        start_date: DAY,
+        withdrawal_days: 0,
+      },
     });
+  });
+
+  it('blocks Registrar on Otros until the days are entered', async () => {
+    const user = userEvent.setup();
+    const onClose = open('MEDICAL_TREATMENT');
+    const submit = await screen.findByRole('button', { name: 'Registrar' });
+    await choose(user, /Tipo de tratamiento médico/, 'Otros');
+    const days = screen.getByRole('textbox', { name: /Tiempo fuera de producción/ });
+    expect(days).toHaveValue('');
+    expect(screen.getByText('Escribe los días')).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    await user.type(days, '4');
+    await user.click(submit);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
+    expect(posts[0]?.payload).toMatchObject({ kind: 'OTROS', withdrawal_days: 4 });
   });
 });
 

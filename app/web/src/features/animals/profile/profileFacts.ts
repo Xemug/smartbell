@@ -329,3 +329,22 @@ export function treatmentOf(event: AnimalEvent): Treatment | null {
     withdrawalDays: typeof raw.withdrawal_days === 'number' ? raw.withdrawal_days : null,
   };
 }
+
+/** A medical treatment recorded with no drug (ID03, event-flows 1.8): its kind and days. */
+export interface KindTreatment {
+  kind: string;
+  startDate: string;
+  /** Null: nobody said, so the engine used the kind's default, or the maximum (§3.6). */
+  withdrawalDays: number | null;
+}
+
+/** The kind block of a medical treatment without a `treatment`; null for every other event. */
+export function kindTreatmentOf(event: AnimalEvent): KindTreatment | null {
+  const p = event.payload as Record<string, unknown>;
+  if (event.type !== 'MEDICAL_TREATMENT' || p.treatment || typeof p.kind !== 'string') return null;
+  return {
+    kind: p.kind,
+    startDate: typeof p.start_date === 'string' ? p.start_date : event.occurred_on,
+    withdrawalDays: typeof p.withdrawal_days === 'number' ? p.withdrawal_days : null,
+  };
+}

@@ -610,6 +610,78 @@ async def test_medical_treatment_for_heat_sync_keeps_a_stated_withdrawal(
     assert open_kinds(body)["HEALTH"] == (TODAY.isoformat(), days(7))
 
 
+async def test_medical_treatment_without_a_drug_for_a_vaccine(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await new_cow(tenant_api, owner, "0100")
+
+    body = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {"type": "MEDICAL_TREATMENT", "kind": "VACUNAS", "start_date": TODAY.isoformat()},
+    )
+
+    # ID03 sends no drug. A vaccine's default is 0 days (§3.6): no withdrawal, no alert (§3.14).
+    assert body["event"]["payload"] == {
+        "type": "MEDICAL_TREATMENT",
+        "kind": "VACUNAS",
+        "start_date": TODAY.isoformat(),
+    }
+    assert body["animal"]["milk_withdrawal_until"] is None
+    assert body["derived"]["withdrawal_until"] is None
+    assert "HEALTH" not in open_kinds(body)
+
+
+async def test_medical_treatment_without_a_drug_counts_from_its_start(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await new_cow(tenant_api, owner, "0100")
+
+    body = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {
+            "type": "MEDICAL_TREATMENT",
+            "kind": "OTROS",
+            "start_date": days(-1),
+            "withdrawal_days": 4,
+        },
+        on=days(-1),
+    )
+
+    # Start + withdrawal: the form asks for no duration.
+    assert body["animal"]["milk_withdrawal_until"] == days(3)
+    assert body["derived"]["withdrawal_until"] == days(3)
+    assert open_kinds(body)["HEALTH"] == (days(-1), days(3))
+
+
+async def test_a_change_after_a_vaccine_is_judged_as_the_illness(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await new_cow(tenant_api, owner, "0100")
+    sick = ILLNESS | {"treatment": treatment(start_date=days(-3), withdrawal_days=0)}
+    await recorded(tenant_api, owner, animal_id, sick, on=days(-3))
+    vaccine = {"type": "MEDICAL_TREATMENT", "kind": "VACUNAS", "start_date": days(-2)}
+    await recorded(tenant_api, owner, animal_id, vaccine, on=days(-2))
+
+    body = await recorded(
+        tenant_api,
+        owner,
+        animal_id,
+        {
+            "type": "TREATMENT_FOLLOWUP",
+            "outcome": "CHANGE",
+            "new_treatment": treatment(withdrawal_days=0, duration_days=2),
+        },
+    )
+
+    # The vaccine has no drug to change: an illness's treatment always separates the milk.
+    assert body["derived"]["withdrawal_until"] == days(2)
+    assert body["animal"]["milk_withdrawal_until"] == days(2)
+
+
 async def test_treatment_followup_success_cures_her_and_closes_the_health_alert(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:

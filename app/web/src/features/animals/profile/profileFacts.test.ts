@@ -10,6 +10,7 @@ import {
   profileBanners,
   recordTabs,
   reproMilestone,
+  kindTreatmentOf,
   treatmentOf,
   windowText,
 } from './profileFacts';
@@ -207,6 +208,26 @@ describe('treatmentOf', () => {
   it('is null for events without one', () => {
     expect(treatmentOf(event('HEAT', { outcome: 'DIRTY_NOT_MEDICATED', clean: false }))).toBeNull();
     expect(treatmentOf(event('WEIGHT', { kg: 350 }))).toBeNull();
+  });
+});
+
+describe('kindTreatmentOf', () => {
+  it('reads a medical treatment recorded with no drug', () => {
+    const vaccine = event('MEDICAL_TREATMENT', {
+      kind: 'VACUNAS',
+      start_date: '2026-11-20',
+      withdrawal_days: 0,
+    });
+    expect(kindTreatmentOf(vaccine)).toEqual({
+      kind: 'VACUNAS',
+      startDate: '2026-11-20',
+      withdrawalDays: 0,
+    });
+  });
+  it('is null for a medical treatment with a drug, and for other events', () => {
+    const treatment = { type: 'ANTIBIOTICO', presentation: 'INYECCION', start_date: '2026-11-20' };
+    expect(kindTreatmentOf(event('MEDICAL_TREATMENT', { kind: 'OTROS', treatment }))).toBeNull();
+    expect(kindTreatmentOf(event('WEIGHT', { kg: 350 }))).toBeNull();
   });
 });
 
