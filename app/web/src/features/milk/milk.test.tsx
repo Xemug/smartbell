@@ -341,6 +341,14 @@ describe('Registro global', () => {
     expect(screen.getByRole('button', { name: 'Registrar mi producción de hoy' })).toBeDisabled();
   });
 
+  it('refuses three totals that together pass the ceiling', async () => {
+    renderAt('/leche');
+    await userEvent.type(await screen.findByLabelText('Tanque'), '99999999');
+    await userEvent.type(screen.getByLabelText('Vaquillas'), '1');
+    expect(screen.getByRole('alert')).toHaveTextContent('Entre los tres, máximo 99,999,999 lts');
+    expect(screen.getByRole('button', { name: 'Registrar mi producción de hoy' })).toBeDisabled();
+  });
+
   it('shows the load error when the history cannot be read', async () => {
     vi.stubGlobal(
       'fetch',

@@ -594,6 +594,8 @@ async def test_herd_log_by_destination_sums_to_the_total(
         {},
         {"by_destination": {"TANQUE": "-1"}},
         {"by_destination": {"LECHERIA": "5"}},
+        # Each within its limit, but the stored total wouldn't fit (a 422, not a 500).
+        {"by_destination": {"TANQUE": "99999999", "BECERRAS": "99999999"}},
     ],
 )
 async def test_herd_log_refuses_mixed_empty_or_bad_destinations(

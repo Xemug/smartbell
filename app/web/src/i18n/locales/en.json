@@ -1723,7 +1723,8 @@
     "errors": {
       "save": "Couldn't save. Check your connection and try again.",
       "load": "Couldn't load the milk data.",
-      "max": "At most {{max}} L"
+      "max": "At most {{max}} L",
+      "maxTotal": "All three together: at most {{max}} L"
     },
     "destination": {
       "TANQUE": "Tank",

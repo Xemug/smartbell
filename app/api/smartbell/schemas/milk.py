@@ -11,7 +11,8 @@ from smartbell.enums import MilkDestination, MilkGranularity, MilkWarning
 from smartbell.models import MilkHerdLog
 
 # Matches the columns: Numeric(10, 2) for the herd total, Numeric(7, 2) for one cow.
-HerdLiters = Annotated[Decimal, Field(ge=0, le=99_999_999, decimal_places=2)]
+MAX_HERD_LITERS = Decimal(99_999_999)  # Numeric(10, 2), the herd log's columns.
+HerdLiters = Annotated[Decimal, Field(ge=0, le=MAX_HERD_LITERS, decimal_places=2)]
 CowLiters = Annotated[Decimal, Field(ge=0, le=999, decimal_places=2)]
 
 # One body is one day's milking: a cow per destination, for a herd of up to 1000 milking cows.
@@ -38,6 +39,9 @@ class HerdLogIn(BaseModel):
     def _one_shape(self) -> "HerdLogIn":
         if (self.by_destination is None) == (self.total_liters is None):
             raise ValueError("Send by_destination or total_liters, not both or neither")
+        # The total is stored too, so the three together must fit its column.
+        if sum((self.by_destination or {}).values(), Decimal(0)) > MAX_HERD_LITERS:
+            raise ValueError(f"The destinations add up to more than {MAX_HERD_LITERS} litres")
         return self
 
     def liters(self) -> dict[MilkDestination, Decimal]:

@@ -1723,7 +1723,8 @@
     "errors": {
       "save": "No se pudo guardar. Revisa tu conexión e intenta de nuevo.",
       "load": "No se pudieron cargar los datos de leche.",
-      "max": "Máximo {{max}} lts"
+      "max": "Máximo {{max}} lts",
+      "maxTotal": "Entre los tres, máximo {{max}} lts"
     },
     "destination": {
       "TANQUE": "Tanque",

@@ -20,8 +20,14 @@ export function draftOf(log: HerdLog): HerdDraft {
 export const draftFilled = (draft: HerdDraft) =>
   DESTINATIONS.some((destination) => draft[destination] !== '');
 
+/** The three together, as the server stores their sum in a column of the same size. */
+export const draftTotalTooMuch = (draft: HerdDraft) =>
+  DESTINATIONS.reduce((sum, destination) => sum + (Number(draft[destination]) || 0), 0) >
+  MAX_HERD_LITERS;
+
 export const draftTooMuch = (draft: HerdDraft) =>
-  DESTINATIONS.some((destination) => overMax(draft[destination], MAX_HERD_LITERS));
+  DESTINATIONS.some((destination) => overMax(draft[destination], MAX_HERD_LITERS)) ||
+  draftTotalTooMuch(draft);
 
 /** The request's litres by destination: an empty field is zero, as on the server. */
 export function draftBody(draft: HerdDraft): Record<MilkDestination, string> {
