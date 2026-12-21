@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActiveRanchContext, type ActiveRanchApi, type Permission } from '../../app/useActiveRanch';
-import { groupByDay, historyQuery, type HistoryItem } from './api';
+import { groupByDay, historyQuery, ranchTime, type HistoryItem } from './api';
 import { HistoryPage } from './HistoryPage';
 
 function entry(fields: Partial<HistoryItem> & Pick<HistoryItem, 'id'>): HistoryItem {
@@ -114,6 +114,11 @@ describe('historyQuery and groupByDay', () => {
       cursor: 'c',
     });
     expect(historyQuery({ animal: '   ' }, null)).toEqual({ limit: 30 });
+  });
+
+  it('tells the time on the ranch clock, not the browser one', () => {
+    // 05:30 UTC on the 21st is 23:30 on the 20th in Mexico City.
+    expect(ranchTime('2026-12-21T05:30:00Z')).toBe('23:30');
   });
 
   it('groups consecutive entries of the same day', () => {

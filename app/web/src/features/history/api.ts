@@ -67,3 +67,15 @@ export function groupByDay(items: HistoryItem[]): { day: string; items: HistoryI
   }
   return days;
 }
+
+// Ranches are in Mexico (the API's RANCH_TIMEZONE): the time goes with the ranch day it's grouped
+// under, whatever zone the browser is in.
+const ranchClock = new Intl.DateTimeFormat('es-MX', {
+  timeZone: 'America/Mexico_City',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** HH:mm on the ranch's clock. */
+export const ranchTime = (createdAt: string): string => ranchClock.format(new Date(createdAt));

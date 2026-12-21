@@ -62,7 +62,8 @@ def _encode_cursor(position: history_feed.FeedPosition) -> str:
 def _decode_cursor(cursor: str) -> history_feed.FeedPosition:
     try:
         [seq] = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
-        if type(seq) is not int or seq < 1:
+        # seq is a BIGINT: a bigger number would reach Postgres and fail there.
+        if type(seq) is not int or not 1 <= seq < 2**63:
             raise ValueError
         return seq
     except (binascii.Error, UnicodeDecodeError, ValueError, TypeError):

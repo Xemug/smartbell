@@ -1,4 +1,3 @@
-import { format, parseISO } from 'date-fns';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -22,6 +21,7 @@ import { groupPath } from '../groups/labels';
 import { dayLabel } from '../tasks/taskList';
 import {
   groupByDay,
+  ranchTime,
   useHistoryPages,
   type HistoryCategory,
   type HistoryFilters,
@@ -225,7 +225,7 @@ function HistoryRow({ item, onOpen }: { item: HistoryItem; onOpen: () => void })
           <span className="type-body-md">{userName(item.user, t)}</span>
         </span>
         <span className="justify-self-end type-body-sm text-secondary-text md:order-last">
-          {format(parseISO(item.created_at), 'HH:mm')}
+          {ranchTime(item.created_at)}
         </span>
         <span className="col-span-2 type-label-md text-primary md:col-span-1">
           {t(`history.events.${item.event_key}`)}
@@ -253,7 +253,7 @@ function HistoryDetail({ item, onClose }: { item: HistoryItem | null; onClose: (
       {item && (
         <dl className="flex flex-col gap-2 type-body-md">
           <Row label={t('history.detail.date')}>
-            {toDisplay(item.day)} {format(parseISO(item.created_at), 'HH:mm')}
+            {toDisplay(item.day)} {ranchTime(item.created_at)}
           </Row>
           <Row label={t('history.detail.category')}>{t(`history.categories.${item.category}`)}</Row>
           <Row label={t('history.detail.description')}>{item.text}</Row>

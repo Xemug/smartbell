@@ -1,6 +1,8 @@
 """GET /history: the Historial feed, filtered and paged."""
 
+import base64
 import datetime as dt
+import json
 import uuid
 from typing import Any
 
@@ -173,8 +175,12 @@ async def test_pages_with_a_cursor_without_repeats(
             break
         params["cursor"] = page["next_cursor"]
     assert len(seen) == len(set(seen)) == total
-    bad = await tenant_api.get("/api/history", headers=owner.headers(), params={"cursor": "x"})
-    assert bad.status_code == 422
+    huge = base64.urlsafe_b64encode(json.dumps([10**30]).encode()).decode()
+    for cursor in ("x", huge):
+        bad = await tenant_api.get(
+            "/api/history", headers=owner.headers(), params={"cursor": cursor}
+        )
+        assert bad.status_code == 422, cursor
 
 
 async def test_another_ranchs_entries_never_show(tenant_api: AsyncClient, owner: Account) -> None:
