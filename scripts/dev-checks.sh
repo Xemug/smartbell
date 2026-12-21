@@ -144,3 +144,13 @@ pick_port() {
   fi
   echo "$port"
 }
+
+# Waits until the URL $1 answers with a success status; returns 1 after about $2 seconds.
+wait_for_url() {
+  local tries=0
+  until curl -fs --max-time 5 -o /dev/null "$1"; do
+    tries=$((tries + 1))
+    [[ "$tries" -lt "$2" ]] || return 1
+    sleep 1
+  done
+}

@@ -52,9 +52,14 @@ half-made container so running it again works.
 
 Open http://localhost:5173: the placeholder page shows the API health ("ok").
 
+To test with data, run `./scripts/dev.sh --fixture`: it also seeds the fixture herd and sets up its
+owner's login, then prints the address to open and the email and password to sign in with. Use it on
+every start (the auth emulator forgets its accounts); a herd that's already there is kept.
+
 Without Docker, point `DATABASE_URL` at any Postgres and run `SKIP_DOCKER=1 ./scripts/dev.sh`.
 `API_PORT`, `WEB_PORT` and `POSTGRES_PORT` fix those ports instead.
-`bash scripts/test-dev-checks.sh` tests the Node and port checks.
+`bash scripts/test-dev-checks.sh` tests the Node and port checks, and
+`bash scripts/test-dev-fixture.sh` tests `--fixture`.
 
 ## Checks
 

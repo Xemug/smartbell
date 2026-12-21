@@ -11,7 +11,26 @@
 #   API_PORT / WEB_PORT   put the api / web on this port
 #   POSTGRES_PORT         put the compose Postgres on this port (DATABASE_URL follows it)
 #   DATABASE_URL          use another Postgres (set SKIP_DOCKER=1 to not start the compose one)
+#
+#   --fixture             also seed the fixture herd and set up its owner's login, then print where
+#                         to sign in (safe to repeat: a seeded database keeps its herd)
 set -euo pipefail
+
+fixture=""
+for arg in "$@"; do
+  case "$arg" in
+    --fixture) fixture=1 ;;
+    *)
+      echo "dev.sh: unknown option $arg. Usage: ./scripts/dev.sh [--fixture]" >&2
+      exit 2
+      ;;
+  esac
+done
+if [[ -n "$fixture" && -n "${SKIP_DOCKER:-}" && -z "${DATABASE_URL:-}" ]]; then
+  # The api would fall back to localhost:5432, which may be another checkout's database.
+  echo "dev.sh: --fixture with SKIP_DOCKER needs DATABASE_URL, so it seeds the right database." >&2
+  exit 1
+fi
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=dev-checks.sh
@@ -109,8 +128,35 @@ fi
 
 cd "$root/app/api"
 uv run alembic upgrade head
+if [[ -n "$fixture" ]]; then
+  # Before the api starts, so a browser tab left open can't sign up an empty owner first.
+  uv run python -m smartbell.seed.fixture_herd
+  # The emulator this run started, or with SKIP_AUTH_EMULATOR the one the api will use.
+  if [[ -z "${auth_port:-}" ]]; then
+    auth_port="${FIREBASE_AUTH_EMULATOR_HOST:-127.0.0.1:9099}"
+    auth_port="${auth_port##*:}"
+  fi
+  # Long, because the first run downloads firebase-tools.
+  if ! wait_for_url "http://127.0.0.1:$auth_port/" 300; then
+    echo "dev.sh: the auth emulator didn't answer on port $auth_port, so there's no fixture login (see above)." >&2
+    exit 1
+  fi
+  "$root/scripts/fixture-login.sh" "$auth_port" >/dev/null
+fi
 uv run uvicorn --factory smartbell.main:create_app --reload --port "$api_port" &
 pids+=($!)
+
+if [[ -n "$fixture" ]]; then
+  # Printed once the web app reaches the api: Vite clears the screen when it starts.
+  (
+    if wait_for_url "http://localhost:$web_port/api/health" 120; then
+      echo "Ready: open http://localhost:$web_port, sign in as dueno@fixture.smartbell.test / secreto123"
+    else
+      echo "dev.sh: the app didn't answer on http://localhost:$web_port within 2 minutes (see above)." >&2
+    fi
+  ) &
+  pids+=($!)
+fi
 
 cd "$root/app/web"
 API_URL="http://localhost:$api_port" WEB_PORT="$web_port" npm run dev
