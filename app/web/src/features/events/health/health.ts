@@ -3,7 +3,11 @@
  * and the `EventCreate` body it sends. The components only draw them.
  */
 import type { EventCreate } from '../useRecordEvent';
-import { toTreatment, type TreatmentDraft } from '../treatment/treatment';
+import {
+  HEAT_SYNC_WITHDRAWAL_DAYS,
+  toTreatment,
+  type TreatmentDraft,
+} from '../treatment/treatment';
 
 export const ILLNESSES = [
   'MASTITIS',
@@ -104,19 +108,74 @@ export function accidentBody(draft: AccidentDraft): EventCreate | null {
   };
 }
 
+/**
+ * The days out of production a kind suggests (domain-model §3.6), as the API has it
+ * (smartbell/domain/withdrawal.py `WITHDRAWAL_DAYS_BY_KIND`): heat sync, bST and vaccines carry no
+ * milk withdrawal on the label. Reducción de producción de leche and Otros have none: the product
+ * decides, so the user enters it.
+ */
+export const WITHDRAWAL_BY_KIND: Partial<Record<MedicalKind, number>> = {
+  SINCRONIZACION_CELO: HEAT_SYNC_WITHDRAWAL_DAYS,
+  HORMONAS_CRECIMIENTO: 0,
+  VACUNAS: 0,
+};
+
+export const suggestedKindWithdrawal = (kind: MedicalKind | ''): number | null =>
+  kind ? (WITHDRAWAL_BY_KIND[kind] ?? null) : null;
+
+/** ID03 (event-flows 1.8, M 2071:260359): the kind, its start, the description and the days out
+ * of production. No drug: a heat sync, a vaccine or bST is none. */
 export interface MedicalDraft {
   kind: MedicalKind | '';
+  startDate: string;
   description: string;
-  treatment: TreatmentDraft;
+  withdrawalDays: string;
+  /** The user typed the days: a new kind no longer replaces them with its suggestion. */
+  withdrawalEdited: boolean;
+}
+
+export const newMedicalDraft = (startDate: string): MedicalDraft => ({
+  kind: '',
+  startDate,
+  description: '',
+  withdrawalDays: '',
+  withdrawalEdited: false,
+});
+
+/** Applies a change, re-suggesting the days when the kind changes and nobody typed them. */
+export function updateMedical(draft: MedicalDraft, patch: Partial<MedicalDraft>): MedicalDraft {
+  const next = { ...draft, ...patch };
+  if ('withdrawalDays' in patch) next.withdrawalEdited = true;
+  if (patch.kind !== undefined && !next.withdrawalEdited) {
+    const days = suggestedKindWithdrawal(next.kind);
+    // No suggestion (Otros, Reducción): the field empties, so the user has to enter it.
+    next.withdrawalDays = days === null ? '' : String(days);
+  }
+  return next;
+}
+
+export type MedicalField = 'kind' | 'startDate' | 'withdrawalDays';
+
+/** What is missing, as i18n keys under `events.treatment.errors`. Empty when it can be saved. */
+export function medicalErrors(draft: MedicalDraft): Partial<Record<MedicalField, string>> {
+  const errors: Partial<Record<MedicalField, string>> = {};
+  if (!draft.kind) errors.kind = 'type';
+  if (!draft.startDate) errors.startDate = 'startDate';
+  if (!/^\d+$/.test(draft.withdrawalDays)) errors.withdrawalDays = 'days';
+  return errors;
 }
 
 export function medicalBody(draft: MedicalDraft): EventCreate | null {
-  const treatment = toTreatment(draft.treatment);
-  if (!draft.kind || !treatment) return null;
+  if (!draft.kind || Object.keys(medicalErrors(draft)).length > 0) return null;
   return {
-    occurred_on: day(draft.treatment),
+    occurred_on: draft.startDate,
     description: text(draft.description),
-    payload: { type: 'MEDICAL_TREATMENT', kind: draft.kind, treatment },
+    payload: {
+      type: 'MEDICAL_TREATMENT',
+      kind: draft.kind,
+      start_date: draft.startDate,
+      withdrawal_days: Number(draft.withdrawalDays),
+    },
   };
 }
 

@@ -21,7 +21,7 @@ from smartbell.domain.groups import (
     membership_refusal,
 )
 from smartbell.domain.repro import Projection, project
-from smartbell.domain.withdrawal import separates_milk, withdrawal_until
+from smartbell.domain.withdrawal import kind_withdrawal_until, separates_milk, withdrawal_until
 from smartbell.enums import (
     NON_DELETABLE_EVENT_TYPES,
     AlertStatus,
@@ -392,6 +392,8 @@ async def _withdrawal(
 ) -> dt.date | None:
     """The event's own withdrawal end. A follow-up's new treatment is judged as what it follows
     (§3.14), as the fold does: the latest illness, accident or medical treatment before it."""
+    if isinstance(payload, MedicalTreatmentPayload) and payload.treatment is None:
+        return kind_withdrawal_until(payload)
     treatment = _treatment(payload)
     if treatment is None:
         return None
@@ -415,6 +417,8 @@ async def _withdrawal(
                 parsed = validate_event_payload(row.type, row.payload)
             except ValueError:
                 continue  # The fold skips it too.
+            if isinstance(parsed, MedicalTreatmentPayload) and parsed.treatment is None:
+                continue  # No drug to follow up: the fold skips it too.
             event_type = row.type
             if isinstance(parsed, MedicalTreatmentPayload):
                 kind = parsed.kind

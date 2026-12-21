@@ -195,9 +195,27 @@ class AccidentPayload(_Strict):
 
 
 class MedicalTreatmentPayload(_Strict):
+    """ID03 (event-flows 1.8, M 2071:260359): the kind, when it starts and the days out of
+    production. A heat sync, a vaccine or bST is no illness drug, so the form asks for none.
+    Events stored before carry a `treatment` instead: they parse and project as they did."""
+
     type: Literal[EventType.MEDICAL_TREATMENT] = EventType.MEDICAL_TREATMENT
     kind: MedicalTreatmentKind
-    treatment: Treatment
+    treatment: Treatment | None = None
+    # Without a `treatment`: the start is required, and the withdrawal counts from it (§3.6).
+    start_date: date | None = None
+    # None: nobody said. The engine then uses the kind's default, or the maximum (§3.6).
+    withdrawal_days: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _one_shape(self) -> Self:
+        if self.treatment is None and self.start_date is None:
+            raise ValueError("start_date is required without a treatment")
+        if self.treatment is not None and (
+            self.start_date is not None or self.withdrawal_days is not None
+        ):
+            raise ValueError("start_date and withdrawal_days go in the treatment when there is one")
+        return self
 
 
 class TreatmentFollowupPayload(_Strict):
