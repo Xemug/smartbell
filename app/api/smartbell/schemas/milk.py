@@ -32,7 +32,8 @@ class HerdLogIn(BaseModel):
     # log and overwrites nothing. A new id for a day already logged overwrites it, as before.
     id: uuid.UUID | None = None
     date: dt.date | None = None  # The ranch's today when omitted.
-    by_destination: dict[MilkDestination, HerdLiters] | None = None
+    # At least one destination: an empty split would silently zero the day.
+    by_destination: dict[MilkDestination, HerdLiters] | None = Field(None, min_length=1)
     total_liters: HerdLiters | None = None
 
     @model_validator(mode="after")

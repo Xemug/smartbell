@@ -16,6 +16,7 @@ import { RadioGroup } from '../../ui/RadioGroup';
 import { Select } from '../../ui/Select';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
+import { ApiError } from '../animals/list/api';
 import { profileKeys } from '../animals/profile/api';
 import {
   DESTINATIONS,
@@ -85,38 +86,53 @@ export function CowProduction({
       },
     });
 
-  /** Sets one destination of one day, her others kept; null deletes it. */
+  /** The save's message for an API error code; network and unknown failures get the generic one. */
+  const saveError = (error: unknown) => {
+    const code = error instanceof ApiError ? error.code : '';
+    const known = ['date_in_future', 'animal_removed', 'milk_log_id_conflict'];
+    return known.includes(code) ? t(`milk.errors.${code}`) : t('milk.errors.save');
+  };
+
+  /** Sets one destination of one day, her others kept. Her day is read first: a POST replaces
+   * it, so nothing is sent when it can't be read. */
   const write = async (day: string, target: MilkDestination, value: string, done: () => void) => {
+    let result;
     try {
       const entries = dayEntries(cow.id, await loadDay(day), target, value);
-      const result = await save.mutateAsync({ date: day, entries });
-      for (const code of new Set(result.warnings.map((warning) => warning.code))) {
-        snackbar.show({
-          kind: 'error',
-          message: t(`milk.cows.warnings.${code}`, { ids: cow.control_id }),
-        });
-      }
-      snackbar.show({ message: t('milk.cowProfile.saved', { date: toDisplay(day) }) });
-      refreshStats();
-      done();
-    } catch {
-      snackbar.show({ kind: 'error', message: t('milk.errors.save') });
+      result = await save.mutateAsync({ date: day, entries });
+    } catch (error) {
+      snackbar.show({ kind: 'error', message: saveError(error) });
+      return;
     }
+    for (const code of new Set(result.warnings.map((warning) => warning.code))) {
+      snackbar.show({
+        kind: 'error',
+        message: t(`milk.cows.warnings.${code}`, { ids: cow.control_id }),
+      });
+    }
+    snackbar.show({ message: t('milk.cowProfile.saved', { date: toDisplay(day) }) });
+    void refreshStats();
+    done();
   };
 
   const confirmDelete = () => {
     if (!deleting) return;
     const log = deleting;
+    const gone = () => {
+      snackbar.show({
+        kind: 'deleted',
+        message: t('milk.cowProfile.deleted', { date: toDisplay(log.date) }),
+      });
+      void refreshStats();
+      setDeleting(null);
+    };
     remove.mutate(log, {
-      onSuccess: () => {
-        snackbar.show({
-          kind: 'deleted',
-          message: t('milk.cowProfile.deleted', { date: toDisplay(log.date) }),
-        });
-        refreshStats();
-        setDeleting(null);
-      },
-      onError: () => snackbar.show({ kind: 'error', message: t('milk.errors.save') }),
+      onSuccess: gone,
+      // Already deleted (another device, a double tap): the row is gone either way.
+      onError: (error) =>
+        error instanceof ApiError && error.code === 'cow_log_not_found'
+          ? gone()
+          : snackbar.show({ kind: 'error', message: t('milk.errors.save') }),
     });
   };
 

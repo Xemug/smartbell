@@ -1,8 +1,9 @@
 """The herd's milk by destination: tank, becerras and antibióticos, as in the shipped app.
 
 `milk_herd_logs` gains a column per destination; `total_liters` stays as their sum (the milk
-produced), checked by the database. Every existing log, typed in this app or imported from the
-legacy app as one total, becomes all tank, so history, totals and KPIs read as before.
+produced), checked by the database. Every existing log becomes all tank, so history, totals and KPIs
+read as before: those typed in this app (one total), and those imported before this revision, which
+summed the legacy app's split. Imports after it keep the split.
 
 Revision ID: 0016
 Revises: 0015

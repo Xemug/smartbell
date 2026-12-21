@@ -605,6 +605,7 @@ async def test_herd_log_by_destination_sums_to_the_total(
     [
         {"total_liters": "10", "by_destination": {"TANQUE": "10"}},
         {},
+        {"by_destination": {}},
         {"by_destination": {"TANQUE": "-1"}},
         {"by_destination": {"LECHERIA": "5"}},
         # Each within its limit, but the stored total wouldn't fit (a 422, not a 500).

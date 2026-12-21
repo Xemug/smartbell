@@ -1668,7 +1668,8 @@
       "saved": "Herd production logged: {{liters}} L",
       "replaces": "You already logged {{liters}} L today; logging again replaces the day.",
       "kpiTank": "L/day per cow in the tank",
-      "kpiProduced": "L/day per cow produced"
+      "kpiProduced": "L/day per cow produced",
+      "mayReplace": "Couldn't check whether today is logged; if it is, logging replaces it."
     },
     "log": {
       "title": "Tank milk logs",
@@ -1724,7 +1725,10 @@
       "save": "Couldn't save. Check your connection and try again.",
       "load": "Couldn't load the milk data.",
       "max": "At most {{max}} L",
-      "maxTotal": "All three together: at most {{max}} L"
+      "maxTotal": "All three together: at most {{max}} L",
+      "date_in_future": "The date is after the ranch's today.",
+      "animal_removed": "This animal is no longer on the ranch; litres can't be logged.",
+      "milk_log_id_conflict": "This log changed on another device. Reload and try again."
     },
     "destination": {
       "TANQUE": "Tank",

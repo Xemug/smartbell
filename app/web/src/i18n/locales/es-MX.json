@@ -1668,7 +1668,8 @@
       "saved": "Producción del hato registrada: {{liters}} lts",
       "replaces": "Hoy ya registraste {{liters}} lts; al registrar de nuevo se reemplaza el día.",
       "kpiTank": "lt/día por vaca en tanque",
-      "kpiProduced": "lt/día por vaca producida"
+      "kpiProduced": "lt/día por vaca producida",
+      "mayReplace": "No se pudo saber si hoy ya tiene registro; si lo tiene, al registrar se reemplaza."
     },
     "log": {
       "title": "Registros de leche en tanque",
@@ -1724,7 +1725,10 @@
       "save": "No se pudo guardar. Revisa tu conexión e intenta de nuevo.",
       "load": "No se pudieron cargar los datos de leche.",
       "max": "Máximo {{max}} lts",
-      "maxTotal": "Entre los tres, máximo {{max}} lts"
+      "maxTotal": "Entre los tres, máximo {{max}} lts",
+      "date_in_future": "La fecha es posterior a hoy en el rancho.",
+      "animal_removed": "Este animal ya no está en el rancho; no se le pueden registrar litros.",
+      "milk_log_id_conflict": "Este registro cambió en otro dispositivo. Recarga e intenta de nuevo."
     },
     "destination": {
       "TANQUE": "Tanque",

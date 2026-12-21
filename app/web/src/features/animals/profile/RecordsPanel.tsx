@@ -42,6 +42,8 @@ interface RecordsPanelProps {
   servicesFailed: boolean;
   /** False when the user may not see litres (no REPORTS_VIEW). */
   milkVisible: boolean;
+  /** Her milk stats failed to load (not the same as none logged). */
+  milkFailed?: boolean;
   tab: RecordTab;
   onTabChange: (tab: RecordTab) => void;
   filter: BitacoraFilter;
@@ -63,10 +65,12 @@ function Production({
   animal,
   milk,
   visible,
+  failed,
 }: {
   animal: AnimalDetail;
   milk: CowMilk | undefined;
   visible: boolean;
+  failed: boolean;
 }) {
   const { t } = useTranslation();
   const { can } = useActiveRanch();
@@ -75,7 +79,9 @@ function Production({
     t('profile.production.litres', { liters: Math.round(Number(value) * 10) / 10 });
   return (
     <div className="flex flex-col gap-4">
-      {!milk || milk.days_logged === 0 ? (
+      {failed && !milk ? (
+        <Banner tone="error">{t('milk.errors.load')}</Banner>
+      ) : !milk || milk.days_logged === 0 ? (
         <Banner tone="info">{t('profile.production.empty')}</Banner>
       ) : (
         <div className="grid grid-cols-2 gap-3">
@@ -304,6 +310,7 @@ export function RecordsPanel({
   services,
   servicesFailed,
   milkVisible,
+  milkFailed,
   tab,
   onTabChange,
   filter,
@@ -320,7 +327,14 @@ export function RecordsPanel({
     },
     produccion: {
       label: t('profile.records.produccion'),
-      content: <Production animal={animal} milk={milk} visible={milkVisible} />,
+      content: (
+        <Production
+          animal={animal}
+          milk={milk}
+          visible={milkVisible}
+          failed={milkFailed ?? false}
+        />
+      ),
     },
     servicios: {
       label: t('profile.records.servicios'),

@@ -137,10 +137,15 @@ function HerdLogCard({ today }: { today: string }) {
           }}
         >
           <HerdLogFields draft={draft} onChange={setDraft} />
-          {todays !== null && (
+          {todays !== null ? (
             <p className="type-body-sm text-secondary-text">
               {t('milk.herd.replaces', { liters: formatLiters(todays) })}
             </p>
+          ) : (
+            summary.isError && (
+              // Unknown whether today is logged: saving would replace a log already there.
+              <p className="type-body-sm text-secondary-text">{t('milk.herd.mayReplace')}</p>
+            )
           )}
           <Button type="submit" disabled={!ready} loading={save.isPending} fullWidth>
             {t('milk.herd.submit')}

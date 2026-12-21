@@ -426,6 +426,18 @@ describe('Registros de leche en tanque', () => {
 });
 
 describe('Reportes', () => {
+  it('says the summary failed rather than that no milk is logged', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ detail: 'boom' }, { status: 500 })),
+    );
+    renderAt('/reportes');
+    expect(
+      await screen.findByText('No se pudieron cargar los datos de leche.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Sin registro')).not.toBeInTheDocument();
+  });
+
   it('shows the milk KPI, which opens the milk section', async () => {
     renderAt('/reportes');
     const kpi = await screen.findByRole('button', { name: /Producción de leche/ });
@@ -524,6 +536,26 @@ describe("A cow's production (profile)", () => {
       await screen.findByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
     ).toBeInTheDocument();
     expect(posts('/api/milk/cow-logs')).toHaveLength(0);
+  });
+
+  it('treats deleting a log already gone as deleted', async () => {
+    cowLogs = [{ animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' }];
+    renderAt('/vaca');
+    const table = await screen.findByRole('table', { name: 'Registros de producción de la vaca' });
+    await within(table).findByText('20');
+    const stub = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (request) =>
+      (request as Request).method === 'DELETE'
+        ? Response.json({ detail: 'cow_log_not_found' }, { status: 404 })
+        : stub
+          ? stub(request)
+          : Response.json({}, { status: 404 }),
+    );
+    await userEvent.click(within(table).getByRole('button', { name: /Eliminar/ }));
+    const confirm = await screen.findByRole('alertdialog');
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Eliminar' }));
+    expect(await screen.findByText(/Registro del .* eliminado/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   });
 
   it('shows her curve and logs but no form for a reader', async () => {
