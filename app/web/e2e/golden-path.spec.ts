@@ -72,9 +72,9 @@ test('a new account takes its first cow from sign-up through heat, pregnancy and
   await page.getByRole('button', { name: 'Registrar' }).click();
   await expect(page.getByText(`Felicidades, el animal ${cow} quedó registrado`)).toBeVisible();
 
-  // Home answers (tasks-home replaces this placeholder; see the fixme below).
+  // The tasks home lists today's onboarding tasks.
   await page.goto('/');
-  await expect(page.getByTestId('api-health')).toHaveText('ok');
+  await expect(page.getByRole('button', { name: 'Contratar mi plan' })).toBeVisible();
 
   // Her first heat is due three cycles after calving, 2 to 8 March: not open yet.
   await openProfile(page, cow);
@@ -83,8 +83,14 @@ test('a new account takes its first cow from sign-up through heat, pregnancy and
   await expect(page.getByRole('button', { name: 'Celo', exact: true })).toBeDisabled();
   await expect(page.getByText('Disponible a partir del 2 mar')).toBeVisible();
 
-  // 5 March: in heat, clean, inseminated with a bull added on the spot.
+  // 5 March: in heat, clean, inseminated with a bull added on the spot. Her automatic heat task
+  // keeps the day her window opened (2 March), so the home's Vencidas lists it.
   await setToday(page, '2027-03-05');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Vencidas' }).click();
+  await expect(
+    page.getByRole('button', { name: new RegExp(`Observar el celo .*${cow}`) }),
+  ).toBeVisible();
   await openProfile(page, cow);
   await launch(page, 'Celo');
   const heat = page.getByRole('dialog', { name: 'Registro de celo' });

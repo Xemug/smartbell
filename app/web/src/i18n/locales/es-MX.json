@@ -1682,5 +1682,106 @@
     "chipUnstored_other": "{{count}} sin guardar",
     "storageBanner": "Este teléfono no está guardando los registros pendientes: si cierras la app, se pierden. Déjala abierta hasta que se envíen.",
     "herdLogDay": "Registro global {{date}}"
+  },
+  "tasks": {
+    "title": "Tareas",
+    "filters": {
+      "label": "Qué tareas ver",
+      "today": "Hoy",
+      "overdue": "Vencidas",
+      "pickDay": "Elegir día",
+      "day": "{{date}}"
+    },
+    "monthBar": "Tareas {{month}}",
+    "empty": {
+      "today": "No tienes tareas para hoy",
+      "overdue": "No tienes tareas vencidas",
+      "day": "No hay tareas para este día"
+    },
+    "loadMore": "Ver más tareas",
+    "loadError": "No se pudieron cargar las tareas",
+    "retry": "Reintentar",
+    "end": "No hay más tareas",
+    "newAnimal": "Nuevo animal",
+    "newTask": "Nueva tarea",
+    "animalLinked": "Relacionada a un animal",
+    "assigned": "Asignada a un usuario",
+    "promo": "Promoción",
+    "markDone": "Marcar como terminada: {{title}}",
+    "calendar": {
+      "title": "Elegir día",
+      "show": "Ver tareas"
+    },
+    "banner": {
+      "title": "Termina el registro de tus vacas para lograr mejorar tu rentabilidad",
+      "registered": "Vacas registradas",
+      "progress": "Vacas registradas de {{declared}} declaradas",
+      "current": "Estimado actual",
+      "total": "Total Estimado extra",
+      "close": "Cerrar"
+    },
+    "form": {
+      "title": "Nueva tarea",
+      "name": "Nombre de la tarea",
+      "date": "Fecha de la tarea",
+      "frequency": "Frecuencia",
+      "category": "Categoría",
+      "animal": "Animal relacionado a la tarea",
+      "animalPlaceholder": "Selecciona un animal si es necesario",
+      "animalSearch": "Buscar por ID",
+      "animalNone": "Sin animal",
+      "assignee": "Asignar",
+      "assigneePlaceholder": "Selecciona un usuario",
+      "assigneeNone": "Sin asignar",
+      "notes": "Notas",
+      "notesPlaceholder": "Notas importantes de la nueva tarea a crear, como pudieran ser compras a realizar, llamadas, etc.",
+      "save": "Guardar tarea",
+      "saved": "Tarea creada",
+      "error": "No se pudo guardar la tarea",
+      "close": "Cerrar",
+      "noResults": "Sin resultados",
+      "searchError": "No se pudo buscar. Revisa tu conexión."
+    },
+    "frequency": {
+      "ONCE": "Una vez",
+      "DAILY": "Diaria",
+      "WEEKLY": "Semanal",
+      "MONTHLY": "Mensual"
+    },
+    "category": {
+      "CAMBIO_POTRERO": "Cambio de potrero",
+      "DIETA": "Dieta",
+      "REPRODUCCION": "Reproducción",
+      "SALUD": "Salud",
+      "OTRA": "Otra"
+    },
+    "detail": {
+      "date": "Fecha de la tarea",
+      "assignee": "Usuario asignado para la tarea",
+      "assigneeUnknown": "Usuario del rancho",
+      "animal": "Animal",
+      "notes": "Notas",
+      "frequency": "Frecuencia",
+      "category": "Categoría",
+      "delete": "Eliminar",
+      "complete": "Completada",
+      "completed": "Tarea completada",
+      "deleted": "Tarea eliminada",
+      "error": "No se pudo actualizar la tarea",
+      "notFound": "Esta tarea ya no existe",
+      "closed": "Esta tarea ya está cerrada",
+      "confirmTitle": "¿Eliminar la tarea?",
+      "confirmBody": "«{{title}}» se quitará de la lista.",
+      "cancel": "Cancelar",
+      "close": "Cerrar",
+      "openEvent": "Registrar evento"
+    },
+    "plan": {
+      "title": "Contratar mi plan",
+      "body": "Escríbenos por WhatsApp para contratar tu membresía.",
+      "cta": "Contactar en WhatsApp"
+    },
+    "stillOpen": "El evento se guardó, pero la tarea sigue abierta. Ábrela para completarla.",
+    "detailLoadError": "No se pudo cargar la tarea"
   }
 }

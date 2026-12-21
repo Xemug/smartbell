@@ -41,9 +41,10 @@ export function usePlan() {
   });
 }
 
-export function useMembers() {
+export function useMembers({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: usersKeys.members,
+    enabled,
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/ranch/members');
       if (!data) fail(error, response);

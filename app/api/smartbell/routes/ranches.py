@@ -10,11 +10,12 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
 from smartbell.enums import Role
-from smartbell.models import Membership, Ranch, User
+from smartbell.models import Membership, Ranch, RanchSettings, User
 from smartbell.security import get_current_user
 from smartbell.security.permissions import Permission, effective
 from smartbell.security.ranch import RanchContext, get_ranch_context, require
@@ -38,6 +39,8 @@ class RanchOut(BaseModel):
 
 class RanchDetail(RanchOut):
     animal_count: int  # "Vacas en Sistema": its active cows (no heifers or males).
+    # The herd declared at onboarding: the home's value banner reads registered vs declared (§7.5).
+    target_cow_count: int | None
 
 
 def ranch_out(ranch: Ranch, membership: Membership) -> RanchOut:
@@ -167,7 +170,11 @@ async def _membership(session: AsyncSession, ctx: RanchContext) -> Membership:
 async def _detail(session: AsyncSession, ctx: RanchContext, ranch: Ranch) -> RanchDetail:
     out = ranch_out(ranch, await _membership(session, ctx))
     return RanchDetail(
-        **out.model_dump(), animal_count=await ranches.count_animals(session, ranch.id)
+        **out.model_dump(),
+        animal_count=await ranches.count_animals(session, ranch.id),
+        target_cow_count=await session.scalar(
+            select(RanchSettings.target_cow_count).where(RanchSettings.ranch_id == ranch.id)
+        ),
     )
 
 
