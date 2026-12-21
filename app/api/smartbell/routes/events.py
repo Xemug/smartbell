@@ -23,10 +23,11 @@ from smartbell.schemas.event_api import (
     EventOut,
     EventUpdate,
     EventWritten,
+    PendingDeletionOut,
 )
 from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
-from smartbell.services import events
+from smartbell.services import deletion_requests, events
 from smartbell.services.animals import AnimalNotFound, AnimalRemoved, FieldError
 from smartbell.services.events import (
     AdminOnly,
@@ -40,6 +41,8 @@ router = APIRouter(tags=["events"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
 Recorder = Annotated[RanchContext, Depends(require(Permission.EVENTS_RECORD))]
+# Deciding a deletion request takes the right to delete directly ("Eliminar vacas").
+Approver = Annotated[RanchContext, Depends(require(Permission.ANIMALS_DELETE))]
 
 
 @asynccontextmanager
@@ -71,6 +74,12 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
     except AdminOnly as error:
         await session.rollback()
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="admin_only") from error
+    except deletion_requests.RequestNotFound as error:
+        await session.rollback()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="request_not_found") from error
+    except deletion_requests.RequestClosed as error:
+        await session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="request_closed") from error
 
 
 def _written(result: Written) -> EventWritten:
@@ -100,11 +109,13 @@ async def list_events(
     names = await events.recorder_names(
         session, {row.recorded_by for row in rows if row.recorded_by is not None}
     )
+    pending = await events.pending_deletions(session, ctx.ranch_id, [row.id for row in rows])
     out = [EventOut.model_validate(row) for row in rows]
     for event in out:
         if event.recorded_by is not None:
             event.recorded_by_name = names.get(event.recorded_by)
         event.loss = losses.get(event.id)
+        event.deletion_requested = event.id in pending
     return out
 
 
@@ -192,7 +203,69 @@ async def delete_event(
     if isinstance(result, DeletionRequest):
         response.status_code = status.HTTP_202_ACCEPTED
         return DeletionRequestOut.model_validate(result)
+    return _deleted(result)
+
+
+def _deleted(result: events.Deleted) -> EventDeleted:
     return EventDeleted(
         animal=animal_detail(result.animal, result.projection),
         open_alerts=[AlertOut.model_validate(row) for row in result.open_alerts],
     )
+
+
+# --- Deletion requests (§1): someone with ANIMALS_DELETE approves or rejects them --------------
+
+
+@router.get("/deletion-requests", operation_id="listDeletionRequests")
+async def list_deletion_requests(ctx: Approver, session: Session) -> list[PendingDeletionOut]:
+    """The ranch's pending deletion requests, oldest first."""
+    rows = await deletion_requests.list_pending(session, ctx.ranch_id)
+    return [
+        PendingDeletionOut(
+            id=row.request.id,
+            created_at=row.request.created_at,
+            requested_by=row.request.requested_by,
+            requested_by_name=row.requested_by_name,
+            event=EventOut.model_validate(row.event).model_copy(
+                update={"deletion_requested": True}
+            ),
+            animal_id=row.animal.id,
+            animal_control_id=row.animal.control_id,
+            animal_kind=row.animal.kind,
+        )
+        for row in rows
+    ]
+
+
+@router.post(
+    "/deletion-requests/{request_id}/approve",
+    operation_id="approveDeletionRequest",
+    responses={
+        404: {"description": "request_not_found"},
+        409: {"description": "request_closed (already decided), or animal_removed"},
+    },
+)
+async def approve_deletion_request(
+    request_id: uuid.UUID, ctx: Approver, session: Session, today: Today
+) -> EventDeleted:
+    """Deletes the event and re-projects the animal, as a direct deletion does."""
+    async with _writing(session):
+        result = await deletion_requests.approve(session, ctx, request_id, today)
+    return _deleted(result)
+
+
+@router.post(
+    "/deletion-requests/{request_id}/reject",
+    operation_id="rejectDeletionRequest",
+    responses={
+        404: {"description": "request_not_found"},
+        409: {"description": "request_closed (already decided)"},
+    },
+)
+async def reject_deletion_request(
+    request_id: uuid.UUID, ctx: Approver, session: Session
+) -> DeletionRequestOut:
+    """Keeps the event; records who rejected the request and when."""
+    async with _writing(session):
+        request = await deletion_requests.reject(session, ctx, request_id)
+    return DeletionRequestOut.model_validate(request)

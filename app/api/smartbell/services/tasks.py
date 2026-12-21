@@ -18,7 +18,7 @@ cursor over that order.
 import calendar
 import datetime as dt
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -61,6 +61,7 @@ _BUCKET: dict[TaskKind, int] = {
     TaskKind.CLOSE_UP: REPRODUCTION,
     TaskKind.CALVING_OBSERVE: REPRODUCTION,
     TaskKind.HEIFER_TO_REGISTER: REPRODUCTION,
+    TaskKind.DELETION_REVIEW: USER,
     TaskKind.BUY_PLAN: PROMO,
 }
 # The order of kinds inside a bucket follows the §3.3 list: heat, pregnancy, dry-off, close-up,
@@ -280,13 +281,17 @@ async def list_tasks(
     newest_first: bool = False,
     after: SortKey | None = None,
     limit: int | None = None,
+    hidden_kinds: Collection[TaskKind] = (),
 ) -> TaskPage:
     """The ranch's tasks due within [start, end], by date and then the §3.3 priority; the newest
     day first when `newest_first`. With `after` (a `position`), only the tasks past it, and with
     `limit`, at most that many. Keyset paging: a task added or closed before the cursor never
     shifts the next page. The key is the display order, so editing a task's title or frequency
-    between pages may move it across the cursor (shown twice, or not at all until a reload)."""
+    between pages may move it across the cursor (shown twice, or not at all until a reload).
+    Tasks of `hidden_kinds` are left out (those the reader can't act on)."""
     query = select(Task).where(Task.ranch_id == ranch_id)
+    if hidden_kinds:
+        query = query.where(Task.kind.not_in(hidden_kinds))
     if start is not None:
         query = query.where(Task.due_date >= start)
     if end is not None:
@@ -520,7 +525,8 @@ async def complete_task(
     - `negated` ("No entró") closes the task's alert as NEGATED, with no event.
     - Otherwise the task's alert, if any, is confirmed by hand.
 
-    Rule tasks (register animals, buy a plan, first event) close on their condition, not a click;
+    Rule tasks (register animals, buy a plan, first event) close on their condition, not a click,
+    and a deletion review closes when its request is approved or rejected;
     the first-event task closes when the event sent with it is recorded. A recurring manual task
     creates its next instance.
     """
@@ -540,6 +546,8 @@ async def complete_task(
         raise TaskLocked("no_animal")
     if task.kind in RULE_KINDS and event is None:
         raise TaskLocked("closes_on_rule")
+    if task.kind is TaskKind.DELETION_REVIEW:
+        raise TaskLocked("closes_on_review")  # Approving or rejecting the request closes it.
     if task.kind is TaskKind.FIRST_EVENT and event is not None:
         if event.payload.type in BOOKKEEPING_EVENTS:
             raise TaskLocked("not_a_first_event")

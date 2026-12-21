@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from smartbell.enums import (
     AlertKind,
     AlertStatus,
+    AnimalKind,
     CalvingTiming,
     DeletionRequestStatus,
     EventType,
@@ -103,6 +104,8 @@ class EventOut(BaseModel):
     # service in force when she lost it, as the projection reads it now. None when she wasn't
     # served or pregnant.
     loss: LossKind | None = None
+    # The bitácora list sets it while a deletion request for the event waits for an approver.
+    deletion_requested: bool = False
 
 
 class BullServiceOut(BaseModel):
@@ -151,7 +154,23 @@ class DeletionRequestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    event_id: uuid.UUID
+    # NULL once an approval deleted the event.
+    event_id: uuid.UUID | None
     requested_by: uuid.UUID | None
     status: DeletionRequestStatus
     created_at: dt.datetime
+    reviewed_by: uuid.UUID | None = None
+    reviewed_at: dt.datetime | None = None
+
+
+class PendingDeletionOut(BaseModel):
+    """A request waiting for an approver: the event it would delete and the animal it belongs to."""
+
+    id: uuid.UUID
+    created_at: dt.datetime
+    requested_by: uuid.UUID | None
+    requested_by_name: str | None
+    event: EventOut
+    animal_id: uuid.UUID
+    animal_control_id: str
+    animal_kind: AnimalKind

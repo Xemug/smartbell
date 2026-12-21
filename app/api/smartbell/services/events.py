@@ -9,7 +9,7 @@ import uuid
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
-from sqlalchemy import String, cast, select
+from sqlalchemy import String, cast, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,6 +40,10 @@ from smartbell.enums import (
     Role,
     ServiceMethod,
     Sex,
+    TaskCategory,
+    TaskKind,
+    TaskSource,
+    TaskStatus,
     TreatmentFollowupOutcome,
 )
 from smartbell.models import (
@@ -51,6 +55,7 @@ from smartbell.models import (
     Group,
     PlanVaccine,
     RanchSettings,
+    Task,
     User,
     VaccinationPlan,
 )
@@ -719,6 +724,9 @@ async def _writable_animal(
     return animal
 
 
+writable_animal = _writable_animal  # For the deletion requests, which delete through this module.
+
+
 async def _after_write(
     session: AsyncSession,
     animal: Animal,
@@ -992,19 +1000,102 @@ async def delete_event(
     if event.type in NON_DELETABLE_EVENT_TYPES or event.type in OWN_FLOW_TYPES:
         raise EventLocked("event_not_deletable")
     if Permission.ANIMALS_DELETE not in ctx.permissions:
-        pending = await session.scalar(
-            select(DeletionRequest).where(
-                DeletionRequest.event_id == event.id,
-                DeletionRequest.status == DeletionRequestStatus.PENDING,
-            )
+        return await _request_deletion(session, ctx, animal, event, today)
+    return await delete_locked_event(session, ctx, animal, event, today)
+
+
+# What a deletion review task says: the approver opens the request from it.
+DELETION_REVIEW_TITLE = "Revisar solicitud para eliminar un registro de {animal}"
+# Why a review task closed, kept in `completion_rule`.
+RULE_DELETION_APPROVED = "deletion_approved"
+RULE_DELETION_REJECTED = "deletion_rejected"
+
+
+async def _request_deletion(
+    session: AsyncSession, ctx: RanchContext, animal: Animal, event: Event, today: dt.date
+) -> DeletionRequest:
+    """The pending request for this event, filed now (with its review task) if there is none.
+    The caller holds the animal's lock, so two requests can't both file one."""
+    pending = await session.scalar(
+        select(DeletionRequest).where(
+            DeletionRequest.event_id == event.id,
+            DeletionRequest.status == DeletionRequestStatus.PENDING,
         )
-        if pending is not None:
-            return pending
-        request = DeletionRequest(event_id=event.id, requested_by=ctx.user.id)
-        session.add(request)
-        await session.flush()
-        await session.refresh(request)
-        return request
+    )
+    if pending is not None:
+        return pending
+    request = DeletionRequest(ranch_id=ctx.ranch_id, event_id=event.id, requested_by=ctx.user.id)
+    session.add(request)
+    session.add(
+        Task(
+            ranch_id=ctx.ranch_id,
+            source=TaskSource.SYSTEM,
+            kind=TaskKind.DELETION_REVIEW,
+            category=TaskCategory.OTRA,
+            title=DELETION_REVIEW_TITLE.format(animal=alert_sync.animal_label(animal)),
+            due_date=today,
+            animal_id=animal.id,
+            linked_event_id=event.id,
+            status=TaskStatus.OPEN,
+        )
+    )
+    await session.flush()
+    await session.refresh(request)
+    return request
+
+
+async def close_deletion_request(
+    session: AsyncSession,
+    request: DeletionRequest,
+    outcome: DeletionRequestStatus,
+    reviewer_id: uuid.UUID,
+) -> None:
+    """Marks a pending request APPROVED or REJECTED by `reviewer_id`, and closes its review task.
+    Run before the event is deleted: the task finds the request's event by `linked_event_id`."""
+    now = dt.datetime.now(dt.UTC)
+    request.status = outcome
+    request.reviewed_by = reviewer_id
+    request.reviewed_at = now
+    if request.event_id is None:
+        return
+    rule = (
+        RULE_DELETION_APPROVED
+        if outcome is DeletionRequestStatus.APPROVED
+        else RULE_DELETION_REJECTED
+    )
+    review_tasks = await session.scalars(
+        select(Task).where(
+            Task.ranch_id == request.ranch_id,
+            Task.kind == TaskKind.DELETION_REVIEW,
+            Task.linked_event_id == request.event_id,
+            Task.status == TaskStatus.OPEN,
+        )
+    )
+    for task in review_tasks:
+        task.status = TaskStatus.DONE
+        task.completed_by = reviewer_id
+        task.completed_at = now
+        task.completion_rule = rule
+
+
+async def delete_locked_event(
+    session: AsyncSession, ctx: RanchContext, animal: Animal, event: Event, today: dt.date
+) -> Deleted:
+    """Deletes an event of `animal`, whose row the caller has locked (`_writable_animal`), and
+    re-projects her. A pending deletion request for it is approved by this deletion."""
+    pending = await session.scalar(
+        select(DeletionRequest).where(
+            DeletionRequest.event_id == event.id,
+            DeletionRequest.status == DeletionRequestStatus.PENDING,
+        )
+    )
+    if pending is not None:
+        await close_deletion_request(session, pending, DeletionRequestStatus.APPROVED, ctx.user.id)
+    # The decisions on it stay, pointing at nothing (the FK's SET NULL, done here as well so it
+    # doesn't hang on the database enforcing it).
+    await session.execute(
+        update(DeletionRequest).where(DeletionRequest.event_id == event.id).values(event_id=None)
+    )
     settings = await session.get_one(RanchSettings, ctx.ranch_id)
     try:
         stored = validate_event_payload(event.type, event.payload)
@@ -1028,6 +1119,22 @@ async def delete_event(
         HistoryRefs(animal_ids=[animal.id]),
     )
     return Deleted(animal, projection, alerts)
+
+
+async def pending_deletions(
+    session: AsyncSession, ranch_id: uuid.UUID, event_ids: Collection[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Which of these events have a pending deletion request (the bitácora marks them)."""
+    if not event_ids:
+        return set()
+    rows = await session.scalars(
+        select(DeletionRequest.event_id).where(
+            DeletionRequest.ranch_id == ranch_id,
+            DeletionRequest.status == DeletionRequestStatus.PENDING,
+            DeletionRequest.event_id.in_(event_ids),
+        )
+    )
+    return {event_id for event_id in rows if event_id is not None}
 
 
 async def name_moves_of_deleted_group(

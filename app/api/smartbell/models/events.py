@@ -4,7 +4,7 @@ import datetime as dt
 import uuid
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, String, event, inspect
+from sqlalchemy import DateTime, ForeignKey, Index, String, event, inspect
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Mapped, Mapper, mapped_column
 
@@ -60,11 +60,17 @@ class DeletedEvent(Base):
 
 
 class DeletionRequest(Base):
+    """A member without ANIMALS_DELETE asked to delete this event (§1). Someone with it approves
+    (the event is deleted and the animal re-projected) or rejects (the event stays). The row
+    outlives an approved deletion: `event_id` goes NULL, `ranch_id` keeps it on its ranch."""
+
     __tablename__ = "deletion_requests"
 
     id: Mapped[UuidPk]
-    event_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("events.id", ondelete="CASCADE"), index=True
+    ranch_id: Mapped[RanchId]
+    # SET NULL: approving deletes the event, and the decision is kept.
+    event_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("events.id", ondelete="SET NULL"), index=True
     )
     requested_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
@@ -75,3 +81,8 @@ class DeletionRequest(Base):
         server_default=DeletionRequestStatus.PENDING,
     )
     created_at: Mapped[dt.datetime] = created_at()
+    # Who approved or rejected it, and when (both NULL while PENDING).
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    reviewed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
