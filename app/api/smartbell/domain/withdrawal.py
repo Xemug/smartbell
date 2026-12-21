@@ -3,7 +3,7 @@
 import datetime as dt
 
 from smartbell.enums import DrugPresentation, EventType, MedicalTreatmentKind, TreatmentType
-from smartbell.schemas.events import Treatment
+from smartbell.schemas.events import MedicalTreatmentPayload, Treatment
 
 # §3.6. Each value is the longest common label value for the class, in days after the last dose
 # (docs/spikes/withdrawal-defaults.md, founder-approved 2026-12-09). The label or the vet's number
@@ -22,6 +22,14 @@ WITHDRAWAL_DAYS_BY_TYPE = {
 # Heat-sync drugs (dinoprost, cloprostenol, GnRH, CIDR) carry no milk withdrawal on the label.
 HEAT_SYNC_WITHDRAWAL_DAYS = 0
 TOPICAL_WITHDRAWAL_DAYS = 0
+# A medical treatment with no drug (ID03): the kind decides. bST (Posilac) and most vaccines carry
+# no milk withdrawal on the label; heat sync as above. REDUCCION_LECHE and OTROS have no value: the
+# product decides, so the form requires it (assumed, planner, 2026-12-19). Sources: §3.6.
+WITHDRAWAL_DAYS_BY_KIND = {
+    MedicalTreatmentKind.SINCRONIZACION_CELO: HEAT_SYNC_WITHDRAWAL_DAYS,
+    MedicalTreatmentKind.HORMONAS_CRECIMIENTO: 0,
+    MedicalTreatmentKind.VACUNAS: 0,
+}
 # What applies when nothing is known (founder decision 2026-10-31). Explicit, not the table's max:
 # lowering a class must never quietly lower the safety net.
 MAX_WITHDRAWAL_DAYS = 42
@@ -55,3 +63,20 @@ def separates_milk(
 ) -> bool:
     """§3.14: every illness; accidents and medical treatments only if the milk is affected."""
     return event_type is EventType.ILLNESS or withdrawal_days(treatment, medical_kind) > 0
+
+
+def kind_withdrawal_days(payload: MedicalTreatmentPayload) -> int:
+    """A medical treatment with no drug: what the user entered, else the kind's default, else
+    the maximum."""
+    if payload.withdrawal_days is not None:
+        return payload.withdrawal_days
+    return WITHDRAWAL_DAYS_BY_KIND.get(payload.kind, MAX_WITHDRAWAL_DAYS)
+
+
+def kind_withdrawal_until(payload: MedicalTreatmentPayload) -> dt.date | None:
+    """§3.6 and §3.14 for a medical treatment with no drug: start + withdrawal, and none at all
+    when the milk isn't affected. There is no duration: the form doesn't ask for one."""
+    days = kind_withdrawal_days(payload)
+    if days <= 0 or payload.start_date is None:
+        return None
+    return payload.start_date + dt.timedelta(days=days)

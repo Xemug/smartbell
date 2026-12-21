@@ -31,7 +31,16 @@ import {
 } from '../../events/diet/dietChange';
 import { DietFields } from '../../events/diet/DietFields';
 import { useEventText } from './eventText';
-import { categoryOf, dietOf, treatmentOf, type Treatment } from './profileFacts';
+import { WITHDRAWAL_BY_KIND, type MedicalKind } from '../../events/health/health';
+import { MAX_WITHDRAWAL_DAYS } from '../../events/treatment/treatment';
+import {
+  categoryOf,
+  dietOf,
+  kindTreatmentOf,
+  treatmentOf,
+  type KindTreatment,
+  type Treatment,
+} from './profileFacts';
 
 const COMMENT_MAX = 160;
 
@@ -62,6 +71,30 @@ function TreatmentBlock({ treatment }: { treatment: Treatment }) {
         : days(treatment.withdrawalDays),
     ],
   ];
+  return <TreatmentRows rows={rows} />;
+}
+
+/** A medical treatment with no drug (event-flows 1.8): its kind, start and days out of
+ * production. Days nobody stated show what the API applied: the kind's default, else the max. */
+function KindTreatmentBlock({ treatment }: { treatment: KindTreatment }) {
+  const { t } = useTranslation();
+  const withdrawal =
+    treatment.withdrawalDays ??
+    WITHDRAWAL_BY_KIND[treatment.kind as MedicalKind] ??
+    MAX_WITHDRAWAL_DAYS;
+  return (
+    <TreatmentRows
+      rows={[
+        [t('events.health.medical.kind'), t(`events.health.medical.kinds.${treatment.kind}`)],
+        [t('profile.treatment.inicio'), toDisplay(treatment.startDate)],
+        [t('profile.treatment.fuera'), t('profile.treatment.days', { count: withdrawal })],
+      ]}
+    />
+  );
+}
+
+function TreatmentRows({ rows }: { rows: [string, string][] }) {
+  const { t } = useTranslation();
   return (
     <details className="mt-3 rounded-moon-i-xs border p-3" open>
       <summary className="cursor-pointer text-primary type-label-md">
@@ -145,6 +178,7 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
       : t('profile.detail.deletedPotrero');
   };
   const treatment = treatmentOf(event);
+  const kindTreatment = kindTreatmentOf(event);
   const recorder = can('EVENTS_RECORD') && animal.status === 'ACTIVE';
   // Only events the API lets anyone edit: the deletable kinds (repro edits are admins' only).
   const editable = recorder && event.deletable;
@@ -362,6 +396,7 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
           )}
         </dl>
         {treatment && <TreatmentBlock treatment={treatment} />}
+        {kindTreatment && <KindTreatmentBlock treatment={kindTreatment} />}
         {editing && (
           <TextArea
             label={t('profile.detail.comentarios')}

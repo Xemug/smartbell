@@ -49,7 +49,7 @@ MISMATCHED: dict[EventType, dict[str, Any]] = {
     EventType.ABORTION: {"kind": "NATURAL", "cause": "VIRUS"},  # an induced cause
     EventType.ILLNESS: {"illness": "GRIPE", "treatment": TREATMENT},
     EventType.ACCIDENT: {"description": "Se cayó"},  # no treatment
-    EventType.MEDICAL_TREATMENT: {"kind": "OTROS"},  # no treatment
+    EventType.MEDICAL_TREATMENT: {"kind": "OTROS"},  # neither a treatment nor a start
     EventType.TREATMENT_FOLLOWUP: {"outcome": "CHANGE"},  # no new treatment
     EventType.DIET_CHANGE: {"reason": "OTRA"},  # no diet
     EventType.GROUP_CHANGE: {"from_group_id": SAME_GROUP, "to_group_id": SAME_GROUP},
@@ -182,4 +182,35 @@ def test_group_change_must_change_the_group() -> None:
     with pytest.raises(ValidationError, match="differ"):
         validate_event_payload(
             EventType.GROUP_CHANGE, {"from_group_id": group_id, "to_group_id": group_id}
+        )
+
+
+def test_a_medical_treatment_needs_no_drug() -> None:
+    # ID03 (event-flows 1.8): the kind, its start and the days out of production.
+    body = {"kind": "VACUNAS", "start_date": "2026-10-01", "withdrawal_days": 0}
+    payload = validate_event_payload(EventType.MEDICAL_TREATMENT, body)
+
+    assert payload.model_dump(exclude_none=True) == {
+        "type": EventType.MEDICAL_TREATMENT,
+        "kind": "VACUNAS",
+        "start_date": date(2026, 10, 1),
+        "withdrawal_days": 0,
+    }
+
+
+@pytest.mark.parametrize(
+    "extra", [{"start_date": "2026-10-01"}, {"withdrawal_days": 3}], ids=["start", "days"]
+)
+def test_a_medical_treatment_with_a_drug_keeps_its_dates_in_it(extra: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        validate_event_payload(
+            EventType.MEDICAL_TREATMENT, {"kind": "OTROS", "treatment": TREATMENT, **extra}
+        )
+
+
+def test_a_medical_treatment_refuses_negative_days() -> None:
+    with pytest.raises(ValidationError):
+        validate_event_payload(
+            EventType.MEDICAL_TREATMENT,
+            {"kind": "OTROS", "start_date": "2026-10-01", "withdrawal_days": -1},
         )

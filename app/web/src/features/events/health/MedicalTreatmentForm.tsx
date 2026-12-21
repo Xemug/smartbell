@@ -1,18 +1,29 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { DateField } from '../../../ui/DateField';
+import { NumberField } from '../../../ui/NumberField';
 import { Select } from '../../../ui/Select';
 import { TextArea } from '../../../ui/TextArea';
 import { Wizard } from '../../../ui/Wizard';
 import { today } from '../eventTypes';
 import type { EventFlowProps } from '../flows';
-import { newTreatment, updateTreatment } from '../treatment/treatment';
-import { TreatmentFields } from '../treatment/TreatmentFields';
-import { MEDICAL_KINDS, medicalBody, type MedicalDraft } from './health';
+import {
+  MEDICAL_KINDS,
+  medicalBody,
+  medicalErrors,
+  newMedicalDraft,
+  suggestedKindWithdrawal,
+  updateMedical,
+  type MedicalDraft,
+} from './health';
 
 /**
- * ID03 medical treatment (event-flows 1.8, M 2071:260359): what kind (no default), the
- * description and the treatment given. A heat synchronisation suggests 2 days out of production.
+ * ID03 medical treatment (event-flows 1.8, M 2071:260359): what kind (no default), when it starts
+ * and the description, as in the frame, plus the days out of production it lacks. The kind
+ * suggests them (domain-model §3.6) until the user types a number; Otros and Reducción de
+ * producción de leche suggest none, so the user enters it. No drug list: a heat sync, a vaccine or
+ * bST is no antibiotic.
  */
 export function MedicalTreatmentForm({
   animal,
@@ -22,18 +33,18 @@ export function MedicalTreatmentForm({
   cancel,
 }: EventFlowProps) {
   const { t } = useTranslation();
-  const [draft, setDraftState] = useState<MedicalDraft>(() => ({
-    kind: '',
-    description: '',
-    // No drug by default: a vaccine or hormones must not start on Antibiótico's 10 days.
-    treatment: newTreatment(today(), { type: '' }),
-  }));
+  const [draft, setDraftState] = useState<MedicalDraft>(() => newMedicalDraft(today()));
   const setDraft = (patch: Partial<MedicalDraft>) => {
-    setDraftState((current) => ({ ...current, ...patch }));
+    setDraftState((current) => updateMedical(current, patch));
     setDirty(true);
   };
-  const heatSync = draft.kind === 'SINCRONIZACION_CELO';
   const body = medicalBody(draft);
+  // A fresh form is not all red: Registrar stays off until the kind is picked.
+  const errors = draft.kind ? medicalErrors(draft) : {};
+  const error = (key: string | undefined) =>
+    key ? t(`events.treatment.errors.${key}`) : undefined;
+  const suggested = suggestedKindWithdrawal(draft.kind);
+  const days = t('events.treatment.daysUnit', { defaultValue: 'días' });
 
   return (
     <Wizard
@@ -55,18 +66,16 @@ export function MedicalTreatmentForm({
             label: t(`events.health.medical.kinds.${kind}`),
           }))}
           value={draft.kind}
-          onChange={(value) => {
-            const kind = value as MedicalDraft['kind'];
-            // Re-suggest the withdrawal for the new kind, unless the user typed one.
-            const treatment = draft.treatment.withdrawalEdited
-              ? draft.treatment
-              : updateTreatment(
-                  draft.treatment,
-                  { presentation: draft.treatment.presentation },
-                  { heatSync: kind === 'SINCRONIZACION_CELO' },
-                );
-            setDraft({ kind, treatment });
-          }}
+          onChange={(kind) => setDraft({ kind: kind as MedicalDraft['kind'] })}
+        />
+        <DateField
+          label={t('events.treatment.startDate')}
+          required
+          maxDate="today"
+          minDate={animal.birth_date}
+          value={draft.startDate}
+          onChange={(startDate) => setDraft({ startDate })}
+          error={error(errors.startDate)}
         />
         <TextArea
           label={t('events.health.medical.description')}
@@ -76,13 +85,19 @@ export function MedicalTreatmentForm({
           value={draft.description}
           onChange={(event) => setDraft({ description: event.target.value })}
         />
-        <TreatmentFields
-          value={draft.treatment}
-          onChange={(treatment) => setDraft({ treatment })}
-          heatSync={heatSync}
-          minDate={animal.birth_date}
-          // A fresh form is not all red: Registrar stays off until the type is picked.
-          showErrors={draft.treatment.type !== ''}
+        <NumberField
+          label={t('profile.treatment.fuera')}
+          required
+          unit={days}
+          value={draft.withdrawalDays}
+          onChange={(withdrawalDays) => setDraft({ withdrawalDays })}
+          hint={[
+            suggested === null ? null : t('events.treatment.suggested', { count: suggested }) + '.',
+            t('events.treatment.withdrawalHelp'),
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          error={error(errors.withdrawalDays)}
         />
       </div>
     </Wizard>
