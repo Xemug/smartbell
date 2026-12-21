@@ -42,7 +42,7 @@ S. One derived check on the server plus one dialog on the web, no migration.
 - [x] The cow's state on the event's date counts: a sync dated before her positive check does not warn.
 - [x] Replays warn again, and edits keep the confirmation.
 - [x] The web form asks first. Cancelar sends nothing, and confirming sends the flag (`health.test.tsx`).
-- [ ] CI is green on the PR.
+- [x] CI is green on the PR.
 - [ ] On a pregnant cow (e.g. fixture 00002), choosing Sincronización hormonal para celo and pressing Registrar shows the warning, and "Registrar de todos modos" saves it (human).
 
 ## Verify
