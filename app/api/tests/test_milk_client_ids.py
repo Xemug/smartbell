@@ -491,3 +491,40 @@ async def test_a_refusal_after_a_replayed_cow_names_its_index_in_the_body(
     assert response.status_code == 422, response.text
     error = response.json()["detail"][0]
     assert (error["loc"], error["type"]) == (["body", "entries", "1", "animal_id"], "not_a_cow")
+
+
+async def test_a_cow_replay_after_deleting_one_destination_leaves_it_deleted(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    # The profile deletes one row; the original write, still queued, replays later.
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    queued = [(uuid.uuid4(), cow, "TANQUE", "20"), (uuid.uuid4(), cow, "BECERRAS", "2")]
+    await cows(tenant_api, owner, queued)
+    deleted = await tenant_api.delete(
+        f"/api/milk/cow-logs/{cow}/{DAY}/BECERRAS", headers=owner.headers()
+    )
+    assert deleted.status_code == 204
+
+    replay = await cows(tenant_api, owner, queued)
+
+    assert replay.status_code == 200, replay.text
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("20.00"))]
+
+
+async def test_an_old_shape_replay_keeps_a_split_made_since(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    # An older client queued `total_liters`; the day was then corrected by destination.
+    log_id = uuid.uuid4()
+    await herd(tenant_api, owner, "480", log_id)
+    body = {"date": DAY.isoformat(), "by_destination": {"TANQUE": "400", "BECERRAS": "20"}}
+    await tenant_api.post("/api/milk/herd-logs", headers=owner.headers(), json=body)
+
+    replay = await herd(tenant_api, owner, "480", log_id)
+
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["by_destination"]["BECERRAS"] == "20.00"
+    log = (
+        await tenant_db.scalars(select(MilkHerdLog).execution_options(populate_existing=True))
+    ).one()
+    assert (log.tanque_liters, log.becerras_liters) == (Decimal("400.00"), Decimal("20.00"))

@@ -43,7 +43,7 @@ async def test_upgrade_head_on_empty_database(db_conn: AsyncConnection) -> None:
     await db_conn.run_sync(_upgrade_head)
 
     version = (await db_conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    assert version == "0015"
+    assert version == "0016"
 
 
 async def test_upgrade_creates_every_model_table(db_conn: AsyncConnection) -> None:
@@ -284,3 +284,52 @@ async def test_group_names_stay_unique_through_0010(
     with pytest.raises(IntegrityError):  # after 0010's downgrade rebuilt the table again
         async with db_conn.begin_nested():
             await _insert_group(db_conn, db_backend, ranch_id, "lOtE")
+
+
+async def test_0016_makes_every_existing_herd_log_all_tank(
+    db_conn: AsyncConnection, db_backend: str
+) -> None:
+    # Logs typed before destinations, and the imported legacy ones, read the same after it.
+    if db_backend != "postgresql":
+        pytest.skip("checked on Postgres, as CI runs it")
+    await db_conn.run_sync(lambda c: command.upgrade(_config(c), "0015"))
+    ranch_id, owner_id = uuid.uuid4(), uuid.uuid4()
+    await db_conn.execute(
+        text("INSERT INTO users (id, first_name, email) VALUES (:id, 'Ana', 'ana@example.com')"),
+        {"id": owner_id},
+    )
+    await db_conn.execute(
+        text("INSERT INTO ranches (id, name, owner_user_id) VALUES (:id, 'El Roble', :owner)"),
+        {"id": ranch_id, "owner": owner_id},
+    )
+    for day, liters in ((dt.date(2026, 11, 1), "480.50"), (dt.date(2026, 11, 2), "0")):
+        await db_conn.execute(
+            text(
+                "INSERT INTO milk_herd_logs (id, ranch_id, date, total_liters)"
+                " VALUES (:id, :ranch_id, :date, :liters)"
+            ),
+            {"id": uuid.uuid4(), "ranch_id": ranch_id, "date": day, "liters": liters},
+        )
+
+    await db_conn.run_sync(_upgrade_head)
+
+    rows = await db_conn.execute(
+        text(
+            "SELECT total_liters, tanque_liters, becerras_liters, antibioticos_liters"
+            " FROM milk_herd_logs ORDER BY date"
+        )
+    )
+    assert [tuple(str(value) for value in row) for row in rows] == [
+        ("480.50", "480.50", "0.00", "0.00"),
+        ("0.00", "0.00", "0.00", "0.00"),
+    ]
+    # The total must stay the sum of the destinations.
+    with pytest.raises(IntegrityError):
+        async with db_conn.begin_nested():
+            await db_conn.execute(text("UPDATE milk_herd_logs SET becerras_liters = 5"))
+
+    await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0015"))
+    columns = await db_conn.run_sync(
+        lambda c: {column["name"] for column in inspect(c).get_columns("milk_herd_logs")}
+    )
+    assert "tanque_liters" not in columns

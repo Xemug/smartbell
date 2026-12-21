@@ -355,6 +355,8 @@ async def test_litres_per_cow_divide_by_each_periods_lactating_count(
         "liters_per_cow": "40.00",
         "lactating_cows": 3,
         "lactating_fallback": False,
+        "tank_liters": "120.00",  # Logged as a total: all tank.
+        "tank_liters_per_cow": "40.00",
     }
 
     daily = await summary(
