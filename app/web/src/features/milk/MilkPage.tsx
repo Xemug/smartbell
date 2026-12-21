@@ -1,12 +1,15 @@
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { todayIso } from '../../ui/dates';
-import { iconCow, iconReport } from '../../ui/icons/glyphs';
+import { cx, focusRing } from '../../ui/cx';
+import { iconArrowLeft, iconCow, iconDiscDim, iconReport } from '../../ui/icons/glyphs';
+import { Icon } from '../../ui/icons/Icon';
 import { Tabs } from '../../ui/Tabs';
 import { CowsTab } from './CowsTab';
 import { HerdTab } from './HerdTab';
+import { REPORTS_PATH } from './paths';
 
 type Tab = 'global' | 'individual';
 
@@ -21,9 +24,20 @@ export function MilkPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
-      <h1 className="sr-only text-center ramp-page-title text-primary lg:not-sr-only">
-        {t('milk.title')}
-      </h1>
+      {/* Back to Reportes, whose KPI opened this section: as on the animal profile. */}
+      <header className="flex items-center gap-3">
+        <Link
+          to={REPORTS_PATH}
+          aria-label={t('milk.back')}
+          className={cx('rounded-full p-1 text-primary', focusRing)}
+        >
+          <Icon icon={iconArrowLeft} size={28} />
+        </Link>
+        <h1 className="flex items-center gap-2 type-title-md">
+          <Icon icon={iconDiscDim} size={32} className="text-primary" />
+          {t('milk.title')}
+        </h1>
+      </header>
       <Tabs
         label={t('milk.tabsLabel')}
         type="lined"

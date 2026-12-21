@@ -95,16 +95,16 @@ export function TankLogPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
-      <div className="flex items-center gap-2">
+      <header className="flex items-center gap-3">
         <Link
           to={MILK_PATH}
           aria-label={t('milk.log.back')}
-          className={cx('flex h-10 w-10 items-center justify-center rounded-full', focusRing)}
+          className={cx('rounded-full p-1 text-primary', focusRing)}
         >
-          <Icon icon={iconArrowLeft} size={24} />
+          <Icon icon={iconArrowLeft} size={28} />
         </Link>
-        <h1 className="ramp-page-title text-primary">{t('milk.log.title')}</h1>
-      </div>
+        <h1 className="type-title-md">{t('milk.log.title')}</h1>
+      </header>
       <Select
         aria-label={t('milk.log.filter')}
         value={days}

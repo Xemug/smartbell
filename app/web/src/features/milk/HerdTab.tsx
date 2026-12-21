@@ -116,17 +116,24 @@ function HerdLogCard({ today }: { today: string }) {
         label={t('milk.herd.kpi')}
         icon={iconDiscDim}
         tone="info"
-        rows={[
-          {
-            value:
-              latest?.tank_liters_per_cow != null ? formatLiters(latest.tank_liters_per_cow) : '–',
-            label: latest ? t('milk.herd.kpiTank') : none,
-          },
-          {
-            value: latest?.liters_per_cow != null ? formatLiters(latest.liters_per_cow) : '–',
-            label: latest ? t('milk.herd.kpiProduced') : none,
-          },
-        ]}
+        rows={
+          latest
+            ? [
+                {
+                  value:
+                    latest.tank_liters_per_cow != null
+                      ? formatLiters(latest.tank_liters_per_cow)
+                      : '–',
+                  label: t('milk.herd.kpiTank'),
+                },
+                {
+                  value: latest.liters_per_cow != null ? formatLiters(latest.liters_per_cow) : '–',
+                  label: t('milk.herd.kpiProduced'),
+                },
+              ]
+            : // One row until there is a log (rows are keyed by label, so two alike would clash).
+              [{ value: '–', label: summary.isPending ? '' : none }]
+        }
       />
       {writer && (
         <form

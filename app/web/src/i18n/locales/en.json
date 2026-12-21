@@ -1751,7 +1751,8 @@
       "deleteTitle": "Delete the log?",
       "deleteBody": "{{liters}} L of {{destination}} for {{date}} will be deleted.",
       "deleted": "Log for {{date}} deleted"
-    }
+    },
+    "back": "Back to reports"
   },
   "reports": {
     "title": "Reports",

@@ -1751,7 +1751,8 @@
       "deleteTitle": "¿Eliminar el registro?",
       "deleteBody": "Se eliminarán {{liters}} lts de {{destination}} del {{date}}.",
       "deleted": "Registro del {{date}} eliminado"
-    }
+    },
+    "back": "Volver a reportes"
   },
   "reports": {
     "title": "Reportes",

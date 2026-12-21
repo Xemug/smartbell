@@ -295,6 +295,12 @@ describe('Registro global', () => {
     expect(screen.getByLabelText('Tanque')).toHaveValue('');
   });
 
+  it('goes back to Reportes from its back arrow', async () => {
+    renderAt('/leche');
+    await userEvent.click(await screen.findByRole('link', { name: 'Volver a reportes' }));
+    expect(await screen.findByRole('heading', { name: 'Reportes' })).toBeInTheDocument();
+  });
+
   it('draws a line per destination and opens the tank log from a link', async () => {
     renderAt('/leche');
     expect(
@@ -358,6 +364,19 @@ describe('Registro global', () => {
     expect(
       (await screen.findAllByText('No se pudieron cargar los datos de leche.')).length,
     ).toBeGreaterThan(0);
+  });
+
+  it('shows one "Sin registro" row on a ranch with no log yet', async () => {
+    vi.mocked(fetch).mockImplementation(async (request) => {
+      const url = new URL((request as Request).url);
+      if (url.pathname === '/api/milk/summary') {
+        return Response.json({ ...summary('DAY'), latest: null, buckets: [] });
+      }
+      return Response.json([]);
+    });
+    renderAt('/leche');
+    expect(await screen.findAllByText('Sin registro')).toHaveLength(1);
+    expect(screen.queryByText('lt/día por vaca en tanque')).not.toBeInTheDocument();
   });
 
   it('hides the log form without EVENTS_RECORD', async () => {
