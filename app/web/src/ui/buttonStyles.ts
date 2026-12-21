@@ -1,6 +1,6 @@
 import { cx, focusRing } from './cx';
 
-export type ButtonVariant = 'fill' | 'outline' | 'ghost' | 'danger';
+export type ButtonVariant = 'fill' | 'outline' | 'ghost' | 'danger' | 'secondary' | 'success';
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 const variants: Record<ButtonVariant, string> = {
@@ -12,6 +12,12 @@ const variants: Record<ButtonVariant, string> = {
   // The kit draws no danger button; uikit-design-system.md §6.3 asks for one.
   danger:
     'bg-error text-button-text hover:bg-error/90 active:bg-error/80 disabled:bg-neutral-2 disabled:text-secondary-text',
+  // The V4 home's light blue (Nuevo animal) and green (Completada). Dark text: white on either
+  // fails contrast.
+  secondary:
+    'bg-secondary text-primary-text hover:bg-secondary/90 active:bg-secondary/80 disabled:bg-neutral-2 disabled:text-secondary-text',
+  success:
+    'bg-alternate text-primary-text hover:bg-alternate/90 active:bg-alternate/80 disabled:bg-neutral-2 disabled:text-secondary-text',
 };
 
 export function buttonClass(variant: ButtonVariant, circle = false): string {

@@ -144,6 +144,7 @@ beforeEach(() => {
       if (key === 'PUT /api/admin/support/config') return Response.json(body);
       if (key === 'GET /api/admin/fake-door-taps')
         return Response.json(reportSince(url.searchParams.get('since')));
+      if (key === 'GET /api/tasks') return Response.json({ items: [], next_cursor: null });
       return Response.json({ status: 'ok' });
     }),
   );

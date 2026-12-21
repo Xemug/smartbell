@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import Role
-from smartbell.models import Animal, Membership, Ranch, User
+from smartbell.models import Animal, Membership, Ranch, RanchSettings, User
 from smartbell.services import media, plans, ranches
 from tests.conftest import Account, add_member, give_pro, sign_up
 
@@ -192,7 +192,21 @@ async def test_the_active_ranch_reads_with_its_counts(
     assert body["is_owner"] is True
     assert body["can_edit"] is True
     assert body["animal_count"] == 0
+    assert body["target_cow_count"] is None
     assert (body["latitude"], body["longitude"], body["address"]) == (None, None, None)
+
+
+async def test_ranch_detail_carries_the_declared_herd_for_the_home_banner(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    settings = await tenant_db.get(RanchSettings, owner.ranch_id)
+    assert settings is not None
+    settings.target_cow_count = 50
+    await tenant_db.commit()
+
+    body = (await tenant_api.get("/api/ranch", headers=owner.headers())).json()
+
+    assert (body["animal_count"], body["target_cow_count"]) == (0, 50)
 
 
 async def test_ranch_name_address_and_pin_save_and_reload(

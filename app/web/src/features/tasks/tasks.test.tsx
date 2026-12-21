@@ -1,0 +1,433 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ActiveRanchContext, type ActiveRanchApi, type Permission } from '../../app/useActiveRanch';
+import { SnackbarProvider } from '../../ui/SnackbarProvider';
+import { EventLauncherContext } from '../events/launcherContext';
+import type { Task } from './api';
+import { NewTaskPage } from './NewTaskPage';
+import { TaskDetailPage } from './TaskDetailPage';
+import { TasksHomePage } from './TasksHomePage';
+import { task } from './testData';
+
+const TODAY = new Date(2026, 11, 20, 9);
+const ALL: Permission[] = ['ANIMALS_VIEW', 'ANIMALS_CREATE', 'EVENTS_RECORD', 'USERS_VIEW'];
+
+interface Call {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  body: unknown;
+}
+let calls: Call[];
+let routes: Record<string, (call: Call) => Response>;
+let openEvent: ReturnType<typeof vi.fn>;
+
+function Where() {
+  const location = useLocation();
+  return <output data-testid="where">{location.pathname + location.search}</output>;
+}
+
+function renderAt(path: string, permissions: Permission[] = ALL) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const ranch: ActiveRanchApi = {
+    ranches: [{ id: 'r-1', name: 'Mi rancho' }],
+    activeRanch: { id: 'r-1', name: 'Mi rancho' },
+    setActiveRanch: vi.fn(),
+    can: (permission) => permissions.includes(permission),
+    unreadCount: 0,
+    userName: 'Ana',
+  };
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <SnackbarProvider>
+        <ActiveRanchContext.Provider value={ranch}>
+          <EventLauncherContext.Provider value={{ openLauncher: vi.fn(), openEvent }}>
+            <MemoryRouter initialEntries={[path]}>
+              <Routes>
+                <Route path="/" element={<TasksHomePage />} />
+                <Route path="/tareas/nueva" element={<NewTaskPage />} />
+                <Route path="/tareas/:id" element={<TaskDetailPage />} />
+                <Route path="*" element={null} />
+              </Routes>
+              <Where />
+            </MemoryRouter>
+          </EventLauncherContext.Provider>
+        </ActiveRanchContext.Provider>
+      </SnackbarProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const page = (items: Task[], next: string | null = null) =>
+  Response.json({ items, next_cursor: next });
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(TODAY);
+  window.sessionStorage.clear();
+  calls = [];
+  openEvent = vi.fn(async () => true);
+  routes = {
+    'GET /api/ranch': () => Response.json({ animal_count: 2, target_cow_count: null }),
+    'GET /api/ranch/members': () =>
+      Response.json([{ user_id: 'u-2', first_name: 'Luis', last_name: 'Pérez' }]),
+  };
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      const text = request.method === 'GET' ? '' : await request.text();
+      const call = {
+        method: request.method,
+        path: url.pathname,
+        query: url.searchParams,
+        body: text ? JSON.parse(text) : null,
+      };
+      calls.push(call);
+      const exact = routes[`${request.method} ${url.pathname}`];
+      if (exact) return exact(call);
+      return Response.json({ detail: 'not_mocked' }, { status: 404 });
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const listCalls = () => calls.filter((c) => c.method === 'GET' && c.path === '/api/tasks');
+
+describe('the tasks home', () => {
+  it('shows today first, grouped and in order, then loads later days', async () => {
+    routes['GET /api/tasks'] = (call) =>
+      call.query.get('to') === '2026-12-20'
+        ? page([
+            task({
+              id: 'p',
+              title: 'Contratar mi plan',
+              source: 'PROMO',
+              kind: 'BUY_PLAN',
+              promo: true,
+            }),
+            task({ id: 'm', title: 'Hacer inventario de farmacia', assignee_user_id: 'u-2' }),
+          ])
+        : page([task({ id: 'l', title: 'Separar a seca vaca 3387', due_date: '2027-01-05' })]);
+    const user = userEvent.setup();
+    renderAt('/');
+
+    expect(await screen.findByText('Contratar mi plan')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tareas Diciembre 2026' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Domingo 20 de Diciembre de 2026' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId('task-row').map((row) => row.textContent)).toEqual([
+      'Contratar mi plan',
+      'Hacer inventario de farmacia',
+    ]);
+    // Promo: red border and no icon. Assigned: the user icon.
+    expect(screen.getByText('Contratar mi plan').closest('li')).toHaveClass('border-error');
+    expect(
+      screen.getByRole('img', { name: 'Asignada a un usuario' }).closest('li'),
+    ).toHaveTextContent('Hacer inventario de farmacia');
+    expect(screen.queryByText('Separar a seca vaca 3387')).toBeNull();
+    expect(listCalls()[0]?.query.get('from')).toBe('2026-12-20');
+    expect(listCalls()[0]?.query.get('limit')).toBe('20');
+
+    await user.click(screen.getByRole('button', { name: 'Ver más tareas' }));
+
+    expect(await screen.findByText('Separar a seca vaca 3387')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tareas Enero 2027' })).toBeInTheDocument();
+    const later = listCalls().at(-1);
+    expect([later?.query.get('from'), later?.query.get('to')]).toEqual(['2026-12-21', null]);
+  });
+
+  it('lists past-due tasks and the tasks of a picked day', async () => {
+    routes['GET /api/tasks'] = (call) =>
+      call.query.get('overdue') === 'true'
+        ? page([task({ id: 'o', title: 'Observar celo vaca 123', due_date: '2026-12-18' })])
+        : page([]);
+    const user = userEvent.setup();
+    renderAt('/');
+    expect(await screen.findByText('No tienes tareas para hoy')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Vencidas' }));
+    expect(await screen.findByText('Observar celo vaca 123')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/?vista=vencidas');
+
+    await user.click(screen.getByRole('button', { name: 'Elegir día' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /24/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Ver tareas' }));
+
+    expect(await screen.findByText('No hay tareas para este día')).toBeInTheDocument();
+    const day = listCalls().at(-1);
+    expect([day?.query.get('from'), day?.query.get('to')]).toEqual(['2026-12-24', '2026-12-24']);
+  });
+
+  it('shows the value banner until the declared herd is registered', async () => {
+    routes['GET /api/ranch'] = () => Response.json({ animal_count: 2, target_cow_count: 50 });
+    routes['GET /api/tasks'] = () => page([]);
+    const user = userEvent.setup();
+    renderAt('/');
+
+    expect(await screen.findByText('$4,200')).toBeInTheDocument();
+    expect(screen.getByText('$105,000')).toBeInTheDocument();
+    expect(screen.getByText('002')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByText('$105,000')).toBeNull();
+  });
+
+  it('opens the heat form from the automatic heat task, which then leaves the list', async () => {
+    let open = true;
+    const heat = task({
+      id: 'h',
+      title: 'Observar el celo de vaca 123',
+      source: 'AUTOMATIC',
+      kind: 'HEAT_OBSERVE',
+      animal_id: 'a-1',
+      alert_id: 'al-1',
+    });
+    routes['GET /api/tasks'] = () => page(open ? [heat] : []);
+    routes['GET /api/tasks/h'] = () => Response.json({ ...heat, status: open ? 'OPEN' : 'DONE' });
+    openEvent = vi.fn(async () => {
+      open = false; // Recording the heat closes the task through its alert.
+      return true;
+    });
+    const user = userEvent.setup();
+    renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    expect(openEvent).toHaveBeenCalledWith('a-1', 'HEAT', 'h');
+    await waitFor(() => expect(screen.queryByText('Observar el celo de vaca 123')).toBeNull());
+    expect(calls.some((c) => c.path === '/api/tasks/h/complete')).toBe(false);
+  });
+
+  it('completes the tutorial task from its checkbox', async () => {
+    let done = false;
+    const tutorial = task({
+      id: 'tu',
+      title: 'Da click para terminar tu primera tarea',
+      source: 'SYSTEM',
+      kind: 'ONBOARDING_TUTORIAL',
+    });
+    routes['GET /api/tasks'] = () => page(done ? [] : [tutorial]);
+    routes['POST /api/tasks/tu/complete'] = () => {
+      done = true;
+      return Response.json({ task: { ...tutorial, status: 'DONE' } });
+    };
+    const user = userEvent.setup();
+    renderAt('/');
+
+    await user.click(await screen.findByRole('checkbox', { name: /Da click para terminar/ }));
+
+    await waitFor(() =>
+      expect(screen.queryByText('Da click para terminar tu primera tarea')).toBeNull(),
+    );
+  });
+});
+
+describe('a manual task', () => {
+  it('is created from Nueva tarea', async () => {
+    routes['GET /api/animals'] = () =>
+      Response.json({
+        items: [{ id: 'a-7', control_id: '3455' }],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      });
+    routes['POST /api/tasks'] = (call) =>
+      Response.json(task(call.body as Partial<Task>), { status: 201 });
+    routes['GET /api/tasks'] = () => page([]);
+    const user = userEvent.setup();
+    renderAt('/tareas/nueva');
+
+    await user.click(await screen.findByRole('button', { name: 'Guardar tarea' }));
+    expect(await screen.findByText('Este campo es obligatorio')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+
+    await user.type(
+      screen.getByRole('textbox', { name: /Nombre de la tarea/ }),
+      'Hacer inventario',
+    );
+    await user.click(screen.getByRole('button', { name: /Animal relacionado a la tarea/ }));
+    await user.click(await screen.findByRole('button', { name: '3455' }));
+    await user.type(screen.getByRole('textbox', { name: /Notas/ }), 'Comprar jeringas');
+    await user.click(screen.getByRole('button', { name: 'Guardar tarea' }));
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      title: 'Hacer inventario',
+      due_date: '2026-12-20',
+      frequency: 'ONCE',
+      category: 'OTRA',
+      animal_id: 'a-7',
+      assignee_user_id: null,
+      notes: 'Comprar jeringas',
+    });
+  });
+
+  it('is completed from its detail', async () => {
+    routes['GET /api/tasks/m'] = () =>
+      Response.json(task({ id: 'm', notes: 'Revisar caducidades', assignee_user_id: 'u-2' }));
+    routes['POST /api/tasks/m/complete'] = () => Response.json({ task: task({ status: 'DONE' }) });
+    routes['GET /api/tasks'] = () => page([]);
+    const user = userEvent.setup();
+    renderAt('/tareas/m');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Hacer inventario de farmacia' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Revisar caducidades')).toBeInTheDocument();
+    expect(await screen.findByText('Luis Pérez')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Completada' }));
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/));
+    expect(calls.find((c) => c.path === '/api/tasks/m/complete')?.body).toEqual({ negated: false });
+  });
+
+  it('is deleted from its detail, after confirming', async () => {
+    routes['GET /api/tasks/m'] = () => Response.json(task({ id: 'm' }));
+    routes['DELETE /api/tasks/m'] = () => Response.json(task({ status: 'DELETED' }));
+    routes['GET /api/tasks'] = () => page([]);
+    const user = userEvent.setup();
+    renderAt('/tareas/m');
+
+    await user.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }));
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/));
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/tasks/m')).toBe(true);
+  });
+
+  it('offers no Eliminar on an automatic task', async () => {
+    routes['GET /api/tasks/d'] = () =>
+      Response.json(
+        task({
+          id: 'd',
+          title: 'Separar a seca vaca 3387',
+          source: 'AUTOMATIC',
+          kind: 'DRY_OFF',
+          alert_id: 'al',
+        }),
+      );
+    renderAt('/tareas/d');
+
+    expect(await screen.findByRole('button', { name: 'Completada' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Eliminar' })).toBeNull();
+  });
+});
+
+describe('the edges', () => {
+  const heat = task({
+    id: 'h',
+    title: 'Observar el celo de vaca 123',
+    source: 'AUTOMATIC',
+    kind: 'HEAT_OBSERVE',
+    animal_id: 'a-1',
+    alert_id: 'al-1',
+  });
+
+  it('closes an automatic task by hand when the event left it open', async () => {
+    let open = true;
+    routes['GET /api/tasks'] = () => page(open ? [heat] : []);
+    routes['GET /api/tasks/h'] = () => Response.json(heat);
+    routes['POST /api/tasks/h/complete'] = () => {
+      open = false;
+      return Response.json({ task: { ...heat, status: 'DONE' } });
+    };
+    const user = userEvent.setup();
+    renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    await waitFor(() => expect(screen.queryByText('Observar el celo de vaca 123')).toBeNull());
+    expect(calls.filter((c) => c.path === '/api/tasks/h/complete')).toHaveLength(1);
+  });
+
+  it('says so when the event is in but the task could not be closed', async () => {
+    routes['GET /api/tasks'] = () => page([heat]);
+    routes['GET /api/tasks/h'] = () => Response.json(heat);
+    routes['POST /api/tasks/h/complete'] = () => Response.json({ detail: 'boom' }, { status: 500 });
+    const user = userEvent.setup();
+    renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    expect(
+      await screen.findByText(/El evento se guardó, pero la tarea sigue abierta/),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves the task alone when the user backs out of the form', async () => {
+    routes['GET /api/tasks'] = () => page([heat]);
+    openEvent = vi.fn(async () => false);
+    const user = userEvent.setup();
+    renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    expect(openEvent).toHaveBeenCalled();
+    expect(calls.some((c) => c.path.startsWith('/api/tasks/h'))).toBe(false);
+    expect(screen.getByText('Observar el celo de vaca 123')).toBeInTheDocument();
+  });
+
+  it('opens the detail, without Completada, for a member who cannot record events', async () => {
+    routes['GET /api/tasks'] = () => page([heat]);
+    routes['GET /api/tasks/h'] = () => Response.json(heat);
+    const user = userEvent.setup();
+    renderAt('/', ['ANIMALS_VIEW']);
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    expect(openEvent).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole('heading', { name: 'Observar el celo de vaca 123' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Completada' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Nuevo animal' })).toBeNull();
+  });
+
+  it('keeps the form when saving fails, and does not save a blank name', async () => {
+    routes['POST /api/tasks'] = () => Response.json({ detail: 'boom' }, { status: 500 });
+    const user = userEvent.setup();
+    renderAt('/tareas/nueva');
+
+    await user.type(await screen.findByRole('textbox', { name: /Nombre de la tarea/ }), '   ');
+    await user.click(screen.getByRole('button', { name: 'Guardar tarea' }));
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+
+    await user.type(
+      screen.getByRole('textbox', { name: /Nombre de la tarea/ }),
+      'Llamar al veterinario',
+    );
+    await user.click(screen.getByRole('button', { name: 'Guardar tarea' }));
+
+    expect(await screen.findByText('No se pudo guardar la tarea')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/tareas/nueva');
+  });
+
+  it('tells a missing task from one that failed to load', async () => {
+    routes['GET /api/tasks/gone'] = () =>
+      Response.json({ detail: 'task_not_found' }, { status: 404 });
+    routes['GET /api/tasks/flaky'] = () => Response.json({ detail: 'boom' }, { status: 500 });
+    const first = renderAt('/tareas/gone');
+    expect(await screen.findByText('Esta tarea ya no existe')).toBeInTheDocument();
+    first.unmount();
+
+    renderAt('/tareas/flaky');
+    expect(await screen.findByText('No se pudo cargar la tarea')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+});
