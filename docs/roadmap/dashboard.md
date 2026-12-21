@@ -16,7 +16,7 @@ First screen after onboarding; ties alerts and registry together.
 
 **Depends on:** `alert-engine`, `animal-lists`, `milk-api`.
 
-**Note (from `milk-screens`, 2026-12-20):** `/reportes` currently redirects to the milk page at `/reportes/leche`. This card takes over `/reportes` and links its milk row ("Lts/día promedio por vaca") to `/reportes/leche`.
+**Note (from `milk-screens`, 2026-12-20):** `/reportes` currently shows only the milk production KPI (`features/reports/ReportsPage.tsx`), which opens the milk section at `/leche`. This card replaces that page with the board and keeps the milk KPI linking to `/leche`. Litres per cow are the sum of all three destinations; "leche vendida" is TANQUE only (planner, 2026-12-20).
 
 ## What it touches
 

@@ -363,7 +363,7 @@ describe('Registros de leche en tanque', () => {
   it('lists each day by destination, and edits and deletes a log', async () => {
     renderAt('/leche/registros');
     const table = await screen.findByRole('table', { name: 'Registros de leche en tanque' });
-    expect(await within(table).findByText('19/12/2026')).toBeInTheDocument();
+    expect(await within(table).findByText('19/12/26')).toBeInTheDocument();
     expect(within(table).getByText('800')).toBeInTheDocument();
     expect(within(table).getByText('12.5')).toBeInTheDocument();
 
@@ -409,7 +409,7 @@ describe('Registros de leche en tanque', () => {
   it('shows the logs without add, edit or delete for a reader', async () => {
     renderAt('/leche/registros', ['REPORTS_VIEW']);
     const table = await screen.findByRole('table', { name: 'Registros de leche en tanque' });
-    await within(table).findByText('19/12/2026');
+    await within(table).findByText('19/12/26');
     expect(within(table).queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Agregar registro de leche' }),

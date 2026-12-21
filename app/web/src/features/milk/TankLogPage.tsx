@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -9,7 +10,7 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { cx, focusRing } from '../../ui/cx';
 import { DataTable } from '../../ui/DataTable';
 import { DateField } from '../../ui/DateField';
-import { todayIso, toDisplay } from '../../ui/dates';
+import { fromIso, todayIso, toDisplay } from '../../ui/dates';
 import { iconArrowLeft, iconPencil, iconPlus, iconTrash } from '../../ui/icons/glyphs';
 import { Icon } from '../../ui/icons/Icon';
 import { Modal } from '../../ui/Modal';
@@ -121,7 +122,12 @@ export function TankLogPage() {
           getRowId={(log) => log.date}
           getRowLabel={(log) => toDisplay(log.date)}
           columns={[
-            { key: 'date', header: t('milk.log.date'), cell: (log) => toDisplay(log.date) },
+            // A two-digit year keeps the four columns and both actions inside a 360px phone.
+            {
+              key: 'date',
+              header: t('milk.log.date'),
+              cell: (log) => format(fromIso(log.date), 'dd/MM/yy'),
+            },
             ...DESTINATIONS.map((destination) => ({
               key: destination,
               header: t(`milk.log.columns.${destination}`),
