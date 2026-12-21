@@ -116,7 +116,7 @@ export function MedicalTreatmentForm({
         loading={recording}
         title={t('events.health.medical.pregnantWarning.title', { kind: kindLabel })}
         description={t('events.health.medical.pregnantWarning.body', {
-          kind: t(`profile.kinds.${animal.kind}`),
+          kind: kindLabel,
           id: animal.control_id,
         })}
         confirmLabel={t('events.health.medical.pregnantWarning.confirm')}
