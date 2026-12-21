@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -240,6 +240,31 @@ async function recordNoHeat(click = userEvent.click) {
   await waitFor(() => expect(register).toBeEnabled());
   await click(register);
 }
+
+describe('a save with no signal', () => {
+  it('closes the form as recorded and queued', async () => {
+    const onClose = vi.fn();
+    render(
+      providers(
+        <MemoryRouter>
+          <EventWizard animalId="a-1" kind="HEAT" flow={stub} onClose={onClose} />
+        </MemoryRouter>,
+      ),
+    );
+    await userEvent.type(await screen.findByLabelText('Peso'), '400');
+    onlineManager.setOnline(false);
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+      await waitFor(() => expect(onClose).toHaveBeenCalledWith(true, true));
+      expect(
+        screen.getByText('Guardado sin conexión; se enviará al recuperar la señal'),
+      ).toBeInTheDocument();
+      expect(posts).toEqual([]);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+});
 
 describe('openEvent', () => {
   const renderTask = () =>

@@ -8,9 +8,9 @@ export type { EventCreate } from './recordEventWrite';
 interface Options {
   /** Opened from a task or alert: the snackbar names the animal, as there is no profile behind. */
   fromTask?: boolean;
-  /** Once it is saved, or queued to be sent when the signal returns. Runs even if the form was
-   * closed meanwhile. */
-  onRecorded?: () => void;
+  /** Once it is saved (`queued` false), or queued to be sent when the signal returns (`queued`
+   * true). Runs even if the form was closed meanwhile. */
+  onRecorded?: (queued: boolean) => void;
   /** After the server refused it (the snackbar says why). Runs even if the form was closed
    * meanwhile. */
   onFailed?: () => void;
@@ -33,8 +33,8 @@ export function useRecordEvent(
   { fromTask = false, onRecorded, onFailed }: Options = {},
 ) {
   const write = useQueuedWrite('recordEvent', {
-    onSent: () => onRecorded?.(),
-    onQueued: () => onRecorded?.(),
+    onSent: () => onRecorded?.(false),
+    onQueued: () => onRecorded?.(true),
     onRefused: () => onFailed?.(),
   });
   return {

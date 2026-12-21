@@ -370,6 +370,21 @@ describe('the edges', () => {
     ).toBeInTheDocument();
   });
 
+  it('leaves the task to the server when the event was queued offline', async () => {
+    routes['GET /api/tasks'] = () => page([heat]);
+    openEvent = vi.fn(async () => 'queued' as const);
+    const user = userEvent.setup();
+    renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
+
+    await waitFor(() => expect(openEvent).toHaveBeenCalled());
+    // No fetch or completion that would fail offline; the queue's snackbar has spoken.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls.some((c) => c.path.startsWith('/api/tasks/h'))).toBe(false);
+    expect(screen.queryByText(/El evento se guardó, pero la tarea sigue abierta/)).toBeNull();
+  });
+
   it('leaves the task alone when the user backs out of the form', async () => {
     routes['GET /api/tasks'] = () => page([heat]);
     openEvent = vi.fn(async () => false);

@@ -80,6 +80,9 @@ export function TasksHomePage() {
       case 'event': {
         const recorded = await openEvent(action.animalId, action.kind, task.id);
         if (!recorded) return;
+        // Queued offline: the queue's snackbar has said so, and the server closes the task when
+        // the event syncs. Asking for the task now would only fail and say it is still open.
+        if (recorded === 'queued') return;
         // The event usually closes the task through its alert. If it is still open (an event
         // the alert doesn't match), the user did the task: close it by hand.
         try {
