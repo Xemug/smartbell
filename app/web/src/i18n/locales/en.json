@@ -1680,6 +1680,7 @@
     "storageFailed": "Couldn't store records on this device. Keep the app open until the pending ones are sent.",
     "chipUnstored_one": "{{count}} not stored",
     "chipUnstored_other": "{{count}} not stored",
-    "storageBanner": "This device isn't storing the pending records: closing the app loses them. Keep it open until they are sent."
+    "storageBanner": "This device isn't storing the pending records: closing the app loses them. Keep it open until they are sent.",
+    "herdLogDay": "Herd log {{date}}"
   }
 }

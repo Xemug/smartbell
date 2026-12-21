@@ -304,6 +304,26 @@ describe('milk writes', () => {
     ]);
   });
 
+  it('pass the herd log body through as the screen built it', async () => {
+    // A shape with litres per destination (milk-screens rework): nothing is mapped or dropped.
+    const input = { tanque: 300, becerras: 20, antibioticos: 5 } as unknown as Parameters<
+      typeof milkHerdLogWrite.prepare
+    >[0];
+    const vars = made(milkHerdLogWrite.prepare(input, base));
+    expect(vars.body).toEqual({
+      tanque: 300,
+      becerras: 20,
+      antibioticos: 5,
+      id: 'w-1',
+      date: '2026-12-20',
+    });
+    expect(milkHerdLogWrite.describe(vars)).toMatch(/^Registro global /);
+    expect(milkHerdLogWrite.describe(vars)).not.toMatch(/undefined/);
+    answers = [200];
+    await milkHerdLogWrite.send(vars);
+    expect(sent[0]?.body).toEqual(vars.body);
+  });
+
   it('treat a deleted log as refused', async () => {
     const vars = made(milkHerdLogWrite.prepare({ total_liters: 350 }, base));
     answers = [{ status: 409, detail: { code: 'milk_log_id_conflict', reason: 'deleted' } }];

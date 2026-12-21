@@ -44,8 +44,14 @@ function shortDate(day: string) {
   return parseISO(day).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
 }
 
-function describeHerdLog({ body }: { body: { date: string; total_liters: number | string } }) {
-  return i18n.t('offline.herdLogLabel', { date: shortDate(body.date), liters: body.total_liters });
+/** Names the day only, plus `total_liters` when the body has it: the body is passed through as the
+ * milk screen built it (it may carry litres per destination instead), never mapped here. */
+function describeHerdLog({ body }: { body: { date: string; total_liters?: unknown } }) {
+  const date = shortDate(body.date);
+  const liters = body.total_liters;
+  return typeof liters === 'number' || typeof liters === 'string'
+    ? i18n.t('offline.herdLogLabel', { date, liters })
+    : i18n.t('offline.herdLogDay', { date });
 }
 
 function describeCowLogs({ body }: { body: CowLogsIn & { date: string } }) {
