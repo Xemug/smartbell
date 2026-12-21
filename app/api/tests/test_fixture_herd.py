@@ -155,7 +155,17 @@ async def test_adopting_the_owner_keeps_its_ranches_that_hold_anything(
     claims = TokenClaims("stale-uid", OWNER_EMAIL, True, "Dueño", None)
     owner, _ = await accounts.open_session(session, claims, accounts.Profile())
     used = (await session.scalars(select(Ranch))).one()
-    session.add(MilkHerdLog(ranch_id=used.id, date=TODAY, total_liters=10, entered_by=owner.id))
+    session.add(
+        MilkHerdLog(
+            ranch_id=used.id,
+            date=TODAY,
+            total_liters=10,
+            tanque_liters=10,
+            becerras_liters=0,
+            antibioticos_liters=0,
+            entered_by=owner.id,
+        )
+    )
     shared = await create_ranch(session, owner, "Compartido")
     member = await other_user(session)
     session.add(Membership(user_id=member.id, ranch_id=shared.id, role=Role.TECNICO_CAMPO))

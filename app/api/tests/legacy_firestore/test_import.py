@@ -447,6 +447,16 @@ async def test_import_maps_the_herd(session: AsyncSession, export: Export) -> No
     herd = {m.date: m.total_liters for m in await session.scalars(select(MilkHerdLog))}
     # Two logs on 1 Nov (Mexico City days) add up: 325 + 280.
     assert herd == {dt.date(2026, 11, 1): 605, dt.date(2026, 11, 2): 310}
+    # The old app's split is kept: milk → tank, milkHeifers → becerras, milkAntibiotics.
+    split = {
+        m.date: (m.tanque_liters, m.becerras_liters, m.antibioticos_liters)
+        for m in await session.scalars(select(MilkHerdLog))
+    }
+    D = Decimal
+    assert split == {
+        dt.date(2026, 11, 1): (D(580), D(20), D(5)),
+        dt.date(2026, 11, 2): (D(310), D(0), D(0)),
+    }
     cow_milk = {m.destination: m.liters for m in await session.scalars(select(MilkCowLog))}
     assert cow_milk == {MilkDestination.TANQUE: 20, MilkDestination.ANTIBIOTICOS: 3}
     [price] = list(await session.scalars(select(MilkPrice)))
@@ -495,7 +505,16 @@ async def test_rerun_after_go_live_numbers_a_clashing_potrero_and_keeps_new_app_
     assert renamed is not None and deleted is not None
     renamed.control_id = "Lucera"
     await session.delete(deleted)
-    session.add(MilkHerdLog(ranch_id=ranch.id, date=dt.date(2026, 11, 3), total_liters=99))
+    session.add(
+        MilkHerdLog(
+            ranch_id=ranch.id,
+            date=dt.date(2026, 11, 3),
+            total_liters=99,
+            tanque_liters=99,
+            becerras_liters=0,
+            antibioticos_liters=0,
+        )
+    )
     await session.commit()
 
     later = [

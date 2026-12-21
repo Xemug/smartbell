@@ -28,6 +28,17 @@ async function expectBuiltTabs(page: Page) {
   await nav(page).getByRole('link', { name: 'Vacas' }).click();
   await expect(page).toHaveURL(/\/vacas$/);
   await expect(page.getByRole('heading', { name: 'Vacas' })).toBeVisible();
+  await nav(page).getByRole('link', { name: 'Grupos' }).click();
+  await expect(page).toHaveURL(/\/grupos$/);
+  // Reportes holds the milk KPI until the dashboard lands; the KPI opens the milk section.
+  await nav(page).getByRole('link', { name: 'Reportes' }).click();
+  await expect(page).toHaveURL(/\/reportes$/);
+  await page.getByRole('button', { name: /Producción de leche/ }).click();
+  await expect(page).toHaveURL(/\/leche$/);
+  await expect(nav(page).getByRole('link', { name: 'Reportes' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await nav(page).getByRole('link', { name: 'Tareas' }).click();
   await expect(page).toHaveURL(/\/$/);
 }
@@ -45,7 +56,7 @@ test.describe('at 360px', () => {
       'Ranchos',
     ]);
     await expectBuiltTabs(page);
-    for (const tab of ['Grupos', 'Reportes', 'Ranchos']) await expectFakeDoor(page, tab);
+    await expectFakeDoor(page, 'Ranchos');
   });
 
   test('Soporte in the avatar menu opens WhatsApp with the message', async ({ page }) => {
@@ -83,7 +94,7 @@ test.describe('at 1280px', () => {
       'Ranchos',
     ]);
     await expectBuiltTabs(page);
-    for (const tab of ['Grupos', 'Reportes', 'Usuarios', 'Ranchos']) {
+    for (const tab of ['Usuarios', 'Ranchos']) {
       await expectFakeDoor(page, tab);
     }
   });
@@ -97,7 +108,7 @@ test.describe('at 1280px', () => {
 
   test('has no axe violations with the fake door open', async ({ page }) => {
     await page.goto('/vacas');
-    await nav(page).getByRole('button', { name: 'Grupos' }).click();
+    await nav(page).getByRole('button', { name: 'Ranchos' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
