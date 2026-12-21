@@ -1674,7 +1674,8 @@
       "admin_only": "only an admin can do that",
       "not_a_cow": "one of the animals isn't a cow",
       "http_403": "you have no permission on this ranch",
-      "unknown": "the server didn't accept it"
+      "unknown": "the server didn't accept it",
+      "milk_log_id_conflict": "This log changed on another device. Reload and try again."
     },
     "changesLabel": "{{what}}: diet or potrero changes",
     "storageFailed": "Couldn't store records on this device. Keep the app open until the pending ones are sent.",

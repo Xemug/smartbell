@@ -28,7 +28,7 @@ import {
 } from './herdDraft';
 import { HerdLogFields } from './HerdLogFields';
 import { MILK_PATH } from './paths';
-import { useQueuedWrite } from './useQueuedWrite';
+import { useQueuedWrite } from '../../offline/useQueuedWrite';
 
 const FILTERS = ['7', '30', '90'] as const;
 
@@ -62,10 +62,10 @@ export function TankLogPage() {
   const submit = () => {
     if (!editing || !draftFilled(draft) || draftTooMuch(draft)) return;
     const { date, mode } = editing;
-    save.mutate(
+    save.submit(
       { date, by_destination: draftBody(draft) },
       {
-        onSuccess: () => {
+        onSent: () => {
           snackbar.show({
             message: t(mode === 'add' ? 'milk.log.added' : 'milk.log.updated', {
               date: toDisplay(date),
@@ -73,7 +73,7 @@ export function TankLogPage() {
           });
           setEditing(null);
         },
-        onError: () => snackbar.show({ kind: 'error', message: t('milk.errors.save') }),
+        onQueued: () => setEditing(null),
       },
     );
   };

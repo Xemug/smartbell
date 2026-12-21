@@ -80,7 +80,14 @@ As the spike's §3 web steps, with these decisions:
 Out of scope (online-only as before): event edits and deletes, animal creation, group changes from
 the profile and the groups screen. They are not disabled offline either; they fail as they do
 today. The milk screens themselves are `milk-screens`, which calls `useQueuedWrite('milkHerdLog' |
-'milkCowLogs')`.
+'milkCowLogs')`. After #79 merged with a temporary online-only hook, this card wired its four
+screens (Registro global, the tank log, Registro individual with its corrections, and the cow
+profile's production) through the queue: offline the form clears or closes and the queue's
+snackbar speaks; its own confirmation and withdrawal warnings show only when sent while it waited.
+To serve them, `submit` takes per-write callbacks, and `isPending` counts only the writes a form
+still waits on (a queued write stays pending in TanStack, which would keep a save button busy).
+The cow profile still reads her day before saving (a POST replaces it), so that save needs the
+signal to start.
 
 ### Assumptions and conflicts
 

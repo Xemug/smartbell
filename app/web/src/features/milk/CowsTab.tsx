@@ -17,7 +17,7 @@ import type { Animal } from '../animals/list/api';
 import { useCows, useTodayCowLogs, type CowLog } from './api';
 import { destinationFor } from './destination';
 import { formatLiters, MAX_COW_LITERS, overMax } from './format';
-import { useQueuedWrite } from './useQueuedWrite';
+import { useQueuedWrite } from '../../offline/useQueuedWrite';
 
 const cowName = (cow: Animal | undefined) => cow?.control_id ?? cow?.name ?? '–';
 
@@ -77,10 +77,10 @@ export function CowsTab({ today }: { today: string }) {
       destination: destinationFor(cow, today),
       liters: values[cow.id] ?? '0',
     }));
-    save.mutate(
+    save.submit(
       { entries },
       {
-        onSuccess: (result) => {
+        onSent: (result) => {
           const first = filled[0];
           snackbar.show({
             message:
@@ -92,7 +92,7 @@ export function CowsTab({ today }: { today: string }) {
           showWarnings(result.warnings);
           setValues({});
         },
-        onError: () => snackbar.show({ kind: 'error', message: t('milk.errors.save') }),
+        onQueued: () => setValues({}),
       },
     );
   };
@@ -220,16 +220,16 @@ function LoggedToday({
         liters: log.destination === editing.destination ? draft : log.liters,
       }));
     const name = cowName(byId.get(editing.animal_id));
-    save.mutate(
+    save.submit(
       { date: editing.date, entries },
       {
-        onSuccess: (result) => {
+        onSent: (result) => {
           snackbar.show({ message: t('milk.cows.savedOne', { id: name }), icon: iconCow });
           // A correction can break the withdrawal rule too (a treatment recorded since).
           showWarnings(result.warnings);
           setEditing(null);
         },
-        onError: () => snackbar.show({ kind: 'error', message: t('milk.errors.save') }),
+        onQueued: () => setEditing(null),
       },
     );
   };

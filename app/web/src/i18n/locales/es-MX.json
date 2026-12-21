@@ -1674,7 +1674,8 @@
       "admin_only": "solo un administrador puede hacerlo",
       "not_a_cow": "uno de los animales no es una vaca",
       "http_403": "no tienes permiso en este rancho",
-      "unknown": "el servidor no lo aceptó"
+      "unknown": "el servidor no lo aceptó",
+      "milk_log_id_conflict": "Este registro cambió en otro dispositivo. Recarga e intenta de nuevo."
     },
     "changesLabel": "{{what}}: cambios de dieta o potrero",
     "storageFailed": "No se pudo guardar en este teléfono. Deja la app abierta hasta que los registros pendientes se envíen.",
