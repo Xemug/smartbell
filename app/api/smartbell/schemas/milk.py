@@ -5,12 +5,14 @@ import uuid
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from smartbell.enums import MilkDestination, MilkGranularity, MilkWarning
+from smartbell.models import MilkHerdLog
 
 # Matches the columns: Numeric(10, 2) for the herd total, Numeric(7, 2) for one cow.
-HerdLiters = Annotated[Decimal, Field(ge=0, le=99_999_999, decimal_places=2)]
+MAX_HERD_LITERS = Decimal(99_999_999)  # Numeric(10, 2), the herd log's columns.
+HerdLiters = Annotated[Decimal, Field(ge=0, le=MAX_HERD_LITERS, decimal_places=2)]
 CowLiters = Annotated[Decimal, Field(ge=0, le=999, decimal_places=2)]
 
 # One body is one day's milking: a cow per destination, for a herd of up to 1000 milking cows.
@@ -18,21 +20,54 @@ MAX_COW_ENTRIES = 3000
 
 
 class HerdLogIn(BaseModel):
+    """The herd's litres for a day by destination; a destination left out is zero.
+
+    `total_liters` alone is the older body (before destinations): all of it is tank. It stays
+    accepted so writes queued offline by older clients still replay. Send one or the other.
+    """
+
     model_config = ConfigDict(extra="forbid")
 
     # The client's id for the log (offline queue): a replay of a stored id answers the stored
     # log and overwrites nothing. A new id for a day already logged overwrites it, as before.
     id: uuid.UUID | None = None
     date: dt.date | None = None  # The ranch's today when omitted.
-    total_liters: HerdLiters
+    # At least one destination: an empty split would silently zero the day.
+    by_destination: dict[MilkDestination, HerdLiters] | None = Field(None, min_length=1)
+    total_liters: HerdLiters | None = None
+
+    @model_validator(mode="after")
+    def _one_shape(self) -> "HerdLogIn":
+        if (self.by_destination is None) == (self.total_liters is None):
+            raise ValueError("Send by_destination or total_liters, not both or neither")
+        # The total is stored too, so the three together must fit its column.
+        if sum((self.by_destination or {}).values(), Decimal(0)) > MAX_HERD_LITERS:
+            raise ValueError(f"The destinations add up to more than {MAX_HERD_LITERS} litres")
+        return self
+
+    def liters(self) -> dict[MilkDestination, Decimal]:
+        if self.by_destination is not None:
+            return dict(self.by_destination)
+        # The validator guarantees total_liters here.
+        return {MilkDestination.TANQUE: self.total_liters or Decimal(0)}
 
 
 class HerdLogOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     date: dt.date
-    total_liters: Decimal
+    total_liters: Decimal  # The sum of the destinations: the milk produced.
+    by_destination: dict[MilkDestination, Decimal]
     entered_by: uuid.UUID | None
+
+    @classmethod
+    def from_log(cls, log: "MilkHerdLog") -> "HerdLogOut":
+        return cls(
+            date=log.date,
+            total_liters=log.total_liters,
+            by_destination={
+                destination: log.liters(destination) for destination in MilkDestination
+            },
+            entered_by=log.entered_by,
+        )
 
 
 class CowLogEntry(BaseModel):
@@ -84,6 +119,10 @@ class Bucket(BaseModel):
     # with no count uses today's lactating cows instead; this says how many days did.
     avg_lactating_cows: Decimal | None
     lactating_fallback_days: int
+    # The herd logs by destination (tank / becerras / antibióticos): summed over the bucket, and
+    # averaged per logged day (empty with none logged). The chart's three lines.
+    herd_by_destination: dict[MilkDestination, Decimal]
+    avg_daily_by_destination: dict[MilkDestination, Decimal]
 
 
 class LatestDay(BaseModel):
@@ -92,6 +131,8 @@ class LatestDay(BaseModel):
     liters_per_cow: Decimal | None
     lactating_cows: int  # That day's recorded count, or today's when it has none.
     lactating_fallback: bool  # True when the day has no recorded count.
+    tank_liters: Decimal  # That day's milk for sale.
+    tank_liters_per_cow: Decimal | None  # The "Leche en tanque · lt/día por vaca" KPI.
 
 
 class MilkSummary(BaseModel):

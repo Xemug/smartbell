@@ -246,6 +246,7 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
                 services={servicesQuery.data}
                 servicesFailed={servicesQuery.isError}
                 milkVisible={milkVisible}
+                milkFailed={milkQuery.isError}
                 tab={tab}
                 onTabChange={(next) => setParams(filterParams(filter, next), { replace: true })}
                 filter={filter}

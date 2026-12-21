@@ -154,8 +154,22 @@ async def herd(
                 dt.date(2026, 11, 12),
                 reason=RemovalReason.VENTA_RASTRO.value,
             ),
-            MilkHerdLog(ranch_id=ranch, date=dt.date(2026, 11, 3), total_liters=Decimal(100)),
-            MilkHerdLog(ranch_id=ranch, date=dt.date(2026, 11, 4), total_liters=Decimal(200)),
+            MilkHerdLog(
+                ranch_id=ranch,
+                date=dt.date(2026, 11, 3),
+                total_liters=Decimal(100),
+                tanque_liters=Decimal(100),
+                becerras_liters=0,
+                antibioticos_liters=0,
+            ),
+            MilkHerdLog(
+                ranch_id=ranch,
+                date=dt.date(2026, 11, 4),
+                total_liters=Decimal(200),
+                tanque_liters=Decimal(200),
+                becerras_liters=0,
+                antibioticos_liters=0,
+            ),
         ]
     )
     for name, group in (("A", p1), ("B", p1), ("C", p2), ("E", p1)):
@@ -376,7 +390,14 @@ async def test_another_ranch_sees_none_of_the_herd(
             event(
                 ranch_pair.ranch_a, cow, EventType.DIET_CHANGE, TODAY, **diet(TODAY, "X", cost=9)
             ),
-            MilkHerdLog(ranch_id=ranch_pair.ranch_a, date=TODAY, total_liters=Decimal(50)),
+            MilkHerdLog(
+                ranch_id=ranch_pair.ranch_a,
+                date=TODAY,
+                total_liters=Decimal(50),
+                tanque_liters=Decimal(50),
+                becerras_liters=0,
+                antibioticos_liters=0,
+            ),
         ]
     )
     await tenant_db.commit()

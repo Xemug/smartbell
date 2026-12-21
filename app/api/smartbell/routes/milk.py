@@ -7,6 +7,8 @@
     GET    /milk/cow-logs             one day's cow logs
     GET    /milk/summary              production history in buckets plus the KPI tile
     GET    /milk/cows/{animal_id}     one cow's average and peak day
+    GET    /milk/cows/{animal_id}/logs     one cow's logs in a date range (her milking curve)
+    DELETE /milk/cow-logs/{animal_id}/{date}/{destination}   delete one cow log
 
 Both POSTs take optional client ids (the offline queue): replaying a stored id writes nothing and
 answers what is stored; an id stored elsewhere is a 409 `milk_log_id_conflict`.
@@ -25,7 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
-from smartbell.enums import MilkGranularity
+from smartbell.enums import MilkDestination, MilkGranularity
 from smartbell.routes.animals import Today
 from smartbell.schemas.milk import (
     Bucket,
@@ -85,6 +87,9 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
     except milk.HerdLogNotFound as error:
         await session.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="herd_log_not_found") from error
+    except milk.CowLogNotFound as error:
+        await session.rollback()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="cow_log_not_found") from error
 
 
 # --- Herd log ----------------------------------------------------------------------------------
@@ -94,9 +99,9 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
 async def put_herd_log(body: HerdLogIn, ctx: Writer, session: Session, today: Today) -> HerdLogOut:
     async with _writing(session):
         log = await milk.put_herd_log(
-            session, ctx.ranch_id, ctx.user.id, body.date, body.total_liters, today, body.id
+            session, ctx.ranch_id, ctx.user.id, body.date, body.liters(), today, body.id
         )
-        out = HerdLogOut.model_validate(log)
+        out = HerdLogOut.from_log(log)
     return out
 
 
@@ -117,7 +122,7 @@ async def list_herd_logs(
     except FieldError as error:
         raise _field_error(error) from error
     logs = await milk.list_herd_logs(session, ctx.ranch_id, start, end)
-    return [HerdLogOut.model_validate(log) for log in logs]
+    return [HerdLogOut.from_log(log) for log in logs]
 
 
 @router.delete("/herd-logs/{day}", status_code=status.HTTP_204_NO_CONTENT)
@@ -155,6 +160,43 @@ async def list_cow_logs(
     day: Annotated[dt.date | None, Query(alias="date")] = None,
 ) -> list[CowLogOut]:
     logs = await milk.list_cow_logs(session, ctx.ranch_id, day or today)
+    return [CowLogOut.model_validate(log) for log in logs]
+
+
+@router.delete("/cow-logs/{animal_id}/{day}/{destination}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_cow_log(
+    animal_id: uuid.UUID,
+    day: dt.date,
+    destination: MilkDestination,
+    ctx: Writer,
+    session: Session,
+) -> Response:
+    """Deletes one cow's litres for a day and destination (the profile's history list)."""
+    async with _writing(session):
+        await milk.delete_cow_log(session, ctx.ranch_id, animal_id, day, destination)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/cows/{animal_id}/logs", response_model=list[CowLogOut])
+async def cow_history(
+    animal_id: uuid.UUID,
+    ctx: Reader,
+    session: Session,
+    today: Today,
+    start: dt.date | None = None,
+    end: dt.date | None = None,
+) -> list[CowLogOut]:
+    """One cow's logs, newest first: the last 30 days unless a range is given."""
+    try:
+        milk.check_dates(start=start, end=end)
+        end = end or today
+        start = start or end - dt.timedelta(days=29)
+        milk.check_range(start, end, MilkGranularity.WEEK)
+        logs = await milk.cow_history(session, ctx.ranch_id, animal_id, start, end)
+    except FieldError as error:
+        raise _field_error(error) from error
+    except AnimalNotFound as error:
+        raise _animal_not_found() from error
     return [CowLogOut.model_validate(log) for log in logs]
 
 
@@ -205,6 +247,8 @@ async def summary(
             liters_per_cow=result.latest_per_cow,
             lactating_cows=result.latest_lactating_cows or 0,
             lactating_fallback=result.latest_lactating_fallback,
+            tank_liters=result.latest.tanque_liters,
+            tank_liters_per_cow=result.latest_tank_per_cow,
         )
         if result.latest is not None
         else None
@@ -226,6 +270,8 @@ async def summary(
                 by_destination=bucket.by_destination,
                 avg_lactating_cows=bucket.avg_lactating_cows,
                 lactating_fallback_days=bucket.lactating_fallback_days,
+                herd_by_destination=bucket.herd_by_destination,
+                avg_daily_by_destination=bucket.avg_daily_by_destination,
             )
             for bucket in result.buckets
         ],

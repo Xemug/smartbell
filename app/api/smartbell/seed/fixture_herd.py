@@ -70,6 +70,7 @@ from smartbell.models import (
     derive_kind,
 )
 from smartbell.services.alert_sync import alert_task
+from smartbell.services.milk import herd_values
 from smartbell.services.projection import reproject_ranch
 from smartbell.settings import get_settings
 
@@ -547,10 +548,19 @@ def milk_logs(herd: Herd) -> None:
     ]
     for days_ago in range(14):
         on = herd.ago(days_ago)
-        liters = Decimal(len(milking) * 24 + days_ago % 3 * 5)
+        tank = Decimal(len(milking) * 22 + days_ago % 3 * 5)
         herd.milk.append(
             MilkHerdLog(
-                ranch_id=herd.ranch_id, date=on, total_liters=liters, entered_by=herd.owner_id
+                ranch_id=herd.ranch_id,
+                date=on,
+                entered_by=herd.owner_id,
+                **herd_values(
+                    {
+                        MilkDestination.TANQUE: tank,
+                        MilkDestination.BECERRAS: Decimal(len(milking)),
+                        MilkDestination.ANTIBIOTICOS: Decimal(8 if days_ago < 5 else 0),
+                    }
+                ),
             )
         )
         for cow in milking[:6]:

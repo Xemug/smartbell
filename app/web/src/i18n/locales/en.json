@@ -1639,6 +1639,127 @@
       }
     }
   },
+  "milk": {
+    "title": "Milk production",
+    "tabsLabel": "Milk logs",
+    "tabs": {
+      "global": "Herd log",
+      "individual": "Per-cow log"
+    },
+    "history": {
+      "title": "Production history",
+      "period": "Period",
+      "periods": {
+        "week": "Last week",
+        "month": "Last month",
+        "quarter": "Last quarter",
+        "semester": "Last semester",
+        "year": "Last year"
+      },
+      "range": "{{start}} to {{end}}",
+      "axis": "L",
+      "empty": "No production logged in this period yet.",
+      "chartLabel": "Production chart: {{summary}}"
+    },
+    "herd": {
+      "title": "Herd daily production log",
+      "kpi": "Milk per cow",
+      "kpiNone": "Not logged",
+      "submit": "Log today's production",
+      "saved": "Herd production logged: {{liters}} L",
+      "replaces": "You already logged {{liters}} L today; logging again replaces the day.",
+      "kpiTank": "L/day per cow in the tank",
+      "kpiProduced": "L/day per cow produced",
+      "mayReplace": "Couldn't check whether today is logged; if it is, logging replaces it."
+    },
+    "log": {
+      "title": "Tank milk logs",
+      "filter": "Milk log filter",
+      "filters": {
+        "7": "Last 7 days",
+        "30": "Last 30 days",
+        "90": "Last 90 days"
+      },
+      "date": "Date",
+      "liters": "Liters",
+      "edit": "Edit",
+      "delete": "Delete",
+      "empty": "No logs in this period.",
+      "editTitle": "Edit the log of {{date}}",
+      "save": "Save",
+      "cancel": "Cancel",
+      "updated": "Log of {{date}} updated",
+      "deleteTitle": "Delete the log?",
+      "deleteBody": "The production of {{date}} ({{liters}} L) will be deleted.",
+      "deleted": "Log of {{date}} deleted",
+      "open": "See tank milk logs",
+      "back": "Back to milk production",
+      "columns": {
+        "TANQUE": "Tank",
+        "BECERRAS": "Heifers",
+        "ANTIBIOTICOS": "Antib."
+      },
+      "add": "Add milk log",
+      "addTitle": "Add milk log",
+      "added": "Log for {{date}} saved",
+      "replaces": "That day already has {{liters}} L; saving replaces it."
+    },
+    "cows": {
+      "title": "Daily production per cow",
+      "card": "Cow production: {{id}}",
+      "placeholder": "Individual production in L",
+      "withdrawal": "In withdrawal: milk goes to antibiotics",
+      "submit": "Update production",
+      "savedOne": "Production of cow {{id}} logged",
+      "savedMany": "Production of {{count}} cows logged",
+      "allDone": "You've logged every milking cow for today.",
+      "none": "No cows in milk.",
+      "doneTitle": "Logged today",
+      "edit": "Edit",
+      "editTitle": "Edit the production of {{id}}",
+      "warnings": {
+        "WITHDRAWAL_TO_TANK": "Check the withdrawal: milk from {{ids}} went to the tank during withdrawal",
+        "ANTIBIOTICS_OUTSIDE_WITHDRAWAL": "Check the withdrawal: {{ids}} is not in withdrawal but her milk was logged as antibiotics"
+      }
+    },
+    "errors": {
+      "save": "Couldn't save. Check your connection and try again.",
+      "load": "Couldn't load the milk data.",
+      "max": "At most {{max}} L",
+      "maxTotal": "All three together: at most {{max}} L",
+      "date_in_future": "The date is after the ranch's today.",
+      "animal_removed": "This animal is no longer on the ranch; litres can't be logged.",
+      "milk_log_id_conflict": "This log changed on another device. Reload and try again."
+    },
+    "destination": {
+      "TANQUE": "Tank",
+      "BECERRAS": "Heifers",
+      "ANTIBIOTICOS": "Antibiotics"
+    },
+    "cowProfile": {
+      "curve": "Production curve",
+      "periods": {
+        "lactation": "Current lactation (by week)",
+        "month": "Last 30 days"
+      },
+      "log": "Log the cow's production",
+      "destination": "Destination",
+      "submit": "Log the cow's production",
+      "saved": "Production for {{date}} logged",
+      "logs": "The cow's production logs",
+      "empty": "No logs in this period yet.",
+      "editTitle": "Edit {{destination}} for {{date}}",
+      "deleteTitle": "Delete the log?",
+      "deleteBody": "{{liters}} L of {{destination}} for {{date}} will be deleted.",
+      "deleted": "Log for {{date}} deleted"
+    },
+    "back": "Back to reports"
+  },
+  "reports": {
+    "title": "Reports",
+    "milk": "Milk production",
+    "milkUnit": "L/day average per cow"
+  },
   "tasks": {
     "title": "Tasks",
     "filters": {

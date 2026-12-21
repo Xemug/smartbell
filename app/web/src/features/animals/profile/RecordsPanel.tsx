@@ -10,9 +10,10 @@ import { cx, focusRing } from '../../../ui/cx';
 import { DataTable } from '../../../ui/DataTable';
 import { IconButton } from '../../../ui/IconButton';
 import { iconTrash } from '../../../ui/icons/glyphs';
-import { toDisplay } from '../../../ui/dates';
+import { todayIso, toDisplay } from '../../../ui/dates';
 import { Tabs } from '../../../ui/Tabs';
 import { useSnackbar } from '../../../ui/useSnackbar';
+import { CowProduction } from '../../milk/CowProduction';
 import { ANIMALS_PATH } from '../list/AnimalListPage';
 import {
   useDeleteEvent,
@@ -41,6 +42,8 @@ interface RecordsPanelProps {
   servicesFailed: boolean;
   /** False when the user may not see litres (no REPORTS_VIEW). */
   milkVisible: boolean;
+  /** Her milk stats failed to load (not the same as none logged). */
+  milkFailed?: boolean;
   tab: RecordTab;
   onTabChange: (tab: RecordTab) => void;
   filter: BitacoraFilter;
@@ -58,31 +61,58 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Production({ milk, visible }: { milk: CowMilk | undefined; visible: boolean }) {
+function Production({
+  animal,
+  milk,
+  visible,
+  failed,
+}: {
+  animal: AnimalDetail;
+  milk: CowMilk | undefined;
+  visible: boolean;
+  failed: boolean;
+}) {
   const { t } = useTranslation();
+  const { can } = useActiveRanch();
   if (!visible) return <Banner tone="info">{t('profile.production.noAccess')}</Banner>;
-  if (!milk || milk.days_logged === 0)
-    return <Banner tone="info">{t('profile.production.empty')}</Banner>;
   const litres = (value: number | string) =>
     t('profile.production.litres', { liters: Math.round(Number(value) * 10) / 10 });
   return (
-    <div className="grid grid-cols-2 gap-3">
-      <Stat
-        label={t('profile.production.avg')}
-        value={milk.avg_daily_liters == null ? t('animals.none') : litres(milk.avg_daily_liters)}
-      />
-      <Stat label={t('profile.production.total')} value={litres(milk.total_liters)} />
-      <Stat label={t('profile.production.days')} value={String(milk.days_logged)} />
-      <Stat
-        label={t('profile.production.peak')}
-        value={
-          milk.peak
-            ? t('profile.production.peakValue', {
-                liters: Math.round(Number(milk.peak.liters) * 10) / 10,
-                dim: milk.peak.dim ?? t('animals.none'),
-              })
-            : t('animals.none')
-        }
+    <div className="flex flex-col gap-4">
+      {failed && !milk ? (
+        <Banner tone="error">{t('milk.errors.load')}</Banner>
+      ) : !milk || milk.days_logged === 0 ? (
+        <Banner tone="info">{t('profile.production.empty')}</Banner>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <Stat
+            label={t('profile.production.avg')}
+            value={
+              milk.avg_daily_liters == null ? t('animals.none') : litres(milk.avg_daily_liters)
+            }
+          />
+          <Stat label={t('profile.production.total')} value={litres(milk.total_liters)} />
+          <Stat label={t('profile.production.days')} value={String(milk.days_logged)} />
+          <Stat
+            label={t('profile.production.peak')}
+            value={
+              milk.peak
+                ? t('profile.production.peakValue', {
+                    liters: Math.round(Number(milk.peak.liters) * 10) / 10,
+                    dim: milk.peak.dim ?? t('animals.none'),
+                  })
+                : t('animals.none')
+            }
+          />
+        </div>
+      )}
+      {/* Keyed by cow: moving to another profile starts her form afresh (her own destination). A
+          removed cow's litres are refused by the API, so her form is hidden. */}
+      <CowProduction
+        key={animal.id}
+        cow={animal}
+        today={todayIso()}
+        writer={can('EVENTS_RECORD') && animal.status === 'ACTIVE'}
       />
     </div>
   );
@@ -280,6 +310,7 @@ export function RecordsPanel({
   services,
   servicesFailed,
   milkVisible,
+  milkFailed,
   tab,
   onTabChange,
   filter,
@@ -296,7 +327,14 @@ export function RecordsPanel({
     },
     produccion: {
       label: t('profile.records.produccion'),
-      content: <Production milk={milk} visible={milkVisible} />,
+      content: (
+        <Production
+          animal={animal}
+          milk={milk}
+          visible={milkVisible}
+          failed={milkFailed ?? false}
+        />
+      ),
     },
     servicios: {
       label: t('profile.records.servicios'),

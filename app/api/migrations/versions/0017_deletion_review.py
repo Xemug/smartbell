@@ -7,11 +7,10 @@
 - `reviewed_by` and `reviewed_at`: who approved or rejected it, and when.
 - `tasks.kind` takes DELETION_REVIEW, the task that asks the approver to decide.
 
-No existing request changes status. Numbered 0017 because #79 takes 0016; it revises 0015 until
-#79 merges, and then must revise 0016 instead (one line, below).
+No existing request changes status.
 
 Revision ID: 0017
-Revises: 0015
+Revises: 0016
 Create Date: 2026-12-21
 """
 
@@ -21,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0017"
-down_revision: str | None = "0015"
+down_revision: str | None = "0016"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
