@@ -1657,21 +1657,18 @@
       },
       "range": "Del {{start}} al {{end}}",
       "axis": "lts",
-      "bars": "Litros por día",
-      "trend": "Tendencia",
       "empty": "Aún no hay producción registrada en este periodo.",
       "chartLabel": "Gráfica de producción: {{summary}}"
     },
     "herd": {
       "title": "Registro de producción diario del hato",
-      "kpi": "Producción de Leche",
-      "kpiUnit": "lts/día promedio por vaca",
+      "kpi": "Leche por vaca",
       "kpiNone": "Sin registro",
-      "field": "Registra tu producción del día",
-      "placeholder": "Litros totales del día",
-      "submit": "Actualizar producción",
+      "submit": "Registrar mi producción de hoy",
       "saved": "Producción del hato registrada: {{liters}} lts",
-      "replaces": "Hoy ya registraste {{liters}} lts; al actualizar se reemplaza ese total."
+      "replaces": "Hoy ya registraste {{liters}} lts; al registrar de nuevo se reemplaza el día.",
+      "kpiTank": "lt/día por vaca en tanque",
+      "kpiProduced": "lt/día por vaca producida"
     },
     "log": {
       "title": "Registros de leche en tanque",
@@ -1682,7 +1679,7 @@
         "90": "Últimos 90 días"
       },
       "date": "Fecha",
-      "liters": "Lts Leche",
+      "liters": "Litros",
       "edit": "Editar",
       "delete": "Eliminar",
       "empty": "No hay registros en este periodo.",
@@ -1692,7 +1689,18 @@
       "updated": "Registro del {{date}} actualizado",
       "deleteTitle": "¿Eliminar el registro?",
       "deleteBody": "Se eliminará la producción del {{date}} ({{liters}} lts).",
-      "deleted": "Registro del {{date}} eliminado"
+      "deleted": "Registro del {{date}} eliminado",
+      "open": "Ver registros de leche en tanque",
+      "back": "Volver a producción de leche",
+      "columns": {
+        "TANQUE": "Tanque",
+        "BECERRAS": "Vaquillas",
+        "ANTIBIOTICOS": "Antib."
+      },
+      "add": "Agregar registro de leche",
+      "addTitle": "Agregar registro de leche",
+      "added": "Registro del {{date}} guardado",
+      "replaces": "Ese día ya tiene {{liters}} lts; al guardar se reemplaza."
     },
     "cows": {
       "title": "Registro de producción diario por vaca",
@@ -1719,8 +1727,30 @@
     },
     "destination": {
       "TANQUE": "Tanque",
-      "BECERRAS": "Becerras",
+      "BECERRAS": "Vaquillas",
       "ANTIBIOTICOS": "Antibióticos"
+    },
+    "cowProfile": {
+      "curve": "Curva de producción",
+      "periods": {
+        "lactation": "Lactancia actual (por semana)",
+        "month": "Últimos 30 días"
+      },
+      "log": "Registrar producción de la vaca",
+      "destination": "Destino",
+      "submit": "Registrar producción de la vaca",
+      "saved": "Producción del {{date}} registrada",
+      "logs": "Registros de producción de la vaca",
+      "empty": "Aún no hay registros en este periodo.",
+      "editTitle": "Editar {{destination}} del {{date}}",
+      "deleteTitle": "¿Eliminar el registro?",
+      "deleteBody": "Se eliminarán {{liters}} lts de {{destination}} del {{date}}.",
+      "deleted": "Registro del {{date}} eliminado"
     }
+  },
+  "reports": {
+    "title": "Reportes",
+    "milk": "Producción de leche",
+    "milkUnit": "lts/día promedio por vaca"
   }
 }

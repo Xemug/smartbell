@@ -9,7 +9,10 @@ import type { Permission } from '../../app/useActiveRanch';
 import { todayIso } from '../../ui/dates';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { AuthContext, type AuthApi } from '../auth/useAuth';
+import { ReportsPage } from '../reports/ReportsPage';
+import { CowProduction } from './CowProduction';
 import { MilkPage } from './MilkPage';
+import { TankLogPage } from './TankLogPage';
 
 const WRITER: Permission[] = ['REPORTS_VIEW', 'EVENTS_RECORD'];
 const today = todayIso();
@@ -21,7 +24,8 @@ interface Call {
   body: unknown;
 }
 let calls: Call[];
-let herdLogs: { date: string; total_liters: string; entered_by: null }[];
+type Split = Record<'TANQUE' | 'BECERRAS' | 'ANTIBIOTICOS', string>;
+let herdLogs: { date: string; total_liters: string; by_destination: Split; entered_by: null }[];
 let cowLogs: { animal_id: string; date: string; destination: string; liters: string }[];
 let failWrites: boolean;
 let warnings: { animal_id: string; code: string }[];
@@ -59,6 +63,8 @@ function summary(granularity: string) {
       liters_per_cow: '16',
       lactating_cows: 3,
       lactating_fallback: false,
+      tank_liters: '42',
+      tank_liters_per_cow: '14',
     },
     buckets: [
       {
@@ -71,6 +77,8 @@ function summary(granularity: string) {
         by_destination: {},
         avg_lactating_cows: '3',
         lactating_fallback_days: 0,
+        herd_by_destination: { TANQUE: '42', BECERRAS: '4', ANTIBIOTICOS: '2' },
+        avg_daily_by_destination: { TANQUE: '42', BECERRAS: '4', ANTIBIOTICOS: '2' },
       },
     ],
   };
@@ -132,7 +140,24 @@ function renderAt(path: string, permissions: Permission[] = WRITER) {
           <MemoryRouter initialEntries={[path]}>
             <ActiveRanchProvider>
               <Routes>
-                <Route path="/reportes/leche" element={<MilkPage />} />
+                <Route path="/leche" element={<MilkPage />} />
+                <Route path="/leche/registros" element={<TankLogPage />} />
+                <Route path="/reportes" element={<ReportsPage />} />
+                <Route
+                  path="/vaca"
+                  element={
+                    <CowProduction
+                      cow={{
+                        id: 'v-001',
+                        control_id: 'V-001',
+                        last_calving_date: null,
+                        milk_withdrawal_until: null,
+                      }}
+                      today={today}
+                      writer={permissions.includes('EVENTS_RECORD')}
+                    />
+                  }
+                />
               </Routes>
             </ActiveRanchProvider>
           </MemoryRouter>
@@ -146,7 +171,14 @@ const posts = (path: string) => calls.filter((c) => c.method === 'POST' && c.pat
 
 beforeEach(() => {
   calls = [];
-  herdLogs = [{ date: '2026-12-19', total_liters: '812.50', entered_by: null }];
+  herdLogs = [
+    {
+      date: '2026-12-19',
+      total_liters: '812.50',
+      by_destination: { TANQUE: '800.00', BECERRAS: '12.50', ANTIBIOTICOS: '0.00' },
+      entered_by: null,
+    },
+  ];
   cowLogs = [];
   failWrites = false;
   herd = baseHerd;
@@ -172,7 +204,14 @@ beforeEach(() => {
       }
       if (key === 'GET /api/milk/herd-logs') return Response.json(herdLogs);
       if (key === 'POST /api/milk/herd-logs') {
-        const log = { date: body.date ?? today, total_liters: body.total_liters, entered_by: null };
+        const split = body.by_destination as Split;
+        const total = Object.values(split).reduce((sum, value) => sum + Number(value), 0);
+        const log = {
+          date: body.date ?? today,
+          total_liters: String(total),
+          by_destination: split,
+          entered_by: null,
+        };
         herdLogs = [log, ...herdLogs.filter((l) => l.date !== log.date)];
         return Response.json(log);
       }
@@ -181,6 +220,21 @@ beforeEach(() => {
         return new Response(null, { status: 204 });
       }
       if (key === 'GET /api/milk/cow-logs') return Response.json(cowLogs);
+      const history = url.pathname.match(/^\/api\/milk\/cows\/([^/]+)\/logs$/);
+      if (request.method === 'GET' && history) {
+        const start = url.searchParams.get('start') ?? '';
+        const end = url.searchParams.get('end') ?? '9999';
+        return Response.json(
+          cowLogs.filter((l) => l.animal_id === history[1] && l.date >= start && l.date <= end),
+        );
+      }
+      if (request.method === 'DELETE' && url.pathname.startsWith('/api/milk/cow-logs/')) {
+        const [, , , , id, date, destination] = url.pathname.split('/');
+        cowLogs = cowLogs.filter(
+          (l) => !(l.animal_id === id && l.date === date && l.destination === destination),
+        );
+        return new Response(null, { status: 204 });
+      }
       if (key === 'POST /api/milk/cow-logs') {
         const logs = body.entries.map(
           (e: { animal_id: string; destination: string; liters: string }) => ({
@@ -190,9 +244,12 @@ beforeEach(() => {
             liters: e.liters,
           }),
         );
+        const day = body.date ?? today;
         cowLogs = [
           ...cowLogs.filter(
-            (l) => !logs.some((n: { animal_id: string }) => n.animal_id === l.animal_id),
+            (l) =>
+              l.date !== day ||
+              !logs.some((n: { animal_id: string }) => n.animal_id === l.animal_id),
           ),
           ...logs,
         ];
@@ -212,64 +269,45 @@ beforeEach(() => {
 });
 
 describe('Registro global', () => {
-  it('shows the litres per cow and logs the herd total with a client id', async () => {
-    renderAt('/reportes/leche');
-    expect(await screen.findByText('lts/día promedio por vaca')).toBeInTheDocument();
-    expect(screen.getByText('16')).toBeInTheDocument();
+  it('shows milk per cow and logs the herd in three totals with a client id', async () => {
+    renderAt('/leche');
+    expect(await screen.findByText('lt/día por vaca en tanque')).toBeInTheDocument();
+    expect(screen.getByText('14')).toBeInTheDocument(); // the tank, per cow
+    expect(screen.getByText('16')).toBeInTheDocument(); // every destination, per cow
     // Today already has a log (the summary's latest day), and saving replaces it.
     expect(
-      screen.getByText('Hoy ya registraste 48 lts; al actualizar se reemplaza ese total.'),
+      screen.getByText('Hoy ya registraste 48 lts; al registrar de nuevo se reemplaza el día.'),
     ).toBeInTheDocument();
-    const submit = screen.getByRole('button', { name: 'Actualizar producción' });
+    const submit = screen.getByRole('button', { name: 'Registrar mi producción de hoy' });
     expect(submit).toBeDisabled();
 
-    await userEvent.type(screen.getByLabelText('Registra tu producción del día'), '950.5');
+    await userEvent.type(screen.getByLabelText('Tanque'), '900.5');
+    await userEvent.type(screen.getByLabelText('Vaquillas'), '30');
     await userEvent.click(submit);
 
     await waitFor(() => expect(posts('/api/milk/herd-logs')).toHaveLength(1));
-    const body = posts('/api/milk/herd-logs')[0]?.body as { total_liters: string; id: string };
-    expect(body.total_liters).toBe('950.5');
+    const body = posts('/api/milk/herd-logs')[0]?.body as { by_destination: Split; id: string };
+    expect(body.by_destination).toEqual({ TANQUE: '900.5', BECERRAS: '30', ANTIBIOTICOS: '0' });
     expect(body.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(
-      await screen.findByText(/Producción del hato registrada: 950.5 lts/),
+      await screen.findByText(/Producción del hato registrada: 930.5 lts/),
     ).toBeInTheDocument();
-    // The new log joins the history list.
-    const table = screen.getByRole('table', { name: 'Registros de leche en tanque' });
-    expect(await within(table).findByText('950.5')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tanque')).toHaveValue('');
   });
 
-  it('edits and deletes a log from the history list', async () => {
-    renderAt('/reportes/leche');
-    const table = await screen.findByRole('table', { name: 'Registros de leche en tanque' });
-    expect(await within(table).findByText('19/12/2026')).toBeInTheDocument();
-    expect(within(table).getByText('812.5')).toBeInTheDocument();
-
-    await userEvent.click(within(table).getByRole('button', { name: /Editar/ }));
-    const dialog = await screen.findByRole('dialog');
-    const field = within(dialog).getByLabelText('Lts Leche');
-    await userEvent.clear(field);
-    await userEvent.type(field, '800');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
-    await waitFor(() => expect(posts('/api/milk/herd-logs')).toHaveLength(1));
-    expect(posts('/api/milk/herd-logs')[0]?.body).toMatchObject({
-      date: '2026-12-19',
-      total_liters: '800',
-    });
-    expect(await within(table).findByText('800')).toBeInTheDocument();
-
-    await userEvent.click(within(table).getByRole('button', { name: /Eliminar/ }));
-    const confirm = await screen.findByRole('alertdialog');
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Eliminar' }));
-    await waitFor(() =>
-      expect(
-        calls.some((c) => c.method === 'DELETE' && c.path === '/api/milk/herd-logs/2026-12-19'),
-      ).toBe(true),
+  it('draws a line per destination and opens the tank log from a link', async () => {
+    renderAt('/leche');
+    expect(
+      await screen.findByRole('figure', { name: /Tanque 42, Vaquillas 4, Antibióticos 2/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver registros de leche en tanque' })).toHaveAttribute(
+      'href',
+      '/leche/registros',
     );
-    expect(await screen.findByText('No hay registros en este periodo.')).toBeInTheDocument();
   });
 
   it('switches the chart between week, month and quarter', async () => {
-    renderAt('/reportes/leche');
+    renderAt('/leche');
     await screen.findByText('Historial de producción');
     const granularities = () =>
       calls.filter((c) => c.path === '/api/milk/summary').map((c) => c.query.get('granularity'));
@@ -284,26 +322,23 @@ describe('Registro global', () => {
     await waitFor(() => expect(granularities()).toContain('MONTH'));
   });
 
-  it('keeps the typed total and says so when the save fails', async () => {
+  it('keeps the typed litres and says so when the save fails', async () => {
     failWrites = true;
-    renderAt('/reportes/leche');
-    const field = await screen.findByLabelText('Registra tu producción del día');
+    renderAt('/leche');
+    const field = await screen.findByLabelText('Tanque');
     await userEvent.type(field, '950');
-    await userEvent.click(screen.getByRole('button', { name: 'Actualizar producción' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar mi producción de hoy' }));
     expect(
       await screen.findByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
     ).toBeInTheDocument();
     expect(field).toHaveValue('950');
   });
 
-  it('refuses a herd total past the API ceiling before sending it', async () => {
-    renderAt('/reportes/leche');
-    await userEvent.type(
-      await screen.findByLabelText('Registra tu producción del día'),
-      '100000000',
-    );
+  it('refuses litres past the API ceiling before sending them', async () => {
+    renderAt('/leche');
+    await userEvent.type(await screen.findByLabelText('Antibióticos'), '100000000');
     expect(screen.getByText(/Máximo 99,999,999 lts/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Actualizar producción' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Registrar mi producción de hoy' })).toBeDisabled();
   });
 
   it('shows the load error when the history cannot be read', async () => {
@@ -311,24 +346,172 @@ describe('Registro global', () => {
       'fetch',
       vi.fn(async () => Response.json({ detail: 'boom' }, { status: 500 })),
     );
-    renderAt('/reportes/leche');
+    renderAt('/leche');
     expect(
       (await screen.findAllByText('No se pudieron cargar los datos de leche.')).length,
     ).toBeGreaterThan(0);
   });
 
-  it('hides the log form and row actions without EVENTS_RECORD', async () => {
-    renderAt('/reportes/leche', ['REPORTS_VIEW']);
+  it('hides the log form without EVENTS_RECORD', async () => {
+    renderAt('/leche', ['REPORTS_VIEW']);
+    expect(await screen.findByText('lt/día por vaca en tanque')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Tanque')).not.toBeInTheDocument();
+  });
+});
+
+describe('Registros de leche en tanque', () => {
+  it('lists each day by destination, and edits and deletes a log', async () => {
+    renderAt('/leche/registros');
+    const table = await screen.findByRole('table', { name: 'Registros de leche en tanque' });
+    expect(await within(table).findByText('19/12/2026')).toBeInTheDocument();
+    expect(within(table).getByText('800')).toBeInTheDocument();
+    expect(within(table).getByText('12.5')).toBeInTheDocument();
+
+    await userEvent.click(within(table).getByRole('button', { name: /Editar/ }));
+    const dialog = await screen.findByRole('dialog');
+    const tank = within(dialog).getByLabelText('Tanque');
+    expect(tank).toHaveValue('800');
+    await userEvent.clear(tank);
+    await userEvent.type(tank, '790');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(posts('/api/milk/herd-logs')).toHaveLength(1));
+    // The fields left alone are sent as they were: the day is replaced as a whole.
+    expect(posts('/api/milk/herd-logs')[0]?.body).toMatchObject({
+      date: '2026-12-19',
+      by_destination: { TANQUE: '790', BECERRAS: '12.5', ANTIBIOTICOS: '0' },
+    });
+    expect(await within(table).findByText('790')).toBeInTheDocument();
+
+    await userEvent.click(within(table).getByRole('button', { name: /Eliminar/ }));
+    const confirm = await screen.findByRole('alertdialog');
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Eliminar' }));
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.method === 'DELETE' && c.path === '/api/milk/herd-logs/2026-12-19'),
+      ).toBe(true),
+    );
+    expect(await screen.findByText('No hay registros en este periodo.')).toBeInTheDocument();
+  });
+
+  it('adds a log for a day, today unless another is picked', async () => {
+    renderAt('/leche/registros');
+    await userEvent.click(await screen.findByRole('button', { name: 'Agregar registro de leche' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Agregar registro de leche' });
+    await userEvent.type(within(dialog).getByLabelText('Tanque'), '700');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(posts('/api/milk/herd-logs')).toHaveLength(1));
+    expect(posts('/api/milk/herd-logs')[0]?.body).toMatchObject({
+      date: today,
+      by_destination: { TANQUE: '700', BECERRAS: '0', ANTIBIOTICOS: '0' },
+    });
+  });
+
+  it('shows the logs without add, edit or delete for a reader', async () => {
+    renderAt('/leche/registros', ['REPORTS_VIEW']);
     const table = await screen.findByRole('table', { name: 'Registros de leche en tanque' });
     await within(table).findByText('19/12/2026');
-    expect(screen.queryByLabelText('Registra tu producción del día')).not.toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Agregar registro de leche' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('Reportes', () => {
+  it('shows the milk KPI, which opens the milk section', async () => {
+    renderAt('/reportes');
+    const kpi = await screen.findByRole('button', { name: /Producción de leche/ });
+    expect(await within(kpi).findByText('16')).toBeInTheDocument();
+    await userEvent.click(kpi);
+    expect(await screen.findByText('Historial de producción')).toBeInTheDocument();
+  });
+});
+
+describe("A cow's production (profile)", () => {
+  it('logs her litres to a chosen destination, keeping her others of the day', async () => {
+    cowLogs = [{ animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' }];
+    renderAt('/vaca');
+    const table = await screen.findByRole('table', { name: 'Registros de producción de la vaca' });
+    expect(await within(table).findByText('20')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Vaquillas' }));
+    await userEvent.type(screen.getByLabelText('Litros'), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar producción de la vaca' }));
+
+    await waitFor(() => expect(posts('/api/milk/cow-logs')).toHaveLength(1));
+    const body = posts('/api/milk/cow-logs')[0]?.body as {
+      date: string;
+      entries: { animal_id: string; destination: string; liters: string; id: string }[];
+    };
+    expect(body.date).toBe(today);
+    expect(body.entries.map((e) => [e.animal_id, e.destination, e.liters])).toEqual([
+      ['v-001', 'TANQUE', '20.00'],
+      ['v-001', 'BECERRAS', '3'],
+    ]);
+    expect(body.entries.every((e) => e.id)).toBe(true);
+    expect(await within(table).findByText('3')).toBeInTheDocument();
+  });
+
+  it('corrects and deletes one of her logs', async () => {
+    cowLogs = [
+      { animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' },
+      { animal_id: 'v-001', date: today, destination: 'ANTIBIOTICOS', liters: '4.00' },
+    ];
+    warnings = [{ animal_id: 'v-001', code: 'ANTIBIOTICS_OUTSIDE_WITHDRAWAL' }];
+    renderAt('/vaca');
+    const table = await screen.findByRole('table', { name: 'Registros de producción de la vaca' });
+    await within(table).findByText('20');
+
+    // The stub lists her logs as stored: Tanque, then Antibióticos.
+    const edits = within(table).getAllByRole('button', { name: /Editar/ });
+    await userEvent.click(edits[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    const field = within(dialog).getByLabelText('Litros');
+    await userEvent.clear(field);
+    await userEvent.type(field, '22');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(posts('/api/milk/cow-logs')).toHaveLength(1));
+    const body = posts('/api/milk/cow-logs')[0]?.body as {
+      entries: { destination: string; liters: string }[];
+    };
+    expect(body.entries.map((e) => [e.destination, e.liters])).toEqual([
+      ['TANQUE', '22'],
+      ['ANTIBIOTICOS', '4.00'],
+    ]);
+    expect(
+      await screen.findByText(/V-001 no está en retiro y su leche se registró como antibióticos/),
+    ).toBeInTheDocument();
+
+    const deletes = within(table).getAllByRole('button', { name: /Eliminar/ });
+    await userEvent.click(deletes[deletes.length - 1] as HTMLElement);
+    const confirm = await screen.findByRole('alertdialog');
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Eliminar' }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === 'DELETE' && c.path === `/api/milk/cow-logs/v-001/${today}/ANTIBIOTICOS`,
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it('shows her curve and logs but no form for a reader', async () => {
+    cowLogs = [{ animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' }];
+    renderAt('/vaca', ['REPORTS_VIEW']);
+    const table = await screen.findByRole('table', { name: 'Registros de producción de la vaca' });
+    await within(table).findByText('20');
+    expect(screen.getByRole('figure')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Registrar producción de la vaca' }),
+    ).not.toBeInTheDocument();
     expect(within(table).queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument();
   });
 });
 
 describe('Registro individual', () => {
   it('lists the cows in milk, saves only filled ones, and drops them from the list', async () => {
-    renderAt('/reportes/leche?registro=individual');
+    renderAt('/leche?registro=individual');
     expect(await screen.findByText('Producción vaca: V-001')).toBeInTheDocument();
     expect(screen.getByText('Producción vaca: V-002')).toBeInTheDocument();
     expect(screen.getByText('Producción vaca: V-004')).toBeInTheDocument();
@@ -368,7 +551,7 @@ describe('Registro individual', () => {
 
   it('warns when a save breaks the withdrawal rule, and blocks litres past 999', async () => {
     warnings = [{ animal_id: 'v-001', code: 'WITHDRAWAL_TO_TANK' }];
-    renderAt('/reportes/leche?registro=individual');
+    renderAt('/leche?registro=individual');
     const field = await screen.findByLabelText('Producción vaca: V-001');
     await userEvent.type(field, '1200');
     expect(screen.getByText('Máximo 999 lts')).toBeInTheDocument();
@@ -386,7 +569,7 @@ describe('Registro individual', () => {
 
   it('reads every cow in milk past the first page of 100', async () => {
     herd = Array.from({ length: 150 }, (_, i) => cow(`v-${String(i + 1).padStart(3, '0')}`));
-    renderAt('/reportes/leche?registro=individual');
+    renderAt('/leche?registro=individual');
     expect(await screen.findByText('Producción vaca: V-150')).toBeInTheDocument();
     const pages = calls.filter((c) => c.path === '/api/animals').map((c) => c.query.get('page'));
     expect(pages).toEqual(['1', '2']);
@@ -394,7 +577,7 @@ describe('Registro individual', () => {
 
   it('shows the cows but no inputs or edits without EVENTS_RECORD', async () => {
     cowLogs = [{ animal_id: 'v-004', date: today, destination: 'TANQUE', liters: '20.00' }];
-    renderAt('/reportes/leche?registro=individual', ['REPORTS_VIEW']);
+    renderAt('/leche?registro=individual', ['REPORTS_VIEW']);
     expect(await screen.findByLabelText('Producción vaca: V-001')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Actualizar producción' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Editar V-004' })).not.toBeInTheDocument();
@@ -403,10 +586,10 @@ describe('Registro individual', () => {
   it('warns when a correction breaks the withdrawal rule', async () => {
     cowLogs = [{ animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' }];
     warnings = [{ animal_id: 'v-001', code: 'WITHDRAWAL_TO_TANK' }];
-    renderAt('/reportes/leche?registro=individual');
+    renderAt('/leche?registro=individual');
     await userEvent.click(await screen.findByRole('button', { name: 'Editar V-001' }));
     const dialog = await screen.findByRole('dialog');
-    const field = within(dialog).getByLabelText('Lts Leche');
+    const field = within(dialog).getByLabelText('Litros');
     await userEvent.clear(field);
     await userEvent.type(field, '18');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
@@ -422,11 +605,11 @@ describe('Registro individual', () => {
       { animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' },
       { animal_id: 'v-001', date: today, destination: 'BECERRAS', liters: '2.00' },
     ];
-    renderAt('/reportes/leche?registro=individual');
+    renderAt('/leche?registro=individual');
     const edits = await screen.findAllByRole('button', { name: 'Editar V-001' });
     await userEvent.click(edits[0] as HTMLElement);
     const dialog = await screen.findByRole('dialog');
-    const field = within(dialog).getByLabelText('Lts Leche');
+    const field = within(dialog).getByLabelText('Litros');
     await userEvent.clear(field);
     await userEvent.type(field, '18');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));

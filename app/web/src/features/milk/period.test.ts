@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { Bucket } from './api';
 import { chartPoints, longDate, periodQuery } from './period';
 
-function bucket(start: string, avg: string | null, days = avg === null ? 0 : 1): Bucket {
+function bucket(
+  start: string,
+  avg: string | null,
+  days = avg === null ? 0 : 1,
+  split: Bucket['avg_daily_by_destination'] = avg === null ? {} : { TANQUE: avg },
+): Bucket {
   return {
     start,
     end: start,
@@ -14,6 +19,8 @@ function bucket(start: string, avg: string | null, days = avg === null ? 0 : 1):
     by_destination: {},
     avg_lactating_cows: null,
     lactating_fallback_days: 0,
+    herd_by_destination: split,
+    avg_daily_by_destination: split,
   };
 }
 
@@ -70,23 +77,20 @@ describe('chartPoints', () => {
     expect(chartPoints(months, 'quarter').map((p) => p.label)).toEqual(['Mar', 'Abr', 'May']);
   });
 
-  it('leaves unlogged buckets without a bar and averages the trend over logged neighbours', () => {
+  it('gives each destination its line, with gaps where nothing was logged', () => {
     const points = chartPoints(
       [
-        bucket('2026-12-14', '10'),
-        bucket('2026-12-15', '20'),
-        bucket('2026-12-16', null),
-        bucket('2026-12-17', '30.04'),
+        bucket('2026-12-14', '10', 1, { TANQUE: '10', BECERRAS: '2.04', ANTIBIOTICOS: '0' }),
+        bucket('2026-12-15', null),
+        bucket('2026-12-16', '30.06', 2, { TANQUE: '30.06', BECERRAS: '1' }),
       ],
       'week',
     );
-    expect(points.map((p) => p.liters)).toEqual([10, 20, null, 30]);
-    expect(points.map((p) => p.trend)).toEqual([15, 15, null, 30]);
-  });
-
-  it('marks only the newest bucket as current', () => {
-    const points = chartPoints([bucket('2026-12-19', '1'), bucket('2026-12-20', null)], 'week');
-    expect(points.map((p) => p.current)).toEqual([false, true]);
+    expect(points.map((p) => [p.TANQUE, p.BECERRAS, p.ANTIBIOTICOS])).toEqual([
+      [10, 2, 0],
+      [null, null, null],
+      [30.1, 1, null],
+    ]);
   });
 });
 

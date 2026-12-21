@@ -45,16 +45,17 @@ function monthsBack(end: Date, count: number): string {
   return toIso(startOfMonth(addMonths(end, -(count - 1))));
 }
 
+type Destination = components['schemas']['MilkDestination'];
+
+/** A point of the production chart: a value per destination (the chart's three lines). */
 export interface ChartPoint {
   key: string;
   /** The x-axis tick: Lun, Sem 2, Mar. */
   label: string;
-  /** The bar: the herd's average litres per logged day of the bucket; null with nothing logged. */
-  liters: number | null;
-  /** The line: the average of this bucket and its neighbours that have litres. */
-  trend: number | null;
-  /** The newest bucket, drawn dark (the current day, week or month). */
-  current: boolean;
+  /** Average litres per logged day of the bucket; null with nothing logged. */
+  TANQUE: number | null;
+  BECERRAS: number | null;
+  ANTIBIOTICOS: number | null;
 }
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -70,26 +71,21 @@ function bucketLabel(bucket: Bucket, index: number, period: Period): string {
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
 
-/** The bars and the trend line for the summary's buckets. */
+function perDay(byDestination: Partial<Record<Destination, string>>, destination: Destination) {
+  const value = byDestination[destination];
+  return value == null ? null : round1(Number(value));
+}
+
+/** The herd's three lines for the summary's buckets: each destination's average per logged day. */
 export function chartPoints(buckets: Bucket[], period: Period): ChartPoint[] {
-  const liters = buckets.map((bucket) =>
-    bucket.days_logged > 0 && bucket.avg_daily_liters !== null
-      ? round1(Number(bucket.avg_daily_liters))
-      : null,
-  );
   return buckets.map((bucket, index) => {
-    const around = liters
-      .slice(Math.max(0, index - 1), index + 2)
-      .filter((value): value is number => value !== null);
+    const average = bucket.days_logged > 0 ? bucket.avg_daily_by_destination : {};
     return {
       key: bucket.start,
       label: bucketLabel(bucket, index, period),
-      liters: liters[index] ?? null,
-      trend:
-        liters[index] === null || around.length === 0
-          ? null
-          : round1(around.reduce((sum, value) => sum + value, 0) / around.length),
-      current: index === buckets.length - 1,
+      TANQUE: perDay(average, 'TANQUE'),
+      BECERRAS: perDay(average, 'BECERRAS'),
+      ANTIBIOTICOS: perDay(average, 'ANTIBIOTICOS'),
     };
   });
 }

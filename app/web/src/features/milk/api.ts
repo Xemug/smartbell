@@ -31,6 +31,8 @@ export const milkKeys = {
   summary: (period: Period, today: string) => ['milk', 'summary', period, today] as const,
   herdLogs: (days: number, today: string) => ['milk', 'herd-logs', days, today] as const,
   cowLogs: ['milk', 'cow-logs', 'today'] as const,
+  cowHistory: (id: string, start: string, end: string) =>
+    ['milk', 'cow-history', id, start, end] as const,
   // Under the animals' key, so an animal edit refreshes it and a milk save does not.
   cows: [...animalKeys.all, 'milk-cows'] as const,
 };
@@ -95,6 +97,42 @@ export function useCows() {
       }
       return cows;
     },
+  });
+}
+
+/** The destinations in the order every screen lists them (Tanque, Vaquillas, Antibióticos). */
+export const DESTINATIONS: MilkDestination[] = ['TANQUE', 'BECERRAS', 'ANTIBIOTICOS'];
+
+/** One cow's logs between two days, newest first: her history list and milking curve. */
+export function useCowHistory(id: string, start: string, end: string, enabled = true) {
+  return useQuery({
+    queryKey: milkKeys.cowHistory(id, start, end),
+    enabled,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET('/api/milk/cows/{animal_id}/logs', {
+        params: { path: { animal_id: id }, query: { start, end } },
+      });
+      if (!data) fail(error, response);
+      return data;
+    },
+  });
+}
+
+export function useDeleteCowLog() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (log: Pick<CowLog, 'animal_id' | 'date' | 'destination'>) => {
+      const { error, response } = await api.DELETE(
+        '/api/milk/cow-logs/{animal_id}/{day}/{destination}',
+        {
+          params: {
+            path: { animal_id: log.animal_id, day: log.date, destination: log.destination },
+          },
+        },
+      );
+      if (!response.ok) fail(error, response);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: milkKeys.all }),
   });
 }
 

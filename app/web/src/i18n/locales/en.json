@@ -1657,21 +1657,18 @@
       },
       "range": "{{start}} to {{end}}",
       "axis": "L",
-      "bars": "Litres per day",
-      "trend": "Trend",
       "empty": "No production logged in this period yet.",
       "chartLabel": "Production chart: {{summary}}"
     },
     "herd": {
       "title": "Herd daily production log",
-      "kpi": "Milk production",
-      "kpiUnit": "L/day average per cow",
+      "kpi": "Milk per cow",
       "kpiNone": "Not logged",
-      "field": "Log today's production",
-      "placeholder": "Today's total litres",
-      "submit": "Update production",
+      "submit": "Log today's production",
       "saved": "Herd production logged: {{liters}} L",
-      "replaces": "Today already has {{liters}} L; updating replaces that total."
+      "replaces": "You already logged {{liters}} L today; logging again replaces the day.",
+      "kpiTank": "L/day per cow in the tank",
+      "kpiProduced": "L/day per cow produced"
     },
     "log": {
       "title": "Tank milk logs",
@@ -1682,7 +1679,7 @@
         "90": "Last 90 days"
       },
       "date": "Date",
-      "liters": "Litres",
+      "liters": "Liters",
       "edit": "Edit",
       "delete": "Delete",
       "empty": "No logs in this period.",
@@ -1692,7 +1689,18 @@
       "updated": "Log of {{date}} updated",
       "deleteTitle": "Delete the log?",
       "deleteBody": "The production of {{date}} ({{liters}} L) will be deleted.",
-      "deleted": "Log of {{date}} deleted"
+      "deleted": "Log of {{date}} deleted",
+      "open": "See tank milk logs",
+      "back": "Back to milk production",
+      "columns": {
+        "TANQUE": "Tank",
+        "BECERRAS": "Heifers",
+        "ANTIBIOTICOS": "Antib."
+      },
+      "add": "Add milk log",
+      "addTitle": "Add milk log",
+      "added": "Log for {{date}} saved",
+      "replaces": "That day already has {{liters}} L; saving replaces it."
     },
     "cows": {
       "title": "Daily production per cow",
@@ -1719,8 +1727,30 @@
     },
     "destination": {
       "TANQUE": "Tank",
-      "BECERRAS": "Calves",
+      "BECERRAS": "Heifers",
       "ANTIBIOTICOS": "Antibiotics"
+    },
+    "cowProfile": {
+      "curve": "Production curve",
+      "periods": {
+        "lactation": "Current lactation (by week)",
+        "month": "Last 30 days"
+      },
+      "log": "Log the cow's production",
+      "destination": "Destination",
+      "submit": "Log the cow's production",
+      "saved": "Production for {{date}} logged",
+      "logs": "The cow's production logs",
+      "empty": "No logs in this period yet.",
+      "editTitle": "Edit {{destination}} for {{date}}",
+      "deleteTitle": "Delete the log?",
+      "deleteBody": "{{liters}} L of {{destination}} for {{date}} will be deleted.",
+      "deleted": "Log for {{date}} deleted"
     }
+  },
+  "reports": {
+    "title": "Reports",
+    "milk": "Milk production",
+    "milkUnit": "L/day average per cow"
   }
 }

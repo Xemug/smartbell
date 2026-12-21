@@ -8,12 +8,10 @@ import { Tabs } from '../../ui/Tabs';
 import { CowsTab } from './CowsTab';
 import { HerdTab } from './HerdTab';
 
-export const MILK_PATH = '/reportes/leche';
-
 type Tab = 'global' | 'individual';
 
-/** Milk tracking (v4-reports 1.2–1.6, uikit S1–S2): the herd log with its history and chart, and
- * the per-cow log. One route for both layouts; the tab is kept in `?registro=`. */
+/** Milk, its own section (reached from the production KPI): the herd's daily log with its chart,
+ * and the per-cow log beside it. One route for both layouts; the tab is kept in `?registro=`. */
 export function MilkPage() {
   const { t } = useTranslation();
   const desktop = useIsDesktop();

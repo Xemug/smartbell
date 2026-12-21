@@ -41,7 +41,7 @@ function renderShell({ desktop, path = '/', media, supportConfig = defaultConfig
     if (pathname === '/api/support/config') return Response.json(supportConfig);
     if (pathname === '/api/support/fake-door-taps') return new Response(null, { status: 204 });
     if (pathname === '/api/groups') return Response.json([]);
-    // The milk page behind Reportes: this suite only checks the navigation.
+    // The milk KPI on Reportes and the milk section: this suite only checks the navigation.
     if (pathname.startsWith('/api/milk')) return Response.json({}, { status: 404 });
     if (pathname === '/api/animals')
       return Response.json({ items: [], total: 0, page: 1, page_size: 10 });
@@ -223,11 +223,15 @@ describe('AppShell', () => {
     expect(screen.getByRole('heading', { name: 'Ranchos' })).toBeInTheDocument();
   });
 
-  it('opens milk tracking from Reportes until the dashboard takes /reportes', async () => {
+  it('opens Reportes, and keeps it lit in the milk section its KPI opens', async () => {
     const { router } = renderShell({ desktop: true });
     await userEvent.click(screen.getByRole('link', { name: 'Reportes' }));
-    expect(router.state.location.pathname).toBe('/reportes/leche');
+    expect(router.state.location.pathname).toBe('/reportes');
+    expect(await screen.findByRole('heading', { name: 'Reportes' })).toBeInTheDocument();
+    cleanup();
+    renderShell({ desktop: true, path: '/leche/registros' });
     expect(screen.getByRole('link', { name: 'Reportes' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Vacas' })).not.toHaveAttribute('aria-current');
   });
 });
 
