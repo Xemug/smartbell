@@ -132,6 +132,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: bash scripts/test-dev-checks.sh
+      - run: bash scripts/test-dev-fixture.sh
 
   legacy-firebase:
     runs-on: ubuntu-latest

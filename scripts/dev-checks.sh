@@ -144,3 +144,30 @@ pick_port() {
   fi
   echo "$port"
 }
+
+# True when the database URL $1 is on this machine but not on port $2: most likely another
+# checkout's Postgres, left in this Terminal by an earlier `export DATABASE_URL=...`.
+is_other_local_db() {
+  local host="${1#*://}" port=5432
+  host="${host%%[/?]*}"
+  host="${host##*@}"
+  if [[ "$host" =~ :([0-9]+)$ ]]; then
+    port="${BASH_REMATCH[1]}"
+    host="${host%:*}"
+  fi
+  case "$host" in
+    localhost | 127.0.0.1 | "[::1]") [[ "$port" != "$2" ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+# Waits until the URL $1 answers with a success status. Returns 1 after $2 seconds, or as soon as
+# the process $3 (optional: the server being waited for) is gone.
+wait_for_url() {
+  local deadline=$((SECONDS + $2))
+  until curl -fs --max-time 5 -o /dev/null "$1"; do
+    if [[ -n "${3:-}" ]] && ! kill -0 "$3" 2>/dev/null; then return 1; fi
+    [[ "$SECONDS" -lt "$deadline" ]] || return 1
+    sleep 1
+  done
+}
