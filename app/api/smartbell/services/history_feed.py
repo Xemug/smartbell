@@ -8,7 +8,7 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import String, and_, cast, exists, or_, select
+from sqlalchemy import String, and_, cast, exists, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import HistoryCategory, Role
@@ -24,7 +24,8 @@ class FeedFilter:
     role: Role | None = None
     start: dt.date | None = None
     end: dt.date | None = None
-    animal_id: uuid.UUID | None = None
+    # Entries listing any of these animals; empty matches nothing.
+    animal_ids: frozenset[uuid.UUID] | None = None
 
 
 # Where a page stops: the last row's `seq`. Its `created_at` is read back from the row, so both
@@ -78,10 +79,11 @@ async def feed(
         query = query.where(HistoryEntry.created_at >= _day_start(where.start))
     if where.end is not None:
         query = query.where(HistoryEntry.created_at < _day_start(where.end + dt.timedelta(days=1)))
-    if where.animal_id is not None:
+    if where.animal_ids is not None:
         # refs keeps IDs as strings. A random UUID can't turn up anywhere else in refs, so a text
-        # match is a reference to this animal, on SQLite and Postgres alike.
-        query = query.where(cast(HistoryEntry.refs, String).contains(str(where.animal_id)))
+        # match is a reference to the animal, on SQLite and Postgres alike.
+        text = cast(HistoryEntry.refs, String)
+        query = query.where(or_(false(), *(text.contains(str(i)) for i in where.animal_ids)))
     if after is not None:
         last = HistoryEntry.__table__.alias("last")
         moment = (

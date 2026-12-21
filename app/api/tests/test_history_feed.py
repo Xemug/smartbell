@@ -73,17 +73,56 @@ async def test_recording_and_moving_cows_fill_the_feed_by_category_and_role(
 
     by_vet = (await feed(tenant_api, owner, role="MEDICO"))["items"]
     assert by_vet and all(item["user"]["id"] == str(vet.user_id) for item in by_vet)
+    # The vet owns a ranch of their own; on this one they are MEDICO, never DUENO.
+    assert all(item["user"]["role"] == "MEDICO" for item in by_vet)
+    by_owner = (await feed(tenant_api, owner, role="DUENO"))["items"]
+    assert by_owner and all(item["user"]["id"] == str(owner.user_id) for item in by_owner)
 
 
 async def test_search_by_cow_id_returns_only_its_entries(
     tenant_api: AsyncClient, owner: Account
 ) -> None:
     first = await new_cow(tenant_api, owner, "B-1", owner.ranch_id)
-    await new_cow(tenant_api, owner, "B-2", owner.ranch_id)
+    second = await new_cow(tenant_api, owner, "B-2", owner.ranch_id)
+    await new_cow(tenant_api, owner, "B-3", owner.ranch_id)
+    group = await tenant_api.post("/api/groups", headers=owner.headers(), json={"name": "Lote"})
+    moved = await tenant_api.post(
+        f"/api/groups/{group.json()['id']}/animals",
+        headers=owner.headers(),
+        json={"animal_ids": [first, second]},
+    )
+    assert moved.status_code == 200, moved.text
+
     found = (await feed(tenant_api, owner, animal=" b-1 "))["items"]
     assert found
     assert all(first in [a["id"] for a in item["animals"]] for item in found)
+    move = [item for item in found if len(item["animals"]) == 2]
+    assert len(move) == 1  # the one entry that moved both cows
+    assert move[0]["id"] in [
+        i["id"] for i in (await feed(tenant_api, owner, animal="B-2"))["items"]
+    ]
+    third = (await feed(tenant_api, owner, animal="B-3"))["items"]
+    assert third and move[0]["id"] not in [item["id"] for item in third]
     assert (await feed(tenant_api, owner, animal="nope"))["items"] == []
+
+
+async def test_search_prefers_the_exact_case_and_otherwise_takes_every_match(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    upper = await new_cow(tenant_api, owner, "A12", owner.ranch_id)
+    lower = await new_cow(tenant_api, owner, "a12", owner.ranch_id)
+
+    def cows(items: list[dict[str, Any]]) -> set[str]:
+        return {a["id"] for item in items for a in item["animals"]}
+
+    assert cows((await feed(tenant_api, owner, animal="A12"))["items"]) == {upper}
+    assert cows((await feed(tenant_api, owner, animal="a12"))["items"]) == {lower}
+    # No exact match: every cow that matches ignoring case, rather than one picked at random.
+    mixed = {
+        await new_cow(tenant_api, owner, "Ab", owner.ranch_id),
+        await new_cow(tenant_api, owner, "aB", owner.ranch_id),
+    }
+    assert cows((await feed(tenant_api, owner, animal="AB"))["items"]) == mixed
 
 
 async def test_date_range_uses_ranch_days(
@@ -102,6 +141,17 @@ async def test_date_range_uses_ranch_days(
     assert day["items"]
     later = await feed(tenant_api, owner, **{"from": "2026-03-02"})
     assert later["items"] == []
+    earlier = await feed(tenant_api, owner, **{"to": "2026-02-28"})
+    assert earlier["items"] == []
+    # 06:00 UTC is midnight in Mexico City: the next ranch day, outside a range ending the 1st.
+    await tenant_db.execute(
+        update(HistoryEntry)
+        .where(HistoryEntry.ranch_id == owner.ranch_id)
+        .values(created_at=dt.datetime(2026, 3, 2, 6, tzinfo=dt.UTC))
+    )
+    await tenant_db.commit()
+    assert (await feed(tenant_api, owner, **{"to": "2026-03-01"}))["items"] == []
+    assert (await feed(tenant_api, owner, **{"from": "2026-03-02", "to": "2026-03-02"}))["items"]
     bad = await tenant_api.get(
         "/api/history", headers=owner.headers(), params={"from": "2026-03-02", "to": "2026-03-01"}
     )

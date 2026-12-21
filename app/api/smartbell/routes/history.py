@@ -69,14 +69,20 @@ def _decode_cursor(cursor: str) -> history_feed.FeedPosition:
         raise _query_error("cursor", "invalid_cursor", "Not a cursor for this list") from None
 
 
-async def _animal_id(session: AsyncSession, ranch_id: uuid.UUID, control_id: str) -> uuid.UUID:
-    """The ranch's animal with this control ID, or a fresh UUID that no entry lists."""
-    found = await session.scalar(
-        select(Animal.id).where(
-            Animal.ranch_id == ranch_id, func.lower(Animal.control_id) == control_id.lower()
+async def _animal_ids(
+    session: AsyncSession, ranch_id: uuid.UUID, control_id: str
+) -> frozenset[uuid.UUID]:
+    """The ranch's animal with exactly this control ID; failing that, every one that matches
+    ignoring case (IDs are unique only with case, so "A12" and "a12" can both exist)."""
+    rows = (
+        await session.execute(
+            select(Animal.id, Animal.control_id).where(
+                Animal.ranch_id == ranch_id, func.lower(Animal.control_id) == control_id.lower()
+            )
         )
-    )
-    return found or uuid.uuid4()
+    ).all()
+    exact = frozenset(animal_id for animal_id, stored in rows if stored == control_id)
+    return exact or frozenset(animal_id for animal_id, _ in rows)
 
 
 class _Lookups:
@@ -200,7 +206,7 @@ async def list_history(
         role=role,
         start=start,
         end=end,
-        animal_id=await _animal_id(session, ctx.ranch_id, control_id) if control_id else None,
+        animal_ids=await _animal_ids(session, ctx.ranch_id, control_id) if control_id else None,
     )
     page = await history_feed.feed(session, ctx.ranch_id, where, after=after, limit=limit)
     names = await _lookups(session, ctx.ranch_id, page.rows)
