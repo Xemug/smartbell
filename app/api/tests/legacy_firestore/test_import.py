@@ -495,7 +495,16 @@ async def test_rerun_after_go_live_numbers_a_clashing_potrero_and_keeps_new_app_
     assert renamed is not None and deleted is not None
     renamed.control_id = "Lucera"
     await session.delete(deleted)
-    session.add(MilkHerdLog(ranch_id=ranch.id, date=dt.date(2026, 11, 3), total_liters=99))
+    session.add(
+        MilkHerdLog(
+            ranch_id=ranch.id,
+            date=dt.date(2026, 11, 3),
+            total_liters=99,
+            tanque_liters=99,
+            becerras_liters=0,
+            antibioticos_liters=0,
+        )
+    )
     await session.commit()
 
     later = [

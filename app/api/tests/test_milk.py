@@ -110,6 +110,8 @@ async def test_posting_the_same_day_twice_overwrites_the_herd_log(
     assert second.json() == {
         "date": "2026-11-18",
         "total_liters": "512.00",
+        # The older body (total_liters alone) is all tank: kept for queued offline writes.
+        "by_destination": {"TANQUE": "512.00", "BECERRAS": "0.00", "ANTIBIOTICOS": "0.00"},
         "entered_by": str(owner.user_id),
     }
     logs = (await tenant_db.scalars(select(MilkHerdLog))).all()
@@ -442,6 +444,8 @@ async def test_summary_defaults_to_last_week_by_day_with_the_kpi(
         "liters_per_cow": "300.00",
         "lactating_cows": 2,
         "lactating_fallback": False,  # Today is counted live.
+        "tank_liters": "600.00",
+        "tank_liters_per_cow": "300.00",
     }
 
 
@@ -552,3 +556,114 @@ async def test_another_ranch_sees_none_of_the_logs(
     assert cows.json() == []
     assert stats.status_code == 404
     assert deleted.status_code == 404
+
+
+# --- Destinations, per-cow history (milk-screens rework, 2026-12-20) ---------------------------
+
+
+async def test_herd_log_by_destination_sums_to_the_total(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    body = {"by_destination": {"TANQUE": "400", "BECERRAS": "20.5", "ANTIBIOTICOS": "15"}}
+    response = await tenant_api.post("/api/milk/herd-logs", headers=owner.headers(), json=body)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["total_liters"] == "435.50"
+    assert response.json()["by_destination"] == {
+        "TANQUE": "400.00",
+        "BECERRAS": "20.50",
+        "ANTIBIOTICOS": "15.00",
+    }
+    # A destination left out is zero, and re-posting the day replaces all three.
+    again = await tenant_api.post(
+        "/api/milk/herd-logs", headers=owner.headers(), json={"by_destination": {"TANQUE": "390"}}
+    )
+    assert again.json()["by_destination"] == {
+        "TANQUE": "390.00",
+        "BECERRAS": "0.00",
+        "ANTIBIOTICOS": "0.00",
+    }
+    log = (await tenant_db.scalars(select(MilkHerdLog))).one()
+    assert (log.total_liters, log.tanque_liters) == (Decimal("390.00"), Decimal("390.00"))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"total_liters": "10", "by_destination": {"TANQUE": "10"}},
+        {},
+        {"by_destination": {"TANQUE": "-1"}},
+        {"by_destination": {"LECHERIA": "5"}},
+    ],
+)
+async def test_herd_log_refuses_mixed_empty_or_bad_destinations(
+    tenant_api: AsyncClient, owner: Account, body: dict[str, Any]
+) -> None:
+    response = await tenant_api.post("/api/milk/herd-logs", headers=owner.headers(), json=body)
+    assert response.status_code == 422, response.text
+
+
+async def test_summary_splits_the_herd_by_destination_and_the_kpi_counts_tank(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    await add_cow(tenant_api, tenant_db, owner, "V-1")
+    await add_cow(tenant_api, tenant_db, owner, "V-2")
+    for day, tank, calves in ((dt.date(2026, 11, 19), "100", "10"), (TODAY, "60", "20")):
+        body = {"date": day.isoformat(), "by_destination": {"TANQUE": tank, "BECERRAS": calves}}
+        response = await tenant_api.post("/api/milk/herd-logs", headers=owner.headers(), json=body)
+        assert response.status_code == 200, response.text
+
+    summary = await get_summary(tenant_api, owner, MilkGranularity.WEEK, "2026-11-16", "2026-11-20")
+    [week] = summary["buckets"]
+    assert week["total_liters"] == "190.00"  # Milk produced: every destination.
+    assert week["herd_by_destination"] == {
+        "TANQUE": "160.00",
+        "BECERRAS": "30.00",
+        "ANTIBIOTICOS": "0.00",
+    }
+    assert week["avg_daily_by_destination"] == {
+        "TANQUE": "80.00",
+        "BECERRAS": "15.00",
+        "ANTIBIOTICOS": "0.00",
+    }
+    latest = summary["latest"]
+    assert (latest["liters_per_cow"], latest["tank_liters_per_cow"]) == ("40.00", "30.00")
+
+
+async def test_one_cows_history_and_deleting_one_log(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "V-1")
+    other = await add_cow(tenant_api, tenant_db, owner, "V-2")
+    await post_cows(tenant_api, owner, [(cow, "TANQUE", "20"), (cow, "BECERRAS", "2")], TODAY)
+    await post_cows(
+        tenant_api, owner, [(cow, "TANQUE", "18"), (other, "TANQUE", "9")], dt.date(2026, 11, 19)
+    )
+
+    history = await tenant_api.get(f"/api/milk/cows/{cow}/logs", headers=owner.headers())
+    assert history.status_code == 200, history.text
+    assert [(log["date"], log["destination"], log["liters"]) for log in history.json()] == [
+        ("2026-11-20", "BECERRAS", "2.00"),
+        ("2026-11-20", "TANQUE", "20.00"),
+        ("2026-11-19", "TANQUE", "18.00"),
+    ]
+
+    path = f"/api/milk/cow-logs/{cow}/2026-11-20/BECERRAS"
+    gone = await tenant_api.delete(path, headers=owner.headers())
+    again = await tenant_api.delete(path, headers=owner.headers())
+    assert (gone.status_code, again.status_code) == (204, 404)
+    left = await tenant_api.get(f"/api/milk/cows/{cow}/logs", headers=owner.headers())
+    assert [log["destination"] for log in left.json()] == ["TANQUE", "TANQUE"]
+
+
+async def test_another_ranchs_cow_history_is_not_found(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "V-1")
+    stranger = await sign_up(tenant_api, "stranger")
+
+    history = await tenant_api.get(f"/api/milk/cows/{cow}/logs", headers=stranger.headers())
+    deleted = await tenant_api.delete(
+        f"/api/milk/cow-logs/{cow}/2026-11-20/TANQUE", headers=stranger.headers()
+    )
+    assert (history.status_code, deleted.status_code) == (404, 404)
