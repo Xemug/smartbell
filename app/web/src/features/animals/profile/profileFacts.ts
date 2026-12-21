@@ -1,6 +1,7 @@
 import { differenceInCalendarDays, differenceInMonths, format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
+import { toDisplay } from '../../../ui/dates';
 import type { AnimalDetail, AnimalEvent } from './api';
 
 /** The words the copy uses for this animal ("La vaca 00001…"). */
@@ -215,8 +216,9 @@ const CATEGORY_OF: Record<AnimalEvent['type'], EventCategory> = {
   ALTA: 'alta',
   REMOVAL: 'baja',
 };
-export const categoryOf = (event: Pick<AnimalEvent, 'type'>): EventCategory =>
-  CATEGORY_OF[event.type];
+/** A late calf registration row is the calf's ALTA, but on her bitácora it's about her calving. */
+export const categoryOf = (event: Pick<AnimalEvent, 'type' | 'late_calf'>): EventCategory =>
+  event.late_calf ? 'reproduccion' : CATEGORY_OF[event.type];
 
 /**
  * The i18n key (under `profile.events`) and params for the Evento column. Each type has a
@@ -225,6 +227,13 @@ export const categoryOf = (event: Pick<AnimalEvent, 'type'>): EventCategory =>
 export function eventLabel(event: AnimalEvent): { key: string; params?: Record<string, string> } {
   const p = event.payload as Record<string, unknown>;
   const str = (value: unknown) => (typeof value === 'string' ? value : '');
+  // Founder decision (option B): a calf from an earlier calving registered on a later day. The
+  // row is the calf's own ALTA, so its sex picks vaquilla or becerro.
+  if (event.late_calf)
+    return {
+      key: `lateCalf.${p.sex === 'MACHO' ? 'MACHO' : 'HEMBRA'}`,
+      params: { date: toDisplay(event.late_calf.calved_on) },
+    };
   switch (event.type) {
     case 'HEAT':
       return { key: `heat.${str(p.outcome)}` };

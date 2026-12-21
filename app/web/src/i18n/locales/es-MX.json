@@ -915,6 +915,10 @@
         "ANTICIPADO": "Parto exitoso anticipado, sin registro de vaquilla parida",
         "RETRASADO": "Parto exitoso retrasado, sin registro de vaquilla parida"
       },
+      "lateCalf": {
+        "HEMBRA": "Registro tardío de vaquilla del parto del {{date}}",
+        "MACHO": "Registro tardío de becerro del parto del {{date}}"
+      },
       "loss": {
         "EARLY_EMBRYONIC_DEATH": "Muerte embrionaria temprana",
         "CALVING": "Parto anticipado"

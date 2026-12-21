@@ -915,6 +915,10 @@
         "ANTICIPADO": "Early calving, heifer not registered",
         "RETRASADO": "Late calving, heifer not registered"
       },
+      "lateCalf": {
+        "HEMBRA": "Late heifer registration from the {{date}} calving",
+        "MACHO": "Late calf registration from the {{date}} calving"
+      },
       "loss": {
         "EARLY_EMBRYONIC_DEATH": "Early embryonic death",
         "CALVING": "Early calving"
