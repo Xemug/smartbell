@@ -87,7 +87,11 @@ async def _locked_pending(
     )
     if request.status is not DeletionRequestStatus.PENDING or request.event_id is None:
         raise RequestClosed
-    return request, event
+    # Read again under the lock: an edit that landed meanwhile (its date) is what gets deleted.
+    fresh = await session.get(Event, request.event_id, populate_existing=True)
+    if fresh is None:
+        raise RequestClosed
+    return request, fresh
 
 
 async def approve(

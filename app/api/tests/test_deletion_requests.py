@@ -16,7 +16,6 @@ from tests.test_events import (
     ILLNESS,
     TODAY,
     new_cow,
-    owner,  # noqa: F401  (fixture)
     pinned_today,  # noqa: F401  (fixture)
     preset_group,
     recorded,
@@ -24,7 +23,12 @@ from tests.test_events import (
 
 
 @pytest.fixture
-async def tech(tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account) -> Account:  # noqa: F811
+async def owner(tenant_api: AsyncClient) -> Account:
+    return await sign_up(tenant_api, "owner")
+
+
+@pytest.fixture
+async def tech(tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account) -> Account:
     account = await sign_up(tenant_api, "tecnico")
     await add_member(tenant_db, account, owner.ranch_id, Role.TECNICO_CAMPO)
     return account
@@ -52,7 +56,7 @@ async def _review_tasks(db: AsyncSession) -> list[Task]:
 async def test_a_request_opens_one_review_task_for_the_animal(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     animal_id, body, _ = await _requested(tenant_api, owner, tech)
@@ -73,7 +77,7 @@ async def test_a_request_opens_one_review_task_for_the_animal(
 async def test_the_review_task_shows_only_to_who_may_decide_it(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     await _requested(tenant_api, owner, tech)
@@ -91,7 +95,7 @@ async def test_the_review_task_shows_only_to_who_may_decide_it(
 async def test_the_review_task_cant_be_completed_by_hand(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     await _requested(tenant_api, owner, tech)
@@ -107,7 +111,7 @@ async def test_the_review_task_cant_be_completed_by_hand(
 
 async def test_the_approver_lists_pending_requests_with_their_event_and_animal(
     tenant_api: AsyncClient,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     animal_id, body, request = await _requested(tenant_api, owner, tech)
@@ -127,7 +131,7 @@ async def test_the_approver_lists_pending_requests_with_their_event_and_animal(
 
 async def test_the_bitacora_marks_an_event_waiting_for_deletion(
     tenant_api: AsyncClient,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     animal_id, body, _ = await _requested(tenant_api, owner, tech)
@@ -141,7 +145,7 @@ async def test_the_bitacora_marks_an_event_waiting_for_deletion(
 
 async def test_without_eliminar_vacas_requests_cant_be_listed_or_decided(
     tenant_api: AsyncClient,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     _, _, request = await _requested(tenant_api, owner, tech)
@@ -161,7 +165,7 @@ async def test_without_eliminar_vacas_requests_cant_be_listed_or_decided(
 async def test_a_medico_may_decide_like_the_owner(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     medico = await sign_up(tenant_api, "medico")
@@ -179,7 +183,7 @@ async def test_a_medico_may_decide_like_the_owner(
 async def test_approving_deletes_the_event_and_reprojects_the_animal(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     await preset_group(tenant_db, owner, GroupPreset.ENFERMAS)
@@ -206,13 +210,14 @@ async def test_approving_deletes_the_event_and_reprojects_the_animal(
     assert task.completed_by == owner.user_id
     listed = await tenant_api.get("/api/deletion-requests", headers=owner.headers())
     assert listed.json() == []
-    assert animal_id
+    log = await tenant_api.get(f"/api/animals/{animal_id}/events", headers=owner.headers())
+    assert body["event"]["id"] not in {event["id"] for event in log.json()}
 
 
 async def test_rejecting_keeps_the_event_and_records_who_and_when(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     animal_id, body, request = await _requested(tenant_api, owner, tech)
@@ -238,7 +243,7 @@ async def test_rejecting_keeps_the_event_and_records_who_and_when(
 
 async def test_a_decided_request_cant_be_decided_again(
     tenant_api: AsyncClient,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     _, _, request = await _requested(tenant_api, owner, tech)
@@ -255,13 +260,11 @@ async def test_a_decided_request_cant_be_decided_again(
 async def test_after_a_rejection_the_member_may_ask_again(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     animal_id, body, request = await _requested(tenant_api, owner, tech)
-    await tenant_api.post(
-        f"/api/deletion-requests/{request['id']}/reject", headers=owner.headers()
-    )
+    await tenant_api.post(f"/api/deletion-requests/{request['id']}/reject", headers=owner.headers())
 
     again = await tenant_api.delete(
         f"/api/animals/{animal_id}/events/{body['event']['id']}",
@@ -277,7 +280,7 @@ async def test_after_a_rejection_the_member_may_ask_again(
 async def test_deleting_directly_approves_a_pending_request(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     animal_id, body, request = await _requested(tenant_api, owner, tech)
@@ -297,7 +300,7 @@ async def test_deleting_directly_approves_a_pending_request(
 
 async def test_another_ranchs_request_is_not_found(
     tenant_api: AsyncClient,
-    owner: Account,  # noqa: F811
+    owner: Account,
     tech: Account,
 ) -> None:
     _, _, request = await _requested(tenant_api, owner, tech)
@@ -314,3 +317,60 @@ async def test_another_ranchs_request_is_not_found(
     assert listed.json() == []
     assert [approve.status_code, reject.status_code] == [404, 404]
     assert approve.json()["detail"] == "request_not_found"
+
+
+async def test_a_retired_animals_request_cant_be_approved_but_can_be_rejected(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    owner: Account,
+    tech: Account,
+) -> None:
+    animal_id, body, request = await _requested(tenant_api, owner, tech)
+    sold = await tenant_api.post(
+        f"/api/animals/{animal_id}/removal",
+        headers=owner.headers(),
+        json={"reason": "VENTA_RASTRO"},
+    )
+    assert sold.status_code == 200, sold.text
+    url = f"/api/deletion-requests/{request['id']}"
+
+    approve = await tenant_api.post(f"{url}/approve", headers=owner.headers())
+
+    assert approve.status_code == 409
+    assert approve.json()["detail"] == "animal_removed"
+    tenant_db.expire_all()
+    stored = await tenant_db.get_one(DeletionRequest, uuid.UUID(request["id"]))
+    assert stored.status is DeletionRequestStatus.PENDING and stored.reviewed_by is None
+    assert await tenant_db.get(Event, uuid.UUID(body["event"]["id"])) is not None
+    [task] = await _review_tasks(tenant_db)
+    assert task.status is TaskStatus.OPEN
+
+    reject = await tenant_api.post(f"{url}/reject", headers=owner.headers())
+
+    assert reject.status_code == 200, reject.text
+    [task] = await _review_tasks(tenant_db)
+    assert task.completion_rule == "deletion_rejected"
+
+
+async def test_deleting_the_animal_as_an_error_closes_its_pending_requests(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    owner: Account,
+    tech: Account,
+) -> None:
+    animal_id, _, request = await _requested(tenant_api, owner, tech)
+
+    response = await tenant_api.post(
+        f"/api/animals/{animal_id}/removal",
+        headers=owner.headers(),
+        json={"reason": "ERROR_REGISTRO"},
+    )
+
+    assert response.status_code in (200, 204), response.text
+    tenant_db.expire_all()
+    stored = await tenant_db.get_one(DeletionRequest, uuid.UUID(request["id"]))
+    assert stored.status is DeletionRequestStatus.APPROVED
+    assert stored.event_id is None
+    assert stored.reviewed_by == owner.user_id
+    listed = await tenant_api.get("/api/deletion-requests", headers=owner.headers())
+    assert listed.json() == []

@@ -59,7 +59,7 @@ export function DeletionRequestsPage() {
           setAsked(null);
           const code = error instanceof ApiError ? error.code : '';
           const message =
-            code === 'request_closed'
+            code === 'request_closed' || code === 'request_not_found'
               ? t('deletionRequests.closed')
               : code === 'animal_removed'
                 ? t('deletionRequests.animalRemoved')
