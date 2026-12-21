@@ -30,6 +30,8 @@ import { AccountPage } from '../features/config/account/AccountPage';
 import { RanchPage } from '../features/config/ranch/RanchPage';
 import { EditUserPage, NewUserPage } from '../features/config/users/UserFormPage';
 import { UsersPage } from '../features/config/users/UsersPage';
+import { HISTORY_PATH } from '../features/history/api';
+import { HistoryPage } from '../features/history/HistoryPage';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
 import { NEW_TASK_PATH, TASK_ROUTE } from '../features/tasks/taskList';
@@ -54,6 +56,7 @@ export const shellRoute: RouteObject = {
     { path: NEW_BULL_GROUP_PATH, element: <NewBullGroupPage /> },
     { path: `${HEIFER_GROUPS_PATH}/:key`, element: <HeiferGroupPage /> },
     { path: `${GROUPS_PATH}/:id`, element: <GroupDetailPage /> },
+    { path: HISTORY_PATH, element: <HistoryPage /> },
     { path: '/reportes', element: <PlaceholderPage titleKey="nav.reportes" /> },
     { path: '/ranchos', element: <PlaceholderPage titleKey="nav.ranchos" /> },
     { path: '/usuarios', element: <PlaceholderPage titleKey="nav.usuarios" /> },

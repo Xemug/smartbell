@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -15,6 +15,7 @@ import { fromIso, toDisplay, toIso, todayIso } from '../../ui/dates';
 import { EmptyState } from '../../ui/EmptyState';
 import { iconCalendar, iconCalendarCheck, iconCow } from '../../ui/icons/glyphs';
 import { Modal } from '../../ui/Modal';
+import { LoadMore } from '../../ui/LoadMore';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
 import { NEW_ANIMAL_PATH } from '../animals/list/AnimalListPage';
@@ -196,6 +197,7 @@ export function TasksHomePage() {
 
       {pages.hasNextPage && (
         <LoadMore
+          label={t('tasks.loadMore')}
           loading={pages.isFetchingNextPage}
           onLoad={() => {
             // Never cut short a refresh (after completing a task): the stale pages would stay.
@@ -250,30 +252,6 @@ function Actions({ className }: { className?: string }) {
         onClick={() => navigate(NEW_TASK_PATH)}
       >
         {t('tasks.newTask')}
-      </Button>
-    </div>
-  );
-}
-
-/** Pulls the next page when it scrolls into view; the button does the same by tap or keyboard. */
-function LoadMore({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
-  const { t } = useTranslation();
-  const ref = useRef<HTMLDivElement>(null);
-  const load = useRef(onLoad);
-  load.current = onLoad;
-  useEffect(() => {
-    const node = ref.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) load.current();
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div ref={ref} className="flex justify-center py-2">
-      <Button variant="ghost" loading={loading} onClick={onLoad}>
-        {t('tasks.loadMore')}
       </Button>
     </div>
   );

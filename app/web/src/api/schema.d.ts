@@ -669,6 +669,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List History */
+    get: operations['listHistory'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/milk/herd-logs': {
     parameters: {
       query?: never;
@@ -2213,6 +2230,144 @@ export interface components {
       total_liters: string;
       /** Entered By */
       entered_by: string | null;
+    };
+    /**
+     * HistoryAnimal
+     * @description A cow on a type A card. `control_id` is null once the animal is gone from the registry
+     *     (removed by mistake), so the card shows no link.
+     */
+    HistoryAnimal: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Control Id */
+      control_id: string | null;
+    };
+    /**
+     * HistoryCard
+     * @enum {string}
+     */
+    HistoryCard: 'A' | 'B' | 'C';
+    /**
+     * HistoryCategory
+     * @enum {string}
+     */
+    HistoryCategory:
+      'GANADO' | 'USUARIOS' | 'DISPOSITIVOS' | 'SALUD' | 'REPORTES' | 'FINANZAS' | 'RANCHO';
+    /**
+     * HistoryGroup
+     * @description What a type B card links to. `id` is null once the group is deleted: the name stays.
+     */
+    HistoryGroup: {
+      /** Id */
+      id: string | null;
+      /** Name */
+      name: string;
+    };
+    /** HistoryItemOut */
+    HistoryItemOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      category: components['schemas']['HistoryCategory'];
+      card: components['schemas']['HistoryCard'];
+      event_key: components['schemas']['HistoryKey'];
+      /** Text */
+      text: string;
+      /** N */
+      n: number;
+      user: components['schemas']['HistoryUser'] | null;
+      /** Animals */
+      animals: components['schemas']['HistoryAnimal'][];
+      group: components['schemas']['HistoryGroup'] | null;
+      /** Users */
+      users: components['schemas']['HistoryUser'][];
+      /** Ranch */
+      ranch: string | null;
+    };
+    /**
+     * HistoryKey
+     * @description `HistoryEntry.event_key`. Stored, so renaming one needs a data migration.
+     * @enum {string}
+     */
+    HistoryKey:
+      | 'ANIMALS_ADDED'
+      | 'ANIMALS_REMOVED_SLAUGHTER'
+      | 'ANIMALS_REMOVED_SOLD'
+      | 'ANIMALS_REMOVED_DEATH'
+      | 'ANIMALS_REMOVED_ERROR'
+      | 'ANIMALS_EDITED'
+      | 'GROUP_ANIMALS_ADDED'
+      | 'GROUP_EDITED'
+      | 'GROUP_DELETED'
+      | 'GROUP_ANIMALS_MOVED'
+      | 'GROUP_ANIMALS_SENT'
+      | 'GROUP_CREATED'
+      | 'GROUP_BULLS_MOVED'
+      | 'GROUP_BULLS_SENT'
+      | 'GROUP_BULLS_DELETED'
+      | 'GROUP_BULLS_DELETED_OUT'
+      | 'USERS_ADDED'
+      | 'USERS_REMOVED'
+      | 'USERS_EDITED'
+      | 'DIET_CHANGED'
+      | 'ANIMALS_ILL'
+      | 'ANIMALS_INJURED'
+      | 'TREATMENT_APPLIED'
+      | 'HEAT_IDENTIFIED'
+      | 'PREGNANCY_DIAGNOSED'
+      | 'CALVED'
+      | 'TREATMENT_CHANGED'
+      | 'ANIMALS_CURED'
+      | 'HEAT_NOT_OBSERVED'
+      | 'PREGNANCY_NEGATIVE'
+      | 'ABORTED'
+      | 'VACCINATED'
+      | 'WEIGHED'
+      | 'RANCH_ADDED'
+      | 'RANCH_REMOVED'
+      | 'RANCH_EDITED';
+    /**
+     * HistoryList
+     * @description A page of `GET /history`. Pass `next_cursor` back as `cursor`, with the same filters, for
+     *     the next page; null on the last one.
+     */
+    HistoryList: {
+      /** Items */
+      items: components['schemas']['HistoryItemOut'][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /**
+     * HistoryUser
+     * @description Someone on an entry. `role` is the one they hold on the ranch now: null once they left it.
+     *     `name` is null for a deleted account.
+     */
+    HistoryUser: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string | null;
+      /** Photo Url */
+      photo_url: string | null;
+      role: components['schemas']['Role'] | null;
     };
     /**
      * Illness
@@ -4893,6 +5048,45 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TaskCompleted'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listHistory: {
+    parameters: {
+      query?: {
+        category?: components['schemas']['HistoryCategory'] | null;
+        role?: components['schemas']['Role'] | null;
+        from?: string | null;
+        to?: string | null;
+        animal?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HistoryList'];
         };
       };
       /** @description Validation Error */
