@@ -27,8 +27,10 @@ class FeedFilter:
     animal_id: uuid.UUID | None = None
 
 
-# Where a page stops: the last row's (created_at, seq), the feed's order read backwards.
-FeedPosition = tuple[dt.datetime, int]
+# Where a page stops: the last row's `seq`. Its `created_at` is read back from the row, so both
+# sides of the comparison are stored values (SQLite keeps `now()` as whole-second text, which a
+# bound datetime would not match).
+FeedPosition = int
 
 
 @dataclass(frozen=True)
@@ -81,11 +83,16 @@ async def feed(
         # match is a reference to this animal, on SQLite and Postgres alike.
         query = query.where(cast(HistoryEntry.refs, String).contains(str(where.animal_id)))
     if after is not None:
-        moment, seq = after
+        last = HistoryEntry.__table__.alias("last")
+        moment = (
+            select(last.c.created_at)
+            .where(last.c.ranch_id == ranch_id, last.c.seq == after)
+            .scalar_subquery()
+        )
         query = query.where(
             or_(
                 HistoryEntry.created_at < moment,
-                and_(HistoryEntry.created_at == moment, HistoryEntry.seq < seq),
+                and_(HistoryEntry.created_at == moment, HistoryEntry.seq < after),
             )
         )
     rows = list(
@@ -97,4 +104,4 @@ async def feed(
 
 
 def position(entry: HistoryEntry) -> FeedPosition:
-    return (utc(entry.created_at), entry.seq)
+    return entry.seq

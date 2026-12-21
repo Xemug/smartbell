@@ -52,20 +52,19 @@ def _query_error(field: str, kind: str, msg: str) -> HTTPException:
     )
 
 
-# The cursor is the last row's (created_at, seq) as base64url JSON. Opaque to clients; the ranch
+# The cursor is the last row's `seq` as base64url JSON. Opaque to clients; the ranch
 # always comes from the request, never from the cursor.
 def _encode_cursor(position: history_feed.FeedPosition) -> str:
-    moment, seq = position
-    raw = json.dumps([moment.isoformat(), seq], separators=(",", ":"))
+    raw = json.dumps([position], separators=(",", ":"))
     return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
 
 
 def _decode_cursor(cursor: str) -> history_feed.FeedPosition:
     try:
-        moment, seq = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
-        if type(seq) is not int or not isinstance(moment, str):
+        [seq] = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+        if type(seq) is not int or seq < 1:
             raise ValueError
-        return (history_feed.utc(dt.datetime.fromisoformat(moment)), seq)
+        return seq
     except (binascii.Error, UnicodeDecodeError, ValueError, TypeError):
         raise _query_error("cursor", "invalid_cursor", "Not a cursor for this list") from None
 
