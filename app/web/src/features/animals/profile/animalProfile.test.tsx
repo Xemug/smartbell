@@ -172,6 +172,11 @@ beforeEach(() => {
       },
       { id: 'e-heat', occurred_on: '2026-08-10' },
     ),
+    event(
+      'MEDICAL_TREATMENT',
+      { kind: 'VACUNAS', start_date: '2026-07-01', withdrawal_days: 0 },
+      { id: 'e-medical', occurred_on: '2026-07-01' },
+    ),
     event('ALTA', {}, { id: 'e-alta', occurred_on: '2022-10-18' }),
   ];
   vi.stubGlobal(
@@ -574,6 +579,18 @@ describe('the bitácora', () => {
     expect(details.getByText('10/08/2026')).toBeInTheDocument();
     expect(details.getByText('5 días')).toBeInTheDocument();
     expect(details.getByText('3 días')).toBeInTheDocument();
+  });
+
+  it('shows the kind and days of a medical treatment with no drug', async () => {
+    renderAt(`/vacas/${ID}/registros`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Tratamiento médico' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle del evento' });
+    const block = within(dialog).getByText('Tratamiento médico', { selector: 'summary' });
+    const details = within(block.closest('details') as HTMLElement);
+    expect(details.getByText('Vacunas')).toBeInTheDocument();
+    expect(details.getByText('01/07/2026')).toBeInTheDocument();
+    expect(details.getByText('0 días')).toBeInTheDocument();
+    expect(details.queryByText('Presentación')).not.toBeInTheDocument();
   });
 
   it('shows no treatment block on an event without one', async () => {

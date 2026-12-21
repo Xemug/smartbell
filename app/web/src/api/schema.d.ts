@@ -2420,7 +2420,12 @@ export interface components {
      */
     MedicalTreatmentKind:
       'SINCRONIZACION_CELO' | 'HORMONAS_CRECIMIENTO' | 'REDUCCION_LECHE' | 'VACUNAS' | 'OTROS';
-    /** MedicalTreatmentPayload */
+    /**
+     * MedicalTreatmentPayload
+     * @description ID03 (event-flows 1.8, M 2071:260359): the kind, when it starts and the days out of
+     *     production. A heat sync, a vaccine or bST is no illness drug, so the form asks for none.
+     *     Events stored before carry a `treatment` instead: they parse and project as they did.
+     */
     MedicalTreatmentPayload: {
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -2428,7 +2433,11 @@ export interface components {
        */
       type: 'MEDICAL_TREATMENT';
       kind: components['schemas']['MedicalTreatmentKind'];
-      treatment: components['schemas']['Treatment'];
+      treatment?: components['schemas']['Treatment'] | null;
+      /** Start Date */
+      start_date?: string | null;
+      /** Withdrawal Days */
+      withdrawal_days?: number | null;
     };
     /** MemberOut */
     MemberOut: {

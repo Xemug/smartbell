@@ -6,9 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from smartbell.domain.repro import EventFact, ReminderKind
 from smartbell.domain.withdrawal import (
     HEAT_SYNC_WITHDRAWAL_DAYS,
     MAX_WITHDRAWAL_DAYS,
+    WITHDRAWAL_DAYS_BY_KIND,
     WITHDRAWAL_DAYS_BY_TYPE,
     separates_milk,
     withdrawal_days,
@@ -135,6 +137,86 @@ def test_medical_treatment_uses_its_kind() -> None:
     assert run(event, today=11).milk_withdrawal_until is None
 
 
+K = MedicalTreatmentKind
+
+
+def by_kind(offset: int, kind: MedicalTreatmentKind, **fields: object) -> EventFact:
+    """A medical treatment as the ID03 form sends it: no drug."""
+    return fact(EventType.MEDICAL_TREATMENT, offset, kind=kind, start_date=day(offset), **fields)
+
+
+@pytest.mark.parametrize(
+    ("kind", "days"),
+    [
+        (K.SINCRONIZACION_CELO, 0),
+        (K.HORMONAS_CRECIMIENTO, 0),
+        (K.VACUNAS, 0),
+        # No default: the product decides, so the form requires it; the API falls back to 42.
+        (K.REDUCCION_LECHE, MAX_WITHDRAWAL_DAYS),
+        (K.OTROS, MAX_WITHDRAWAL_DAYS),
+    ],
+)
+def test_a_drugless_medical_treatment_defaults_by_kind(
+    kind: MedicalTreatmentKind, days: int
+) -> None:
+    projection = run(calved(0), by_kind(50, kind), today=51)
+
+    assert projection.milk_withdrawal_until == (day(50 + days) if days else None)
+
+
+def test_a_drugless_medical_treatment_uses_the_days_entered() -> None:
+    projection = run(calved(0), by_kind(50, K.VACUNAS, withdrawal_days=3), today=51)
+
+    # Start + withdrawal: the form asks for no duration.
+    assert projection.milk_withdrawal_until == day(53)
+
+
+def test_zero_days_raise_no_milk_withdrawal_reminder() -> None:
+    # §3.14: a medical treatment separates the milk only when the milk is affected.
+    projection = run(calved(0), by_kind(50, K.OTROS, withdrawal_days=0), today=51)
+
+    assert projection.milk_withdrawal_until is None
+    assert all(r.kind is not ReminderKind.MILK_WITHDRAWAL for r in projection.reminders)
+
+
+def test_a_drugless_treatment_never_shortens_an_earlier_withdrawal() -> None:
+    projection = run(
+        calved(0),
+        illness(50, withdrawal_days=10),
+        by_kind(52, K.OTROS, withdrawal_days=1),
+        today=53,
+    )
+
+    assert projection.milk_withdrawal_until == day(65)
+
+
+def test_a_change_of_treatment_still_follows_the_illness_after_a_vaccine() -> None:
+    # A drugless treatment has nothing to change: the follow-up is still judged as the illness,
+    # which always separates the milk (§3.14), even at 0 days.
+    projection = run(
+        calved(0),
+        illness(50, withdrawal_days=0),
+        by_kind(51, K.VACUNAS),
+        followup(52, success=False, withdrawal_days=0, duration_days=3),
+        today=53,
+    )
+
+    assert projection.milk_withdrawal_until == day(55)
+
+
+def test_a_new_drug_after_a_drugless_treatment_separates_the_milk() -> None:
+    projection = run(
+        calved(0), by_kind(50, K.VACUNAS), followup(52, success=False, withdrawal_days=5), today=53
+    )
+
+    assert projection.milk_withdrawal_until == day(52 + 5 + 5)
+
+
+def test_only_the_kinds_with_a_label_value_have_a_default() -> None:
+    assert set(WITHDRAWAL_DAYS_BY_KIND) == set(K) - {K.REDUCCION_LECHE, K.OTROS}
+    assert WITHDRAWAL_DAYS_BY_KIND[K.SINCRONIZACION_CELO] == HEAT_SYNC_WITHDRAWAL_DAYS
+
+
 def test_an_empty_withdrawal_projects_from_the_new_defaults() -> None:
     # Events saved with no withdrawal_days re-project under the recalibrated table.
     projection = run(illness(10, type=T.ANTIBIOTICO), today=11)
@@ -174,3 +256,19 @@ def test_the_web_form_suggests_the_same_table() -> None:
 
     assert constant("MAX_WITHDRAWAL_DAYS") == MAX_WITHDRAWAL_DAYS
     assert constant("HEAT_SYNC_WITHDRAWAL_DAYS") == HEAT_SYNC_WITHDRAWAL_DAYS
+
+
+def test_the_web_form_suggests_the_same_kind_defaults() -> None:
+    # The web mirrors the per-kind defaults (health.ts) and sends what it suggests: a drift would
+    # store a number the engine would never default to.
+    source = (
+        Path(__file__).resolve().parents[3] / "web/src/features/events/health/health.ts"
+    ).read_text()
+    table = re.search(r"WITHDRAWAL_BY_KIND[^{]*\{(.*?)\};", source, re.S)
+    assert table is not None
+    named = {"HEAT_SYNC_WITHDRAWAL_DAYS": HEAT_SYNC_WITHDRAWAL_DAYS}
+    web = {
+        MedicalTreatmentKind(name): named[days] if days in named else int(days)
+        for name, days in re.findall(r"(\w+): (\w+)", table.group(1))
+    }
+    assert web == WITHDRAWAL_DAYS_BY_KIND
