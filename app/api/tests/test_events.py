@@ -1667,3 +1667,43 @@ async def test_heat_sync_warning_on_a_replay_and_kept_on_edit(
     assert edited.status_code == 200, edited.text
     assert edited.json()["derived"]["warnings"] == ["HEAT_SYNC_PREGNANT"]
     assert edited.json()["event"]["payload"]["pregnancy_warning_acknowledged"] is True
+
+
+async def test_heat_sync_edited_so_the_warning_no_longer_applies_drops_it(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await pregnant_cow(tenant_api, owner, days(-60))
+    event_id = str(uuid.uuid4())
+    payload = HEAT_SYNC | {"pregnancy_warning_acknowledged": True}
+    await recorded(tenant_api, owner, animal_id, payload, id=event_id)
+
+    edited = await tenant_api.patch(
+        f"/api/animals/{animal_id}/events/{event_id}",
+        headers=owner.headers(),
+        json={"payload": HEAT_SYNC | {"kind": "VACUNAS"}},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["derived"]["warnings"] == []
+    assert "pregnancy_warning_acknowledged" not in edited.json()["event"]["payload"]
+
+    # A later replay of the create doesn't warn from a stale flag.
+    replay = await post(tenant_api, owner, animal_id, payload, id=event_id)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["derived"]["warnings"] == []
+
+
+async def test_treatment_edited_into_a_heat_sync_on_a_pregnant_cow_warns(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await pregnant_cow(tenant_api, owner, days(-60))
+    event_id = str(uuid.uuid4())
+    await recorded(tenant_api, owner, animal_id, HEAT_SYNC | {"kind": "VACUNAS"}, id=event_id)
+
+    edited = await tenant_api.patch(
+        f"/api/animals/{animal_id}/events/{event_id}",
+        headers=owner.headers(),
+        json={"payload": HEAT_SYNC},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["derived"]["warnings"] == ["HEAT_SYNC_PREGNANT"]
+    assert edited.json()["event"]["payload"]["pregnancy_warning_acknowledged"] is False
