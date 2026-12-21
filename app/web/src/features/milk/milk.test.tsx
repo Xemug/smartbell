@@ -504,6 +504,28 @@ describe("A cow's production (profile)", () => {
     );
   });
 
+  it('sends nothing when her day cannot be read first, so her other logs are not wiped', async () => {
+    cowLogs = [{ animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' }];
+    renderAt('/vaca');
+    const table = await screen.findByRole('table', { name: 'Registros de producción de la vaca' });
+    await within(table).findByText('20');
+    const stub = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (request) => {
+      const url = new URL((request as Request).url);
+      if (url.pathname.endsWith('/logs') && url.searchParams.get('start') === today) {
+        return Response.json({ detail: 'boom' }, { status: 500 });
+      }
+      return stub ? stub(request) : Response.json({}, { status: 404 });
+    });
+    await userEvent.click(screen.getByRole('radio', { name: 'Vaquillas' }));
+    await userEvent.type(screen.getByLabelText('Litros'), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar producción de la vaca' }));
+    expect(
+      await screen.findByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
+    ).toBeInTheDocument();
+    expect(posts('/api/milk/cow-logs')).toHaveLength(0);
+  });
+
   it('shows her curve and logs but no form for a reader', async () => {
     cowLogs = [{ animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' }];
     renderAt('/vaca', ['REPORTS_VIEW']);

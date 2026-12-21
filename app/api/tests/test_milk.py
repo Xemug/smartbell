@@ -137,6 +137,11 @@ async def test_list_and_delete_herd_logs(tenant_api: AsyncClient, owner: Account
 
     listed = await tenant_api.get("/api/milk/herd-logs", headers=owner.headers())
     assert [log["total_liters"] for log in listed.json()] == ["300.00", "310.00", "320.00"]
+    assert listed.json()[0]["by_destination"] == {
+        "TANQUE": "300.00",
+        "BECERRAS": "0.00",
+        "ANTIBIOTICOS": "0.00",
+    }
 
     gone = await tenant_api.delete(f"/api/milk/herd-logs/{TODAY}", headers=owner.headers())
     again = await tenant_api.delete(f"/api/milk/herd-logs/{TODAY}", headers=owner.headers())
@@ -539,6 +544,14 @@ async def test_member_without_events_record_cannot_log(
     assert write.status_code == 403
     assert read.status_code == 200
 
+    # The profile's routes: her history reads, deleting one of her logs does not.
+    cow = await add_cow(tenant_api, tenant_db, owner, "V-9")
+    await post_cows(tenant_api, owner, [(cow, "TANQUE", "20")], TODAY)
+    history = await tenant_api.get(f"/api/milk/cows/{cow}/logs", headers=headers)
+    remove = await tenant_api.delete(f"/api/milk/cow-logs/{cow}/{TODAY}/TANQUE", headers=headers)
+    assert (history.status_code, remove.status_code) == (200, 403)
+    assert await tenant_db.scalar(select(func.count()).select_from(MilkCowLog)) == 1
+
 
 async def test_another_ranch_sees_none_of_the_logs(
     tenant_api: AsyncClient, history: dict[str, uuid.UUID], owner: Account
@@ -662,6 +675,7 @@ async def test_another_ranchs_cow_history_is_not_found(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:
     cow = await add_cow(tenant_api, tenant_db, owner, "V-1")
+    await post_cows(tenant_api, owner, [(cow, "TANQUE", "20")], TODAY)
     stranger = await sign_up(tenant_api, "stranger")
 
     history = await tenant_api.get(f"/api/milk/cows/{cow}/logs", headers=stranger.headers())
@@ -669,3 +683,5 @@ async def test_another_ranchs_cow_history_is_not_found(
         f"/api/milk/cow-logs/{cow}/2026-11-20/TANQUE", headers=stranger.headers()
     )
     assert (history.status_code, deleted.status_code) == (404, 404)
+    # The log is there and stays: the 404 is the ranch filter, not a missing row.
+    assert await tenant_db.scalar(select(func.count()).select_from(MilkCowLog)) == 1

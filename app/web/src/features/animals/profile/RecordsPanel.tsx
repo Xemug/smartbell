@@ -100,7 +100,14 @@ function Production({
           />
         </div>
       )}
-      <CowProduction cow={animal} today={todayIso()} writer={can('EVENTS_RECORD')} />
+      {/* Keyed by cow: moving to another profile starts her form afresh (her own destination). A
+          removed cow's litres are refused by the API, so her form is hidden. */}
+      <CowProduction
+        key={animal.id}
+        cow={animal}
+        today={todayIso()}
+        writer={can('EVENTS_RECORD') && animal.status === 'ACTIVE'}
+      />
     </div>
   );
 }
