@@ -10,7 +10,8 @@
 #
 #   API_PORT / WEB_PORT   put the api / web on this port
 #   POSTGRES_PORT         put the compose Postgres on this port (DATABASE_URL follows it)
-#   DATABASE_URL          use another Postgres (set SKIP_DOCKER=1 to not start the compose one)
+#   DATABASE_URL          use another Postgres (set SKIP_DOCKER=1 to not start the compose one;
+#                         without it, one on another port of this machine is ignored)
 #
 #   --fixture             also seed the fixture herd and set up its owner's login, then print where
 #                         to sign in (safe to repeat: a seeded database keeps its herd)
@@ -47,7 +48,10 @@ cleanup() {
   if [[ -n "$tmp_config_dir" ]]; then rm -rf "$tmp_config_dir"; fi
   release_ports
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+# Exit, or bash would go on with the script after the trap (a wait loop, say).
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 api_port="${API_PORT:-$(pick_port 8000 "the api")}"
 web_port="${WEB_PORT:-$(pick_port 5173 "the web app")}"
@@ -95,6 +99,11 @@ if [[ -z "${SKIP_DOCKER:-}" ]]; then
   fi
 fi
 
+if [[ -z "${SKIP_DOCKER:-}" && -n "${DATABASE_URL:-}" ]] && is_other_local_db "$DATABASE_URL" "$POSTGRES_PORT"; then
+  echo "dev.sh: ignoring this Terminal's DATABASE_URL: it isn't this checkout's Postgres (port $POSTGRES_PORT). Set SKIP_DOCKER=1 to use it anyway." >&2
+  unset DATABASE_URL
+fi
+
 if [[ -n "${POSTGRES_PORT:-}" && -z "${DATABASE_URL:-}" ]]; then
   export DATABASE_URL="postgresql+asyncpg://smartbell:smartbell@localhost:$POSTGRES_PORT/smartbell"
   if [[ "$POSTGRES_PORT" != 5432 ]]; then
@@ -104,6 +113,7 @@ if [[ -n "${POSTGRES_PORT:-}" && -z "${DATABASE_URL:-}" ]]; then
   fi
 fi
 
+emulator_pid=""
 if [[ -z "${SKIP_AUTH_EMULATOR:-}" ]]; then
   auth_port="$(pick_port 9099 "the auth emulator")"
   firebase_config="$root/app/firebase.json"
@@ -118,7 +128,8 @@ if [[ -z "${SKIP_AUTH_EMULATOR:-}" ]]; then
   # exec, so the PID is firebase-tools itself, which shuts its emulator down on SIGTERM.
   (cd "$root/app" && exec npx --yes firebase-tools@13.35.1 emulators:start --only auth \
     --project demo-smartbell --config "$firebase_config") &
-  pids+=($!)
+  emulator_pid=$!
+  pids+=("$emulator_pid")
   if [[ "$auth_port" != 9099 ]]; then
     # The api and the web app look for the emulator here instead of 127.0.0.1:9099.
     export FIREBASE_AUTH_EMULATOR_HOST="127.0.0.1:$auth_port"
@@ -136,23 +147,24 @@ if [[ -n "$fixture" ]]; then
     auth_port="${FIREBASE_AUTH_EMULATOR_HOST:-127.0.0.1:9099}"
     auth_port="${auth_port##*:}"
   fi
-  # Long, because the first run downloads firebase-tools.
-  if ! wait_for_url "http://127.0.0.1:$auth_port/" 300; then
+  echo "dev.sh: waiting for the auth emulator (the first run downloads it, which can take minutes)..."
+  if ! wait_for_url "http://127.0.0.1:$auth_port/" 300 "$emulator_pid"; then
     echo "dev.sh: the auth emulator didn't answer on port $auth_port, so there's no fixture login (see above)." >&2
     exit 1
   fi
   "$root/scripts/fixture-login.sh" "$auth_port" >/dev/null
 fi
 uv run uvicorn --factory smartbell.main:create_app --reload --port "$api_port" &
-pids+=($!)
+api_pid=$!
+pids+=("$api_pid")
 
 if [[ -n "$fixture" ]]; then
   # Printed once the web app reaches the api: Vite clears the screen when it starts.
   (
-    if wait_for_url "http://localhost:$web_port/api/health" 120; then
+    if wait_for_url "http://localhost:$web_port/api/health" 120 "$api_pid" && kill -0 "$api_pid" 2>/dev/null; then
       echo "Ready: open http://localhost:$web_port, sign in as dueno@fixture.smartbell.test / secreto123"
     else
-      echo "dev.sh: the app didn't answer on http://localhost:$web_port within 2 minutes (see above)." >&2
+      echo "dev.sh: the app didn't start on http://localhost:$web_port (see above)." >&2
     fi
   ) &
   pids+=($!)
