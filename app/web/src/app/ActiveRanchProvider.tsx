@@ -1,9 +1,10 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { onlineManager, useIsRestoring, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { setActiveRanchId } from '../api/client';
 import { takeLinkedRanch } from './linkedRanch';
 import { useOptionalAuth } from '../features/auth/useAuth';
+import { cacheRanch } from '../offline/cacheRanch';
 import { ActiveRanchContext, activeRanchKey, type Permission, type Ranch } from './useActiveRanch';
 
 // Only the shell's own tests render it without an AuthProvider; they get these stubs.
@@ -64,8 +65,23 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
   // Signing out unmounts the shell: the next account's first calls must not carry this ranch.
   useEffect(() => () => setActiveRanchId(null), []);
 
+  // The cache restored from the device may be another ranch's (an email link opened this one): it is
+  // dropped before anything shows it. Checked once; after that, a switch resets it.
+  const restoring = useIsRestoring();
+  const [checked, setChecked] = useState(false);
+  const keptFor = checked || restoring ? undefined : cacheRanch.of(queryClient);
+  const foreign = currentId !== null && keptFor !== undefined && keptFor !== currentId;
+  useLayoutEffect(() => {
+    if (restoring || !currentId) return;
+    if (foreign) queryClient.removeQueries();
+    cacheRanch.set(queryClient, currentId);
+    setChecked(true);
+  }, [restoring, currentId, foreign, queryClient]);
+
   const setActiveRanch = useCallback(
     (id: string) => {
+      // Only this ranch's data is on the device: without signal a switch would leave nothing.
+      if (!onlineManager.isOnline()) return;
       if (id === activeRanch.id || !ranches.some((ranch) => ranch.id === id)) return;
       setLinkedId(null);
       setChosen({ key: storageKey, id });
@@ -88,5 +104,9 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
     }),
     [account, ranches, activeRanch, setActiveRanch],
   );
-  return <ActiveRanchContext.Provider value={api}>{children}</ActiveRanchContext.Provider>;
+  return (
+    <ActiveRanchContext.Provider value={api}>
+      {foreign ? null : children}
+    </ActiveRanchContext.Provider>
+  );
 }

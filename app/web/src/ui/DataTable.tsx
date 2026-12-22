@@ -30,6 +30,8 @@ export interface DataTableRowAction<Row> {
   icon: Glyph;
   onClick: (row: Row) => void;
   hideOnMobile?: boolean;
+  /** Why it can't be done now: disables it, with this as its tooltip. */
+  disabledReason?: string;
 }
 
 export interface DataTableSort {
@@ -298,6 +300,8 @@ export function DataTable<Row>({
                               variant="ghost"
                               size="sm"
                               className={cx(action.hideOnMobile && 'hidden md:inline-flex')}
+                              disabled={action.disabledReason !== undefined}
+                              title={action.disabledReason}
                               onClick={() => action.onClick(row)}
                             />
                           ))}

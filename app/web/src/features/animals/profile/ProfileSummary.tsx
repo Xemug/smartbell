@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { SignalButton } from '../../../offline/SignalButton';
 import { Button } from '../../../ui/Button';
 import { cx, focusRing } from '../../../ui/cx';
 import {
@@ -326,9 +327,15 @@ export function ProfileSummary({
       {(onRemove || registrosHref) && (
         <div className="flex flex-col gap-3">
           {onRemove && (
-            <Button variant="danger" size="lg" leadingIcon={iconTrash} fullWidth onClick={onRemove}>
+            <SignalButton
+              variant="danger"
+              size="lg"
+              leadingIcon={iconTrash}
+              fullWidth
+              onClick={onRemove}
+            >
               {t('profile.eliminar')}
-            </Button>
+            </SignalButton>
           )}
           {registrosHref && (
             <Link

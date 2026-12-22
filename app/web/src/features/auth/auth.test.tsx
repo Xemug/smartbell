@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { appRoutes } from '../../app/appRoutes';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
@@ -30,6 +30,7 @@ class FakeBackend implements AuthBackend {
     return () => this.listeners.delete(listener);
   }
   getToken = async () => (this.user ? `token-for-${this.user}` : null);
+  uid = () => this.user;
   signIn = vi.fn(async (email: string, password: string) => {
     if (password !== PASSWORD) throw new AuthError('auth/invalid-credential');
     this.set(email);
@@ -365,5 +366,67 @@ describe('auth', () => {
         'Bearer token-for-ana@example.com',
       ),
     );
+  });
+});
+
+describe('opening without signal', () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    localStorage.clear();
+  });
+  const ranchButton = (name: string) => screen.findByRole('button', { name: new RegExp(name) });
+
+  /** Opens the app with signal once, so the account is kept, then closes it. */
+  async function openedBefore(as = 'ana@example.com') {
+    stubApi(() => Response.json(account(false)));
+    renderApp(new FakeBackend(as), '/');
+    await ranchButton('Mi rancho');
+    cleanup();
+  }
+
+  it('opens with the account as last read, then reads it again when the signal returns', async () => {
+    await openedBefore();
+    const calls = stubApi(() =>
+      Response.json(account(false, [{ id: 'r1', name: 'Rancho renombrado', role: 'DUENO' }])),
+    );
+    onlineManager.setOnline(false);
+    renderApp(new FakeBackend('ana@example.com'), '/');
+    expect(await ranchButton('Mi rancho')).toBeInTheDocument();
+    expect(calls).toEqual([]);
+
+    act(() => onlineManager.setOnline(true));
+    expect(await ranchButton('Rancho renombrado')).toBeInTheDocument();
+  });
+
+  it('opens with it when the token or the API gets no answer', async () => {
+    await openedBefore();
+    stubApi(() => {
+      throw new TypeError('Failed to fetch');
+    });
+    renderApp(new FakeBackend('ana@example.com'), '/');
+    expect(await ranchButton('Mi rancho')).toBeInTheDocument();
+    cleanup();
+
+    const backend = new FakeBackend('ana@example.com');
+    backend.getToken = () => Promise.reject(new AuthError('auth/network-request-failed'));
+    renderApp(backend, '/');
+    expect(await ranchButton('Mi rancho')).toBeInTheDocument();
+  });
+
+  it("never opens another user's account, nor one signed out of", async () => {
+    await openedBefore();
+    stubApi(() => {
+      throw new TypeError('Failed to fetch');
+    });
+    onlineManager.setOnline(false);
+    renderApp(new FakeBackend('beto@example.com'), '/');
+    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    cleanup();
+
+    const backend = new FakeBackend('ana@example.com');
+    renderApp(backend, '/');
+    await ranchButton('Mi rancho');
+    await act(() => backend.signOut());
+    expect(localStorage.getItem('smartbell.account')).toBeNull();
   });
 });

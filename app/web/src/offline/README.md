@@ -1,10 +1,39 @@
-# Offline write queue
+# Offline
+
+Two halves: what is recorded without signal is queued and sent later, and what the barn needs to read
+is kept on the device.
+
+## Reading
+
+While there is signal, `refresh.ts` reads the active ranch's herd, potreros, open tasks and first 200
+profiles into the query cache, which `persist.ts` stores in IndexedDB. A screen asks the server as
+always, and falls back to what is kept when it gets no answer.
+
+| File                                  | What it does                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------------------------- |
+| `refresh.ts`, `OfflineRefresh.tsx`    | What is read ahead, and when.                                                           |
+| `useOnline.ts`, `useUnreachable.ts`   | Whether there is signal; whether the server can answer this query.                      |
+| `DataAsOf.tsx`, `NotOnDevice.tsx`     | "Datos de las 14:05", and what stands in for a spinner that would never end.            |
+| `SignalButton.tsx`, `NeedsSignal.tsx` | An action only the server can do: disabled without signal, with the reason.             |
+| `cacheRanch.ts`                       | Whose ranch the cache is: another ranch's is dropped before it is shown.                |
+| `../features/animals/list/herd.ts`    | The saved herd, and `localPage`: what `GET /api/animals` would answer. Keep it in step. |
+| `../features/auth/keptAccount.ts`     | The account the app opens with when the session can't be asked for.                     |
+
+- **A refusal is an answer.** Only "no answer" (network, timeout, 5xx) falls back to saved data.
+- **A new screen** handles three states: data (with `DataAsOf`), `isPaused` without data
+  (`NotOnDevice`), and an error without data. Data on hand is shown even if its refresh failed.
+- **A new server-only action** uses `SignalButton` (or `disabledReason` in a `DataTable`). Mutations
+  outside the queue fail at once without signal; they are never held and sent later.
+- **Screens are stored every 2 s at most**, queued writes at once. If the store is full, the writes are
+  kept without the screens.
+
+## Writing
 
 Writes made in the barn go out when the signal returns (docs/spikes/offline.md §3). A queued write
 is a TanStack mutation that is persisted with the query cache in IndexedDB, so it survives a reload
 or the app being killed.
 
-## Pieces
+### Pieces
 
 | File                       | What it does                                                                                            |
 | -------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -18,7 +47,7 @@ or the app being killed.
 | `PendingWritesChip.tsx`    | The header's "N pendientes" / "N sin registrar" chip and its list.                                      |
 | `OfflineQueryProvider.tsx` | `PersistQueryClientProvider`, resuming restored writes once they are back.                              |
 
-## Rules
+### Rules
 
 - **Variables are plain data.** A restored write has only its key and variables; it is sent
   through the mutation defaults registered at start-up. Never put a callback or a class in them.
@@ -39,7 +68,7 @@ or the app being killed.
 - **Never rename a kind's `key`**, and bump `BUSTER` only when the stored shapes can no longer be
   read: either loses the writes waiting on devices.
 
-## Adding a kind
+### Adding a kind
 
 1. Write a `defineWrite({...})` beside the feature (see `features/events/recordEventWrite.ts`,
    `milkWrites.ts`).

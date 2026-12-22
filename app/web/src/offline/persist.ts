@@ -1,4 +1,4 @@
-import { MutationCache, QueryClient, type Mutation } from '@tanstack/react-query';
+import { MutationCache, QueryClient, type Mutation, type Query } from '@tanstack/react-query';
 import type {
   PersistedClient,
   Persister,
@@ -6,6 +6,7 @@ import type {
 } from '@tanstack/react-query-persist-client';
 import { createStore, del, get, set, type UseStore } from 'idb-keyval';
 
+import { noAnswer } from './errors';
 import { isQueuedKey } from './queue';
 import { deviceStorage } from './storage';
 import { registerQueuedWrites, writeKinds } from './writes';
@@ -21,12 +22,19 @@ export const BUSTER = 'v1';
 
 const KEY = 'smartbell-query-cache';
 
+/** A change in the cached screens is stored at most this often; a queued write, at once. */
+const SAVE_EVERY = 2000;
+
 /**
  * The query cache and the queued writes, in IndexedDB.
  * - Restored writes come back paused, so `resumePausedMutations` sends them: one stored mid-retry
  *   (not paused at the time) would otherwise sit in the cache, pending, forever.
  * - Past `MAX_AGE` only the cached screens are dropped. The library's own `maxAge` would drop the
  *   writes too, so it is off (see `persistOptions`) and the age is judged here.
+ * - Every cache change asks for a save, and each save writes the whole store: filling it with a herd
+ *   would write it a thousand times over. So a save that only changes screens waits its turn
+ *   (`SAVE_EVERY`, or until the app is hidden), and one that changes the queued writes never does.
+ * - If the whole store doesn't fit, the queued writes are stored without the screens.
  * - A failed save is logged and the user is warned (`deviceStorage`): the write is only in memory
  *   and goes out if the app stays open.
  * - A failed restore leaves the store alone for the rest of the session: no save or remove
@@ -36,16 +44,53 @@ export function indexedDbPersister(
   store: UseStore = createStore('smartbell', 'offline'),
 ): Persister {
   let unreadable = false;
+  let waiting: PersistedClient | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let savedAt = -Infinity;
+  /** The queued writes in the last save that worked. */
+  let savedWrites: string | null = null;
+
+  const save = async (client: PersistedClient) => {
+    clearTimeout(timer);
+    waiting = null;
+    savedAt = performance.now();
+    const writes = writesIn(client);
+    savedWrites = writes;
+    const whole = { ...client.clientState, queries: client.clientState.queries.map(asRead) };
+    try {
+      await set(KEY, { ...client, clientState: whole }, store);
+      deviceStorage.ok();
+      return;
+    } catch (error) {
+      console.error('offline queue: could not store the cache', error);
+    }
+    try {
+      await set(KEY, { ...client, clientState: { ...whole, queries: [] } }, store);
+      deviceStorage.ok();
+    } catch (error) {
+      console.error('offline queue: could not store the queued writes', error);
+      if (savedWrites === writes) savedWrites = null;
+      deviceStorage.failed();
+    }
+  };
+  const saveWaiting = () => {
+    if (waiting && !unreadable) void save(waiting);
+  };
+  if (typeof document !== 'undefined') {
+    // The system may end a hidden app without another word.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveWaiting();
+    });
+    window.addEventListener('pagehide', saveWaiting);
+  }
+
   return {
     persistClient: async (client) => {
       if (unreadable) return;
-      try {
-        await set(KEY, client, store);
-        deviceStorage.ok();
-      } catch (error) {
-        console.error('offline queue: could not store the cache', error);
-        deviceStorage.failed();
-      }
+      const rest = savedAt + SAVE_EVERY - performance.now();
+      if (rest <= 0 || writesIn(client) !== savedWrites) return save(client);
+      if (!waiting) timer = setTimeout(saveWaiting, rest);
+      waiting = client;
     },
     restoreClient: async () => {
       let client: PersistedClient | undefined;
@@ -59,14 +104,55 @@ export function indexedDbPersister(
       }
       if (!client) return undefined;
       for (const mutation of client.clientState.mutations) mutation.state.isPaused = true;
-      if (Date.now() - client.timestamp > MAX_AGE) client.clientState.queries = [];
+      // Each screen by its own age: refreshing the herd daily must not keep an old one forever.
+      client.clientState.queries = client.clientState.queries.filter(
+        (query) => Date.now() - query.state.dataUpdatedAt <= MAX_AGE,
+      );
       return client;
     },
     removeClient: async () => {
+      clearTimeout(timer);
+      waiting = null;
+      savedWrites = null;
       if (unreadable) return;
       await del(KEY, store);
     },
   };
+}
+
+const writesIn = (client: PersistedClient) =>
+  JSON.stringify(
+    client.clientState.mutations.map(({ mutationKey, state }) => [
+      mutationKey,
+      state.submittedAt,
+      state.variables,
+    ]),
+  );
+
+type StoredQuery = PersistedClient['clientState']['queries'][number];
+
+/** A screen whose last refresh got no answer is stored as it was last read, to be read again. */
+function asRead(query: StoredQuery): StoredQuery {
+  const { state } = query;
+  if (state.status === 'success' && !state.fetchFailureReason) return query;
+  return {
+    ...query,
+    state: {
+      ...state,
+      status: 'success',
+      error: null,
+      fetchFailureCount: 0,
+      fetchFailureReason: null,
+      isInvalidated: true,
+    },
+  };
+}
+
+/** A read screen is kept even if its last refresh got no answer: that is when it is needed. One the
+ * server has refused since (a deleted animal, a permission lost) is not. */
+export function shouldPersistQuery(query: Query) {
+  const { data, status, error } = query.state;
+  return data !== undefined && (status === 'success' || noAnswer(error));
 }
 
 /** Only writes still waiting are kept; one that ended has told its outcome already. */
@@ -84,18 +170,25 @@ export function persistOptions(
     // Judged by the persister, which keeps the writes (see `indexedDbPersister`).
     maxAge: Infinity,
     buster: BUSTER,
-    dehydrateOptions: { shouldDehydrateMutation: shouldPersistMutation },
+    dehydrateOptions: {
+      shouldDehydrateMutation: shouldPersistMutation,
+      shouldDehydrateQuery: shouldPersistQuery,
+    },
   };
 }
 
 /**
  * The app's client. Queries live as long as they are persisted, so a cow seen this week still
  * opens (with her launcher) offline. Queued writes are registered before anything is restored.
+ *
+ * Any other mutation runs whether or not there is signal, so without it it fails at once and its
+ * screen says so. TanStack's default would hold it, its dialog spinning, and send it unasked when
+ * the signal returns.
  */
 export function createQueryClient() {
   const client = new QueryClient({
     mutationCache: new MutationCache(),
-    defaultOptions: { queries: { gcTime: MAX_AGE } },
+    defaultOptions: { queries: { gcTime: MAX_AGE }, mutations: { networkMode: 'always' } },
   });
   registerQueuedWrites(client);
   return client;

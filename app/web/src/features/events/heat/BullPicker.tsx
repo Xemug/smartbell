@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
+import { NeedsSignal } from '../../../offline/NeedsSignal';
+import { SignalButton } from '../../../offline/SignalButton';
 import { Button } from '../../../ui/Button';
 import { DateField } from '../../../ui/DateField';
 import { iconChevronLeft, iconPlusCircle } from '../../../ui/icons/glyphs';
@@ -12,9 +12,8 @@ import { TextField } from '../../../ui/TextField';
 import { CreateError, useCreateAnimal } from '../../animals/forms/api';
 import type { Breed } from '../../animals/forms/formModel';
 import { availabilityOptions, breedOptions } from '../../animals/forms/options';
-import { animalKeys, ApiError } from '../../animals/list/api';
+import { useAnimalPage } from '../../animals/list/api';
 
-type Animal = components['schemas']['AnimalOut'];
 export type BullAvailability = components['schemas']['BullAvailability'];
 
 /** The bull picked for a service: what the heat payload and the IA / Monta choice need. */
@@ -27,21 +26,16 @@ export interface PickedBull {
 const bullLabel = (bull: { control_id: string; name?: string | null }) =>
   bull.name ? `${bull.control_id} · ${bull.name}` : bull.control_id;
 
-/** The ranch's bulls whose ID or name matches; all of them (up to 100) with no term. */
+/** The ranch's bulls whose ID or name matches; all of them (up to 100) with no term. Offline, from
+ * the herd saved on the device. */
 function useBulls(term: string) {
   const q = term.trim();
-  return useQuery({
-    queryKey: [...animalKeys.all, 'bullPicker', q] as const,
-    queryFn: async (): Promise<Animal[]> => {
-      const { data, error, response } = await api.GET('/api/animals', {
-        params: { query: { kind: 'TORO', sort: 'control_id', page_size: 100, ...(q && { q }) } },
-      });
-      if (!data) {
-        const detail = (error as { detail?: unknown } | undefined)?.detail;
-        throw new ApiError(typeof detail === 'string' ? detail : `http_${response.status}`);
-      }
-      return data.items;
-    },
+  return useAnimalPage({
+    kind: 'TORO',
+    sort: 'control_id',
+    page: 1,
+    page_size: 100,
+    ...(q && { q }),
   });
 }
 
@@ -64,7 +58,7 @@ export function BullPicker({
   const { t } = useTranslation();
   const [term, setTerm] = useState('');
   const bulls = useBulls(term);
-  const found = bulls.data ?? [];
+  const found = bulls.data?.items ?? [];
   const options = found.map((bull) => ({
     value: bull.id,
     label:
@@ -96,9 +90,9 @@ export function BullPicker({
           value={value?.id}
           error={
             error ??
-            (bulls.isError
-              ? t('events.heat.bull.loadError')
-              : bulls.isSuccess && options.length === 0
+            (bulls.isError || bulls.notOnDevice
+              ? t(bulls.notOnDevice ? 'offline.notOnDevice' : 'events.heat.bull.loadError')
+              : bulls.data && options.length === 0
                 ? t(term.trim() ? 'events.heat.bull.notFound' : 'events.heat.bull.none')
                 : undefined)
           }
@@ -110,9 +104,9 @@ export function BullPicker({
           // Its own row on a phone, so a bull's name has room; beside Agregar toro on the web.
           className="min-w-[14rem] flex-1"
         />
-        <Button variant="ghost" trailingIcon={iconPlusCircle} onClick={onAddBull}>
+        <SignalButton variant="ghost" trailingIcon={iconPlusCircle} onClick={onAddBull}>
           {t('events.heat.bull.add')}
-        </Button>
+        </SignalButton>
       </div>
     </fieldset>
   );
@@ -267,10 +261,11 @@ export function AddBullForm({
         <Button variant="ghost" leadingIcon={iconChevronLeft} onClick={onBack}>
           {t('ui.back')}
         </Button>
-        <Button type="submit" loading={create.isPending}>
+        <SignalButton type="submit" loading={create.isPending}>
           {t('events.heat.bull.register')}
-        </Button>
+        </SignalButton>
       </div>
+      <NeedsSignal />
     </form>
   );
 }

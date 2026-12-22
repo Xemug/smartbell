@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useActiveRanch } from '../../../app/useActiveRanch';
 import { useIsDesktop } from '../../../app/useIsDesktop';
+import { DataAsOf } from '../../../offline/DataAsOf';
+import { NotOnDevice } from '../../../offline/NotOnDevice';
 import { Banner } from '../../../ui/Banner';
 import { PendingEventsBanner } from '../../events/PendingEventsBanner';
 import { Button } from '../../../ui/Button';
@@ -18,6 +20,7 @@ import { ApiError } from '../list/api';
 import {
   useAnimal,
   useAnimalEvents,
+  useAnimalName,
   useBullServices,
   useCowMilk,
   useForgetAnimal,
@@ -103,8 +106,8 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
   const milkVisible = can('REPORTS_VIEW');
   const milkQuery = useCowMilk(id, milkVisible && animal?.sex === 'HEMBRA');
   const servicesQuery = useBullServices(id, animal?.sex === 'MACHO');
-  const dam = useAnimal(animal?.dam_id ?? undefined);
-  const sire = useAnimal(animal?.sire_id ?? undefined);
+  const dam = useAnimalName(animal?.dam_id);
+  const sire = useAnimalName(animal?.sire_id);
 
   const tabParam = params.get('tab');
   // A tab this animal lacks (a bull's Producción, a cow's Servicios) falls back to its first.
@@ -121,6 +124,16 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
     return `${desktop ? profileHref : `${profileHref}/registros`}${query ? `?${query}` : ''}`;
   };
 
+  if (!animal && animalQuery.isPaused) {
+    return (
+      <div className="flex flex-col items-start gap-3 p-4">
+        <NotOnDevice />
+        <Link to={ANIMALS_PATH} className={cx('text-primary underline', focusRing)}>
+          {t('profile.toList')}
+        </Link>
+      </div>
+    );
+  }
   if (animalQuery.isPending) {
     return (
       <div className="flex justify-center p-8">
@@ -187,6 +200,12 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
         </h1>
       </header>
 
+      <DataAsOf
+        // The older of the two: neither is fresher than this.
+        at={Math.min(animalQuery.dataUpdatedAt, eventsQuery.dataUpdatedAt || Infinity)}
+        failed={animalQuery.isRefetchError || eventsQuery.isRefetchError}
+        needsSignal={active ? t('offline.needs.profile') : undefined}
+      />
       <PendingEventsBanner animalId={animal.id} />
 
       {banners.length > 0 && (
@@ -223,7 +242,7 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
             today={today}
             recordsHref={recordsHref}
             services={servicesQuery.data}
-            parents={{ dam: dam.data?.control_id, sire: sire.data?.control_id }}
+            parents={{ dam: dam?.control_id, sire: sire?.control_id }}
             onRemove={active && can('ANIMALS_DELETE') ? () => setRemoving(true) : null}
             registrosHref={desktop ? null : `${profileHref}/registros`}
             canMove={active && can('EVENTS_RECORD')}
@@ -239,7 +258,9 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
         {showRecords && (
           <section aria-label={t('profile.registros')} className="flex min-w-0 flex-col gap-3">
             {desktop && <h2 className="type-title-sm">{t('profile.registros')}</h2>}
-            {eventsQuery.isError ? (
+            {eventsQuery.isPaused && !eventsQuery.data ? (
+              <NotOnDevice />
+            ) : eventsQuery.isError && !eventsQuery.data ? (
               <Banner tone="error">{t('profile.bitacora.loadError')}</Banner>
             ) : (
               <RecordsPanel
@@ -247,9 +268,11 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
                 events={events}
                 milk={milkQuery.data}
                 services={servicesQuery.data}
-                servicesFailed={servicesQuery.isError}
+                servicesFailed={servicesQuery.isError && !servicesQuery.data}
+                servicesMissing={servicesQuery.isPaused && !servicesQuery.data}
                 milkVisible={milkVisible}
                 milkFailed={milkQuery.isError}
+                milkMissing={milkQuery.isPaused && !milkQuery.data}
                 tab={tab}
                 onTabChange={(next) => setParams(filterParams(filter, next), { replace: true })}
                 filter={filter}

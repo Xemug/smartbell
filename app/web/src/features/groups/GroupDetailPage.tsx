@@ -3,6 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { useActiveRanch } from '../../app/useActiveRanch';
+import { DataAsOf } from '../../offline/DataAsOf';
+import { NotOnDevice } from '../../offline/NotOnDevice';
+import { SignalButton } from '../../offline/SignalButton';
+import { useOnline } from '../../offline/useOnline';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -68,6 +72,14 @@ export function GroupDetailPage() {
       </div>
     );
   }
+  if (group.notOnDevice) {
+    return (
+      <div className="mx-auto flex max-w-6xl flex-col gap-3 p-4">
+        <NotOnDevice />
+        <BackLink />
+      </div>
+    );
+  }
   if (!group.data) return null;
   return <Detail group={group.data} />;
 }
@@ -92,6 +104,7 @@ function Detail({ group }: { group: GroupOut }) {
   const navigate = useNavigate();
   const snackbar = useSnackbar();
   const { can } = useActiveRanch();
+  const online = useOnline();
   const canEdit = can('GROUPS_VIEW_EDIT');
   const isAuto = group.selection === 'AUTO';
   // A bull group lists bulls on the ranch and has no indicator (no design: it follows C5).
@@ -208,6 +221,7 @@ function Detail({ group }: { group: GroupOut }) {
         {
           label: t('groups.detail.move'),
           icon: iconArrowRight,
+          disabledReason: online ? undefined : t('offline.needsSignal'),
           onClick: (animal) => {
             moveFrom.current = document.activeElement as HTMLElement | null;
             setToMove([animal.id]);
@@ -304,13 +318,13 @@ function Detail({ group }: { group: GroupOut }) {
               />
             )}
             {canEdit && (
-              <Button
+              <SignalButton
                 onClick={save}
                 loading={update.isPending}
                 disabled={!dirty || (!group.preset && name.trim() === '')}
               >
                 {t('groups.detail.save')}
-              </Button>
+              </SignalButton>
             )}
             {isAuto && group.auto_filter && (
               <div className="flex flex-col gap-2 rounded-moon-i-xs bg-primary-10 p-3">
@@ -331,7 +345,7 @@ function Detail({ group }: { group: GroupOut }) {
                   {t('groups.wizard.autoNote')}
                 </span>
                 {canEdit && (
-                  <Button
+                  <SignalButton
                     size="sm"
                     variant="outline"
                     leadingIcon={iconRefresh}
@@ -350,27 +364,41 @@ function Detail({ group }: { group: GroupOut }) {
                     }
                   >
                     {t('groups.detail.reevaluate')}
-                  </Button>
+                  </SignalButton>
                 )}
               </div>
             )}
             {canEdit && !isAuto && (
-              <Button
+              <SignalButton
                 variant="outline"
                 leadingIcon={bulls ? iconBull : iconCow}
                 onClick={() => setBringing(true)}
               >
                 {t(bulls ? 'groups.bulls.bring' : 'groups.detail.bring')}
-              </Button>
+              </SignalButton>
             )}
             {can('GROUPS_DELETE') && group.preset !== 'GENERAL' && (
-              <Button variant="danger" leadingIcon={iconTrash} onClick={() => setDeleting(true)}>
+              <SignalButton
+                variant="danger"
+                leadingIcon={iconTrash}
+                onClick={() => setDeleting(true)}
+              >
                 {t('groups.delete')}
-              </Button>
+              </SignalButton>
             )}
           </div>
 
           <div className="flex min-w-0 flex-col gap-3">
+            {!members.notOnDevice && (
+              <DataAsOf
+                at={members.asOf}
+                failed={members.unreachable && !members.isPending}
+                needsSignal={canEdit ? t('offline.needs.groups') : undefined}
+              />
+            )}
+            {members.partial && (
+              <p className="text-secondary-text type-body-sm">{t('offline.partialHerd')}</p>
+            )}
             {selected.length > 0 && canEdit && (
               <div
                 role="region"
@@ -380,7 +408,7 @@ function Detail({ group }: { group: GroupOut }) {
                 <span className="type-label-md text-primary-text">
                   {t('animals.bulk.selected', { count: selected.length })}
                 </span>
-                <Button
+                <SignalButton
                   size="sm"
                   leadingIcon={iconArrowRight}
                   onClick={(event) => {
@@ -389,7 +417,7 @@ function Detail({ group }: { group: GroupOut }) {
                   }}
                 >
                   {t('animals.bulk.move')}
-                </Button>
+                </SignalButton>
                 <IconButton
                   icon={iconX}
                   size="sm"
@@ -413,9 +441,13 @@ function Detail({ group }: { group: GroupOut }) {
               onPageChange={setPage}
               loading={members.isFetching && !members.data}
               empty={
-                <p className="text-center text-secondary-text">
-                  {t(bulls ? 'groups.bulls.empty' : 'groups.detail.empty')}
-                </p>
+                members.notOnDevice ? (
+                  <NotOnDevice />
+                ) : (
+                  <p className="text-center text-secondary-text">
+                    {t(bulls ? 'groups.bulls.empty' : 'groups.detail.empty')}
+                  </p>
+                )
               }
             />
           </div>

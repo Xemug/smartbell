@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { useActiveRanch } from '../../../app/useActiveRanch';
+import { NeedsSignal } from '../../../offline/NeedsSignal';
+import { SignalButton } from '../../../offline/SignalButton';
 import { Banner } from '../../../ui/Banner';
 import { Button } from '../../../ui/Button';
 import { ConfirmDialog } from '../../../ui/ConfirmDialog';
@@ -17,7 +19,7 @@ import { useGroupList } from '../../groups/api';
 import { groupName } from '../../groups/labels';
 import { ANIMALS_PATH } from '../list/AnimalListPage';
 import {
-  useAnimal,
+  useAnimalName,
   useDeleteEvent,
   useEditEvent,
   type AnimalDetail,
@@ -141,7 +143,7 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
     event?.type === 'HEAT' && typeof event.payload.bull_id === 'string'
       ? { bullId: event.payload.bull_id, method: String(event.payload.method ?? '') }
       : null;
-  const bull = useAnimal(service?.bullId);
+  const bull = useAnimalName(service?.bullId);
   // A calving names the calf registered from it: linked to her profile (her genealogy starts here).
   // A late calf registration row is that calf's own ALTA.
   const calfId = event?.late_calf
@@ -149,7 +151,7 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
     : event?.type === 'CALVING' && typeof event.payload.calf_animal_id === 'string'
       ? event.payload.calf_animal_id
       : undefined;
-  const calf = useAnimal(calfId);
+  const calf = useAnimalName(calfId);
   // A potrero change names where she came from and where she went.
   const move = event?.type === 'GROUP_CHANGE' ? event.payload : null;
   const groups = useGroupList();
@@ -268,8 +270,8 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
               to={`${ANIMALS_PATH}/${service.bullId}`}
               className={cx('text-primary underline', focusRing)}
             >
-              {bull.data
-                ? [bull.data.control_id, bull.data.name].filter(Boolean).join(' · ')
+              {bull
+                ? [bull.control_id, bull.name].filter(Boolean).join(' · ')
                 : t('profile.cards.noRecord')}
             </Link>,
           ],
@@ -285,8 +287,8 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
               to={`${ANIMALS_PATH}/${calfId}`}
               className={cx('text-primary underline', focusRing)}
             >
-              {calf.data
-                ? [calf.data.control_id, calf.data.name].filter(Boolean).join(' · ')
+              {calf
+                ? [calf.control_id, calf.name].filter(Boolean).join(' · ')
                 : t('profile.cards.noRecord')}
             </Link>,
           ],
@@ -321,14 +323,14 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
         title={t('profile.detail.title')}
         footer={
           editing ? (
-            <Button
+            <SignalButton
               // A comment is the only thing to save on other events; a diet edit may clear it.
               disabled={!diet && comments.trim() === ''}
               loading={edit.isPending}
               onClick={save}
             >
               {t('profile.detail.guardar')}
-            </Button>
+            </SignalButton>
           ) : (
             <>
               {followable && (
@@ -337,18 +339,18 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
                 </Button>
               )}
               {deletable && (
-                <Button
+                <SignalButton
                   variant="danger"
                   leadingIcon={iconTrash}
                   onClick={() => setConfirming(true)}
                 >
                   {t('profile.detail.eliminar')}
-                </Button>
+                </SignalButton>
               )}
               {editable && (
-                <Button variant="outline" leadingIcon={iconPencil} onClick={startEditing}>
+                <SignalButton variant="outline" leadingIcon={iconPencil} onClick={startEditing}>
                   {t('profile.detail.editar')}
-                </Button>
+                </SignalButton>
               )}
             </>
           )
@@ -409,6 +411,7 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
             onChange={(e) => setComments(e.target.value)}
           />
         )}
+        {editing && <NeedsSignal className="mt-3" />}
         {!event.deletable && (
           <Banner tone="info" className="mt-3">
             {t('profile.detail.locked')}

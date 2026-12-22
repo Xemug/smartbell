@@ -6,6 +6,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useSupportLinks } from '../../app/support';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { useIsDesktop } from '../../app/useIsDesktop';
+import { DataAsOf } from '../../offline/DataAsOf';
+import { NotOnDevice } from '../../offline/NotOnDevice';
+import { SignalButton } from '../../offline/SignalButton';
+import { useOnline } from '../../offline/useOnline';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { Calendar } from '../../ui/Calendar';
@@ -48,6 +52,7 @@ export function TasksHomePage() {
   const desktop = useIsDesktop();
   const queryClient = useQueryClient();
   const snackbar = useSnackbar();
+  const online = useOnline();
   const { can } = useActiveRanch();
   const { openEvent } = useEventLauncher();
   const [params, setParams] = useSearchParams();
@@ -59,7 +64,7 @@ export function TasksHomePage() {
   const [planOpen, setPlanOpen] = useState(false);
   const canRecord = can('EVENTS_RECORD');
 
-  const tasks = useMemo(() => pages.data?.pages.flatMap((page) => page.items) ?? [], [pages.data]);
+  const tasks = pages.tasks;
   const groups = useMemo(() => groupTasks(tasks), [tasks]);
 
   const setView = (next: TaskView) => setParams(viewParams(next));
@@ -96,7 +101,8 @@ export function TasksHomePage() {
         return;
       }
       case 'complete':
-        if (!complete.isPending) markDone(task);
+        if (!online) snackbar.show({ kind: 'error', message: t('offline.needsSignal') });
+        else if (!complete.isPending) markDone(task);
         return;
       case 'navigate':
         navigate(action.to);
@@ -143,6 +149,15 @@ export function TasksHomePage() {
 
       <ValueBanner />
 
+      {pages.notOnDevice ? (
+        <NotOnDevice />
+      ) : (
+        <DataAsOf
+          at={pages.asOf}
+          failed={pages.unreachable && !pages.isPending}
+          needsSignal={t('offline.needs.tasks')}
+        />
+      )}
       {pages.isPending && (
         <div className="flex justify-center p-8">
           <Spinner size={32} />
@@ -187,7 +202,7 @@ export function TasksHomePage() {
                       task={task}
                       onOpen={(row) => void open(row)}
                       onCheck={task.kind === 'ONBOARDING_TUTORIAL' ? markDone : undefined}
-                      busy={complete.isPending}
+                      busy={complete.isPending || !online}
                     />
                   ))}
                 </ul>
@@ -237,23 +252,23 @@ function Actions({ className }: { className?: string }) {
   return (
     <div className={cx('flex gap-3', className)}>
       {can('ANIMALS_CREATE') && (
-        <Button
+        <SignalButton
           variant="secondary"
           size="lg"
           leadingIcon={iconCow}
           onClick={() => navigate(NEW_ANIMAL_PATH)}
         >
           {t('tasks.newAnimal')}
-        </Button>
+        </SignalButton>
       )}
-      <Button
+      <SignalButton
         variant="danger"
         size="lg"
         leadingIcon={iconCalendarCheck}
         onClick={() => navigate(NEW_TASK_PATH)}
       >
         {t('tasks.newTask')}
-      </Button>
+      </SignalButton>
     </div>
   );
 }
