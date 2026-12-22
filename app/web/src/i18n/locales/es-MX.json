@@ -1872,6 +1872,7 @@
     "noData": "Sin datos",
     "herd": "Hato al {{day}}",
     "unitToggle": "{{label}}: ver en {{unit}}",
+    "lactations": "Animales por número de partos",
     "lactationBucket": "{{label}} partos: {{animals}} animales",
     "categories": {
       "label": "Tipo de animal",
@@ -1926,7 +1927,7 @@
       "animals_in_system": "Vacas en sistema",
       "animals_in_system_VAQUILLA": "Vaquillas en sistema",
       "animals_in_system_TORO": "Toros en sistema",
-      "lactation_distribution": "Número de partos"
+      "lactation_distribution": "Animales con partos registrados"
     },
     "units": {
       "DAYS": "días",
@@ -1978,6 +1979,7 @@
       "back": "Regresar",
       "submit": "Descargar",
       "done": "Reporte descargado",
+      "denied": "Ya no tienes permiso para descargar los reportes de este rancho.",
       "error": "No pudimos descargar tu reporte. Inténtalo de nuevo.",
       "needsSignal": "Necesitas señal para descargar el reporte."
     },

@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActiveRanchContext, type Permission } from '../../../app/useActiveRanch';
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
 import { ReportsPage } from '../ReportsPage';
-import type { BasicReport, Kpi, KpiKey } from './api';
+import { reportKeys, type BasicReport, type Kpi, type KpiKey } from './api';
 import { readFilters } from './filters';
 import { changeOf, formatValue, GROUPS, HERD_KPIS } from './kpis';
 
@@ -101,10 +101,9 @@ function renderPage({ path = '/reportes', permissions = ALL, desktop = false } =
     vi.fn(() => ({ matches: desktop, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
   );
   const ranch = { id: 'ranch-1', name: 'Rancho San José' };
-  return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
       <SnackbarProvider>
         <ActiveRanchContext.Provider
           value={{
@@ -123,6 +122,7 @@ function renderPage({ path = '/reportes', permissions = ALL, desktop = false } =
       </SnackbarProvider>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
 
 const card = (name: string) => screen.getByRole('group', { name });
@@ -170,7 +170,7 @@ describe('Básicos', () => {
     expect(lastRead()).toEqual({ category: 'VACA' });
     expect(within(heat).getByText('004')).toBeVisible();
     expect(within(heat).getByText('005')).toBeVisible();
-    expect(card('Eficiencia detección de celo')).toHaveTextContent('65%');
+    expect(card('Eficiencia detección de celo')).toHaveTextContent('65.4%');
     expect(card('Eficiencia detección de celo')).toHaveTextContent('+30.8% mejoró');
     expect(card('Eficiencia detección de celo')).toHaveTextContent('Bueno');
     expect(card('Celo a 45-60 días postparto')).toHaveTextContent('2Antes: 0');
@@ -189,7 +189,9 @@ describe('Básicos', () => {
     expect(card('Días abiertos')).toHaveTextContent('91');
     expect(card('Vacas en sistema')).toHaveTextContent('20');
     expect(
-      within(card('Número de partos')).getByRole('listitem', { name: '1 partos: 2 animales' }),
+      within(card('Animales con partos registrados')).getByRole('listitem', {
+        name: '1 partos: 2 animales',
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText(/09\/11\/2026 – 30\/11\/2026/)).toBeInTheDocument();
   });
@@ -249,6 +251,31 @@ describe('Básicos', () => {
     await waitFor(() => expect(lastRead()).toEqual({ category: 'VACA' }));
     // The field then names the month the server answered with.
     await waitFor(() => expect(field).toHaveTextContent('01/12/2026 – 22/12/2026'));
+  });
+
+  it('drops the counters with the period they were counted in', async () => {
+    renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31' });
+    const heifers = await screen.findByRole('button', { name: /^Vaquillas/ });
+    await waitFor(() => expect(heifers).toHaveTextContent('008'));
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: /Periodo del reporte/ }));
+    await userEvent.click(screen.getByRole('button', { name: /\b5 de octubre/ }));
+    await userEvent.click(screen.getByRole('button', { name: /\b9 de octubre/ }));
+    expect(await screen.findByText(/no está guardado en este teléfono/)).toBeInTheDocument();
+    expect(heifers).not.toHaveTextContent('008');
+  });
+
+  it('keeps the report with its age when a refresh gets no answer, and drops it when refused', async () => {
+    const { client } = renderPage({ desktop: true });
+    await screen.findByRole('region', { name: 'Celo' });
+    answer = () => Response.json({ detail: 'boom' }, { status: 503 });
+    await act(() => client.refetchQueries({ queryKey: reportKeys.all }));
+    expect(await screen.findByText(/^Datos de las/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Celo' })).toBeInTheDocument();
+    answer = () => Response.json({ detail: 'permission_denied' }, { status: 403 });
+    await act(() => client.refetchQueries({ queryKey: reportKeys.all }));
+    expect(await screen.findByText(/No tienes permiso para ver los reportes/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Celo' })).not.toBeInTheDocument();
   });
 
   it('says why a period is refused', async () => {
@@ -345,6 +372,9 @@ describe('Descargar mi reporte', () => {
     const modal = await openModal();
     await userEvent.click(within(modal).getByRole('button', { name: 'Descargar' }));
     expect(await within(modal).findByRole('alert')).toHaveTextContent('No pudimos descargar');
+    answerExport = () => Response.json({ detail: 'permission_denied' }, { status: 403 });
+    await userEvent.click(within(modal).getByRole('button', { name: 'Descargar' }));
+    expect(await within(modal).findByText(/Ya no tienes permiso/)).toBeInTheDocument();
     expect(saved).toEqual([]);
   });
 });
@@ -361,6 +391,23 @@ describe('rules', () => {
     expect(changeOf(kpi({ value: 3, previous: 3, delta_pct: 0 }))).toEqual({ kind: 'same' });
     expect(changeOf(kpi({ value: 3, previous: null }))).toEqual({ kind: 'none' });
     expect(formatValue(null, 'PERCENT')).toBe('–');
+  });
+
+  it('never rounds a value into the next band', () => {
+    expect(formatValue(74.6, 'PERCENT')).toBe('74.6%');
+    expect(formatValue(90.4, 'DAYS')).toBe('90.4');
+    expect(formatValue(65, 'PERCENT')).toBe('65%');
+  });
+
+  it('keys a chosen period without the day, so it opens tomorrow without signal', () => {
+    const october = { start: '2026-10-01', end: '2026-10-31', category: 'VACA' } as const;
+    expect(reportKeys.basic(october, '2026-12-22')).toEqual(
+      reportKeys.basic(october, '2026-12-23'),
+    );
+    const month = { category: 'VACA' } as const;
+    expect(reportKeys.basic(month, '2026-12-22')).not.toEqual(
+      reportKeys.basic(month, '2026-12-23'),
+    );
   });
 
   it('ignores an address with half a period, a wrong day or an unknown category', () => {

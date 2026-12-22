@@ -84,9 +84,10 @@ export function KpiCard({ kpi, stripe, category, className }: KpiCardProps) {
         className,
       )}
     >
-      <div className="flex flex-1 items-center justify-between gap-2">
-        <span className="min-w-0 type-body-md">{label}</span>
-        <span className="flex shrink-0 flex-col items-end">
+      {/* A long number goes under its label rather than squeeze it. */}
+      <div className="flex flex-1 flex-wrap items-center justify-between gap-x-2">
+        <span className="min-w-0 flex-1 basis-20 type-body-md">{label}</span>
+        <span className="ml-auto flex shrink-0 flex-col items-end">
           <span className={cx('whitespace-nowrap text-primary-dark', KPI_NUMBER)}>
             {formatValue(value, unit)}
             {kpi.key === 'services_performed' && kpi.expected !== null && (
@@ -128,7 +129,7 @@ export function KpiCard({ kpi, stripe, category, className }: KpiCardProps) {
         )}
       </div>
       {kpi.key === 'lactation_distribution' && Boolean(kpi.value) && (
-        <Distribution buckets={kpi.distribution} label={label} />
+        <Distribution buckets={kpi.distribution} label={t('reports.lactations')} />
       )}
     </div>
   );
@@ -138,27 +139,30 @@ function Distribution({ buckets, label }: { buckets: Kpi['distribution']; label:
   const { t } = useTranslation();
   const most = Math.max(1, ...buckets.map((bucket) => bucket.count));
   return (
-    <ul aria-label={label} className="flex items-end gap-1 pt-1">
-      {buckets.map((bucket) => (
-        <li
-          key={bucket.label}
-          aria-label={t('reports.lactationBucket', {
-            label: bucket.label,
-            animals: bucket.count,
-          })}
-          className="flex min-w-0 flex-1 flex-col items-center type-body-sm"
-        >
-          <span aria-hidden>{bucket.count || ''}</span>
-          <span
-            aria-hidden
-            className="w-full rounded-t bg-primary"
-            style={{ height: `${Math.max(1, Math.round((bucket.count / most) * 32))}px` }}
-          />
-          <span aria-hidden className="text-secondary-text">
-            {bucket.label}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-1 pt-1">
+      <p className="type-body-sm text-secondary-text">{label}</p>
+      <ul aria-label={label} className="flex items-end gap-1">
+        {buckets.map((bucket) => (
+          <li
+            key={bucket.label}
+            aria-label={t('reports.lactationBucket', {
+              label: bucket.label,
+              animals: bucket.count,
+            })}
+            className="flex min-w-0 flex-1 flex-col items-center type-body-sm"
+          >
+            <span aria-hidden>{bucket.count || ''}</span>
+            <span
+              aria-hidden
+              className="w-full rounded-t bg-primary"
+              style={{ height: `${Math.max(1, Math.round((bucket.count / most) * 32))}px` }}
+            />
+            <span aria-hidden className="text-secondary-text">
+              {bucket.label}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

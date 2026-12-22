@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
@@ -18,18 +18,26 @@ function fail(error: unknown, response: Response): never {
 }
 
 export const reportKeys = {
-  // `today` too: with no period chosen the server answers with this month so far.
-  basic: (filters: ReportFilters, today: string) => ['reports', 'basic', filters, today] as const,
+  all: ['reports'] as const,
+  // Without a period the server answers with this month so far, so that one is another report each
+  // day. A chosen period is not: saved yesterday, it still opens today without signal.
+  basic: (filters: ReportFilters, today: string) =>
+    ['reports', 'basic', filters, filters.start ? null : today] as const,
 };
 
 /**
- * Every Básico KPI for the filters. The last answer stays as a placeholder while another period or
- * category loads, so the counters don't blink; its KPIs must not be shown as the new ones.
+ * Every Básico KPI for the filters. While another category of the same period loads, the last answer
+ * stays as a placeholder, so the counters don't blink: they are the period's, whichever category is
+ * chosen. Its KPIs must not be shown as the new ones.
  */
 export function useBasicReport(filters: ReportFilters, today: string) {
   return useQuery({
     queryKey: reportKeys.basic(filters, today),
-    placeholderData: keepPreviousData,
+    placeholderData: (last: BasicReport | undefined, lastQuery) => {
+      const before = lastQuery?.queryKey[2];
+      const samePeriod = before?.start === filters.start && before?.end === filters.end;
+      return samePeriod ? last : undefined;
+    },
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/reports/basic', {
         params: {

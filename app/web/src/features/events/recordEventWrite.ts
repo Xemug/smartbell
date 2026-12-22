@@ -3,6 +3,7 @@ import type { components } from '../../api/schema';
 import i18n from '../../i18n';
 import { notify } from '../../ui/useSnackbar';
 import { animalKeys } from '../animals/list/api';
+import { reportKeys } from '../reports/overview/api';
 import type { AnimalDetail } from '../animals/profile/api';
 import { attempt, failure, newId, WriteRefused } from '../../offline/errors';
 import { defineWrite } from '../../offline/queue';
@@ -137,10 +138,11 @@ export const recordEventWrite = defineWrite<RecordEventInput, RecordEventVars, R
         : { kind: 'success', icon: EVENT_ICONS[recorded], message },
     );
     // Her profile and bitácora, the lists that show her state, and the potreros (a health
-    // event can move her to Enfermas).
+    // event can move her to Enfermas). The report too: it counts events, and may be the open screen.
     await Promise.all([
       client.invalidateQueries({ queryKey: animalKeys.all }),
       client.invalidateQueries({ queryKey: animalKeys.groups }),
+      client.invalidateQueries({ queryKey: reportKeys.all }),
     ]);
   },
 });

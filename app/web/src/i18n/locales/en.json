@@ -1872,6 +1872,7 @@
     "noData": "No data",
     "herd": "Herd on {{day}}",
     "unitToggle": "{{label}}: show in {{unit}}",
+    "lactations": "Animals by number of calvings",
     "lactationBucket": "{{label}} calvings: {{animals}} animals",
     "categories": {
       "label": "Animal type",
@@ -1922,7 +1923,7 @@
       "animals_in_system": "Cows in system",
       "animals_in_system_VAQUILLA": "Heifers in system",
       "animals_in_system_TORO": "Bulls in system",
-      "lactation_distribution": "Number of calvings"
+      "lactation_distribution": "Animals with recorded calvings"
     },
     "units": {
       "DAYS": "days",
@@ -1974,6 +1975,7 @@
       "back": "Back",
       "submit": "Download",
       "done": "Report downloaded",
+      "denied": "You no longer have permission to download this ranch's reports.",
       "error": "We couldn't download your report. Try again.",
       "needsSignal": "You need a signal to download the report."
     },

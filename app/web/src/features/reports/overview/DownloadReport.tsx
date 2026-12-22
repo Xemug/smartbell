@@ -8,6 +8,7 @@ import { iconDownload } from '../../../ui/icons/glyphs';
 import { Modal } from '../../../ui/Modal';
 import { RadioGroup } from '../../../ui/RadioGroup';
 import { useSnackbar } from '../../../ui/useSnackbar';
+import { ApiError } from '../../animals/list/api';
 import { useDownloadReport, type BasicReport, type ReportFormat } from './api';
 
 /** "Descargar mi reporte" and its format modal (W 1166:32). `report` is the one on screen; without
@@ -18,6 +19,8 @@ export function DownloadReport({ report }: { report: BasicReport | undefined }) 
   const download = useDownloadReport();
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<ReportFormat>('xls');
+
+  const denied = download.error instanceof ApiError && download.error.code === 'permission_denied';
 
   const openChange = (next: boolean) => {
     // A download under way ends in the modal, so its failure is seen.
@@ -81,7 +84,11 @@ export function DownloadReport({ report }: { report: BasicReport | undefined }) 
             description: t(`reports.download.formats.${value}.description`),
           }))}
         />
-        {download.isError && <Banner tone="error">{t('reports.download.error')}</Banner>}
+        {download.isError && (
+          <Banner tone="error">
+            {t(denied ? 'reports.download.denied' : 'reports.download.error')}
+          </Banner>
+        )}
       </Modal>
     </>
   );

@@ -72,10 +72,12 @@ export const KPI_NUMBER = 'type-headline-lg';
 export const findKpi = (report: BasicReport, key: KpiKey): Kpi | undefined =>
   report.kpis.find((kpi) => kpi.key === key);
 
+// The engine's own precision (and the PDF's): rounded further, 74.6 % would read "75%" beside the
+// band below 75.
 const DECIMALS: Record<Unit, number> = {
   COUNT: 0,
-  PERCENT: 0,
-  DAYS: 0,
+  PERCENT: 1,
+  DAYS: 1,
   MONTHS: 1,
   YEARS: 1,
   RATIO: 1,

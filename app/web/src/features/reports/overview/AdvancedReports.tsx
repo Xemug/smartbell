@@ -20,7 +20,7 @@ export function AdvancedReports() {
           <Card className="h-full">
             <div className="flex items-center gap-3">
               <Icon icon={icon} size={32} className="shrink-0 text-primary" />
-              <h3 className="text-primary ramp-card-title">{t(`reports.advanced.${id}.title`)}</h3>
+              <h2 className="text-primary ramp-card-title">{t(`reports.advanced.${id}.title`)}</h2>
             </div>
             <p className="type-body-md">{t(`reports.advanced.${id}.body`)}</p>
             <p className="mt-auto inline-flex items-center gap-2 self-start rounded-moon-i-xs bg-secondary-background px-2 py-1 type-label-sm">
