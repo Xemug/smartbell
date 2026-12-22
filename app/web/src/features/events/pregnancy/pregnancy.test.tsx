@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { eventBody } from '../../../test/eventBodies';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
@@ -62,10 +63,11 @@ beforeEach(() => {
           group(AUTO, { name: 'Automático', selection: 'AUTO' }),
         ]);
       if (request.method === 'POST' && url.pathname === '/api/animals/a-1/events') {
-        const body = JSON.parse(await request.text()) as { payload: { type: string } };
+        const body = (await eventBody(request)) as { payload: { type: string } };
         if (failPost === posts.length + 1) {
           failPost = null;
-          return Response.json({ detail: 'boom' }, { status: 500 });
+          // A refusal: a 5xx or no answer would queue the write instead.
+          return Response.json({ detail: 'boom' }, { status: 409 });
         }
         posts.push(body);
         return Response.json({ animal: cow, open_alerts: [] }, { status: 201 });
@@ -275,7 +277,7 @@ describe('Registro de preñez', () => {
     await userEvent.type(screen.getByLabelText(/Descripción nueva dieta/), 'Gestación');
     failPost = 2;
     await click('Registrar diagnóstico');
-    // The check is on the server: retrying could record it twice, so the form closes.
+    // The check is on the server and the change was refused, so the form closes.
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
     expect(posts.map((p) => p.payload.type)).toEqual(['PREGNANCY_CHECK']);
     expect(
@@ -291,7 +293,9 @@ describe('Registro de preñez', () => {
     await click('Tacto');
     failPost = 1;
     await click('Registrar diagnóstico');
-    expect(await screen.findByText('Falla de conexión, intenta más tarde')).toBeInTheDocument();
+    expect(
+      await screen.findByText('No se pudo registrar: el servidor no lo aceptó'),
+    ).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     await click('Registrar diagnóstico');
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));

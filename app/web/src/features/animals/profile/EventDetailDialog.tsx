@@ -143,8 +143,10 @@ export function EventDetailDialog({ animal, event, onClose }: EventDetailDialogP
       : null;
   const bull = useAnimal(service?.bullId);
   // A calving names the calf registered from it: linked to her profile (her genealogy starts here).
-  const calfId =
-    event?.type === 'CALVING' && typeof event.payload.calf_animal_id === 'string'
+  // A late calf registration row is that calf's own ALTA.
+  const calfId = event?.late_calf
+    ? event.animal_id
+    : event?.type === 'CALVING' && typeof event.payload.calf_animal_id === 'string'
       ? event.payload.calf_animal_id
       : undefined;
   const calf = useAnimal(calfId);

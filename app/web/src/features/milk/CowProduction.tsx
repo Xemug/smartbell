@@ -31,7 +31,7 @@ import { cowCurve, cowRange, dayEntries, type CowPeriod } from './cowCurve';
 import { destinationFor } from './destination';
 import { formatLiters, MAX_COW_LITERS, overMax } from './format';
 import { ProductionChart } from './ProductionChart';
-import { useQueuedWrite } from './useQueuedWrite';
+import { useQueuedWrite } from '../../offline/useQueuedWrite';
 
 interface Cow {
   id: string;
@@ -96,23 +96,31 @@ export function CowProduction({
   /** Sets one destination of one day, her others kept. Her day is read first: a POST replaces
    * it, so nothing is sent when it can't be read. */
   const write = async (day: string, target: MilkDestination, value: string, done: () => void) => {
-    let result;
+    let entries;
     try {
-      const entries = dayEntries(cow.id, await loadDay(day), target, value);
-      result = await save.mutateAsync({ date: day, entries });
+      entries = dayEntries(cow.id, await loadDay(day), target, value);
     } catch (error) {
       snackbar.show({ kind: 'error', message: saveError(error) });
       return;
     }
-    for (const code of new Set(result.warnings.map((warning) => warning.code))) {
-      snackbar.show({
-        kind: 'error',
-        message: t(`milk.cows.warnings.${code}`, { ids: cow.control_id }),
-      });
-    }
-    snackbar.show({ message: t('milk.cowProfile.saved', { date: toDisplay(day) }) });
-    void refreshStats();
-    done();
+    // Queued offline, the queue's snackbar speaks; a refusal is told by the queue too.
+    save.submit(
+      { date: day, entries },
+      {
+        onSent: (result) => {
+          for (const code of new Set(result.warnings.map((warning) => warning.code))) {
+            snackbar.show({
+              kind: 'error',
+              message: t(`milk.cows.warnings.${code}`, { ids: cow.control_id }),
+            });
+          }
+          snackbar.show({ message: t('milk.cowProfile.saved', { date: toDisplay(day) }) });
+          void refreshStats();
+          done();
+        },
+        onQueued: done,
+      },
+    );
   };
 
   const confirmDelete = () => {

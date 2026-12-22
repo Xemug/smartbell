@@ -17,6 +17,7 @@ from smartbell.enums import (
     CalvingTiming,
     DeletionRequestStatus,
     EventType,
+    EventWarning,
     LossKind,
     ServiceMethod,
 )
@@ -84,6 +85,12 @@ class EventUpdate(_Body):
     payload: EventInput | None = None
 
 
+class LateCalfOut(BaseModel):
+    """What a late calf registration row adds: the calving the calf was born at."""
+
+    calved_on: dt.date
+
+
 class EventOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -103,6 +110,10 @@ class EventOut(BaseModel):
     # service in force when she lost it, as the projection reads it now. None when she wasn't
     # served or pregnant.
     loss: LossKind | None = None
+    # A derived row, not one of her events: a calf from her calving of `calved_on` registered on
+    # a later day. The row is the calf's own ALTA (its id, animal_id and date), shown read-only
+    # on the dam's bitácora as "Registro tardío de vaquilla del parto del …". None on her events.
+    late_calf: LateCalfOut | None = None
 
 
 class BullServiceOut(BaseModel):
@@ -123,6 +134,9 @@ class EventDerived(BaseModel):
     # service. The event keeps type ABORTION; the projection reads it as this class.
     loss: LossKind | None = None
     withdrawal_until: dt.date | None = None
+    # Cautions about an event the server still recorded, e.g. a heat sync on a pregnant cow. The
+    # form asks first; this is for writes that did not (a queued offline save, another client).
+    warnings: list[EventWarning] = Field(default_factory=list)
 
 
 class AlertOut(BaseModel):

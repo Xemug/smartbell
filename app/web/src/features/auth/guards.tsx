@@ -6,6 +6,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { invitationPath, pendingInvitation } from '../config/users/invitationLink';
 import { SplashScreen } from './SplashScreen';
 import { useAuth } from './useAuth';
+import { useGuardedSignOut } from '../../offline/useGuardedSignOut';
 import { rememberLinkedRanch } from '../../app/linkedRanch';
 
 export const FIRST_COW_PATH = '/primera-vaca';
@@ -13,13 +14,15 @@ export const FIRST_COW_PATH = '/primera-vaca';
 function SessionError() {
   const { t } = useTranslation();
   const { retry, signOut } = useAuth();
+  const guarded = useGuardedSignOut(() => void signOut());
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-4">
       <EmptyState illustration="cow-sad" title={t('auth.sessionError')} />
       <Button onClick={retry}>{t('auth.retry')}</Button>
-      <Button variant="ghost" onClick={() => void signOut()}>
+      <Button variant="ghost" onClick={guarded.request}>
         {t('shell.logout')}
       </Button>
+      {guarded.dialog}
     </main>
   );
 }

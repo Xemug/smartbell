@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { eventBody } from '../../../test/eventBodies';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
@@ -56,7 +57,7 @@ beforeEach(() => {
           { id: 'g-auto', name: 'Auto', preset: null, type: 'CUSTOM', selection: 'AUTO' },
         ]);
       if (request.method === 'POST' && url.pathname === '/api/animals/a-1/events') {
-        posts.push(JSON.parse(await request.text()));
+        posts.push(await eventBody(request));
         return Response.json({ animal: cow, open_alerts: [] }, { status: 201 });
       }
       return Response.json({ detail: 'not_mocked' }, { status: 404 });
@@ -269,6 +270,33 @@ describe('MedicalTreatmentForm', () => {
         start_date: DAY,
         withdrawal_days: 0,
       },
+    });
+  });
+
+  it('asks before a heat sync on a pregnant cow and records the confirmation', async () => {
+    cow = { ...cow, repro_state: 'GESTANTE' };
+    const user = userEvent.setup();
+    const onClose = open('MEDICAL_TREATMENT');
+    const submit = await screen.findByRole('button', { name: 'Registrar' });
+    await choose(user, /Tipo de tratamiento médico/, 'Sincronización hormonal para celo');
+    await user.click(submit);
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/pueden hacerla abortar/)).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(posts).toHaveLength(0);
+
+    await user.click(submit);
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Registrar de todos modos',
+      }),
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
+    expect(posts[0]?.payload).toMatchObject({
+      kind: 'SINCRONIZACION_CELO',
+      pregnancy_warning_acknowledged: true,
     });
   });
 

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -197,7 +197,7 @@ beforeEach(() => {
       calls.push({ method: request.method, path: url.pathname, query: url.searchParams, body });
       const key = `${request.method} ${url.pathname}`;
       if (failWrites && request.method !== 'GET') {
-        return Response.json({ detail: 'boom' }, { status: 500 });
+        return Response.json({ detail: 'boom' }, { status: 409 });
       }
       if (key === 'GET /api/milk/summary') {
         return Response.json(summary(url.searchParams.get('granularity') ?? 'DAY'));
@@ -328,14 +328,37 @@ describe('Registro global', () => {
     await waitFor(() => expect(granularities()).toContain('MONTH'));
   });
 
-  it('keeps the typed litres and says so when the save fails', async () => {
+  it('queues the day with no signal, clears the form and sends it when the signal returns', async () => {
+    renderAt('/leche');
+    const field = await screen.findByLabelText('Tanque');
+    await userEvent.type(field, '950');
+    onlineManager.setOnline(false);
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Registrar mi producción de hoy' }));
+      expect(
+        await screen.findByText('Guardado sin conexión; se enviará al recuperar la señal'),
+      ).toBeInTheDocument();
+      expect(field).toHaveValue('');
+      expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.path === '/api/milk/herd-logs' && c.method === 'POST'),
+      ).toHaveLength(1),
+    );
+  });
+
+  // A refusal: a 5xx or no signal is queued and retried instead (offline/README.md).
+  it('keeps the typed litres and says so when the save is refused', async () => {
     failWrites = true;
     renderAt('/leche');
     const field = await screen.findByLabelText('Tanque');
     await userEvent.type(field, '950');
     await userEvent.click(screen.getByRole('button', { name: 'Registrar mi producción de hoy' }));
     expect(
-      await screen.findByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
+      await screen.findByText(/No se pudo registrar: el servidor no lo aceptó/),
     ).toBeInTheDocument();
     expect(field).toHaveValue('950');
   });

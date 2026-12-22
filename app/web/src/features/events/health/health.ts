@@ -165,7 +165,15 @@ export function medicalErrors(draft: MedicalDraft): Partial<Record<MedicalField,
   return errors;
 }
 
-export function medicalBody(draft: MedicalDraft): EventCreate | null {
+/** Repro states in which she carries a calf: GESTANTE, and SECA (dry, awaiting calving). */
+const PREGNANT_STATES: ReadonlySet<string> = new Set(['GESTANTE', 'SECA']);
+
+/** A prostaglandin heat sync can abort a pregnant cow: the form asks first (the API warns too,
+ * `HEAT_SYNC_PREGNANT`). A warning, not a block: vets sometimes induce on purpose. */
+export const heatSyncNeedsWarning = (kind: MedicalKind | '', reproState: string | null) =>
+  kind === 'SINCRONIZACION_CELO' && reproState !== null && PREGNANT_STATES.has(reproState);
+
+export function medicalBody(draft: MedicalDraft, acknowledged = false): EventCreate | null {
   if (!draft.kind || Object.keys(medicalErrors(draft)).length > 0) return null;
   return {
     occurred_on: draft.startDate,
@@ -175,6 +183,7 @@ export function medicalBody(draft: MedicalDraft): EventCreate | null {
       kind: draft.kind,
       start_date: draft.startDate,
       withdrawal_days: Number(draft.withdrawalDays),
+      ...(acknowledged ? { pregnancy_warning_acknowledged: true } : {}),
     },
   };
 }

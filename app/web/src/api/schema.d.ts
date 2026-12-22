@@ -502,7 +502,9 @@ export interface paths {
     };
     /**
      * List Events
-     * @description The bitácora, newest first. An abortion carries its §3.9 class.
+     * @description The bitácora, newest first. An abortion carries its §3.9 class. A calf from one of her
+     *     earlier calvings registered on a later day adds a derived, read-only row (`late_calf`): the
+     *     calf's own ALTA, dated the day she was registered.
      */
     get: operations['listEvents'];
     put?: never;
@@ -1856,6 +1858,8 @@ export interface components {
       loss?: components['schemas']['LossKind'] | null;
       /** Withdrawal Until */
       withdrawal_until?: string | null;
+      /** Warnings */
+      warnings?: components['schemas']['EventWarning'][];
     };
     /** EventOut */
     EventOut: {
@@ -1895,6 +1899,7 @@ export interface components {
       /** Deletable */
       deletable: boolean;
       loss?: components['schemas']['LossKind'] | null;
+      late_calf?: components['schemas']['LateCalfOut'] | null;
     };
     /**
      * EventType
@@ -1945,6 +1950,13 @@ export interface components {
           )
         | null;
     };
+    /**
+     * EventWarning
+     * @description A caution the server attaches to a write it accepted (`EventDerived.warnings`). Not stored:
+     *     worked out again on every write, so a queued offline save surfaces it when it syncs.
+     * @enum {string}
+     */
+    EventWarning: 'HEAT_SYNC_PREGNANT';
     /** EventWritten */
     EventWritten: {
       event: components['schemas']['EventOut'];
@@ -2604,6 +2616,17 @@ export interface components {
      * @enum {string}
      */
     LactationState: 'LACTANDO' | 'SECA';
+    /**
+     * LateCalfOut
+     * @description What a late calf registration row adds: the calving the calf was born at.
+     */
+    LateCalfOut: {
+      /**
+       * Calved On
+       * Format: date
+       */
+      calved_on: string;
+    };
     /** LatestDay */
     LatestDay: {
       /**
@@ -2659,6 +2682,8 @@ export interface components {
       start_date?: string | null;
       /** Withdrawal Days */
       withdrawal_days?: number | null;
+      /** Pregnancy Warning Acknowledged */
+      pregnancy_warning_acknowledged?: boolean | null;
     };
     /** MemberOut */
     MemberOut: {
