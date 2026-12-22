@@ -34,11 +34,12 @@ import { AccountPage } from '../features/config/account/AccountPage';
 import { RanchPage } from '../features/config/ranch/RanchPage';
 import { EditUserPage, NewUserPage } from '../features/config/users/UserFormPage';
 import { UsersPage } from '../features/config/users/UsersPage';
+import { DeletionRequestsPage } from '../features/deletionRequests/DeletionRequestsPage';
 import { HISTORY_PATH } from '../features/history/api';
 import { HistoryPage } from '../features/history/HistoryPage';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
-import { NEW_TASK_PATH, TASK_ROUTE } from '../features/tasks/taskList';
+import { DELETION_REQUESTS_PATH, NEW_TASK_PATH, TASK_ROUTE } from '../features/tasks/taskList';
 import { TasksHomePage } from '../features/tasks/TasksHomePage';
 import { AppShell } from './AppShell';
 import { PlaceholderPage } from './PlaceholderPage';
@@ -49,6 +50,7 @@ export const shellRoute: RouteObject = {
     { path: '/', element: <TasksHomePage /> },
     { path: NEW_TASK_PATH, element: <NewTaskPage /> },
     { path: TASK_ROUTE, element: <TaskDetailPage /> },
+    { path: DELETION_REQUESTS_PATH, element: <DeletionRequestsPage /> },
     // Held for `onboarding-hub`, which builds the first-cow form.
     { path: FIRST_COW_PATH, element: <PlaceholderPage titleKey="auth.firstCow" /> },
     { path: ANIMALS_PATH, element: <AnimalListPage /> },

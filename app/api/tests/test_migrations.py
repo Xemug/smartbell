@@ -339,7 +339,7 @@ async def test_0016_makes_every_existing_herd_log_all_tank(
 async def test_0018_lets_existing_tecnicos_register_animals(
     db_conn: AsyncConnection, db_backend: str
 ) -> None:
-    await db_conn.run_sync(lambda c: command.upgrade(_config(c), "0016"))
+    await db_conn.run_sync(lambda c: command.upgrade(_config(c), "0017"))
 
     def new_id() -> object:
         # As sa.Uuid stores it, since the migration looks the rows up by id.
@@ -443,7 +443,7 @@ async def test_0018_lets_existing_tecnicos_register_animals(
         "open_from_admin": ["ANIMALS_CREATE", "ANIMALS_VIEW"],
     }
 
-    await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0016"))
+    await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0017"))
 
     assert await stored("memberships") == members_before
     assert await stored("invitations") == invitations_before

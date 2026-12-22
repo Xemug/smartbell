@@ -31,6 +31,7 @@ from smartbell.enums import (
     BullAvailability,
     CrossbreedLevel,
     DamStatus,
+    DeletionRequestStatus,
     DevelopmentStage,
     EventType,
     GroupPreset,
@@ -40,7 +41,7 @@ from smartbell.enums import (
     ReproState,
     Sex,
 )
-from smartbell.models import Animal, Event, Group, RanchSettings
+from smartbell.models import Animal, DeletionRequest, Event, Group, RanchSettings
 from smartbell.models.animals import MALE_STAGES
 from smartbell.schemas.animals import (
     REQUIRED_ON_UPDATE,
@@ -743,6 +744,26 @@ async def remove_animal(
                 .where(Animal.ranch_id == ctx.ranch_id, column == animal.id)
                 .values({column.key: None})
             )
+        events = select(Event.id).where(Event.animal_id == animal.id).scalar_subquery()
+        # Her events go, so a pending deletion request on one is granted by this: it closes
+        # instead of waiting forever on an event no one can find. Every request lets go of them.
+        await session.execute(
+            update(DeletionRequest)
+            .where(
+                DeletionRequest.event_id.in_(events),
+                DeletionRequest.status == DeletionRequestStatus.PENDING,
+            )
+            .values(
+                status=DeletionRequestStatus.APPROVED,
+                reviewed_by=ctx.user.id,
+                reviewed_at=dt.datetime.now(dt.UTC),
+            )
+        )
+        await session.execute(
+            update(DeletionRequest)
+            .where(DeletionRequest.event_id.in_(events))
+            .values(event_id=None)
+        )
         await session.execute(delete(Event).where(Event.animal_id == animal.id))
         await session.delete(animal)
         await history.record(

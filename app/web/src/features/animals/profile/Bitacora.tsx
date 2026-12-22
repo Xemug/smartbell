@@ -54,16 +54,23 @@ export function Bitacora({ animal, events, filter, onFilterChange }: BitacoraPro
       key: 'evento',
       header: t('profile.bitacora.columns.evento'),
       cell: (event) => (
-        <button
-          type="button"
-          onClick={() => setShown(event)}
-          className={cx(
-            'rounded-sm text-left text-primary underline-offset-2 hover:underline',
-            focusRing,
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShown(event)}
+            className={cx(
+              'rounded-sm text-left text-primary underline-offset-2 hover:underline',
+              focusRing,
+            )}
+          >
+            {text(event)}
+          </button>
+          {event.deletion_requested && (
+            <span className="rounded-moon-i-sm bg-warning-10 px-2 py-0.5 text-primary-text type-label-sm">
+              {t('profile.bitacora.deletionRequested')}
+            </span>
           )}
-        >
-          {text(event)}
-        </button>
+        </span>
       ),
     },
   ];

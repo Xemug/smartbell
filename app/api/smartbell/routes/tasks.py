@@ -174,6 +174,10 @@ async def list_tasks(
         newest_first=overdue,
         after=after,
         limit=limit,
+        # Only those who may delete events can decide a deletion request.
+        hidden_kinds=()
+        if Permission.ANIMALS_DELETE in ctx.permissions
+        else (TaskKind.DELETION_REVIEW,),
     )
     next_cursor = (
         _encode_cursor(tasks.position(page.rows[-1], newest_first=overdue), newest_first=overdue)

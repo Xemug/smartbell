@@ -11,6 +11,8 @@ export const TASKS_PATH = '/';
 export const NEW_TASK_PATH = '/tareas/nueva';
 export const TASK_ROUTE = '/tareas/:id';
 export const taskPath = (id: string) => `/tareas/${id}`;
+/** The deletion requests a review task opens (features/deletionRequests). */
+export const DELETION_REQUESTS_PATH = '/solicitudes';
 
 /** $2,100 MXN of extra profit per registered cow per year (domain-model §7.5). */
 export const VALUE_PER_COW_MXN = 2100;
@@ -104,11 +106,15 @@ export const TASK_EVENTS: Partial<Record<TaskKind, EventKind>> = {
   DIET_CHANGE: 'DIET_CHANGE',
 };
 
-/** Kinds that close on a condition, not a click (the API refuses "Completada" on them). */
+/**
+ * Kinds that close on a condition, not a click (the API refuses "Completada" on them). A deletion
+ * review closes when its request is approved or rejected.
+ */
 export const RULE_KINDS: ReadonlySet<TaskKind> = new Set([
   'REGISTER_ANIMALS',
   'BUY_PLAN',
   'FIRST_EVENT',
+  'DELETION_REVIEW',
 ]);
 
 export type TaskAction =
@@ -138,6 +144,8 @@ export function taskAction(
       return { type: 'navigate', to: paths.newAnimal };
     case 'BUY_PLAN':
       return { type: 'plan' };
+    case 'DELETION_REVIEW':
+      return { type: 'navigate', to: DELETION_REQUESTS_PATH };
     case 'FIRST_EVENT':
     case 'HEIFER_TO_REGISTER':
       if (task.animal_id) return { type: 'navigate', to: paths.profile(task.animal_id) };

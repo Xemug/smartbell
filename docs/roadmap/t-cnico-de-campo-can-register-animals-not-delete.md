@@ -39,8 +39,7 @@ stored list capped by the preset, so existing members need the migration as well
   because accepting them would then be refused as `invitation_revoked`.
 - **Side effect, accepted:** nobody can edit a member who holds a code they lack. So an Admin whose
   "Altas vacas" was switched off can no longer edit técnicos, as already happens with Médicos.
-- **Migration number:** 0018, because 0017 is #85's. It is chained onto 0016 while #85 is unmerged;
-  whichever PR merges second must re-chain so there is one Alembic head.
+- **Migration number:** 0018, chained onto #85's 0017 (merged first).
 - **Calving flow and web gates (verified, no change needed):** the calf is registered with
   `POST /api/animals`, guarded by `ANIMALS_CREATE`. "Nuevo animal" (Tareas), "Agregar Vaca" (Vacas),
   `/vacas/nueva` and the profile's pending-calf banner all read `can('ANIMALS_CREATE')`. The user

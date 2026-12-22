@@ -8,7 +8,7 @@ exception is an invitation whose sender can't grant the code: accepting it would
 Only data changes, and only for this role.
 
 Revision ID: 0018
-Revises: 0016
+Revises: 0017
 Create Date: 2026-12-21
 """
 
@@ -19,8 +19,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0018"
-# 0017 belongs to a pull request not merged yet; whichever lands second is chained onto the other.
-down_revision: str | None = "0016"
+down_revision: str | None = "0017"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
