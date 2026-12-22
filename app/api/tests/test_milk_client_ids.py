@@ -48,8 +48,10 @@ async def cows(
     account: Account,
     entries: Sequence[tuple[uuid.UUID | None, uuid.UUID, str, str]],
     day: dt.date = DAY,
+    *,
+    replace_day: bool | None = None,
 ) -> Response:
-    body = {
+    body: dict[str, Any] = {
         "date": day.isoformat(),
         "entries": [
             {"animal_id": str(animal), "destination": destination, "liters": liters}
@@ -57,6 +59,8 @@ async def cows(
             for row_id, animal, destination, liters in entries
         ],
     }
+    if replace_day is not None:
+        body["replace_day"] = replace_day
     return await api.post("/api/milk/cow-logs", headers=account.headers(), json=body)
 
 
@@ -528,3 +532,110 @@ async def test_an_old_shape_replay_keeps_a_split_made_since(
         await tenant_db.scalars(select(MilkHerdLog).execution_options(populate_existing=True))
     ).one()
     assert (log.tanque_liters, log.becerras_liters) == (Decimal("400.00"), Decimal("20.00"))
+
+
+# --- Cow logs, one destination at a time (replace_day: false) ------------------------------------
+
+
+async def test_a_late_merge_keeps_the_destination_another_device_logged(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "ANTIBIOTICOS", "4")])
+
+    late = await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "20")], replace_day=False)
+
+    assert late.status_code == 200, late.text
+    assert sorted((log["destination"], log["liters"]) for log in late.json()["logs"]) == [
+        ("ANTIBIOTICOS", "4.00"),
+        ("TANQUE", "20.00"),
+    ]
+    assert sorted(await cow_rows(tenant_db)) == [
+        ("ANTIBIOTICOS", cow, Decimal("4.00")),
+        ("TANQUE", cow, Decimal("20.00")),
+    ]
+
+
+async def test_a_merge_overwrites_the_destination_it_names(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "20")])
+
+    response = await cows(
+        tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "22")], replace_day=False
+    )
+
+    assert response.status_code == 200, response.text
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("22.00"))]
+
+
+async def test_a_merge_replay_does_not_undo_a_correction_or_a_delete(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    body = [(uuid.uuid4(), cow, "TANQUE", "20")]
+    await cows(tenant_api, owner, body, replace_day=False)
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "22")], replace_day=False)
+
+    corrected = await cows(tenant_api, owner, body, replace_day=False)
+
+    assert corrected.status_code == 200, corrected.text
+    assert [log["liters"] for log in corrected.json()["logs"]] == ["22.00"]
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("22.00"))]
+
+    deleted = await tenant_api.delete(
+        f"/api/milk/cow-logs/{cow}/{DAY}/TANQUE", headers=owner.headers()
+    )
+    assert deleted.status_code == 204
+
+    gone = await cows(tenant_api, owner, body, replace_day=False)
+
+    assert gone.status_code == 200, gone.text
+    assert gone.json()["logs"] == []
+    assert await cow_rows(tenant_db) == []
+
+
+async def test_a_merge_judges_replays_per_entry(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """A stored entry next to a new one of the same cow keeps its correction."""
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    tank = (uuid.uuid4(), cow, "TANQUE", "20")
+    await cows(tenant_api, owner, [tank], replace_day=False)
+    await cows(tenant_api, owner, [(uuid.uuid4(), cow, "TANQUE", "22")], replace_day=False)
+
+    response = await cows(
+        tenant_api, owner, [tank, (uuid.uuid4(), cow, "BECERRAS", "3")], replace_day=False
+    )
+
+    assert response.status_code == 200, response.text
+    assert sorted(await cow_rows(tenant_db)) == [
+        ("BECERRAS", cow, Decimal("3.00")),
+        ("TANQUE", cow, Decimal("22.00")),
+    ]
+
+
+async def test_a_merge_keeps_the_refusals(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    cow = await add_cow(tenant_api, tenant_db, owner, "0100")
+    row_id = uuid.uuid4()
+    await cows(tenant_api, owner, [(row_id, cow, "TANQUE", "20")], replace_day=False)
+    neighbour = await sign_up(tenant_api, "neighbour")
+
+    other_destination = await cows(
+        tenant_api, owner, [(row_id, cow, "BECERRAS", "3")], replace_day=False
+    )
+    twice = await cows(
+        tenant_api,
+        owner,
+        [(None, cow, "TANQUE", "1"), (None, cow, "TANQUE", "2")],
+        replace_day=False,
+    )
+    other_ranch = await cows(tenant_api, neighbour, [(None, cow, "TANQUE", "1")], replace_day=False)
+
+    assert other_destination.status_code == 409
+    assert twice.status_code == 422
+    assert other_ranch.status_code == 404
+    assert await cow_rows(tenant_db) == [("TANQUE", cow, Decimal("20.00"))]

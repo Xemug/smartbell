@@ -86,6 +86,9 @@ class CowLogsIn(BaseModel):
 
     date: dt.date | None = None  # The ranch's today when omitted.
     entries: list[CowLogEntry] = Field(min_length=1, max_length=MAX_COW_ENTRIES)
+    # True: each cow named has her day replaced, a destination left out is cleared. False: only
+    # the destinations named are set, so a late replay can't clear what another device logged.
+    replace_day: bool = True
 
 
 class CowLogOut(BaseModel):

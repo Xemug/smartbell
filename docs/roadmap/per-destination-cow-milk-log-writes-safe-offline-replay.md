@@ -32,7 +32,12 @@ The offline queue (#81) and offline reading (#88) make queued cow-profile writes
 
 - Use a flag on the existing endpoint, not a new endpoint. The offline queue, labels and replay handling all stay the same. The default `true` keeps today's behaviour for the Vacas tab bulk entry (`CowsTab.tsx`, which shows every destination of each cow and day), and for any bodies already sitting in phones' IndexedDB queues. Assumed (planner, 2026-12-22).
 - Merge mode keeps the duplicate-entry check, the active-female check, withdrawal warnings and the 409 for an id stored elsewhere. A replay whose ids are all stored is answered without writing, as today.
+- As built: in merge mode replays are judged per entry, not per cow, so a stored entry next to a new one keeps its later correction. The response and its warnings still cover the cow's whole day, as the profile showed before.
+- As built: the generated type makes `replace_day` required (it has a default), so `CowsTab.tsx` now sends `replace_day: true` explicitly. Bodies queued before this change lack it and get the server default. No behaviour change.
+- As built: `loadDay`, `saveError`, `dayEntries` and three `milk.errors.*` strings only they used are gone; refusals are told by the queue.
+- Deploy order is safe: `scripts/deploy.sh` ships the API before the web app.
 - Out of scope: changing `CowsTab` bulk/edit to merge mode, and herd logs.
+- Follow-up, not in this card: queued writes resume in parallel (no mutation `scope` in `offline/queue.ts`), so two offline entries for the same cow, day and destination may land in either order. The Vacas tab and herd log already have this gap; the profile's Save and Edit stay signal-only, as #88 left them, until the replay-order card fixes this and lifts the block (planner, 2026-12-22). A save whose signal drops midway still queues, now safely.
 - No migration. No visible UI change.
 
 ## Effort
@@ -41,11 +46,11 @@ S. One flag in the service plus one client call site, with tests on both sides.
 
 ## Acceptance
 
-- [ ] API test: an existing ANTIBIOTICOS row survives a `replace_day:false` post of TANQUE for the same cow and day.
-- [ ] API test: the default (no flag) still replaces the cow's day, so existing tests stay green unchanged.
-- [ ] API test: replaying the same merge body (same client ids) writes nothing and returns the stored rows.
-- [ ] Web test: setting one destination on the profile posts exactly one entry with `replace_day:false` and makes no GET of the day first. Clearing sends the DELETE.
-- [ ] Tests for the new code pass in CI.
+- [x] API test: an existing ANTIBIOTICOS row survives a `replace_day:false` post of TANQUE for the same cow and day.
+- [x] API test: the default (no flag) still replaces the cow's day, so existing tests stay green unchanged.
+- [x] API test: replaying the same merge body (same client ids) writes nothing and returns the stored rows.
+- [x] Web test: setting one destination on the profile posts exactly one entry with `replace_day:false` and makes no GET of the day first. Clearing sends the DELETE.
+- [x] Tests for the new code pass in CI.
 
 ## Verify
 
