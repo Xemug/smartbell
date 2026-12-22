@@ -1,8 +1,8 @@
 """Spanish history templates (docs/design-inventory/alerts-dashboard-reports.md §3.5).
 
 Copy is verbatim from §3.5; the singular forms and the keys marked "not in §3.5" in
-`smartbell.enums.HistoryKey` are ours. `{n}` is the count; `{group}`, `{to_group}` and `{ranch}`
-are the names stored in the entry's refs.
+`smartbell.enums.HistoryKey` are ours. `{n}` is the count; `{group}`, `{to_group}`, `{ranch}`
+and `{period}` are the texts stored in the entry's refs.
 """
 
 from dataclasses import dataclass
@@ -147,4 +147,9 @@ TEMPLATES: dict[HistoryKey, HistoryTemplate] = {
     HistoryKey.RANCH_ADDED: _rancho("Se dio de alta el rancho {ranch}"),
     HistoryKey.RANCH_REMOVED: _rancho("Se dio de baja el rancho {ranch}"),
     HistoryKey.RANCH_EDITED: _rancho("Se editó el rancho {ranch}"),
+    HistoryKey.REPORT_DOWNLOADED: HistoryTemplate(
+        HistoryCategory.REPORTES,
+        HistoryCard.B,
+        "Descargó el reporte general del periodo {period}",
+    ),
 }

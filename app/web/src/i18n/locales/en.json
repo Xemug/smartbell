@@ -2031,7 +2031,8 @@
       "WEIGHED": "Weighing",
       "RANCH_ADDED": "Ranch added",
       "RANCH_REMOVED": "Ranch removed",
-      "RANCH_EDITED": "Ranch edited"
+      "RANCH_EDITED": "Ranch edited",
+      "REPORT_DOWNLOADED": "Report download"
     }
   }
 }
