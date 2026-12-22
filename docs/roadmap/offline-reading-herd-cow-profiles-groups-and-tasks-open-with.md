@@ -65,6 +65,8 @@ Assumptions made here (no need to ask):
   does work offline, through the queue.
 - A calving can be recorded offline; the calf's registration needs signal ("Registrar después").
 - Only the active ranch is kept, so switching ranch needs signal.
+- An email link to another ranch opened without signal stays on the ranch the phone has.
+- With weak signal, saved data shows after 5 s and a read is given up after 20 s.
 - Out of scope: bajas (removed animals), milk screens, KPIs and configuration offline.
 
 ## Effort

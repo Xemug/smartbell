@@ -524,11 +524,11 @@ describe('the store', () => {
     const client = createQueryClient();
     await refreshAll(client);
     network = false;
-    await client.fetchQuery({ ...herdQuery, staleTime: 0 }).catch(() => {});
+    await client.fetchQuery({ ...herdQuery, staleTime: 0, retry: false }).catch(() => {});
     network = true;
     refuse['/api/groups'] = 403;
     const { groupListQuery } = await import('../features/animals/list/api');
-    await client.fetchQuery({ ...groupListQuery, staleTime: 0 }).catch(() => {});
+    await client.fetchQuery({ ...groupListQuery, staleTime: 0, retry: false }).catch(() => {});
     expect(client.getQueryState(herdQuery.queryKey)?.status).toBe('error');
     await persistQueryClientSave({ ...options, queryClient: client });
 
