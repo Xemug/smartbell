@@ -83,7 +83,7 @@ L. No API work, but it crosses sign-in, the store and every animal, group and ta
 - [x] Actions that need the server are disabled without signal, with the reason, and work again when it returns.
 - [x] Another person's account, or another ranch, never sees this data; signing out deletes it.
 - [x] At most 2,000 rows and 200 profiles are kept, and a store that is full still keeps the queued writes.
-- [ ] `gh pr checks` is green.
+- [x] `gh pr checks` is green.
 - [ ] On a real phone with the installed app: open it with signal, wait a minute, turn on airplane mode, close and reopen it, open a cow you hadn't opened and record an event; it is sent when signal returns. (human)
 
 ## Verify
