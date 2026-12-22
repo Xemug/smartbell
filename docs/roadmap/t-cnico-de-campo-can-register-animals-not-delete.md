@@ -8,8 +8,9 @@ summary: "Founder 2026-12-21: técnicos receive the calves, so TECNICO_CAMPO get
 
 ## Problem
 
-Técnicos de campo receive the calves, but their role can't register animals. They can record a
-calving, and then the calf form at the end of that same flow is refused with a 403.
+Técnicos de campo receive the calves, but their role can't register animals. In the calving flow,
+"Registrar" creates the calf first, so it is refused with a 403 and the calving isn't recorded
+either. Only "Registrar después" works for them.
 
 ## Why
 
@@ -36,6 +37,8 @@ stored list capped by the preset, so existing members need the migration as well
 - **Invitations (assumed, not in the summary):** accepting one copies its stored codes, so open
   técnico invitations get the code too. Invitations whose sender doesn't hold it are left alone,
   because accepting them would then be refused as `invitation_revoked`.
+- **Side effect, accepted:** nobody can edit a member who holds a code they lack. So an Admin whose
+  "Altas vacas" was switched off can no longer edit técnicos, as already happens with Médicos.
 - **Migration number:** 0018, because 0017 is #85's. It is chained onto 0016 while #85 is unmerged;
   whichever PR merges second must re-chain so there is one Alembic head.
 - **Calving flow and web gates (verified, no change needed):** the calf is registered with

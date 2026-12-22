@@ -347,7 +347,8 @@ async def test_0018_lets_existing_tecnicos_register_animals(
 
     ranch_id = new_id()
     people = {
-        name: new_id() for name in ("owner", "trimmed_admin", "tecnico", "custom", "nutriologo")
+        name: new_id()
+        for name in ("owner", "admin", "trimmed_admin", "tecnico", "custom", "nutriologo")
     }
     for name, user_id in people.items():
         await db_conn.execute(
@@ -371,6 +372,7 @@ async def test_0018_lets_existing_tecnicos_register_animals(
     )
     for name, role, codes in (
         ("owner", "DUENO", "[]"),  # The Dueño has every code, whatever is stored.
+        ("admin", "ADMINISTRADOR", '["ANIMALS_CREATE", "USERS_ADD"]'),
         ("trimmed_admin", "ADMINISTRADOR", '["USERS_ADD", "ANIMALS_VIEW"]'),
         ("tecnico", "TECNICO_CAMPO", '["ANIMALS_VIEW", "ANIMALS_EDIT"]'),
         ("custom", "TECNICO_CAMPO", '["EVENTS_RECORD"]'),
@@ -385,7 +387,9 @@ async def test_0018_lets_existing_tecnicos_register_animals(
         )
     for name, role, sender, accepted_at in (
         ("open", "TECNICO_CAMPO", "owner", None),
+        ("open_from_admin", "TECNICO_CAMPO", "admin", None),
         ("ungrantable", "TECNICO_CAMPO", "trimmed_admin", None),
+        ("sender_gone", "TECNICO_CAMPO", None, None),
         ("used", "TECNICO_CAMPO", "owner", CREATED_AT),
         ("other_role", "NUTRIOLOGO", "owner", None),
     ):
@@ -402,7 +406,7 @@ async def test_0018_lets_existing_tecnicos_register_animals(
                 "email": f"{name}@example.com",
                 "name": name,
                 "role": role,
-                "sender": people[sender],
+                "sender": people[sender] if sender else None,
                 "created_at": CREATED_AT,
                 "accepted_at": accepted_at,
             },
@@ -436,6 +440,7 @@ async def test_0018_lets_existing_tecnicos_register_animals(
     assert await stored("invitations") == {
         **invitations_before,
         "open": ["ANIMALS_CREATE", "ANIMALS_VIEW"],
+        "open_from_admin": ["ANIMALS_CREATE", "ANIMALS_VIEW"],
     }
 
     await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0016"))
