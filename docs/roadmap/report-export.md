@@ -2,6 +2,7 @@
 id: report-export
 title: Report export: PDF and XLS
 summary: Download the Básico report for a period as PDF (with charts) and XLS, with a history entry. Deferred: marked 'Futuro' or not in Smartbell 4.0.
+verifiedAt: 2026-12-22
 ---
 
 # Report export: PDF and XLS
