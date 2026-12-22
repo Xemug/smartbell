@@ -29,6 +29,12 @@ The golden path is the one end-to-end walk CI runs at 360 and 1280 px. Every shi
 - Selectors use roles and the es-MX text, as the existing steps do.
 - Test-only: no app code change. If a step can't be written without an app change (a missing accessible name, say), make the smallest one and say so in the PR.
 
+As built (audited 2026-12-22; the files and the premise held):
+
+- The walk already listed the heat task under Vencidas on 5 March 2027, then recorded the heat from the profile. It now taps that task, which opens the same "Registro de celo" form, and checks that the task leaves the list.
+- Assumption: the walk stays on 5 March, inside the heat window (2 to 8 March), not on the task's own due date of 2 March. Moving the service date would shift every later date in the walk.
+- The comment over the `fixme`s already didn't list milk, so it is unchanged. No helper or app change was needed.
+
 ## Effort
 
 S. One step in one existing spec.
@@ -36,7 +42,7 @@ S. One step in one existing spec.
 ## Acceptance
 
 - [ ] The golden path records the heat from its tasks-home task at both 360 and 1280 px, and the e2e CI job is green.
-- [ ] Only the dashboard and store-build `fixme`s remain.
+- [x] Only the dashboard and store-build `fixme`s remain.
 - [ ] Tests for the new code pass in CI.
 
 ## Verify
