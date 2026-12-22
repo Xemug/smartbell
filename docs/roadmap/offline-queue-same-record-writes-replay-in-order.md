@@ -61,7 +61,7 @@ S. One option per write kind, one screen's offline gate, and tests.
 
 - [x] A test with two queued writes to the same scope, the first one slow, shows the server receiving them in creation order, also after a simulated reload.
 - [ ] Offline on a cow's profile, Producción: adding and editing litres queue (the chip counts them) and send when the signal returns. Delete is still greyed out with the needs-signal reason. (human)
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
 
 ## Verify
 
