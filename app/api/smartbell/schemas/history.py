@@ -25,6 +25,7 @@ class HistoryRefs(BaseModel):
     group: NonBlank | None = None
     to_group: NonBlank | None = None
     ranch: NonBlank | None = None
+    period: NonBlank | None = None  # A report's, as shown: "01/03/2026 a 31/03/2026".
 
 
 class HistoryUser(BaseModel):

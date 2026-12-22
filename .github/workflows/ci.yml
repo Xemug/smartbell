@@ -88,6 +88,9 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          # The stack below is still running when this job cleans up, and its `uv run` holds the
+          # cache lock: pruning would wait 5 minutes for it and fail the job.
+          prune-cache: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22

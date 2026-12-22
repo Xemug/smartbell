@@ -975,6 +975,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/reports/basic/export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Export */
+    get: operations['exportBasicReport'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me': {
     parameters: {
       query?: never;
@@ -2523,7 +2540,8 @@ export interface components {
       | 'WEIGHED'
       | 'RANCH_ADDED'
       | 'RANCH_REMOVED'
-      | 'RANCH_EDITED';
+      | 'RANCH_EDITED'
+      | 'REPORT_DOWNLOADED';
     /**
      * HistoryList
      * @description A page of `GET /history`. Pass `next_cursor` back as `cursor`, with the same filters, for
@@ -3216,6 +3234,11 @@ export interface components {
      * @enum {string}
      */
     RemovalReason: 'ERROR_REGISTRO' | 'VENTA_RASTRO' | 'VENTA_OTRO_RANCHO' | 'MUERTE';
+    /**
+     * ReportFormat
+     * @enum {string}
+     */
+    ReportFormat: 'pdf' | 'xls';
     /**
      * ReproState
      * @enum {string}
@@ -6026,6 +6049,43 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['BasicReportOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  exportBasicReport: {
+    parameters: {
+      query: {
+        format: components['schemas']['ReportFormat'];
+        start?: string | null;
+        end?: string | null;
+        category?: components['schemas']['AnimalKind'];
+      };
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file, named in Content-Disposition */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/pdf': string;
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string;
         };
       };
       /** @description Validation Error */

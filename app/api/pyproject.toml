@@ -14,6 +14,8 @@ dependencies = [
     "httpx>=0.28",
     "google-cloud-storage>=2.18",
     "apscheduler>=3.10,<4",
+    "reportlab>=5.2.0",
+    "openpyxl>=3.1.5",
 ]
 
 [dependency-groups]
@@ -25,6 +27,9 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "import-linter>=2.1",
+    "types-reportlab>=5.1.3.20261221",
+    "types-openpyxl>=3.1.5.20261220",
+    "pypdf>=7.4.2",
 ]
 
 [build-system]

@@ -31,7 +31,7 @@ import {
 } from './api';
 
 /** The types a rancher can filter by: the ones we write (legacy-2019-web.md §2 drops the rest). */
-const CATEGORIES: HistoryCategory[] = ['GANADO', 'USUARIOS', 'SALUD', 'RANCHO'];
+const CATEGORIES: HistoryCategory[] = ['GANADO', 'USUARIOS', 'SALUD', 'REPORTES', 'RANCHO'];
 const ROLES: Role[] = ['DUENO', 'ADMINISTRADOR', 'MEDICO', 'TECNICO_CAMPO', 'NUTRIOLOGO'];
 const ALL = 'ALL';
 /** As the Vacas search: the list follows the box once typing pauses. */

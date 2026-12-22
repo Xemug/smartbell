@@ -533,6 +533,8 @@ class HistoryKey(_Name):
     RANCH_ADDED = auto()
     RANCH_REMOVED = auto()
     RANCH_EDITED = auto()
+    # De reportes
+    REPORT_DOWNLOADED = auto()
 
 
 class FakeDoorFeature(_Name):

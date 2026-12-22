@@ -1,29 +1,36 @@
 """Reports of the active ranch (`X-Ranch-Id`), docs/roadmap/kpi-engine.md.
 
-    GET /reports/basic    every Básico KPI for a period and an animal category
+    GET /reports/basic           every Básico KPI for a period and an animal category
+    GET /reports/basic/export    the same report as a file (`format=pdf|xls`)
 
-Reading takes REPORTS_VIEW, which every role has (domain-model.md §7.8).
+Reading takes REPORTS_VIEW, which every role has; downloading takes REPORTS_EXPORT, which Técnicos
+de campo lack (domain-model.md §7.8). A download writes a history entry.
 """
 
+import asyncio
 import datetime as dt
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
 from smartbell.domain.kpis import BasicReport, Period
-from smartbell.enums import AnimalKind
+from smartbell.enums import AnimalKind, HistoryKey
+from smartbell.models import Ranch
 from smartbell.routes.animals import Today
+from smartbell.schemas.history import HistoryRefs
 from smartbell.schemas.reports import BasicReportOut, BucketOut, KpiOut, PeriodOut
 from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
-from smartbell.services import reports
+from smartbell.services import history, report_export, reports
+from smartbell.services.report_export import ReportFormat
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
 Reader = Annotated[RanchContext, Depends(require(Permission.REPORTS_VIEW))]
+Exporter = Annotated[RanchContext, Depends(require(Permission.REPORTS_EXPORT))]
 
 # The report's animal-type counters: Vacas, Vaquillas, Toros.
 CATEGORIES = (AnimalKind.VACA, AnimalKind.VAQUILLA, AnimalKind.TORO)
@@ -63,10 +70,66 @@ async def basic(
     end: dt.date | None = None,
     category: AnimalKind = AnimalKind.VACA,
 ) -> BasicReportOut:
+    return report_out(await _load(session, ctx, today, start, end, category))
+
+
+@router.get(
+    "/basic/export",
+    operation_id="exportBasicReport",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "The file, named in Content-Disposition",
+            "content": {
+                fmt.media_type: {"schema": {"type": "string", "format": "binary"}}
+                for fmt in ReportFormat
+            },
+        }
+    },
+)
+async def export(
+    ctx: Exporter,
+    session: Session,
+    today: Today,
+    fmt: Annotated[ReportFormat, Query(alias="format")],
+    start: dt.date | None = None,
+    end: dt.date | None = None,
+    category: AnimalKind = AnimalKind.VACA,
+) -> Response:
+    report = await _load(session, ctx, today, start, end, category)
+    ranch = (await session.get_one(Ranch, ctx.ranch_id)).name
+    # Drawing is CPU work: off the event loop, so other requests go on.
+    content = await asyncio.to_thread(report_export.render, ranch, report, fmt, today)
+    await history.record(
+        session,
+        ctx.ranch_id,
+        ctx.user.id,
+        HistoryKey.REPORT_DOWNLOADED,
+        HistoryRefs(period=report_export.period_text(report)),
+    )
+    await session.commit()
+    name = report_export.filename(ranch, report, fmt)
+    return Response(
+        content,
+        media_type=fmt.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+async def _load(
+    session: AsyncSession,
+    ctx: RanchContext,
+    today: dt.date,
+    start: dt.date | None,
+    end: dt.date | None,
+    category: AnimalKind,
+) -> BasicReport:
     if category not in CATEGORIES:
         raise _invalid("category", "category_invalid", "Categoría no válida")
-    report = await reports.basic(session, ctx.ranch_id, _period(start, end, today), category)
-    return report_out(report)
+    return await reports.basic(session, ctx.ranch_id, _period(start, end, today), category)
 
 
 def report_out(report: BasicReport) -> BasicReportOut:

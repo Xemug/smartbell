@@ -12,7 +12,12 @@ from smartbell.schemas.history import HistoryRefs
 from smartbell.services.history import entries, record, render
 
 DUPLICATE = uuid.uuid4()
-NAMES = {"group": "General", "to_group": "Secas", "ranch": "El Roble"}
+NAMES = {
+    "group": "General",
+    "to_group": "Secas",
+    "ranch": "El Roble",
+    "period": "01/03/2026 a 31/03/2026",
+}
 
 # key: (singular, plural); plural is None when the event is always about one thing.
 COPY: dict[HistoryKey, tuple[str, str | None]] = {
@@ -106,6 +111,10 @@ COPY: dict[HistoryKey, tuple[str, str | None]] = {
     HistoryKey.RANCH_ADDED: ("Se dio de alta el rancho El Roble", None),
     HistoryKey.RANCH_REMOVED: ("Se dio de baja el rancho El Roble", None),
     HistoryKey.RANCH_EDITED: ("Se editó el rancho El Roble", None),
+    HistoryKey.REPORT_DOWNLOADED: (
+        "Descargó el reporte general del periodo 01/03/2026 a 31/03/2026",
+        None,
+    ),
 }
 
 

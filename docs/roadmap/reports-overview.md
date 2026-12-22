@@ -27,6 +27,7 @@ Entry to KPI detail and exports.
 
 Before building, open every linked frame with the Figma MCP (`get_screenshot`; load the figma:figma-design-to-code skill before `get_design_context`). Use only components from `app/web/src/ui` and tokens from the design-system cards; Spanish copy goes in the es-MX i18n catalog. Build the mobile layout (<960px) and the web layout (≥960px) in the same route.
 Per alerts-dashboard-reports.md 1.8–1.9 and Reports file frames. Period default current month. Avanzados tiles (Finanzas, Aretes, Genética) render locked with the plan badge.
+"Descargar mi reporte" opens the format modal (W `1166:32`: XLS / PDF), which calls `GET /api/reports/basic/export?format=pdf|xls&start&end&category` (built in `report-export`) with the period and category on screen. Show it only to members with `REPORTS_EXPORT`.
 
 ## Effort
 
