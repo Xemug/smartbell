@@ -54,4 +54,4 @@ M.
 - [x] Overview shows every Básico KPI from the engine for the selected period at both widths.
 - [x] Changing period/category refetches.
 - [ ] Matches R 1-129207 and W 1091-41926 (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
