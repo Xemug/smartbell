@@ -2,48 +2,52 @@
 id: milk-price-log-record-and-edit-the-price-per-litre
 title: Milk price log: record and edit the price per litre
 summary: "Ranchers log what they're paid per litre over time, as in the FlutterFlow app; imported MilkPrices already sit in milk_prices with no API or screen."
+verifiedAt: 2026-12-22
 ---
+
 
 # Milk price log: record and edit the price per litre
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+Ranchers recorded what they're paid per litre in the old FlutterFlow app (`milk_price_log_history`, `docs/spikes/flutterflow-audit.md` line 44). The table `milk_prices` exists (`app/api/smartbell/models/milk.py` `MilkPrice`: `effective_on`, `price_per_liter`, unique per ranch and date), and the legacy import fills it. But no route or screen reads or writes it (checked: no `price` in `routes/milk.py`, and no web file references it).
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+Money KPIs ("leche vendida", the loss insight in the audit line 191) need a price over time. Imported ranchers lose a feature they had. This finishes the milk section (`/leche`).
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/api/smartbell/routes/milk.py`: new `GET/POST /api/milk/prices`, `PATCH/DELETE /api/milk/prices/{id}`.
+- `app/api/smartbell/services/milk.py`: list (newest first), upsert by `effective_on`, edit, delete; plus `price_on(day)` = the latest price on or before the day, for later KPIs.
+- `app/api/smartbell/schemas/milk.py`: `MilkPriceIn` / `MilkPriceOut`.
+- `app/api/tests/`: a new `test_milk_prices.py`.
+- `app/web/src/features/milk/`: a new `PricesPage.tsx` at `/leche/precios` (in `paths.ts`, next to `TANK_LOG_PATH`), and a "Precio de la leche" summary on `MilkPage.tsx` showing the current price with a link to the list.
+- `app/web/src/features/milk/api.ts`, `app/web/src/api/schema.d.ts` (regenerated), and the `es-MX.json` / `en.json` locales.
+- No migration: the table and constraints already exist.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+- **Permission:** read and write gated by `FINANCES` ("Ingresos y egresos"), since price is money. A role without it doesn't see the summary on `/leche`. Assumed (planner, 2026-12-22).
+- **List:** newest first, each row shows date and `$X.XX /L` in MXN with es-MX formatting. Add uses a bottom sheet (date defaulting to the ranch's today, price), following the existing milk bottom-sheet/edit patterns (`TankLogPage.tsx`). Edit and delete come from the row menu, with a confirm on delete, as in `TankLogPage`. No native dropdowns.
+- **Rules:** price ≥ 0 with at most 2 decimals. A date can't be after the ranch's today (reuse the milk `date_in_future` error). Adding a price for a date that already has one updates it (upsert), as herd logs do.
+- **Writes:** online only for this card (not queued offline). Show the standard offline disabled state.
+- **History:** each write adds a History entry ("Registró el precio de la leche …"), if the history service makes that a one-liner. Otherwise skip it and note that.
+- **Out of scope:** money KPIs that use the price, the loss insight, and currency other than MXN.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S. One small CRUD over an existing table, plus one list screen copied from the tank log pattern.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [ ] API tests: CRUD, upsert on the same date, future date refused, negative refused, a role without FINANCES gets 403, `price_on(day)` picks the latest on or before.
+- [ ] Imported prices show on `/leche/precios` for an imported ranch (fixture or test data).
+- [ ] An owner adds, edits and deletes a price on a 375 px screen. The current price shows on `/leche`. (human)
+- [ ] A técnico de campo doesn't see the price summary. (human)
+- [ ] Tests for the new code pass in CI.
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- `grep -n "class MilkPrice" -A14 app/api/smartbell/models/milk.py`: are the columns unchanged?
+- `grep -n "FINANCES" app/api/smartbell/security/permissions.py`: which presets have it?
