@@ -398,6 +398,15 @@ describe('the edges', () => {
     expect(screen.getByText('Observar el celo de vaca 123')).toBeInTheDocument();
   });
 
+  it('offers Nuevo animal to a member who can register animals but not delete them', async () => {
+    const user = userEvent.setup();
+    renderAt('/', ['ANIMALS_CREATE', 'ANIMALS_VIEW', 'ANIMALS_EDIT', 'EVENTS_RECORD']);
+
+    await user.click(await screen.findByRole('button', { name: 'Nuevo animal' }));
+
+    expect(screen.getByTestId('where')).toHaveTextContent('/vacas/nueva');
+  });
+
   it('opens the detail, without Completada, for a member who cannot record events', async () => {
     routes['GET /api/tasks'] = () => page([heat]);
     routes['GET /api/tasks/h'] = () => Response.json(heat);

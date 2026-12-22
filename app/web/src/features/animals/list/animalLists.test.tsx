@@ -417,6 +417,14 @@ describe('Vacas tab', () => {
     expect(await screen.findByRole('dialog', { name: 'Dar de baja a V-001' })).toBeInTheDocument();
   });
 
+  it('offers add but not removal to a user who can register animals but not delete them', async () => {
+    renderAt('/vacas', ['ANIMALS_CREATE', 'ANIMALS_VIEW', 'ANIMALS_EDIT']);
+    await screen.findByRole('link', { name: 'V-001' });
+
+    expect(screen.getByRole('button', { name: 'Agregar Vaca' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Dar de baja/ })).not.toBeInTheDocument();
+  });
+
   it('hides removal and add for a user without those permissions', async () => {
     renderAt('/vacas', ['ANIMALS_VIEW']);
     await screen.findByRole('link', { name: 'V-001' });

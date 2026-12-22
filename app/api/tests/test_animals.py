@@ -810,19 +810,26 @@ async def test_permissions_follow_the_matrix(
     await add_member(tenant_db, nutriologo, owner.ranch_id, Role.NUTRIOLOGO)
     body = await created(tenant_api, owner, **cow("1"))
 
-    denied = await create(tenant_api, tecnico, owner.ranch_id, control_id="2", birth_date=COW_BIRTH)
+    alta = await create(tenant_api, tecnico, owner.ranch_id, control_id="2", birth_date=COW_BIRTH)
+    denied = await create(
+        tenant_api, nutriologo, owner.ranch_id, control_id="3", birth_date=COW_BIRTH
+    )
     edit = await tenant_api.patch(
         f"/api/animals/{body['id']}", headers=tecnico.headers(owner.ranch_id), json={"name": "x"}
     )
-    removal = await tenant_api.post(
-        f"/api/animals/{body['id']}/removal",
-        headers=nutriologo.headers(owner.ranch_id),
-        json={"reason": "MUERTE"},
-    )
+    removals = [
+        await tenant_api.post(
+            f"/api/animals/{body['id']}/removal",
+            headers=member.headers(owner.ranch_id),
+            json={"reason": "MUERTE"},
+        )
+        for member in (tecnico, nutriologo)
+    ]
 
+    assert alta.status_code == 201, alta.text
     assert denied.status_code == 403
     assert edit.status_code == 200
-    assert removal.status_code == 403
+    assert [removal.status_code for removal in removals] == [403, 403]
 
 
 async def test_retiring_a_dam_needs_the_delete_permission(
@@ -830,14 +837,8 @@ async def test_retiring_a_dam_needs_the_delete_permission(
 ) -> None:
     """A member who can register animals but not remove them can't remove a dam by the back
     door of "Estatus vaca madre"."""
-    from smartbell.models import Membership
-
     clerk = await sign_up(tenant_api, "clerk")
     await add_member(tenant_db, clerk, owner.ranch_id, Role.TECNICO_CAMPO)
-    membership = await tenant_db.get(Membership, (clerk.user_id, owner.ranch_id))
-    assert membership is not None
-    membership.permissions = ["ANIMALS_CREATE", "ANIMALS_VIEW"]
-    await tenant_db.commit()
     dam = await created(tenant_api, owner, **cow("Madre"))
 
     response = await create(

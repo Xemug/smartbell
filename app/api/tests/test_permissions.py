@@ -73,7 +73,8 @@ def test_preset_matches_the_matrix(code: Permission, role: Role) -> None:
 
 
 def test_the_matrix_spot_checks_from_the_spec() -> None:
-    assert Permission.ANIMALS_CREATE not in ROLE_PRESETS[Role.TECNICO_CAMPO]
+    assert Permission.ANIMALS_CREATE in ROLE_PRESETS[Role.TECNICO_CAMPO]
+    assert Permission.ANIMALS_DELETE not in ROLE_PRESETS[Role.TECNICO_CAMPO]
     assert Permission.ANIMALS_CREATE not in ROLE_PRESETS[Role.NUTRIOLOGO]
     assert Permission.ANIMALS_CREATE in ROLE_PRESETS[Role.MEDICO]
     assert Permission.USERS_DELETE in ROLE_PRESETS[Role.DUENO]
