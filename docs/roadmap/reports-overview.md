@@ -2,6 +2,7 @@
 id: reports-overview
 title: Reports tab: Básicos overview
 summary: Mobile and web reports overview with period, ranch and category filters, KPI cards with change vs previous period, and Avanzados shown as locked. Deferred: marked 'Futuro' or not in Smartbell 4.0.
+verifiedAt: 2026-12-22
 ---
 
 # Reports tab: Básicos overview
