@@ -13,6 +13,7 @@ import { cx } from '../../../ui/cx';
 import { Spinner } from '../../../ui/Spinner';
 import { acceptInvitation, errorCode, previewInvitation } from './api';
 import { forgetInvitation, rememberInvitation } from './invitationLink';
+import { useGuardedSignOut } from '../../../offline/useGuardedSignOut';
 
 const terminalErrors = new Set([
   'already_member',
@@ -33,6 +34,10 @@ export function InvitationPage() {
   const navigate = useNavigate();
   const { token = '' } = useParams();
   const { state, retry, signOut, sendVerificationEmail, refreshIdentity } = useAuth();
+  const switchAccount = useGuardedSignOut(() => {
+    rememberInvitation(token);
+    void signOut();
+  });
   const [verification, setVerification] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   // Kept apart from accept.error, which clears while a retry is in flight and would flicker.
   const [unverified, setUnverified] = useState(false);
@@ -202,16 +207,10 @@ export function InvitationPage() {
                 </Button>
               </>
             )}
-            <Button
-              fullWidth
-              variant="ghost"
-              onClick={() => {
-                rememberInvitation(token);
-                void signOut();
-              }}
-            >
+            <Button fullWidth variant="ghost" onClick={switchAccount.request}>
               {t('users.invite.switchAccount')}
             </Button>
+            {switchAccount.dialog}
           </>
         )}
         {closed && (

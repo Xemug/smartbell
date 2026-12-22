@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { eventBodyMaybeQueued } from '../../../test/eventBodies';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActiveRanchProvider } from '../../../app/ActiveRanchProvider';
@@ -188,11 +189,13 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (request: Request) => {
       const url = new URL(request.url);
-      const text = await request.text();
+      const posted = request.method === 'POST' && url.pathname.endsWith('/events');
+      const text = await request.clone().text();
       calls.push({
         method: request.method,
         path: url.pathname,
-        body: text ? JSON.parse(text) : null,
+        // Event bodies carry a client id (offline queue): checked there, compared without it.
+        body: posted ? await eventBodyMaybeQueued(request) : text ? JSON.parse(text) : null,
       });
       const key = `${request.method} ${url.pathname}`;
       // After an Error al registrar she is gone: her own reads 404.
@@ -240,7 +243,7 @@ beforeEach(() => {
       }
       if (key === 'GET /api/groups') return Response.json(GROUPS);
       if (key === `POST /api/animals/${ID}/events`) {
-        if (postFails) return Response.json({ detail: 'boom' }, { status: 500 });
+        if (postFails) return Response.json({ detail: 'boom' }, { status: 409 });
         const body = JSON.parse(text) as { payload: { type: string; to_group_id?: string } };
         if (body.payload.type === 'HEAT') {
           events = [
@@ -889,7 +892,9 @@ describe('recording an event from the profile', () => {
     const register = await screen.findByRole('button', { name: 'Registrar diagnóstico' });
     await waitFor(() => expect(register).toBeEnabled());
     await userEvent.click(register);
-    expect(await screen.findByText('Falla de conexión, intenta más tarde')).toBeInTheDocument();
+    expect(
+      await screen.findByText('No se pudo registrar: el servidor no lo aceptó'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Registro de celo' })).toBeInTheDocument();
   });
 

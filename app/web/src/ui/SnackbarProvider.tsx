@@ -1,9 +1,14 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Snackbar } from './Snackbar';
 import { snackbarLayer } from './useReturnFocus';
-import { SnackbarContext, type SnackbarApi, type SnackbarOptions } from './useSnackbar';
+import {
+  registerSnackbar,
+  SnackbarContext,
+  type SnackbarApi,
+  type SnackbarOptions,
+} from './useSnackbar';
 
 const maxVisible = 3;
 
@@ -40,6 +45,7 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
     return id;
   }, []);
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss]);
+  useEffect(() => registerSnackbar(api), [api]);
 
   return (
     <SnackbarContext.Provider value={api}>

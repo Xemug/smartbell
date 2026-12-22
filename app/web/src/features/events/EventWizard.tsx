@@ -17,9 +17,10 @@ interface EventWizardProps {
   kind: EventKind;
   /** Opened from a task: the snackbar names the animal. */
   fromTask?: boolean;
-  /** `recorded` is true once the event was saved. Also called when a save started before the form
-   * was closed ends: true if it was saved, false if it failed. */
-  onClose: (recorded: boolean) => void;
+  /** `recorded` is true once the event was saved, or queued offline (then `queued` is true too:
+   * it is sent when the signal returns). Also called when a save started before the form was
+   * closed ends: true if it was saved or queued, false if it failed. */
+  onClose: (recorded: boolean, queued?: true) => void;
   /** Told when a save starts and ends, so whoever closes the form mid-save can wait for it. */
   onSavingChange?: (saving: boolean) => void;
   /** The flow to run; by default the registered one for `kind`. */
@@ -83,7 +84,7 @@ function FlowBody({
   kind: EventKind;
   flow: EventFlow;
   fromTask: boolean;
-  onClose: (recorded: boolean) => void;
+  onClose: (recorded: boolean, queued?: true) => void;
   setDirty: (dirty: boolean) => void;
   requestClose: () => void;
   setBusy: (busy: boolean) => void;
@@ -103,10 +104,11 @@ function FlowBody({
     fromTask,
     // Hook-level callbacks: they still run if the page changed mid-save, so the opener (a task)
     // hears that the event was recorded.
-    onRecorded: () => {
+    onRecorded: (queued) => {
       inFlight.current = false;
       setBusy(false);
-      onClose(true);
+      if (queued) onClose(true, true);
+      else onClose(true);
     },
     onFailed: () => {
       inFlight.current = false;

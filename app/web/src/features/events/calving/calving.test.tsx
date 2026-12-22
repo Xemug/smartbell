@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { eventBody } from '../../../test/eventBodies';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActiveRanchProvider } from '../../../app/ActiveRanchProvider';
@@ -96,13 +97,18 @@ beforeEach(() => {
         return Response.json(detail({ id: 'c-1', kind: 'VAQUILLA', control_id: 'CRIA5' }));
       if (request.method === 'GET' && url.pathname === '/api/groups') return Response.json([]);
       if (request.method === 'POST') {
-        posts.push({ path: url.pathname, body: JSON.parse(await request.text()) });
+        posts.push({
+          path: url.pathname,
+          body: url.pathname.endsWith('/events')
+            ? await eventBody(request)
+            : JSON.parse(await request.text()),
+        });
         if (url.pathname === '/api/animals')
           return Response.json(
             { ...detail({ id: 'c-1', kind: 'VAQUILLA', control_id: '00099' }), created_ids: [] },
             { status: 201 },
           );
-        if (failCalving) return Response.json({ detail: 'boom' }, { status: 500 });
+        if (failCalving) return Response.json({ detail: 'boom' }, { status: 409 });
         return Response.json({ animal: cow, open_alerts: [] }, { status: 201 });
       }
       return Response.json({ detail: 'not_mocked' }, { status: 404 });

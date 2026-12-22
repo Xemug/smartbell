@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { eventBody } from '../../../test/eventBodies';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
@@ -47,7 +48,7 @@ beforeEach(() => {
       if (request.method === 'GET' && url.pathname === '/api/animals/a-1')
         return Response.json(cow());
       if (request.method === 'POST' && url.pathname === '/api/animals/a-1/events') {
-        posts.push(JSON.parse(await request.text()));
+        posts.push(await eventBody(request));
         return Response.json({ animal: cow(), open_alerts: [] }, { status: 201 });
       }
       return Response.json({ detail: 'not_mocked' }, { status: 404 });
