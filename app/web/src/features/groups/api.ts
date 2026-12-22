@@ -1,8 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
-import { ApiError, animalKeys } from '../animals/list/api';
+import { isRefused } from '../../offline/errors';
+import { useOnline } from '../../offline/useOnline';
+import { useUnreachable } from '../../offline/useUnreachable';
+import { ApiError, animalKeys, groupListQuery } from '../animals/list/api';
 
 export type GroupOut = components['schemas']['GroupOut'];
 export type GroupCreate = components['schemas']['GroupCreate'];
@@ -22,7 +25,7 @@ export class GroupNameTaken extends ApiError {
 /** The API's error code: `detail` when it's a string, the first field error's type otherwise. */
 function fail(error: unknown, response: Response): never {
   const detail = (error as { detail?: unknown } | undefined)?.detail;
-  if (typeof detail === 'string') throw new ApiError(detail);
+  if (typeof detail === 'string' && response.status < 500) throw new ApiError(detail);
   if (Array.isArray(detail) && typeof detail[0]?.type === 'string') {
     const existing = (detail[0] as { ctx?: { existing_name?: unknown } }).ctx?.existing_name;
     if (detail[0].type === 'group_name_taken' && typeof existing === 'string') {
@@ -42,18 +45,14 @@ export const groupKeys = {
 };
 
 export function useGroupList() {
-  return useQuery({
-    queryKey: groupKeys.all,
-    queryFn: async () => {
-      const { data, error, response } = await api.GET('/api/groups');
-      if (!data) fail(error, response);
-      return data;
-    },
-  });
+  return useQuery(groupListQuery);
 }
 
+/** One group; its row in the saved list when the server can't answer (it is the same shape). */
 export function useGroup(id: string) {
-  return useQuery({
+  const online = useOnline();
+  const list = useQuery({ ...groupListQuery, enabled: false });
+  const group = useQuery({
     queryKey: groupKeys.one(id),
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/groups/{group_id}', {
@@ -63,17 +62,26 @@ export function useGroup(id: string) {
       return data;
     },
   });
+  const unreachable = useUnreachable(group);
+  const saved =
+    unreachable && (!group.data || group.dataUpdatedAt < list.dataUpdatedAt)
+      ? list.data?.find((row) => row.id === id)
+      : undefined;
+  const data = saved ?? (isRefused(group) ? undefined : group.data);
+  return { data, isError: !data && group.isError, notOnDevice: !online && !data };
 }
 
+export const heiferGroupsQuery = queryOptions({
+  queryKey: groupKeys.heifers,
+  queryFn: async () => {
+    const { data, error, response } = await api.GET('/api/groups/heifers');
+    if (!data) fail(error, response);
+    return data;
+  },
+});
+
 export function useHeiferGroups() {
-  return useQuery({
-    queryKey: groupKeys.heifers,
-    queryFn: async () => {
-      const { data, error, response } = await api.GET('/api/groups/heifers');
-      if (!data) fail(error, response);
-      return data;
-    },
-  });
+  return useQuery(heiferGroupsQuery);
 }
 
 /** The cows an AUTO rule matches today; off until the rule has a value. */

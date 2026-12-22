@@ -1707,7 +1707,20 @@
     "chipUnstored_one": "{{count}} sin guardar",
     "chipUnstored_other": "{{count}} sin guardar",
     "storageBanner": "Este teléfono no está guardando los registros pendientes: si cierras la app, se pierden. Déjala abierta hasta que se envíen.",
-    "herdLogDay": "Registro global {{date}}"
+    "herdLogDay": "Registro global {{date}}",
+    "asOfToday": "Datos de las {{time}}.",
+    "asOfDay": "Datos del {{day}}, {{time}}.",
+    "notOnDevice": "Sin señal, y esto no está guardado en este teléfono. Ábrelo una vez con señal para tenerlo.",
+    "needsSignal": "Necesitas señal para hacer esto.",
+    "needsSignalForm": "Necesitas señal para guardar. Lo que escribiste sigue aquí mientras no cierres esta pantalla.",
+    "partialHerd": "El hato es muy grande para guardarlo completo: aquí solo está una parte.",
+    "needs": {
+      "animals": "Para agregar, mover o dar de baja animales necesitas señal.",
+      "profile": "Puedes registrar eventos. Para corregirlos, cambiar de potrero o dar de baja necesitas señal.",
+      "groups": "Para crear, editar, mover o eliminar necesitas señal.",
+      "tasks": "Puedes registrar el evento de una tarea. Para crear, completar o eliminar tareas necesitas señal.",
+      "ranch": "Para cambiar de rancho necesitas señal."
+    }
   },
   "milk": {
     "title": "Producción de leche",

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet, ScrollRestoration } from 'react-router-dom';
 
 import { EventLauncherProvider } from '../features/events/EventLauncher';
+import { OfflineRefresh } from '../offline/OfflineRefresh';
 import { cx } from '../ui/cx';
 import { ActiveRanchProvider } from './ActiveRanchProvider';
 import { FakeDoorModal } from './FakeDoorModal';
@@ -26,6 +27,7 @@ export function AppShell() {
     <ActiveRanchProvider>
       <EventLauncherProvider>
         <ScrollRestoration />
+        <OfflineRefresh />
         <div className="flex min-h-dvh flex-col bg-primary-background">
           {isDesktop ? <WebHeader onFakeDoor={openFakeDoor} /> : <MobileHeader />}
           <main

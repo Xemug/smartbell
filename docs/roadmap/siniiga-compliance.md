@@ -47,6 +47,7 @@ All assumed (builder, 2026-12-22):
 - **`GET /animals`** takes `missing_siniiga=true` and returns `missing_siniiga_count`, of the animals matching the filters. The list's chip shows the count for the open tab and toggles the filter.
 - **Ranch configuration:** the answer saves on its own, outside the name and address form, which requires an address. Only Dueño and Administrador may change it.
 - **Never asked** (null: ranches created before this card) behaves as no: chip and filter, no task.
+- **Without signal** the chip, count, filter and the task's animals come from the herd saved on the device. Changing a SINIIGA or the ranch's answer needs signal.
 - **Fixture herd:** every third animal of each list has no number.
 
 ## Effort

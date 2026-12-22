@@ -1707,7 +1707,20 @@
     "chipUnstored_one": "{{count}} not stored",
     "chipUnstored_other": "{{count}} not stored",
     "storageBanner": "This device isn't storing the pending records: closing the app loses them. Keep it open until they are sent.",
-    "herdLogDay": "Herd log {{date}}"
+    "herdLogDay": "Herd log {{date}}",
+    "asOfToday": "Data from {{time}}.",
+    "asOfDay": "Data from {{day}}, {{time}}.",
+    "notOnDevice": "No signal, and this isn't saved on this phone. Open it once with signal to have it.",
+    "needsSignal": "You need signal to do this.",
+    "needsSignalForm": "You need signal to save. What you typed stays here while this screen is open.",
+    "partialHerd": "The herd is too big to save whole: only part of it is here.",
+    "needs": {
+      "animals": "To add, move or remove animals you need signal.",
+      "profile": "You can record events. To correct them, change group or remove the animal you need signal.",
+      "groups": "To create, edit, move or delete you need signal.",
+      "tasks": "You can record a task's event. To create, complete or delete tasks you need signal.",
+      "ranch": "To switch ranch you need signal."
+    }
   },
   "milk": {
     "title": "Milk production",

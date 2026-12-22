@@ -3,6 +3,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../api/client';
+import { NeedsSignal } from '../../offline/NeedsSignal';
+import { NotOnDevice } from '../../offline/NotOnDevice';
+import { SignalButton } from '../../offline/SignalButton';
+import { useOnline } from '../../offline/useOnline';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
@@ -57,6 +61,7 @@ export function CowProduction({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const snackbar = useSnackbar();
+  const online = useOnline();
   const [period, setPeriod] = useState<CowPeriod>(cow.last_calving_date ? 'lactation' : 'month');
   const range = cowRange(period, today, cow.last_calving_date);
   const history = useCowHistory(cow.id, range.start, range.end);
@@ -164,7 +169,9 @@ export function CowProduction({
             : (['month'] as const)
           ).map((value) => ({ value, label: t(`milk.cowProfile.periods.${value}`) }))}
         />
-        {history.isPending ? (
+        {history.isPaused && !history.data ? (
+          <NotOnDevice />
+        ) : history.isPending ? (
           <span className="flex justify-center p-8">
             <Spinner size={32} />
           </span>
@@ -208,14 +215,16 @@ export function CowProduction({
               }
             />
           </div>
-          <Button
+          {/* Her day is read before it is replaced (`write`), so this needs the signal to start. */}
+          <SignalButton
             type="submit"
             disabled={!liters || tooMuch || !date}
             loading={save.isPending}
             fullWidth
           >
             {t('milk.cowProfile.submit')}
-          </Button>
+          </SignalButton>
+          <NeedsSignal />
         </form>
       )}
 
@@ -248,12 +257,18 @@ export function CowProduction({
                   {
                     label: t('milk.log.edit'),
                     icon: iconPencil,
+                    disabledReason: online ? undefined : t('offline.needsSignal'),
                     onClick: (log) => {
                       setDraft(String(Number(log.liters)));
                       setEditing(log);
                     },
                   },
-                  { label: t('milk.log.delete'), icon: iconTrash, onClick: setDeleting },
+                  {
+                    label: t('milk.log.delete'),
+                    icon: iconTrash,
+                    disabledReason: online ? undefined : t('offline.needsSignal'),
+                    onClick: setDeleting,
+                  },
                 ]
               : undefined
           }
@@ -277,7 +292,7 @@ export function CowProduction({
             <Button variant="outline" onClick={() => setEditing(null)} disabled={save.isPending}>
               {t('milk.log.cancel')}
             </Button>
-            <Button
+            <SignalButton
               onClick={() =>
                 editing &&
                 void write(editing.date, editing.destination, draft, () => setEditing(null))
@@ -286,7 +301,7 @@ export function CowProduction({
               loading={save.isPending}
             >
               {t('milk.log.save')}
-            </Button>
+            </SignalButton>
           </>
         }
       >

@@ -52,6 +52,7 @@ class FakeBackend implements AuthBackend {
     return () => {};
   }
   getToken = async () => 'token';
+  uid = () => 'uid-1';
   signIn = vi.fn(async () => {});
   signUp = vi.fn(async () => {});
   signInWithProvider = vi.fn(async () => {});

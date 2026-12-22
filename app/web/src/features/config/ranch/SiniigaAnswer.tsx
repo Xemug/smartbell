@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
+import { useOnline } from '../../../offline/useOnline';
 import { Checkbox } from '../../../ui/Checkbox';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { ranchKey, updateRanch, type RanchDetail } from '../api';
@@ -11,6 +12,7 @@ export function SiniigaAnswer({ ranch }: { ranch: RanchDetail }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const snackbar = useSnackbar();
+  const online = useOnline();
   const save = useMutation({
     mutationFn: (hasNumbers: boolean) => updateRanch({ has_siniiga_numbers: hasNumbers }),
     onSuccess: (saved) => {
@@ -27,10 +29,11 @@ export function SiniigaAnswer({ ranch }: { ranch: RanchDetail }) {
       <Checkbox
         label={t('siniiga.question')}
         value={value}
-        disabled={!ranch.can_edit || save.isPending}
+        disabled={!ranch.can_edit || !online || save.isPending}
         onChange={(checked) => save.mutate(checked)}
       />
       <p className="text-secondary-text type-body-sm">{t('siniiga.questionHint')}</p>
+      {!online && <p className="text-secondary-text type-body-sm">{t('offline.needsSignal')}</p>}
     </div>
   );
 }

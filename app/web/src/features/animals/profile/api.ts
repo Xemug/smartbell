@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
 import { animalKeys, ApiError } from '../list/api';
+import { useHerdAnimal } from '../list/herd';
 import type { RemovalReason } from '../list/listState';
 
 export type AnimalDetail = components['schemas']['AnimalDetail'];
@@ -12,7 +13,9 @@ export type BullService = components['schemas']['BullServiceOut'];
 
 function fail(error: unknown, response: Response): never {
   const detail = (error as { detail?: unknown } | undefined)?.detail;
-  throw new ApiError(typeof detail === 'string' ? detail : `http_${response.status}`);
+  throw new ApiError(
+    typeof detail === 'string' && response.status < 500 ? detail : `http_${response.status}`,
+  );
 }
 
 export const profileKeys = {
@@ -22,33 +25,47 @@ export const profileKeys = {
   services: (id: string) => ['animals', 'services', id] as const,
 };
 
-export function useAnimal(id: string | undefined) {
-  return useQuery({
-    queryKey: profileKeys.animal(id ?? ''),
-    enabled: Boolean(id),
+export const animalQuery = (id: string) =>
+  queryOptions({
+    queryKey: profileKeys.animal(id),
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/animals/{animal_id}', {
-        params: { path: { animal_id: id ?? '' } },
+        params: { path: { animal_id: id } },
       });
       if (!data) fail(error, response);
       return data;
     },
   });
+
+export function useAnimal(id: string | undefined) {
+  return useQuery({ ...animalQuery(id ?? ''), enabled: Boolean(id) });
 }
+
+/** What names an animal beside another (a parent, a bull, a calf): her profile, or her row in the
+ * herd saved on the device when the profile isn't there. */
+export function useAnimalName(
+  id: string | null | undefined,
+): Pick<AnimalDetail, 'control_id' | 'name'> | undefined {
+  const animal = useAnimal(id ?? undefined).data;
+  const saved = useHerdAnimal(id);
+  return animal ?? saved;
+}
+
+export const animalEventsQuery = (id: string) =>
+  queryOptions({
+    queryKey: profileKeys.events(id),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET('/api/animals/{animal_id}/events', {
+        params: { path: { animal_id: id } },
+      });
+      if (!data) fail(error, response);
+      return data;
+    },
+  });
 
 /** The bitácora, newest first. */
 export function useAnimalEvents(id: string | undefined) {
-  return useQuery({
-    queryKey: profileKeys.events(id ?? ''),
-    enabled: Boolean(id),
-    queryFn: async () => {
-      const { data, error, response } = await api.GET('/api/animals/{animal_id}/events', {
-        params: { path: { animal_id: id ?? '' } },
-      });
-      if (!data) fail(error, response);
-      return data;
-    },
-  });
+  return useQuery({ ...animalEventsQuery(id ?? ''), enabled: Boolean(id) });
 }
 
 /** Her litres, for the Lts promedio tile. Only asked for when the user may see reports. */
@@ -66,19 +83,21 @@ export function useCowMilk(id: string | undefined, enabled: boolean) {
   });
 }
 
-/** The cows a bull served, newest first: his reproduction history. Only asked for on a bull. */
-export function useBullServices(id: string | undefined, enabled: boolean) {
-  return useQuery({
-    queryKey: profileKeys.services(id ?? ''),
-    enabled: Boolean(id) && enabled,
+export const bullServicesQuery = (id: string) =>
+  queryOptions({
+    queryKey: profileKeys.services(id),
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/animals/{animal_id}/services', {
-        params: { path: { animal_id: id ?? '' } },
+        params: { path: { animal_id: id } },
       });
       if (!data) fail(error, response);
       return data;
     },
   });
+
+/** The cows a bull served, newest first: his reproduction history. Only asked for on a bull. */
+export function useBullServices(id: string | undefined, enabled: boolean) {
+  return useQuery({ ...bullServicesQuery(id ?? ''), enabled: Boolean(id) && enabled });
 }
 
 /** `deleted`: gone, the animal re-projected. `requested`: sent to an admin for approval. */

@@ -1,17 +1,22 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { NotOnDevice } from '../../offline/NotOnDevice';
 import { Banner } from '../../ui/Banner';
 import { cx, focusRing } from '../../ui/cx';
 import { Spinner } from '../../ui/Spinner';
-import { useMissingSiniiga } from '../animals/list/api';
+import { useAnimalPage } from '../animals/list/api';
 import { ANIMALS_PATH } from '../animals/list/AnimalListPage';
 
+const QUERY = { missing_siniiga: true, page_size: 100 };
+
 /** The animals behind a MISSING_SINIIGA task, each opening the profile where its number is added.
- * All kinds together: calves and steers count too, and have no list of their own. */
+ * All kinds together: calves and steers count too, and have no list of their own. Without signal it
+ * reads the herd saved on the device, like the lists. */
 export function MissingSiniigaList() {
   const { t } = useTranslation();
-  const missing = useMissingSiniiga();
+  const missing = useAnimalPage(QUERY);
+  if (missing.notOnDevice) return <NotOnDevice />;
   if (missing.isPending) {
     return (
       <div className="flex justify-center p-8">
@@ -19,7 +24,7 @@ export function MissingSiniigaList() {
       </div>
     );
   }
-  if (missing.isError) {
+  if (!missing.data) {
     return (
       <Banner tone="error">
         {t('animals.loadError')}{' '}
