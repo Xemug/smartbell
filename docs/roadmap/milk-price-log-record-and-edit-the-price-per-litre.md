@@ -32,8 +32,23 @@ Money KPIs ("leche vendida", the loss insight in the audit line 191) need a pric
 - **List:** newest first, each row shows date and `$X.XX /L` in MXN with es-MX formatting. Add uses a bottom sheet (date defaulting to the ranch's today, price), following the existing milk bottom-sheet/edit patterns (`TankLogPage.tsx`). Edit and delete come from the row menu, with a confirm on delete, as in `TankLogPage`. No native dropdowns.
 - **Rules:** price ≥ 0 with at most 2 decimals. A date can't be after the ranch's today (reuse the milk `date_in_future` error). Adding a price for a date that already has one updates it (upsert), as herd logs do.
 - **Writes:** online only for this card (not queued offline). Show the standard offline disabled state.
-- **History:** each write adds a History entry ("Registró el precio de la leche …"), if the history service makes that a one-liner. Otherwise skip it and note that.
+- **History:** each write adds a History entry ("Registró el precio de la leche …"), if the history service makes that a one-liner. Otherwise skip it and note that. Skipped: see Decisions.
 - **Out of scope:** money KPIs that use the price, the loss insight, and currency other than MXN.
+
+## Decisions
+
+Assumed (builder, 2026-12-22):
+
+- **No History entry.** It is not a one-liner (a new key, template and refs fields), and Historial is
+  open to `USERS_VIEW`, which a técnico has: an entry with the price would show it to roles without
+  `FINANCES`.
+- **An edit can also move the date.** Moving onto a day that has another price is refused (409
+  `price_date_taken`), because it would silently drop one of the two. Adding on such a day updates it.
+- **Someone without `FINANCES` who types `/leche/precios`** is sent back to `/leche`.
+- **"Current price"** is the latest one on or before today, so an imported future price doesn't count yet.
+- **The list has no date filter** (unlike the tank log): prices change a few times a year.
+- **Offline:** the shared disabled state comes with PR #88. Until it merges, this card carries the same
+  `useOnline` hook and `disabledReason` on `DataTable` actions, and its own `milk.price.needsSignal` copy.
 
 ## Effort
 
@@ -41,8 +56,8 @@ S. One small CRUD over an existing table, plus one list screen copied from the t
 
 ## Acceptance
 
-- [ ] API tests: CRUD, upsert on the same date, future date refused, negative refused, a role without FINANCES gets 403, `price_on(day)` picks the latest on or before.
-- [ ] Imported prices show on `/leche/precios` for an imported ranch (fixture or test data).
+- [x] API tests: CRUD, upsert on the same date, future date refused, negative refused, a role without FINANCES gets 403, `price_on(day)` picks the latest on or before.
+- [x] Imported prices show on `/leche/precios` for an imported ranch (fixture or test data).
 - [ ] An owner adds, edits and deletes a price on a 375 px screen. The current price shows on `/leche`. (human)
 - [ ] A técnico de campo doesn't see the price summary. (human)
 - [ ] Tests for the new code pass in CI.
