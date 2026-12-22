@@ -1639,6 +1639,16 @@
     }
   },
   "offline": {
+    "signOut": {
+      "title": "Sign out with unsent records?",
+      "unsent_one": "1 record hasn't been sent yet.",
+      "unsent_other": "{{count}} records haven't been sent yet.",
+      "refused_one": "1 record couldn't be saved and is still on your list to review.",
+      "refused_other": "{{count}} records couldn't be saved and are still on your list to review.",
+      "loss": "If you sign out now, they are lost. To keep them, wait for signal and for them to be sent.",
+      "stay": "Stay signed in",
+      "confirm": "Sign out and lose them"
+    },
     "ribbon": "No connection. What you record will be sent when the signal returns.",
     "savedOffline": "Saved offline; it will be sent when the signal returns",
     "refusedNow": "Couldn't record it: {{reason}}",

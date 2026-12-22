@@ -19,6 +19,7 @@ import { createQueryClient, indexedDbPersister, persistOptions } from './persist
 import { retryTiming, setQueueOwner } from './queue';
 import { refusedWrites } from './refused';
 import { deviceStorage } from './storage';
+import { useGuardedSignOut } from './useGuardedSignOut';
 import { useQueuedWrite } from './useQueuedWrite';
 
 const COW = { id: 'a-1', kind: 'VACA' as const, control_id: '00001' };
@@ -531,5 +532,70 @@ describe('when the device cannot store the queue', () => {
 
     const later = await indexedDbPersister(real).restoreClient();
     expect(later?.clientState.mutations).toHaveLength(1);
+  });
+});
+
+describe('signing out', () => {
+  function SignOut({ onSignOut }: { onSignOut: () => void }) {
+    const guarded = useGuardedSignOut(onSignOut);
+    return (
+      <>
+        <button type="button" onClick={guarded.request}>
+          Cerrar sesión
+        </button>
+        {guarded.dialog}
+      </>
+    );
+  }
+
+  function renderWithSignOut(client: QueryClient, onSignOut: () => void) {
+    return render(
+      <QueryClientProvider client={client}>
+        <SnackbarProvider>
+          <Form />
+          <SignOut onSignOut={onSignOut} />
+        </SnackbarProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('signs out at once when nothing would be lost', async () => {
+    const onSignOut = vi.fn();
+    renderWithSignOut(createQueryClient(), onSignOut);
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(onSignOut).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('warns before losing unsent and refused records, and staying keeps them', async () => {
+    const onSignOut = vi.fn();
+    const client = createQueryClient();
+    renderWithSignOut(client, onSignOut);
+    refusedWrites.add({
+      id: 'r-1',
+      kind: 'recordEvent',
+      label: 'Celo · Vaca 00002',
+      code: 'deleted',
+      detail: null,
+      at: '2026-12-21T10:00:00Z',
+    });
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('Guardado sin conexión; se enviará al recuperar la señal');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('¿Cerrar sesión con registros sin enviar?');
+    expect(dialog).toHaveTextContent('1 registro todavía no se ha enviado.');
+    expect(dialog).toHaveTextContent('1 registro no se pudo registrar');
+    expect(onSignOut).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Seguir en la sesión' }));
+    expect(onSignOut).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cerrar sesión y perderlos' }));
+    expect(onSignOut).toHaveBeenCalledOnce();
   });
 });

@@ -94,8 +94,12 @@ signal to start.
 - **Sign-out drops the queue.** `AuthProvider` already calls `queryClient.clear()` on sign-out so
   one person's data isn't sent with the next person's account; that now also drops unsent writes
   and the refused list. Each write also carries who made it: a write still retrying, or restored
-  after a reload, is held while no one is signed in and dropped if someone else signs in. A
-  warning before signing out with writes pending is a follow-up.
+  after a reload, is held while no one is signed in and dropped if someone else signs in.
+  Signing out on purpose (avatar menu, the session-error screen, an invitation's "switch account")
+  asks first whenever writes are unsent or refused ones are still listed, as the founder asked
+  (2026-12-21): losing records must always be warned about. A sign-out the user didn't choose
+  (an expired session, a removed account) can't ask; keeping the writes for the same account
+  instead of dropping them is a follow-up.
 - **Requests time out after 20 s**, so a send that hangs at the edge of coverage queues instead of
   leaving the form spinning. Only network errors and timeouts are retried; a bug in our code ends
   the write.

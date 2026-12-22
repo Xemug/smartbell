@@ -1639,6 +1639,16 @@
     }
   },
   "offline": {
+    "signOut": {
+      "title": "¿Cerrar sesión con registros sin enviar?",
+      "unsent_one": "1 registro todavía no se ha enviado.",
+      "unsent_other": "{{count}} registros todavía no se han enviado.",
+      "refused_one": "1 registro no se pudo registrar y sigue en tu lista para revisarlo.",
+      "refused_other": "{{count}} registros no se pudieron registrar y siguen en tu lista para revisarlos.",
+      "loss": "Si cierras sesión ahora, se pierden. Para conservarlos, espera a tener señal y a que se envíen.",
+      "stay": "Seguir en la sesión",
+      "confirm": "Cerrar sesión y perderlos"
+    },
     "ribbon": "Sin conexión. Lo que registres se enviará al recuperar la señal.",
     "savedOffline": "Guardado sin conexión; se enviará al recuperar la señal",
     "refusedNow": "No se pudo registrar: {{reason}}",

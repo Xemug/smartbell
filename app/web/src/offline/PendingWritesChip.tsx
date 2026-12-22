@@ -1,4 +1,3 @@
-import { useMutationState } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,26 +7,11 @@ import { cx, focusRing } from '../ui/cx';
 import { iconAlertTriangle, iconClock } from '../ui/icons/glyphs';
 import { Icon } from '../ui/icons/Icon';
 import { Modal } from '../ui/Modal';
-import type { QueuedVariables } from './queue';
 import { refusalReason } from './queue';
 import { WriteRefused } from './errors';
 import { refusedWrites, useRefusedWrites } from './refused';
 import { useDeviceStorageFailing } from './storage';
-import { kindFor } from './writes';
-
-/** The writes still waiting to be sent, each named in words. */
-function usePendingWrites(): { id: string; label: string }[] {
-  return useMutationState({
-    filters: {
-      status: 'pending',
-      predicate: (mutation) => !!kindFor(mutation.options.mutationKey),
-    },
-    select: (mutation) => {
-      const vars = mutation.state.variables as QueuedVariables;
-      return { id: vars.id, label: kindFor(mutation.options.mutationKey)?.describe(vars) ?? '' };
-    },
-  });
-}
+import { usePendingWrites } from './usePendingWrites';
 
 /**
  * The header's "N pendientes" chip, shown while the queue holds writes or the server refused
