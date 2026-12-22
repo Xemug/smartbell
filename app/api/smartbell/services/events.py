@@ -165,6 +165,46 @@ async def list_events(
     return list(rows)
 
 
+@dataclass(frozen=True)
+class LateCalfRegistration:
+    """A calf from one of her earlier calvings, registered on a later day (Registrar vaquilla from
+    her banner): her bitácora shows it as a derived row dated the calf's own ALTA. Nothing is
+    stored for it; it is read from the calf's ALTA and the calving that names the calf."""
+
+    alta: Event
+    calved_on: dt.date
+
+
+async def late_calf_registrations(
+    session: AsyncSession, ranch_id: uuid.UUID, dam_id: uuid.UUID, events: Collection[Event]
+) -> list[LateCalfRegistration]:
+    """Each calf of hers (`dam_id`) that one of her CALVING `events` names, whose ALTA fell on
+    another day than that calving: registered later than she calved."""
+    calved_on: dict[uuid.UUID, dt.date] = {}
+    for event in events:
+        calf = event.payload.get("calf_animal_id") if event.type is EventType.CALVING else None
+        if isinstance(calf, str):
+            calved_on[uuid.UUID(calf)] = event.occurred_on
+    if not calved_on:
+        return []
+    altas = await session.scalars(
+        select(Event)
+        .join(Animal, Animal.id == Event.animal_id)
+        .where(
+            Event.ranch_id == ranch_id,
+            Event.type == EventType.ALTA,
+            Animal.ranch_id == ranch_id,
+            Animal.dam_id == dam_id,
+            Animal.id.in_(calved_on),
+        )
+    )
+    return [
+        LateCalfRegistration(alta, calved_on[alta.animal_id])
+        for alta in altas
+        if alta.occurred_on != calved_on[alta.animal_id]
+    ]
+
+
 async def event_losses(
     session: AsyncSession, ranch_id: uuid.UUID, animal_id: uuid.UUID, today: dt.date
 ) -> Mapping[uuid.UUID, LossKind]:

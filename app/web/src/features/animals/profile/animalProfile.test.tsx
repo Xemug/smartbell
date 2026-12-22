@@ -509,6 +509,43 @@ describe('the bitácora', () => {
     expect(within(dialog).getByText('Inseminación artificial')).toBeInTheDocument();
   });
 
+  it('shows a calf registered after her calving as a late registration row', async () => {
+    // The API's derived row: the calf's own ALTA, dated the registration day (option B).
+    events = [
+      event(
+        'ALTA',
+        { sex: 'HEMBRA', control_id: '0301' },
+        {
+          id: 'e-calf-alta',
+          animal_id: 'c-1',
+          occurred_on: '2026-11-20',
+          late_calf: { calved_on: '2026-07-01' },
+        },
+      ),
+      event(
+        'CALVING',
+        { timing: 'ESPERADO', calf_registered: true, calf_animal_id: 'c-1' },
+        {
+          id: 'e-calving',
+          occurred_on: '2026-07-01',
+        },
+      ),
+    ];
+    renderAt(`/vacas/${ID}/registros`);
+    const row = await screen.findByRole('button', {
+      name: 'Registro tardío de vaquilla del parto del 01/07/2026',
+    });
+    expect(screen.getByRole('button', { name: 'Parto exitoso esperado' })).toBeInTheDocument();
+    await userEvent.click(row);
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle del evento' });
+    expect(within(dialog).getByText('20/11/2026')).toBeInTheDocument();
+    expect(within(dialog).getByText('Reproducción')).toBeInTheDocument();
+    expect(await within(dialog).findByRole('link')).toHaveAttribute('href', '/vacas/c-1');
+    // Derived, never stored on her: nothing to edit or delete.
+    expect(within(dialog).queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument();
+  });
+
   it('shows the description the flow recorded, apart from the comments', async () => {
     events = [
       event(

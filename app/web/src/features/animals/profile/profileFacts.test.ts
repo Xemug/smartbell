@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AnimalDetail } from './api';
 import {
+  categoryOf,
   currentWeight,
   dietHistory,
   eventLabel,
@@ -156,6 +157,21 @@ describe('bitácora helpers', () => {
     expect(eventLabel(event('HEAT', { outcome: 'INSEMINATED' }))).toEqual({
       key: 'heat.INSEMINATED',
     });
+  });
+
+  it('labels a late calf registration by the calf, and files it under Reproducción', () => {
+    const late = (sex: string) =>
+      event('ALTA', { sex }, { animal_id: 'c-1', late_calf: { calved_on: '2026-07-01' } });
+    expect(eventLabel(late('HEMBRA'))).toEqual({
+      key: 'lateCalf.HEMBRA',
+      params: { date: '01/07/2026' },
+    });
+    expect(eventLabel(late('MACHO')).key).toBe('lateCalf.MACHO');
+    expect(categoryOf(late('HEMBRA'))).toBe('reproduccion');
+    expect(categoryOf(event('ALTA'))).toBe('alta');
+    expect(
+      filterEvents([late('HEMBRA')], { categories: ['reproduccion'], from: null, to: null }),
+    ).toHaveLength(1);
   });
 
   it('reads diets from diet changes and from illnesses that changed it', () => {
