@@ -1738,6 +1738,31 @@
       "kpiProduced": "lt/día por vaca producida",
       "mayReplace": "No se pudo saber si hoy ya tiene registro; si lo tiene, al registrar se reemplaza."
     },
+    "price": {
+      "title": "Precio de la leche",
+      "since": "Desde",
+      "price": "Precio por litro",
+      "perLiter": "{{price}} /L",
+      "sinceDay": "Desde el {{date}}",
+      "none": "Sin precio registrado",
+      "empty": "Aún no hay precios registrados.",
+      "add": "Agregar precio",
+      "editTitle": "Editar precio",
+      "added": "Precio de {{price}} por litro guardado desde el {{date}}",
+      "updated": "Precio del {{date}} actualizado a {{price}} por litro",
+      "replaces": "Ese día ya tiene un precio de {{price}}; al guardar se reemplaza.",
+      "deleteTitle": "¿Eliminar el precio?",
+      "deleteBody": "Se eliminará el precio de {{price}} por litro del {{date}}.",
+      "deleted": "Precio del {{date}} eliminado",
+      "needsSignal": "Necesitas señal para agregar, editar o eliminar precios.",
+      "errors": {
+        "load": "No se pudieron cargar los precios de la leche.",
+        "max": "Máximo {{max}}",
+        "date_in_future": "La fecha es posterior a hoy en el rancho.",
+        "price_date_taken": "Ese día ya tiene otro precio.",
+        "milk_price_not_found": "Este precio ya se eliminó en otro dispositivo."
+      }
+    },
     "log": {
       "title": "Registros de leche en tanque",
       "filter": "Filtro de registros de producción de leche",

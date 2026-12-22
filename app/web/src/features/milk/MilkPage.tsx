@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { useActiveRanch } from '../../app/useActiveRanch';
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { todayIso } from '../../ui/dates';
 import { cx, focusRing } from '../../ui/cx';
@@ -10,6 +11,7 @@ import { Tabs } from '../../ui/Tabs';
 import { CowsTab } from './CowsTab';
 import { HerdTab } from './HerdTab';
 import { REPORTS_PATH } from './paths';
+import { PriceSummary } from './PriceSummary';
 
 type Tab = 'global' | 'individual';
 
@@ -18,6 +20,7 @@ type Tab = 'global' | 'individual';
 export function MilkPage() {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
+  const { can } = useActiveRanch();
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get('registro') === 'individual' ? 'individual' : 'global';
   const today = todayIso();
@@ -38,6 +41,7 @@ export function MilkPage() {
           {t('milk.title')}
         </h1>
       </header>
+      {can('FINANCES') && <PriceSummary today={today} />}
       <Tabs
         label={t('milk.tabsLabel')}
         type="lined"

@@ -9,3 +9,14 @@ export const MAX_COW_LITERS = 999;
 
 /** True when a typed amount is past `max`, so the field says so instead of the save failing. */
 export const overMax = (value: string, max: number): boolean => Number(value) > max;
+
+/** The API's ceiling for a price per litre: Numeric(8, 2). */
+export const MAX_PRICE = 999_999.99;
+
+/** Pesos with cents, as a price per litre needs them ($9.25). */
+export const formatPrice = (value: string | number): string =>
+  new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+    currencyDisplay: 'narrowSymbol',
+  }).format(Number(value));

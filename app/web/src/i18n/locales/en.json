@@ -1738,6 +1738,31 @@
       "kpiProduced": "L/day per cow produced",
       "mayReplace": "Couldn't check whether today is logged; if it is, logging replaces it."
     },
+    "price": {
+      "title": "Milk price",
+      "since": "Since",
+      "price": "Price per litre",
+      "perLiter": "{{price}} /L",
+      "sinceDay": "Since {{date}}",
+      "none": "No price logged",
+      "empty": "No prices logged yet.",
+      "add": "Add price",
+      "editTitle": "Edit price",
+      "added": "Price of {{price}} per litre saved from {{date}}",
+      "updated": "Price of {{date}} updated to {{price}} per litre",
+      "replaces": "That day already has a price of {{price}}; saving replaces it.",
+      "deleteTitle": "Delete the price?",
+      "deleteBody": "The price of {{price}} per litre from {{date}} will be deleted.",
+      "deleted": "Price of {{date}} deleted",
+      "needsSignal": "You need signal to add, edit or delete prices.",
+      "errors": {
+        "load": "Couldn't load the milk prices.",
+        "max": "Maximum {{max}}",
+        "date_in_future": "The date is after today at the ranch.",
+        "price_date_taken": "That day already has another price.",
+        "milk_price_not_found": "This price was already deleted on another device."
+      }
+    },
     "log": {
       "title": "Tank milk logs",
       "filter": "Milk log filter",
