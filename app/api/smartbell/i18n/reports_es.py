@@ -1,7 +1,7 @@
-"""Spanish (es-MX) copy of the downloaded report (docs/roadmap/report-export.md).
+"""Shared Spanish (es-MX) words of the downloaded report (docs/roadmap/report-export.md).
 
-Labels follow spec 1091:41924 (alerts-dashboard-reports.md §3.4). They name no animal kind, since
-the report can be about cows, heifers or bulls.
+Each KPI's label is next to its value, in `services.report_export.sections`. KPI labels name no
+animal kind, since the report can be about cows, heifers or bulls.
 """
 
 from smartbell.domain.bands import Band, KpiKey

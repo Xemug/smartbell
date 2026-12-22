@@ -15,26 +15,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from smartbell.domain.bands import BETTER, KpiKey, band_for
 from smartbell.domain.kpis import BasicReport, Bucket, Kpi, KpiReport, Period, Unit, delta_pct
 from smartbell.enums import AnimalKind, Role
+from smartbell.i18n.reports_es import DISTRIBUTIONS
 from smartbell.models import Ranch
 from smartbell.routes.animals import get_today
+from smartbell.services import report_export
 from smartbell.services.report_export import ReportFormat, filename, pdf, sections, xlsx
 from tests.conftest import Account, RanchPair, add_member, sign_up
 
 TODAY = dt.date(2026, 3, 31)
 URL = "/api/reports/basic/export"
-DISTRIBUTED = {
-    KpiKey.DIM,
-    KpiKey.LACTATION_DISTRIBUTION,
-    KpiKey.SERVICES_PER_CONCEPTION,
-    KpiKey.DAYS_TO_FIRST_SERVICE,
-}
 
 
 def make_report(**changes: Kpi) -> BasicReport:
     """Every KPI with its own value (1001, 1002, … in the enum's order), so none can hide."""
     kpis = []
     for n, key in enumerate(KpiKey):
-        buckets = (Bucket("A", 3, ()), Bucket("B", 4, ())) if key in DISTRIBUTED else ()
+        # Its own bars too: "dim-a" 1117, "dim-b" 2117, …
+        buckets = (
+            (Bucket(f"{key}-a", 1101 + n, ()), Bucket(f"{key}-b", 2101 + n, ()))
+            if key in DISTRIBUTIONS
+            else ()
+        )
         now = changes.get(
             key.name, Kpi(1001 + n, Unit.COUNT, expected=2001 + n, distribution=buckets)
         )
@@ -76,6 +77,48 @@ def test_both_files_contain_every_kpi() -> None:
         assert expected in values, key
 
 
+def test_each_label_shows_its_own_kpi() -> None:
+    lines = [(line.label, line.value) for s in sections(make_report()) for line in s.lines]
+    assert lines == [
+        ("Celos estimados", 2002),
+        ("Celos confirmados", 1002),
+        ("Inseminaciones realizadas", 1006),
+        ("Diagnósticos de gestación estimados", 2005),
+        ("Diagnósticos de gestación realizados", 1005),
+        ("Partos estimados", 2009),
+        ("Partos confirmados", 1009),
+        ("Intervalo entre partos", 1010),
+        ("Edad al primer parto", 1011),
+        ("Días entre parto y primer servicio", 1012),
+        ("Tasa de concepción a primer servicio", 1007),
+        ("Servicios por concepción (promedio)", 1008),
+        ("Eficiencia de detección de celos", 1003),
+        ("Celos entre 45 y 60 días postparto", 1004),
+        ("Desechos por problemas reproductivos", 1015),
+        ("Desechos por problemas reproductivos, % del total", 100.1),
+        ("Animales en sistema", 1001),
+        ("DEL promedio (días en leche)", 1017),
+        ("Días abiertos", 1018),
+        ("Animales con partos registrados", 1016),
+        ("Animales enfermos tratados", 1013),
+        ("Animales enfermos en espera", 2013),
+        ("Desechos totales", 1014),
+    ]
+
+
+def test_the_pdf_draws_every_chart() -> None:
+    text = pdf_text(pdf("R", make_report(), TODAY))
+    assert "Estimados y confirmados" in text
+    # Bar labels have no thousands comma, so these are the bars and not the tables.
+    for bar in ("2002", "2005", "2009", "1002", "1005", "1009"):
+        assert bar in text, bar
+    for key, title in DISTRIBUTIONS.items():
+        assert title in text
+        for bucket in make_report()[key].current.distribution:
+            assert bucket.label in text
+            assert str(bucket.count) in text
+
+
 def test_es_mx_formats_and_labels() -> None:
     report = make_report(
         CALVING_INTERVAL=Kpi(1467.25, Unit.DAYS, alt_value=48.2, alt_unit=Unit.MONTHS),
@@ -114,8 +157,20 @@ def test_no_data_is_said_not_shown_as_zero() -> None:
 def test_distributions() -> None:
     detail = load_workbook(BytesIO(xlsx("R", make_report(), TODAY)))["Distribuciones"]
     values = [row for row in detail.iter_rows(values_only=True)]
-    assert values[:3] == [("Animales por DEL (días en leche)", "Cantidad"), ("A", 3), ("B", 4)]
-    assert values.count(("A", 3)) == 4
+    assert [row for row in values if row[0]] == [
+        ("Animales por DEL (días en leche)", "Cantidad"),
+        ("dim-a", 1117),
+        ("dim-b", 2117),
+        ("Animales por número de partos", "Cantidad"),
+        ("lactation_distribution-a", 1116),
+        ("lactation_distribution-b", 2116),
+        ("Concepciones por número de servicios", "Cantidad"),
+        ("services_per_conception-a", 1108),
+        ("services_per_conception-b", 2108),
+        ("Animales por días a primer servicio", "Cantidad"),
+        ("days_to_first_service-a", 1112),
+        ("days_to_first_service-b", 2112),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -233,6 +288,18 @@ async def test_a_refused_download_writes_no_history(
     response = await tenant_api.get(URL, headers=owner.headers(), params=params)
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["query", field]
+    assert await feed(tenant_api, owner) == []
+
+
+async def test_a_file_that_fails_to_draw_writes_no_history(
+    tenant_api: AsyncClient, owner: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object) -> bytes:
+        raise RuntimeError("no file")
+
+    monkeypatch.setattr(report_export, "render", broken)
+    with pytest.raises(RuntimeError, match="no file"):
+        await download(tenant_api, owner, format="pdf")
     assert await feed(tenant_api, owner) == []
 
 

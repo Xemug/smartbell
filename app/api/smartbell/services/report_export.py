@@ -88,7 +88,7 @@ class Section:
 
 
 def sections(report: BasicReport) -> list[Section]:
-    """Every Básico KPI: the spec's two sections, then the KPIs it leaves out."""
+    """Every Básico KPI: the spec's two sections, then the KPIs those leave out."""
     K = KpiKey
 
     def value(key: KpiKey, label: str) -> Line:
@@ -232,7 +232,7 @@ def pdf(ranch: str, report: BasicReport, today: dt.date) -> bytes:
         out, pagesize=letter, title=f"{TITLE} {period_text(report)}", author="Smartbell",
         leftMargin=1.5 * cm, rightMargin=1.5 * cm, topMargin=1.5 * cm, bottomMargin=1.8 * cm,
     )  # fmt: skip
-    # Helvetica has the Windows-1252 characters; it draws a black box for the rest (emoji).
+    # Only Windows-1252, which Helvetica has: most others (emoji, CJK) print as a black box.
     name = "".join(c for c in ranch if c.isprintable()).encode("cp1252", "ignore").decode("cp1252")
     story: list[Flowable] = [
         Paragraph(TITLE, _TITLE),
@@ -264,7 +264,7 @@ def _footer(canvas: Canvas, doc: BaseDocTemplate) -> None:
 
 
 def _header_figures(report: BasicReport) -> list[tuple[str, float | None, Unit]]:
-    """The spec's header: how many animals of each kind, and the herd's DEL."""
+    """The spec's header, plus Toros: the herd's animals by kind, and the category's DEL."""
     counts = report.category_counts
     dim = report[KpiKey.DIM].current
     return [
