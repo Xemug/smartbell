@@ -122,6 +122,11 @@ async def test_a_future_day_is_refused(tenant_api: AsyncClient, owner: Account) 
 async def test_a_bad_price_is_refused(tenant_api: AsyncClient, owner: Account, price: Any) -> None:
     assert (await post(tenant_api, owner, price)).status_code == 422
     assert await listed(tenant_api, owner) == []
+    if price is not None:  # In an edit, null means "leave it".
+        stored = await post(tenant_api, owner, "9")
+        url = f"{URL}/{stored.json()['id']}"
+        edit = await tenant_api.patch(url, headers=owner.headers(), json={"price_per_liter": price})
+        assert edit.status_code == 422
 
 
 @pytest.mark.parametrize("role", [Role.MEDICO, Role.NUTRIOLOGO, Role.TECNICO_CAMPO])
@@ -195,3 +200,36 @@ async def test_price_on_is_the_latest_on_or_before_the_day(
     assert await on(11, 1) == Decimal("9.00")
     assert await on(11, 20) == Decimal("9.00")
     assert await price_on(tenant_db, uuid.uuid4(), TODAY) is None
+
+
+async def test_an_imported_future_price_can_be_corrected(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    price_id = uuid.uuid4()
+    tenant_db.add(
+        MilkPrice(
+            id=price_id,
+            ranch_id=owner.ranch_id,
+            effective_on=dt.date(2027, 1, 1),
+            price_per_liter=Decimal("9.00"),
+        )
+    )
+    await tenant_db.commit()
+    response = await tenant_api.patch(
+        f"{URL}/{price_id}",
+        headers=owner.headers(),
+        json={"effective_on": "2027-01-01", "price_per_liter": "9.10"},
+    )
+    assert response.status_code == 200, response.text
+    assert await listed(tenant_api, owner) == [("2027-01-01", "9.10")]
+
+
+async def test_an_administrator_may_read_and_record_prices(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    admin = await sign_up(tenant_api, "admin")
+    await add_member(tenant_db, admin, owner.ranch_id, Role.ADMINISTRADOR)
+    headers = admin.headers(owner.ranch_id)
+    saved = await tenant_api.post(URL, headers=headers, json={"price_per_liter": "9"})
+    assert saved.status_code == 200, saved.text
+    assert len((await tenant_api.get(URL, headers=headers)).json()) == 1

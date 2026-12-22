@@ -19,7 +19,7 @@ export function PriceSummary({ today }: { today: string }) {
     ? t('milk.price.sinceDay', { date: toDisplay(current.effective_on) })
     : prices.data
       ? t('milk.price.none')
-      : prices.isError
+      : prices.isError || prices.isPaused // Paused: no signal, and never read here.
         ? t('milk.price.errors.load')
         : '';
 

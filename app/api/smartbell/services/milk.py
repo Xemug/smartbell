@@ -848,8 +848,9 @@ async def put_price(
 
 
 async def _get_price(session: AsyncSession, ranch_id: uuid.UUID, price_id: uuid.UUID) -> MilkPrice:
-    """Another ranch's price is a not-found, so ids can't be probed."""
-    price = await session.get(MilkPrice, price_id)
+    """The price, locked for the change: one deleted meanwhile is a not-found. So is another
+    ranch's, so ids can't be probed."""
+    price = await session.get(MilkPrice, price_id, with_for_update=True)
     if price is None or price.ranch_id != ranch_id:
         raise MilkPriceNotFound
     return price

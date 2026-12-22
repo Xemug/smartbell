@@ -19,14 +19,13 @@ import { useSnackbar } from '../../ui/useSnackbar';
 import { ApiError } from '../animals/list/api';
 import { formatPrice, MAX_PRICE, overMax } from './format';
 import { MILK_PATH } from './paths';
-import { useDeletePrice, useMilkPrices, useSavePrice, type MilkPrice } from './prices';
-
-/** The sheet's form: a new price, or the one being corrected (`id`). */
-interface Draft {
-  id?: string;
-  date: string;
-  price: string;
-}
+import {
+  useDeletePrice,
+  useMilkPrices,
+  useSavePrice,
+  type MilkPrice,
+  type PriceDraft,
+} from './prices';
 
 const KNOWN_ERRORS = ['date_in_future', 'price_date_taken', 'milk_price_not_found'];
 
@@ -44,12 +43,12 @@ function PriceLog() {
   const prices = useMilkPrices();
   const save = useSavePrice();
   const remove = useDeletePrice();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<PriceDraft | null>(null);
   const [deleting, setDeleting] = useState<MilkPrice | null>(null);
   // Another price already on the picked day: adding updates it, as on the server; moving onto it
   // is refused.
   const sameDay = prices.data?.find(
-    (price) => price.effective_on === draft?.date && price.id !== draft.id,
+    (price) => price.effective_on === draft?.date && price.id !== draft.original?.id,
   );
   const tooMuch = draft !== null && overMax(draft.price, MAX_PRICE);
   const ready =
@@ -59,7 +58,7 @@ function PriceLog() {
     draft.price !== '' &&
     Number.isFinite(Number(draft.price)) &&
     !tooMuch &&
-    !(draft.id && sameDay);
+    !(draft.original && sameDay);
 
   const errorText = (error: unknown) => {
     const code = error instanceof ApiError ? error.code : '';
@@ -71,7 +70,7 @@ function PriceLog() {
     save.mutate(draft, {
       onSuccess: (price) => {
         snackbar.show({
-          message: t(draft.id ? 'milk.price.updated' : 'milk.price.added', {
+          message: t(draft.original ? 'milk.price.updated' : 'milk.price.added', {
             price: formatPrice(price.price_per_liter),
             date: toDisplay(price.effective_on),
           }),
@@ -149,7 +148,7 @@ function PriceLog() {
                 disabledReason,
                 onClick: (price) =>
                   setDraft({
-                    id: price.id,
+                    original: price,
                     date: price.effective_on,
                     price: String(Number(price.price_per_liter)),
                   }),
@@ -176,7 +175,7 @@ function PriceLog() {
       <BottomSheet
         open={draft !== null}
         onOpenChange={(next) => !next && !save.isPending && setDraft(null)}
-        title={t(draft?.id ? 'milk.price.editTitle' : 'milk.price.add')}
+        title={t(draft?.original ? 'milk.price.editTitle' : 'milk.price.add')}
         footer={
           <>
             <Button variant="outline" onClick={() => setDraft(null)} disabled={save.isPending}>
@@ -202,11 +201,18 @@ function PriceLog() {
               maxDate="today"
               value={draft.date}
               onChange={(date) => setDraft({ ...draft, date })}
-              error={draft.id && sameDay ? t('milk.price.errors.price_date_taken') : undefined}
+              error={
+                draft.original && sameDay ? t('milk.price.errors.price_date_taken') : undefined
+              }
               hint={
-                !draft.id && sameDay
-                  ? t('milk.price.replaces', { price: formatPrice(sameDay.price_per_liter) })
-                  : undefined
+                draft.original
+                  ? undefined
+                  : sameDay
+                    ? t('milk.price.replaces', { price: formatPrice(sameDay.price_per_liter) })
+                    : // Unread or stale list: that day may have a price, which saving replaces.
+                      prices.isError || !prices.data
+                      ? t('milk.price.mayReplace')
+                      : undefined
               }
             />
             <NumberField

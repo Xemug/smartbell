@@ -20,6 +20,7 @@ const today = todayIso();
 let prices: MilkPrice[];
 let calls: { method: string; path: string; body: unknown }[];
 let refuse: Response | null;
+let failReads: boolean;
 
 function auth(permissions: Permission[]): AuthApi {
   // Only the account is read here; the actions are never called.
@@ -67,6 +68,7 @@ beforeEach(() => {
   ];
   calls = [];
   refuse = null;
+  failReads = false;
   localStorage.clear();
   vi.stubGlobal(
     'matchMedia',
@@ -82,14 +84,19 @@ beforeEach(() => {
       if (!path.startsWith('/api/milk/prices')) {
         return Response.json({ detail: 'not_found' }, { status: 404 });
       }
-      if (request.method === 'GET') return Response.json(prices);
+      if (request.method === 'GET') {
+        return failReads
+          ? Response.json({ detail: 'boom' }, { status: 500 })
+          : Response.json(prices);
+      }
       if (refuse) return refuse;
       const id = path.split('/')[4];
       if (request.method === 'DELETE') {
         prices = prices.filter((price) => price.id !== id);
         return new Response(null, { status: 204 });
       }
-      const saved = { id: id ?? 'p-new', ...body } as MilkPrice;
+      const stored = prices.find((price) => price.id === id);
+      const saved = { id: 'p-new', ...stored, ...body } as MilkPrice;
       prices = [...prices.filter((p) => p.id !== saved.id), saved].sort((a, b) =>
         b.effective_on.localeCompare(a.effective_on),
       );
@@ -101,7 +108,8 @@ beforeEach(() => {
 afterEach(() => onlineManager.setOnline(true));
 
 describe('Precio de la leche en /leche', () => {
-  it('shows the current price and opens the price log', async () => {
+  it('shows the current price, not a later one, and opens the price log', async () => {
+    prices = [{ id: 'p-9', effective_on: '2999-01-01', price_per_liter: '99.00' }, ...prices];
     renderAt('/leche');
     const link = await screen.findByRole('link', { name: /Precio de la leche/ });
     await waitFor(() => expect(link).toHaveTextContent('$9.25 /L'));
@@ -125,7 +133,7 @@ describe('Precio de la leche en /leche', () => {
 });
 
 describe('Registro de precios', () => {
-  it('adds a price, today unless another day is picked', async () => {
+  it('adds a price for today', async () => {
     renderAt('/leche/precios');
     await table();
     await userEvent.click(screen.getByRole('button', { name: 'Agregar precio' }));
@@ -171,7 +179,7 @@ describe('Registro de precios', () => {
       {
         method: 'PATCH',
         path: '/api/milk/prices/p-2',
-        body: { effective_on: '2026-11-01', price_per_liter: '9.5' },
+        body: { price_per_liter: '9.5' }, // The day didn't change, so it isn't sent.
       },
     ]);
 
@@ -198,7 +206,67 @@ describe('Registro de precios', () => {
     expect(
       await screen.findByText('La fecha es posterior a hoy en el rancho.'),
     ).toBeInTheDocument();
-    expect(field).toHaveValue('9');
+    const sheet = screen.getByRole('dialog', { name: 'Agregar precio' });
+    expect(within(sheet).getByLabelText('Precio por litro')).toHaveValue('9');
+  });
+
+  it('adds a price for a past day', async () => {
+    renderAt('/leche/precios');
+    await table();
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar precio' }));
+    const day = await screen.findByLabelText('Desde');
+    await userEvent.clear(day);
+    await userEvent.type(day, '15/10/2026');
+    await userEvent.type(screen.getByLabelText('Precio por litro'), '9');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() =>
+      expect(writes()[0]?.body).toEqual({ effective_on: '2026-10-15', price_per_liter: '9' }),
+    );
+  });
+
+  it('does not move a price onto a day that has another', async () => {
+    renderAt('/leche/precios');
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar 01/11/2026' }));
+    const day = await screen.findByLabelText('Desde');
+    await userEvent.clear(day);
+    await userEvent.type(day, '01/03/2024');
+    expect(await screen.findByText('Ese día ya tiene otro precio.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  });
+
+  it('warns that adding may replace a price when the list could not be read', async () => {
+    failReads = true;
+    renderAt('/leche/precios');
+    await screen.findByText('No se pudieron cargar los precios de la leche.');
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar precio' }));
+    expect(
+      await screen.findByText(/No se pudo saber si ese día ya tiene un precio/),
+    ).toBeInTheDocument();
+  });
+
+  it('tells the save went through without waiting for the list to be read again', async () => {
+    renderAt('/leche/precios');
+    await table();
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar precio' }));
+    await userEvent.type(await screen.findByLabelText('Precio por litro'), '9');
+    const answer = vi.mocked(fetch).getMockImplementation() as typeof fetch;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      (input as Request).method === 'GET' ? new Promise(() => {}) : answer(input, init),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText(/Precio de \$9.00 por litro guardado/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the price and says so when the delete fails', async () => {
+    refuse = Response.json({ detail: 'boom' }, { status: 500 });
+    renderAt('/leche/precios');
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 01/11/2026' }));
+    const confirm = await screen.findByRole('alertdialog');
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Eliminar' }));
+    expect(await screen.findByText(/No se pudo guardar/)).toBeInTheDocument();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.queryByText(/eliminado/)).not.toBeInTheDocument();
   });
 
   it('refuses a price past the API ceiling before sending it', async () => {

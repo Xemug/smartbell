@@ -1751,6 +1751,7 @@
       "added": "Precio de {{price}} por litro guardado desde el {{date}}",
       "updated": "Precio del {{date}} actualizado a {{price}} por litro",
       "replaces": "Ese día ya tiene un precio de {{price}}; al guardar se reemplaza.",
+      "mayReplace": "No se pudo saber si ese día ya tiene un precio; si lo tiene, al guardar se reemplaza.",
       "deleteTitle": "¿Eliminar el precio?",
       "deleteBody": "Se eliminará el precio de {{price}} por litro del {{date}}.",
       "deleted": "Precio del {{date}} eliminado",
