@@ -63,15 +63,15 @@ async def test_cow_creation_follows_the_matrix(
         assert response.json()["detail"] == "permission_denied"
 
 
-async def test_tecnico_gets_403_and_medico_gets_201(
+async def test_nutriologo_gets_403_and_tecnico_gets_201(
     guarded_app: FastAPI, tenant_api: AsyncClient, tenant_db: AsyncSession
 ) -> None:
     owner = await sign_up(tenant_api, "owner")
+    nutriologo = await _member_with_role(tenant_api, tenant_db, owner, Role.NUTRIOLOGO)
     tecnico = await _member_with_role(tenant_api, tenant_db, owner, Role.TECNICO_CAMPO)
-    medico = await _member_with_role(tenant_api, tenant_db, owner, Role.MEDICO)
 
-    denied = await tenant_api.post("/api/probe/animals", headers=tecnico.headers(owner.ranch_id))
-    allowed = await tenant_api.post("/api/probe/animals", headers=medico.headers(owner.ranch_id))
+    denied = await tenant_api.post("/api/probe/animals", headers=nutriologo.headers(owner.ranch_id))
+    allowed = await tenant_api.post("/api/probe/animals", headers=tecnico.headers(owner.ranch_id))
 
     assert denied.status_code == 403
     assert allowed.status_code == 201
@@ -162,18 +162,20 @@ async def test_stored_codes_outside_the_preset_are_ignored(
     guarded_app: FastAPI, tenant_api: AsyncClient, tenant_db: AsyncSession
 ) -> None:
     owner = await sign_up(tenant_api, "owner")
-    tecnico = await sign_up(tenant_api, "tecnico")
+    nutriologo = await sign_up(tenant_api, "nutriologo")
     tenant_db.add(
         Membership(
-            user_id=tecnico.user_id,
+            user_id=nutriologo.user_id,
             ranch_id=owner.ranch_id,
-            role=Role.TECNICO_CAMPO,
-            permissions=[*preset(Role.TECNICO_CAMPO), Permission.ANIMALS_CREATE.value],
+            role=Role.NUTRIOLOGO,
+            permissions=[*preset(Role.NUTRIOLOGO), Permission.ANIMALS_CREATE.value],
         )
     )
     await tenant_db.commit()
 
-    response = await tenant_api.post("/api/probe/animals", headers=tecnico.headers(owner.ranch_id))
+    response = await tenant_api.post(
+        "/api/probe/animals", headers=nutriologo.headers(owner.ranch_id)
+    )
 
     assert response.status_code == 403
 

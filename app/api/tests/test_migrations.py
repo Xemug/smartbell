@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 import uuid
 from pathlib import Path
 
@@ -43,7 +44,7 @@ async def test_upgrade_head_on_empty_database(db_conn: AsyncConnection) -> None:
     await db_conn.run_sync(_upgrade_head)
 
     version = (await db_conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    assert version == "0017"
+    assert version == "0018"
 
 
 async def test_upgrade_creates_every_model_table(db_conn: AsyncConnection) -> None:
@@ -333,3 +334,116 @@ async def test_0016_makes_every_existing_herd_log_all_tank(
         lambda c: {column["name"] for column in inspect(c).get_columns("milk_herd_logs")}
     )
     assert "tanque_liters" not in columns
+
+
+async def test_0018_lets_existing_tecnicos_register_animals(
+    db_conn: AsyncConnection, db_backend: str
+) -> None:
+    await db_conn.run_sync(lambda c: command.upgrade(_config(c), "0017"))
+
+    def new_id() -> object:
+        # As sa.Uuid stores it, since the migration looks the rows up by id.
+        return uuid.uuid4() if db_backend == "postgresql" else uuid.uuid4().hex
+
+    ranch_id = new_id()
+    people = {
+        name: new_id()
+        for name in ("owner", "admin", "trimmed_admin", "tecnico", "custom", "nutriologo")
+    }
+    for name, user_id in people.items():
+        await db_conn.execute(
+            text(
+                "INSERT INTO users (id, first_name, email, created_at)"
+                " VALUES (:id, :name, :email, :created_at)"
+            ),
+            {
+                "id": user_id,
+                "name": name,
+                "email": f"{name}@example.com",
+                "created_at": CREATED_AT,
+            },
+        )
+    await db_conn.execute(
+        text(
+            "INSERT INTO ranches (id, name, owner_user_id, created_at)"
+            " VALUES (:id, 'El Roble', :owner, :created_at)"
+        ),
+        {"id": ranch_id, "owner": people["owner"], "created_at": CREATED_AT},
+    )
+    for name, role, codes in (
+        ("owner", "DUENO", "[]"),  # The Dueño has every code, whatever is stored.
+        ("admin", "ADMINISTRADOR", '["ANIMALS_CREATE", "USERS_ADD"]'),
+        ("trimmed_admin", "ADMINISTRADOR", '["USERS_ADD", "ANIMALS_VIEW"]'),
+        ("tecnico", "TECNICO_CAMPO", '["ANIMALS_VIEW", "ANIMALS_EDIT"]'),
+        ("custom", "TECNICO_CAMPO", '["EVENTS_RECORD"]'),
+        ("nutriologo", "NUTRIOLOGO", '["ANIMALS_VIEW"]'),
+    ):
+        await db_conn.execute(
+            text(
+                "INSERT INTO memberships (user_id, ranch_id, role, permissions)"
+                " VALUES (:user, :ranch, :role, :codes)"
+            ),
+            {"user": people[name], "ranch": ranch_id, "role": role, "codes": codes},
+        )
+    for name, role, sender, accepted_at in (
+        ("open", "TECNICO_CAMPO", "owner", None),
+        ("open_from_admin", "TECNICO_CAMPO", "admin", None),
+        ("ungrantable", "TECNICO_CAMPO", "trimmed_admin", None),
+        ("sender_gone", "TECNICO_CAMPO", None, None),
+        ("used", "TECNICO_CAMPO", "owner", CREATED_AT),
+        ("other_role", "NUTRIOLOGO", "owner", None),
+    ):
+        await db_conn.execute(
+            text(
+                "INSERT INTO invitations (id, ranch_id, email, first_name, role, permissions,"
+                " token_hash, invited_by_user_id, created_at, expires_at, accepted_at)"
+                " VALUES (:id, :ranch, :email, :name, :role, '[\"ANIMALS_VIEW\"]',"
+                " :name, :sender, :created_at, :created_at, :accepted_at)"
+            ),
+            {
+                "id": new_id(),
+                "ranch": ranch_id,
+                "email": f"{name}@example.com",
+                "name": name,
+                "role": role,
+                "sender": people[sender] if sender else None,
+                "created_at": CREATED_AT,
+                "accepted_at": accepted_at,
+            },
+        )
+
+    async def stored(table: str) -> dict[str, list[str]]:
+        source = (
+            "memberships JOIN users ON users.id = memberships.user_id"
+            if table == "memberships"
+            else table
+        )
+        rows = await db_conn.execute(text(f"SELECT first_name, permissions FROM {source}"))
+        return {
+            row.first_name: row.permissions
+            if isinstance(row.permissions, list)
+            else json.loads(row.permissions)
+            for row in rows
+        }
+
+    members_before = await stored("memberships")
+    invitations_before = await stored("invitations")
+
+    await db_conn.run_sync(_upgrade_head)
+
+    assert await stored("memberships") == {
+        **members_before,
+        "tecnico": ["ANIMALS_CREATE", "ANIMALS_VIEW", "ANIMALS_EDIT"],
+        "custom": ["ANIMALS_CREATE", "EVENTS_RECORD"],
+    }
+    # Accepting an invitation its sender can't fully grant is refused, so that one is left alone.
+    assert await stored("invitations") == {
+        **invitations_before,
+        "open": ["ANIMALS_CREATE", "ANIMALS_VIEW"],
+        "open_from_admin": ["ANIMALS_CREATE", "ANIMALS_VIEW"],
+    }
+
+    await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0017"))
+
+    assert await stored("memberships") == members_before
+    assert await stored("invitations") == invitations_before

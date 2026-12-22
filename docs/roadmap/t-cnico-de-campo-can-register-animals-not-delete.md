@@ -8,42 +8,59 @@ summary: "Founder 2026-12-21: técnicos receive the calves, so TECNICO_CAMPO get
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+Técnicos de campo receive the calves, but their role can't register animals. In the calving flow,
+"Registrar" creates the calf first, so it is refused with a 403 and the calving isn't recorded
+either. Only "Registrar después" works for them.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+The person standing next to the newborn should register it. Waiting for a Médico or the Dueño leaves
+"registrar vaquilla" reminders open and the herd count short. Founder decision, 2026-12-21.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/api/smartbell/security/permissions.py`: the role preset.
+- `app/api/migrations/versions/0018_tecnico_animals_create.py`: stored codes in `memberships` and
+  open `invitations`.
+- `docs/domain-model.md` §7.8: the matrix, which `tests/test_permissions.py` reads cell by cell.
+- Tests in `app/api/tests` and `app/web/src/features`. No web source changes.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+Groomed 2026-12-21. The premise holds: the preset lacked the code, and `effective()` honours the
+stored list capped by the preset, so existing members need the migration as well as the preset.
+
+- **Preset:** `ANIMALS_CREATE` yes, `ANIMALS_DELETE` still no. Without it a técnico also can't
+  retire a dam through "Estatus vaca madre" (the API refuses, the form offers only "Viva").
+- **Members:** every técnico membership gets the code, trimmed lists included. The role could not
+  hold it before, so nobody can have switched it off on purpose.
+- **Invitations (assumed, not in the summary):** accepting one copies its stored codes, so open
+  técnico invitations get the code too. Invitations whose sender doesn't hold it are left alone,
+  because accepting them would then be refused as `invitation_revoked`.
+- **Side effect, accepted:** nobody can edit a member who holds a code they lack. So an Admin whose
+  "Altas vacas" was switched off can no longer edit técnicos, as already happens with Médicos.
+- **Migration number:** 0018, chained onto #85's 0017 (merged first).
+- **Calving flow and web gates (verified, no change needed):** the calf is registered with
+  `POST /api/animals`, guarded by `ANIMALS_CREATE`. "Nuevo animal" (Tareas), "Agregar Vaca" (Vacas),
+  `/vacas/nueva` and the profile's pending-calf banner all read `can('ANIMALS_CREATE')`. The user
+  form's switches come from the API's role presets.
+- **Out of scope:** the calving form doesn't check `ANIMALS_CREATE`, so a Nutriólogo still gets a 403
+  on "Registrar" there ("Registrar después" works).
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S. One preset code, a data migration, one doc cell and tests.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [x] A new Técnico de campo can register an animal (201) and still can't remove one (403).
+- [x] Existing técnico memberships gain `ANIMALS_CREATE` on migration; other roles don't change.
+- [x] A técnico can record a calving and register its calf, which clears the reminder.
+- [x] "Nuevo animal" and "Agregar Vaca" show with `ANIMALS_CREATE`, without the removal actions.
+- [x] §7.8 shows Altas vacas ✓ for Técnico.
+- [x] Tests for the new code pass in CI.
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- `ls app/api/migrations/versions`: one migration per number, and `uv run alembic heads` prints one
+  head.

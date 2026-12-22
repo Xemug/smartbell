@@ -306,6 +306,41 @@ async def test_a_skipped_calf_leaves_a_reminder_that_registering_her_later_clear
     assert calving["payload"]["calf_animal_id"] == calf.json()["id"]
 
 
+async def test_a_tecnico_records_a_calving_and_registers_the_calf(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """§7.8: técnicos receive the calves, so they can finish what the calving starts: the calf's
+    own registration, which clears the reminder."""
+    tech = await sign_up(tenant_api, "tech")
+    await add_member(tenant_db, tech, owner.ranch_id, Role.TECNICO_CAMPO)
+    headers = tech.headers(owner.ranch_id)
+    served = TODAY - dt.timedelta(days=283)
+    dam_id = await pregnant_cow(tenant_api, owner, served.isoformat())
+
+    calving = await tenant_api.post(
+        f"/api/animals/{dam_id}/events",
+        headers=headers,
+        json={
+            "occurred_on": TODAY.isoformat(),
+            "payload": {"type": "CALVING", "calf_registered": False},
+        },
+    )
+    assert calving.status_code == 201, calving.text
+    calf = await tenant_api.post(
+        "/api/animals",
+        headers=headers,
+        json={
+            "control_id": "0301",
+            "birth_date": TODAY.isoformat(),
+            "dam_id": dam_id,
+            "dam_status": "VIVA",
+        },
+    )
+
+    assert calf.status_code == 201, calf.text
+    assert await calf_tasks(tenant_db, dam_id) == [TaskStatus.DELETED]
+
+
 async def test_each_unregistered_calf_keeps_its_own_reminder(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:

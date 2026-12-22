@@ -75,6 +75,7 @@ ROLE_PRESETS: dict[Role, frozenset[Permission]] = {
     ),
     Role.TECNICO_CAMPO: frozenset(
         {
+            P.ANIMALS_CREATE,
             P.ANIMALS_VIEW,
             P.ANIMALS_EDIT,
             P.GROUPS_CREATE,

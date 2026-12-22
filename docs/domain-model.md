@@ -245,7 +245,7 @@ The user accepted the planner's fixes to the Figma matrix (mobile-core.md §Role
 
 | Permission | Dueño | Admin | Médico | Nutriólogo | Técnico |
 |---|---|---|---|---|---|
-| Altas vacas | ✓ | ✓ | ✓ | ✗ | ✗ |
+| Altas vacas | ✓ | ✓ | ✓ | ✗ | ✓ |
 | Consulta inventario vacas | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Editar información de vaca | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Eliminar vacas | ✓ | ✓ | ✓ | ✗ | ✗ |
@@ -269,7 +269,7 @@ The user accepted the planner's fixes to the Figma matrix (mobile-core.md §Role
 
 Changes from Figma:
 - **Médico:** can delete groups, to match deleting cows.
-- **Técnico:** can't delete cows or groups, like Nutriólogo.
+- **Técnico:** can't delete cows or groups, like Nutriólogo. Can register animals (founder, 2026-12-21), because técnicos receive the calves; the Figma matrix and the first version of this table said no.
 - **Admin:** can confirm repro alerts, record health and assign devices.
 - **Dueño:** has everything; its frame was never captured.
 - **Unchanged:** only the Dueño deletes users. Billing is Dueño only, because its Admin row was cut off and the planner chose the safe side.
