@@ -188,9 +188,14 @@ async def list_tasks(
 
 
 @router.get("/tasks/{task_id}", operation_id="getTask")
-async def get_task(task_id: uuid.UUID, ctx: Member, session: Session) -> TaskOut:
+async def get_task(task_id: uuid.UUID, ctx: Member, session: Session, today: Today) -> TaskOut:
     try:
         row = await tasks.get_task(session, ctx.ranch_id, task_id)
+        if row.kind is TaskKind.MISSING_SINIIGA and row.status is TaskStatus.OPEN:
+            # Its title counts the animals left, and people come back here after each number.
+            await tasks.sync_ranch_rules(session, ctx.ranch_id, today)
+            await session.commit()
+            row = await tasks.get_task(session, ctx.ranch_id, task_id)
     except tasks.TaskNotFound:
         raise _not_found() from None
     return await _one(session, row)

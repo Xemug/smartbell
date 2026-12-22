@@ -540,6 +540,16 @@ def milking_herd(herd: Herd, bulls: list[Animal]) -> None:
     herd.record(sold, EventType.REMOVAL, herd.ago(6), reason=RemovalReason.VENTA_RASTRO)
 
 
+def siniiga_numbers(herd: Herd) -> None:
+    """Every third animal of each list has no SINIIGA; the numbers use Jalisco's state code, 14."""
+    number = 0
+    for animals in (herd.bulls, herd.females, herd.calves):
+        for index, animal in enumerate(animals):
+            number += 1
+            if index % 3:
+                animal.siniiga = f"MX-00-14-9900-{number:04d}"
+
+
 def milk_logs(herd: Herd) -> None:
     milking = [
         cow
@@ -671,6 +681,7 @@ async def seed_fixture_herd(session: AsyncSession, today: dt.date) -> bool:
     young_stock(herd, bulls[0])
     milking_herd(herd, bulls)
     milk_logs(herd)
+    siniiga_numbers(herd)
     await herd.save(session)
     await reproject_ranch(session, ranch.id, today)
     await session.flush()

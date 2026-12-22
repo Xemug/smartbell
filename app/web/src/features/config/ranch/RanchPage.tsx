@@ -13,12 +13,13 @@ import { Spinner } from '../../../ui/Spinner';
 import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { useAuth } from '../../auth/useAuth';
-import { getRanch, updateRanch, type RanchCreation, type RanchDetail } from '../api';
+import { getRanch, ranchKey, updateRanch, type RanchCreation, type RanchDetail } from '../api';
 import { ConfigLayout } from '../ConfigLayout';
 import { AddRanchDialog, UpsellDialog } from './AddRanchDialog';
 import { DeleteRanchDialog } from './DeleteRanchDialog';
 import { addressAt, formatCoordinates, geocodeAddress } from './geocode';
 import { roundPin, type Pin } from './pin';
+import { SiniigaAnswer } from './SiniigaAnswer';
 
 const RanchMap = lazy(() => import('./RanchMap'));
 
@@ -49,7 +50,6 @@ const valuesOf = (ranch: RanchDetail): Values => ({
       : null,
 });
 
-const ranchKey = (id: string) => ['ranch', id] as const;
 const counter = (n: number) => String(n).padStart(3, '0');
 
 /** Datos Rancho: M 1697-93765 / E6 2524-148618 on a phone, W 1315-56000 from 960px. */
@@ -328,6 +328,8 @@ function RanchForm({ ranch }: { ranch: RanchDetail }) {
           </div>
         )}
       </form>
+
+      <SiniigaAnswer ranch={ranch} />
 
       {ranch.is_owner && (
         <div className="flex flex-col items-start gap-1 border-t pt-4">

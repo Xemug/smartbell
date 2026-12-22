@@ -540,7 +540,8 @@
       "salud": "Health",
       "bajas": "Removed",
       "edad": "Age",
-      "disponibilidad": "Availability"
+      "disponibilidad": "Availability",
+      "siniiga": "SINIIGA"
     },
     "values": {
       "grupo": {
@@ -594,6 +595,9 @@
         "EN_RANCHO": "On the ranch",
         "SEMEN": "Semen only",
         "AMBOS": "Both"
+      },
+      "siniiga": {
+        "SIN_SINIIGA": "No SINIIGA"
       }
     },
     "emptyList": {
@@ -2068,6 +2072,30 @@
       "RANCH_ADDED": "Ranch added",
       "RANCH_REMOVED": "Ranch removed",
       "RANCH_EDITED": "Ranch edited"
+    }
+  },
+  "siniiga": {
+    "question": "I have my cows' SINIIGA numbers",
+    "questionHint": "You can register animals without a SINIIGA and add it later. If you have them, we'll remind you which are missing.",
+    "continue": "Continue",
+    "saved": "Your answer was saved",
+    "saveError": "We couldn't save your answer. Try again.",
+    "missing": "No SINIIGA",
+    "count": "No SINIIGA: {{count}}",
+    "edit": {
+      "label": "SINIIGA",
+      "change": "Change SINIIGA",
+      "title": "SINIIGA of {{id}}",
+      "save": "Save",
+      "done": "The SINIIGA was saved",
+      "error": "We couldn't save it. Try again."
+    },
+    "task": {
+      "list": "Animals with no SINIIGA",
+      "help": "Open each animal to add its number. The task closes by itself when none are missing.",
+      "none": "All your animals have a SINIIGA",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more"
     }
   }
 }

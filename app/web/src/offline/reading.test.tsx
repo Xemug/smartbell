@@ -657,6 +657,22 @@ describe('the saved herd answers as the API does', () => {
     });
   });
 
+  it('filters and counts the animals with no SINIIGA, except semen-only bulls', () => {
+    const mixed: Herd = {
+      animals: [
+        row(cow('1', '00001', { siniiga: null })),
+        row(cow('2', '00002', { siniiga: 'MX-00-14-1234-5678' })),
+        row(cow('3', 'T-1', { kind: 'TORO', siniiga: null, bull_availability: 'SEMEN' })),
+      ],
+      complete: true,
+    };
+    expect(localPage(mixed, undefined, {})).toMatchObject({ total: 3, missing_siniiga_count: 1 });
+    expect(localPage(mixed, undefined, { missing_siniiga: true })).toMatchObject({
+      total: 1,
+      items: [{ control_id: '00001' }],
+    });
+  });
+
   it('puts an animal with no group in General, and cannot tell bajas or an unknown preset', () => {
     expect(ids({ group: 'GENERAL' })).toEqual(['00001', '00003']);
     expect(ids({ group: NORTE })).toEqual(['00002']);

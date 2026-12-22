@@ -455,3 +455,51 @@ describe('the edges', () => {
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
   });
 });
+
+describe('the missing-SINIIGA task', () => {
+  const open = (body: unknown) => {
+    routes['GET /api/tasks/t-s'] = () =>
+      Response.json(
+        task({
+          id: 't-s',
+          source: 'SYSTEM',
+          kind: 'MISSING_SINIIGA',
+          title: 'Agregar el SINIIGA de 102 animales',
+        }),
+      );
+    routes['GET /api/animals'] = () => Response.json(body);
+    renderAt('/tareas/t-s');
+  };
+
+  it('lists the animals of every kind, each opening its profile', async () => {
+    open({
+      items: [
+        { id: 'a-1', control_id: '0100', kind: 'VACA' },
+        { id: 'a-2', control_id: '0101', kind: 'NOVILLO' },
+      ],
+      total: 102,
+      missing_siniiga_count: 102,
+      page: 1,
+      page_size: 100,
+    });
+
+    expect(await screen.findByRole('link', { name: '0100 Vaca' })).toHaveAttribute(
+      'href',
+      '/vacas/a-1',
+    );
+    expect(screen.getByRole('link', { name: '0101 Novillo' })).toHaveAttribute(
+      'href',
+      '/vacas/a-2',
+    );
+    expect(screen.getByText('y 100 más')).toBeInTheDocument();
+    const query = calls.find((c) => c.path === '/api/animals')?.query;
+    expect(query?.get('missing_siniiga')).toBe('true');
+    expect(query?.has('kind')).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Completada' })).not.toBeInTheDocument();
+  });
+
+  it('says so once every animal has its number', async () => {
+    open({ items: [], total: 0, missing_siniiga_count: 0, page: 1, page_size: 100 });
+    expect(await screen.findByText('Todos tus animales ya tienen SINIIGA')).toBeInTheDocument();
+  });
+});

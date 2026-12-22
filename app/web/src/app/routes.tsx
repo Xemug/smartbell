@@ -38,6 +38,7 @@ import { UsersPage } from '../features/config/users/UsersPage';
 import { DeletionRequestsPage } from '../features/deletionRequests/DeletionRequestsPage';
 import { HISTORY_PATH } from '../features/history/api';
 import { HistoryPage } from '../features/history/HistoryPage';
+import { FirstCowPage } from '../features/onboarding/FirstCowPage';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
 import { DELETION_REQUESTS_PATH, NEW_TASK_PATH, TASK_ROUTE } from '../features/tasks/taskList';
@@ -52,8 +53,7 @@ export const shellRoute: RouteObject = {
     { path: NEW_TASK_PATH, element: <NewTaskPage /> },
     { path: TASK_ROUTE, element: <TaskDetailPage /> },
     { path: DELETION_REQUESTS_PATH, element: <DeletionRequestsPage /> },
-    // Held for `onboarding-hub`, which builds the first-cow form.
-    { path: FIRST_COW_PATH, element: <PlaceholderPage titleKey="auth.firstCow" /> },
+    { path: FIRST_COW_PATH, element: <FirstCowPage /> },
     { path: ANIMALS_PATH, element: <AnimalListPage /> },
     { path: NEW_ANIMAL_PATH, element: <NewAnimalPage /> },
     { path: PROFILE_ROUTE, element: <AnimalProfilePage /> },

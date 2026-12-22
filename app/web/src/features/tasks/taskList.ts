@@ -134,6 +134,7 @@ export const RULE_KINDS: ReadonlySet<TaskKind> = new Set([
   'BUY_PLAN',
   'FIRST_EVENT',
   'DELETION_REVIEW',
+  'MISSING_SINIIGA',
 ]);
 
 export type TaskAction =

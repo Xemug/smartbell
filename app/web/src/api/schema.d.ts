@@ -1470,6 +1470,8 @@ export interface components {
       items: components['schemas']['AnimalOut'][];
       /** Total */
       total: number;
+      /** Missing Siniiga Count */
+      missing_siniiga_count: number;
       /** Page */
       page: number;
       /** Page Size */
@@ -3160,6 +3162,8 @@ export interface components {
       animal_count: number;
       /** Target Cow Count */
       target_cow_count: number | null;
+      /** Has Siniiga Numbers */
+      has_siniiga_numbers: boolean | null;
     };
     /** RanchOut */
     RanchOut: {
@@ -3197,6 +3201,8 @@ export interface components {
       latitude?: number | null;
       /** Longitude */
       longitude?: number | null;
+      /** Has Siniiga Numbers */
+      has_siniiga_numbers?: boolean | null;
     };
     /** Reevaluated */
     Reevaluated: {
@@ -3355,7 +3361,8 @@ export interface components {
       | 'MILK_WITHDRAWAL'
       | 'HEIFER_TO_REGISTER'
       | 'VACCINE_DUE'
-      | 'DELETION_REVIEW';
+      | 'DELETION_REVIEW'
+      | 'MISSING_SINIIGA';
     /**
      * TaskList
      * @description A page of `GET /tasks`. `next_cursor` is opaque: pass it back as `cursor` (with the same
@@ -4299,6 +4306,8 @@ export interface operations {
         on_ranch?: boolean;
         /** @description Lists the removed animals with this reason */
         removed_reason?: components['schemas']['RemovalReason'] | null;
+        /** @description Only active animals with no SINIIGA (semen-only bulls need none) */
+        missing_siniiga?: boolean;
         sort?:
           | 'control_id'
           | '-control_id'

@@ -499,3 +499,40 @@ async def test_photos_are_served_as_inert_images(
 
     assert served.headers["x-content-type-options"] == "nosniff"
     assert "sandbox" in served.headers["content-security-policy"]
+
+
+# --- The SINIIGA question (`siniiga-compliance`) ------------------------------------------------
+
+
+async def test_the_siniiga_answer_starts_unasked_saves_and_changes(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    before = await tenant_api.get("/api/ranch", headers=owner.headers())
+    assert before.json()["has_siniiga_numbers"] is None
+
+    for answer in (True, False):
+        saved = await tenant_api.patch(
+            "/api/ranch", headers=owner.headers(), json={"has_siniiga_numbers": answer}
+        )
+        assert saved.status_code == 200, saved.text
+        reread = await tenant_api.get("/api/ranch", headers=owner.headers())
+        assert reread.json()["has_siniiga_numbers"] is answer
+        assert reread.json()["name"] == "Mi rancho"  # Nothing else moved.
+
+    unasked = await tenant_api.patch(
+        "/api/ranch", headers=owner.headers(), json={"has_siniiga_numbers": None}
+    )
+    assert unasked.status_code == 422
+
+
+async def test_only_ranch_editors_change_the_siniiga_answer(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    tecnico = await sign_up(tenant_api, "tecnico")
+    await add_member(tenant_db, tecnico, owner.ranch_id, Role.TECNICO_CAMPO)
+
+    refused = await tenant_api.patch(
+        "/api/ranch", headers=tecnico.headers(owner.ranch_id), json={"has_siniiga_numbers": True}
+    )
+
+    assert refused.status_code == 403

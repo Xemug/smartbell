@@ -4,7 +4,15 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from smartbell.enums import AnimalKind, EventType, LactationState, ReproState, Role
+from smartbell.enums import (
+    AnimalKind,
+    AnimalStatus,
+    BullAvailability,
+    EventType,
+    LactationState,
+    ReproState,
+    Role,
+)
 from smartbell.models import (
     Alert,
     Animal,
@@ -20,6 +28,7 @@ from smartbell.models import (
 from smartbell.security import TokenClaims
 from smartbell.seed.fixture_herd import OWNER_EMAIL, seed_fixture_herd
 from smartbell.services import accounts
+from smartbell.services.animals import AnimalFilters, list_animals
 from smartbell.services.ranches import create_ranch, list_ranches
 
 TODAY = dt.date(2026, 10, 30)
@@ -220,3 +229,26 @@ async def test_no_cow_gives_milk_before_she_calves(session: AsyncSession) -> Non
         last_calving = herd[log.animal_id].last_calving_date
         assert last_calving is not None
         assert log.date >= last_calving
+
+
+async def test_the_missing_siniiga_filter_and_count_match_the_herd(session: AsyncSession) -> None:
+    await seed_fixture_herd(session, TODAY)
+    ranch_id = (await session.scalars(select(Ranch.id))).one()
+    herd = (await session.scalars(select(Animal))).all()
+
+    for kind in (AnimalKind.VACA, AnimalKind.VAQUILLA, AnimalKind.TORO):
+        expected = {
+            animal.control_id
+            for animal in herd
+            if animal.kind is kind
+            and animal.status is AnimalStatus.ACTIVE
+            and animal.siniiga is None
+            and animal.bull_availability is not BullAvailability.SEMEN
+        }
+        assert expected
+        _, total, count = await list_animals(session, ranch_id, AnimalFilters(kind=kind))
+        rows, filtered, _ = await list_animals(
+            session, ranch_id, AnimalFilters(kind=kind, missing_siniiga=True, page_size=100)
+        )
+        assert {animal.control_id for animal in rows} == expected
+        assert filtered == count == len(expected) < total

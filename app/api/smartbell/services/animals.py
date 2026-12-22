@@ -11,7 +11,19 @@ from dataclasses import dataclass, field
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, Select, String, case, cast, delete, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    String,
+    and_,
+    case,
+    cast,
+    delete,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -801,6 +813,7 @@ class AnimalFilters:
     availability: BullAvailability | None = None
     on_ranch: bool = False  # Bulls on the ranch only: what a bull group can hold.
     removed_reason: RemovalReason | None = None
+    missing_siniiga: bool = False
     sort: SortKey = "control_id"
     page: int = 1
     page_size: int = PAGE_SIZE
@@ -810,6 +823,19 @@ def like_pattern(text: str) -> str:
     """An ILIKE pattern for text anywhere in the value, with LIKE's wildcards escaped (`\\`)."""
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
+
+
+def lacks_siniiga() -> ColumnElement[bool]:
+    """An active animal with no SINIIGA (§7.7): what the list flags and the task counts. A bull kept
+    only as semen isn't on the ranch, so he needs none."""
+    return and_(
+        Animal.status == AnimalStatus.ACTIVE,
+        Animal.siniiga.is_(None),
+        or_(
+            Animal.bull_availability.is_(None),
+            Animal.bull_availability != BullAvailability.SEMEN,
+        ),
+    )
 
 
 def _filters(ranch_id: uuid.UUID, filters: AnimalFilters) -> list[ColumnElement[bool]]:
@@ -857,6 +883,8 @@ def _filters(ranch_id: uuid.UUID, filters: AnimalFilters) -> list[ColumnElement[
     if filters.on_ranch:
         on_ranch = (BullAvailability.EN_RANCHO, BullAvailability.AMBOS)
         conditions.append(Animal.bull_availability.in_(on_ranch))
+    if filters.missing_siniiga:
+        conditions.append(lacks_siniiga())
     return conditions
 
 
@@ -879,10 +907,17 @@ def _ordered(query: Select[Animal], sort: SortKey) -> Select[Animal]:
 
 async def list_animals(
     session: AsyncSession, ranch_id: uuid.UUID, filters: AnimalFilters
-) -> tuple[list[Animal], int]:
+) -> tuple[list[Animal], int, int]:
+    """The page's animals, how many match the filters, and how many of those lack a SINIIGA."""
     conditions = _filters(ranch_id, filters)
-    total = await session.scalar(select(func.count()).select_from(Animal).where(*conditions))
+    total, missing = (
+        await session.execute(
+            select(func.count(), func.count().filter(lacks_siniiga()))
+            .select_from(Animal)
+            .where(*conditions)
+        )
+    ).one()
     query = _ordered(select(Animal).where(*conditions), filters.sort)
     offset = (filters.page - 1) * filters.page_size
     rows = await session.scalars(query.offset(offset).limit(filters.page_size))
-    return list(rows.all()), total or 0
+    return list(rows.all()), total, missing

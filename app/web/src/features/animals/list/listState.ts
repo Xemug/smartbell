@@ -45,7 +45,11 @@ export const BULL_AGES = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9+'] as 
 /** On the ranch (natural service), semen only (IA), or both. */
 export const BULL_AVAILABILITIES: BullAvailability[] = ['EN_RANCHO', 'SEMEN', 'AMBOS'];
 
-export type Category = 'grupo' | 'raza' | 'repro' | 'salud' | 'bajas' | 'edad' | 'disponibilidad';
+/** The SINIIGA filter's only value: the animals without a number. */
+export const NO_SINIIGA = 'SIN_SINIIGA';
+
+export type Category =
+  'grupo' | 'raza' | 'repro' | 'salud' | 'siniiga' | 'bajas' | 'edad' | 'disponibilidad';
 
 /** Which categories each list offers, in the sheet's order (B1), and the value each preselects. */
 export function categoriesFor(kind: ListKind): { category: Category; defaultVariable: string }[] {
@@ -54,6 +58,7 @@ export function categoriesFor(kind: ListKind): { category: Category; defaultVari
       { category: 'raza', defaultVariable: 'HOLSTEIN' },
       { category: 'edad', defaultVariable: '0' },
       { category: 'disponibilidad', defaultVariable: 'EN_RANCHO' },
+      { category: 'siniiga', defaultVariable: NO_SINIIGA },
       { category: 'bajas', defaultVariable: 'VENTA_OTRO_RANCHO' },
     ];
   }
@@ -62,6 +67,7 @@ export function categoriesFor(kind: ListKind): { category: Category; defaultVari
     { category: 'raza', defaultVariable: 'HOLSTEIN' },
     { category: 'repro', defaultVariable: kind === 'vacas' ? 'ABIERTA' : 'VAQUILLA' },
     { category: 'salud', defaultVariable: 'SALUDABLE' },
+    { category: 'siniiga', defaultVariable: NO_SINIIGA },
     { category: 'bajas', defaultVariable: 'VENTA_OTRO_RANCHO' },
   ];
 }
@@ -77,6 +83,8 @@ export function variablesFor(kind: ListKind, category: Category, customGroups: s
       return kind === 'vacas' ? COW_REPRO : HEIFER_REPRO;
     case 'salud':
       return ['SALUDABLE', 'ENFERMA'];
+    case 'siniiga':
+      return [NO_SINIIGA];
     case 'bajas':
       return LISTED_REMOVALS;
     case 'edad':
@@ -195,6 +203,9 @@ export function listQuery(state: ListState, today: Date, pageSize = 10): ListQue
       break;
     case 'salud':
       query.health = filter.variable as 'SALUDABLE' | 'ENFERMA';
+      break;
+    case 'siniiga':
+      query.missing_siniiga = true;
       break;
     case 'bajas':
       query.removed_reason = filter.variable as RemovalReason;

@@ -12,6 +12,7 @@ import type { components } from '../../../api/schema';
 import { isRefused } from '../../../offline/errors';
 import { useOnline } from '../../../offline/useOnline';
 import { useUnreachable } from '../../../offline/useUnreachable';
+import { lacksSiniiga } from './animalFacts';
 import { localPage, useHerd } from './herd';
 import { LIST_KINDS, type ListKind, type ListQuery, type RemovalReason } from './listState';
 
@@ -36,7 +37,8 @@ function fail(error: unknown, response: Response): never {
 export const animalKeys = {
   all: ['animals'] as const,
   list: (query: ListQuery) => ['animals', 'list', query] as const,
-  count: (kind: ListKind) => ['animals', 'count', kind] as const,
+  // Not 'count': caches saved on phones hold a plain number under that key.
+  counts: (kind: ListKind) => ['animals', 'counts', kind] as const,
   groups: ['groups'] as const,
 };
 
@@ -91,26 +93,30 @@ export function useAnimalPage(query: ListQuery) {
   };
 }
 
-/** How many active animals a list holds, for its counter. */
+/** How many active animals a list holds, and how many of them lack a SINIIGA. */
 export function useKindCount(kind: ListKind) {
   const online = useOnline();
   const herd = useHerd().data;
   const count = useQuery({
-    queryKey: animalKeys.count(kind),
+    queryKey: animalKeys.counts(kind),
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/animals', {
         params: { query: { kind: LIST_KINDS[kind], page_size: 1 } },
       });
       if (!data) fail(error, response);
-      return data.total;
+      return { total: data.total, missingSiniiga: data.missing_siniiga_count };
     },
   });
   // Offline, the same animals the list shows.
   const local =
     !online && herd?.complete
-      ? herd.animals.filter((animal) => animal.kind === LIST_KINDS[kind]).length
+      ? herd.animals.filter((animal) => animal.kind === LIST_KINDS[kind])
       : undefined;
-  return { data: local ?? count.data };
+  return {
+    data: local
+      ? { total: local.length, missingSiniiga: local.filter(lacksSiniiga).length }
+      : count.data,
+  };
 }
 
 export const groupListQuery = queryOptions({

@@ -423,6 +423,7 @@ class TaskKind(_Name):
     HEIFER_TO_REGISTER = auto()
     VACCINE_DUE = auto()
     DELETION_REVIEW = auto()  # A deletion request waits for someone with ANIMALS_DELETE.
+    MISSING_SINIIGA = auto()  # The ranch said it has the numbers and some animals lack theirs.
 
 
 class TaskFrequency(_Name):

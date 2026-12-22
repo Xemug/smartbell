@@ -248,6 +248,7 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
             registrosHref={desktop ? null : `${profileHref}/registros`}
             canMove={active && can('EVENTS_RECORD')}
             canSetAvailability={active && can('ANIMALS_EDIT')}
+            canSetSiniiga={active && can('ANIMALS_EDIT')}
             // A bull kept only as semen has no events to record (#41).
             onRecord={
               active && can('EVENTS_RECORD') && !semenOnly(animal)

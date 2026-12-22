@@ -237,7 +237,7 @@ Source: the SINIIGA technical manual (rev. 4.0, 2016) §XI.1. This overrides the
   - **Dead or sold for slaughter (removal reasons MUERTE, VENTA_RASTRO):** the number is retired and refused forever.
   - **ERROR_REGISTRO:** the row is deleted, so the number was never really used and is free.
   - **Privacy:** nothing moves between ranches except the number. The seller's history stays with the seller. In a transfer request, the seller sees the buyer's ranch name, sale date and note, and the buyer sees nothing about the seller.
-- **Optional, but flagged:** an animal may have no SINIIGA. Missing numbers are shown to the user, and onboarding keeps the live app's yes-or-no question (`Ranches.siniigaNumbers`). See `siniiga-compliance`.
+- **Optional, but flagged:** an animal may have no SINIIGA. Missing numbers are shown to the user (except on semen-only bulls, which aren't on the ranch), and onboarding keeps the live app's yes-or-no question (`Ranches.siniigaNumbers`). See `siniiga-compliance`.
 
 ### 7.8 Role permissions (confirmed 2026-11-02)
 

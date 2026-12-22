@@ -21,7 +21,7 @@ import { Icon } from '../../../ui/icons/Icon';
 import { launcherGroups, type LauncherGroup } from '../../events/eventTypes';
 import { ANIMALS_PATH } from '../list/AnimalListPage';
 import type { AnimalDetail, AnimalEvent, BullService } from './api';
-import { AvailabilityFact, GroupFact } from './ProfileEdits';
+import { AvailabilityFact, GroupFact, SiniigaFact } from './ProfileEdits';
 import {
   ageInMonths,
   currentWeight,
@@ -50,6 +50,8 @@ interface ProfileSummaryProps {
   canMove: boolean;
   /** Shows Cambiar on his availability (ANIMALS_EDIT: it goes through the animal's PATCH). */
   canSetAvailability: boolean;
+  /** Shows Cambiar on the SINIIGA (ANIMALS_EDIT). */
+  canSetSiniiga: boolean;
   /** Registrar on the Reproducción and Salud cards opens the event launcher; null hides it. */
   onRecord: ((group: LauncherGroup) => void) | null;
 }
@@ -164,6 +166,7 @@ export function ProfileSummary({
   registrosHref,
   canMove,
   canSetAvailability,
+  canSetSiniiga,
   onRecord,
   parents,
 }: ProfileSummaryProps & { parents: { dam?: string; sire?: string } }) {
@@ -256,19 +259,18 @@ export function ProfileSummary({
 
       {/* Cows live in potreros and bulls on the ranch in bull groups; heifers go by age. A
           semen-only bull is in no group. */}
-      {(animal.kind === 'VACA' || availability) && (
-        <div className="flex flex-col divide-y divide-secondary-background rounded-moon-i-sm bg-neutral-1 shadow-moon-sm">
-          {(animal.kind === 'VACA' || (animal.kind === 'TORO' && !strawsOnly)) && (
-            <GroupFact animal={animal} editable={canMove} />
-          )}
-          {availability && (
-            <AvailabilityFact
-              animal={{ ...animal, bull_availability: availability }}
-              editable={canSetAvailability}
-            />
-          )}
-        </div>
-      )}
+      <div className="flex flex-col divide-y divide-secondary-background rounded-moon-i-sm bg-neutral-1 shadow-moon-sm">
+        {(animal.kind === 'VACA' || (animal.kind === 'TORO' && !strawsOnly)) && (
+          <GroupFact animal={animal} editable={canMove} />
+        )}
+        {availability && (
+          <AvailabilityFact
+            animal={{ ...animal, bull_availability: availability }}
+            editable={canSetAvailability}
+          />
+        )}
+        <SiniigaFact animal={animal} editable={canSetSiniiga} />
+      </div>
 
       <div className="grid grid-cols-2 gap-3">
         <InfoCard title={t('profile.cards.genealogia')} icon={iconUsers}>

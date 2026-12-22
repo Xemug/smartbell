@@ -703,3 +703,30 @@ describe('Datos Rancho', () => {
     expect(ranchCalls.every((c) => c.ranchHeader === 'r2')).toBe(true);
   });
 });
+
+describe('the SINIIGA answer', () => {
+  const question = 'Tengo los números SINIIGA de mis vacas';
+
+  it('saves on its own from Datos Rancho, without asking for an address', async () => {
+    fakeApi.ranches = [ranch('r1', 'Mi rancho', { has_siniiga_numbers: false })];
+    renderAt('/config/ranchos');
+    const box = await screen.findByRole('checkbox', { name: question });
+    expect(box).not.toBeChecked();
+
+    await user.click(box);
+
+    expect(await screen.findByText('Tu respuesta se guardó')).toBeInTheDocument();
+    expect(fakeApi.first('PATCH', '/api/ranch').body).toEqual({ has_siniiga_numbers: true });
+    expect(screen.getByRole('checkbox', { name: question })).toBeChecked();
+  });
+
+  it('is read-only for someone who may not edit the ranch', async () => {
+    fakeApi.ranches = [
+      ranch('r1', 'Mi rancho', { has_siniiga_numbers: true, can_edit: false, is_owner: false }),
+    ];
+    renderAt('/config/ranchos');
+    const box = await screen.findByRole('checkbox', { name: question });
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+  });
+});

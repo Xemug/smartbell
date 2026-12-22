@@ -847,3 +847,46 @@ async def test_retiring_a_dam_needs_the_delete_permission(
     )  # fmt: skip
 
     assert response.status_code == 403
+
+
+# --- Missing SINIIGA (`siniiga-compliance`) ------------------------------------------------------
+
+
+async def test_missing_siniiga_filter_and_count(tenant_api: AsyncClient, owner: Account) -> None:
+    await created(tenant_api, owner, **cow("Con", siniiga="1412345678"))
+    await created(tenant_api, owner, **cow("Sin"))
+    sold = await created(tenant_api, owner, **cow("Vendida"))
+    await remove(tenant_api, owner, sold["id"], "VENTA_OTRO_RANCHO")
+    male = {"birth_date": "2020-01-01", "sex": "MACHO"}
+    await created(tenant_api, owner, control_id="Semen", bull_availability="SEMEN", **male)
+    await created(tenant_api, owner, control_id="Toro", bull_availability="EN_RANCHO", **male)
+
+    everyone = await listing(tenant_api, owner)
+    cows = await listing(tenant_api, owner, kind="VACA", page_size=1)
+    missing = await listing(tenant_api, owner, missing_siniiga=True)
+    removed = await listing(tenant_api, owner, removed_reason="VENTA_OTRO_RANCHO")
+
+    assert (everyone["total"], everyone["missing_siniiga_count"]) == (4, 2)
+    assert (cows["total"], cows["missing_siniiga_count"]) == (2, 1)
+    assert ids(missing) == ["Sin", "Toro"]
+    assert (missing["total"], missing["missing_siniiga_count"]) == (2, 2)
+    assert (removed["total"], removed["missing_siniiga_count"]) == (1, 0)
+
+
+@pytest.mark.parametrize("has_numbers", [True, False])
+async def test_the_siniiga_is_checked_whatever_the_ranch_answered(
+    tenant_api: AsyncClient, owner: Account, has_numbers: bool
+) -> None:
+    answered = await tenant_api.patch(
+        "/api/ranch", headers=owner.headers(), json={"has_siniiga_numbers": has_numbers}
+    )
+    assert answered.status_code == 200, answered.text
+
+    bad = await tenant_api.post(
+        "/api/animals", headers=owner.headers(), json=cow("A", siniiga="9912345678")
+    )
+    good = await created(tenant_api, owner, **cow("A", siniiga="1412345678"))
+
+    assert bad.status_code == 422
+    assert bad.json()["detail"][0]["loc"] == ["body", "siniiga"]
+    assert good["siniiga"] == "MX-00-14-1234-5678"

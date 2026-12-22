@@ -209,6 +209,8 @@ beforeEach(() => {
         return Response.json({
           items: url.searchParams.get('page_size') === '1' ? items.slice(0, 1) : items,
           total: total ?? items.length,
+          missing_siniiga_count: items.filter((a) => (a as { siniiga: unknown }).siniiga === null)
+            .length,
           page: Number(url.searchParams.get('page') ?? 1),
           page_size: Number(url.searchParams.get('page_size') ?? 10),
         });
@@ -314,7 +316,55 @@ describe('Vacas tab', () => {
 
     await user.click(screen.getByRole('combobox', { name: 'Categoría' }));
     const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
-    expect(options).toEqual(['Raza', 'Edad', 'Disponibilidad', 'Bajas']);
+    expect(options).toEqual(['Raza', 'Edad', 'Disponibilidad', 'SINIIGA', 'Bajas']);
+  });
+
+  it('flags the animals with no SINIIGA, counts them and filters by them', async () => {
+    const user = userEvent.setup();
+    const numbered = animal('v-003', { siniiga: 'MX-00-14-1234-5678' });
+    listed = (query) => {
+      if (query.get('kind') !== 'VACA') return [];
+      return query.get('missing_siniiga') === 'true' ? herd : [...herd, numbered];
+    };
+    renderAt('/vacas');
+
+    const row = async (id: string) =>
+      (await screen.findByRole('link', { name: id })).closest('tr') as HTMLElement;
+    expect(within(await row('V-001')).getByText('Sin SINIIGA')).toBeInTheDocument();
+    expect(within(await row('V-003')).queryByText('Sin SINIIGA')).not.toBeInTheDocument();
+
+    const chip = await screen.findByRole('button', { name: 'Sin SINIIGA: 2' });
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    await user.click(chip);
+    await waitFor(() => expect(lastQuery()?.get('missing_siniiga')).toBe('true'));
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'V-003' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/vacas?filtro=siniiga&valor=SIN_SINIIGA',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Sin SINIIGA: 2' }));
+    expect(await screen.findByRole('link', { name: 'V-003' })).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/vacas$/);
+  });
+
+  it('does not flag a semen-only bull or a removed animal', async () => {
+    listed = (query) => {
+      if (query.get('removed_reason'))
+        return [animal('v-009', { status: 'REMOVED', removed_reason: 'MUERTE' })];
+      return query.get('kind') === 'TORO'
+        ? [animal('t-009', { kind: 'TORO', sex: 'MACHO', bull_availability: 'SEMEN' })]
+        : [];
+    };
+    const view = renderAt('/vacas?tipo=toros');
+    expect(await screen.findByRole('link', { name: 'T-009' })).toBeInTheDocument();
+    expect(screen.queryByText('Sin SINIIGA')).not.toBeInTheDocument();
+    view.unmount();
+
+    renderAt('/vacas?filtro=bajas&valor=MUERTE');
+    expect(await screen.findByRole('link', { name: 'V-009' })).toBeInTheDocument();
+    expect(screen.queryByText('Sin SINIIGA')).not.toBeInTheDocument();
   });
 
   it('filters the bulls by availability from the URL', async () => {

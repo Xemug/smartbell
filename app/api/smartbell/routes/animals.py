@@ -190,6 +190,9 @@ async def list_animals(
     removed_reason: Annotated[
         RemovalReason | None, Query(description="Lists the removed animals with this reason")
     ] = None,
+    missing_siniiga: Annotated[
+        bool, Query(description="Only active animals with no SINIIGA (semen-only bulls need none)")
+    ] = False,
     sort: SortKey = "control_id",
     page: Annotated[int, Query(ge=1, le=100_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = PAGE_SIZE,
@@ -207,14 +210,16 @@ async def list_animals(
         availability=availability,
         on_ranch=on_ranch,
         removed_reason=removed_reason,
+        missing_siniiga=missing_siniiga,
         sort=sort,
         page=page,
         page_size=page_size,
     )
-    rows, total = await animals.list_animals(session, ctx.ranch_id, filters)
+    rows, total, missing = await animals.list_animals(session, ctx.ranch_id, filters)
     return AnimalPage(
         items=[AnimalOut.model_validate(row) for row in rows],
         total=total,
+        missing_siniiga_count=missing,
         page=page,
         page_size=page_size,
     )

@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 
 import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
+import { lacksSiniiga } from './animalFacts';
 import type { ListQuery, ReproState } from './listState';
 
 type Animal = components['schemas']['AnimalOut'];
@@ -107,6 +108,7 @@ export function localPage(
       (!query.born_from || a.birth_date >= query.born_from) &&
       (!query.born_to || a.birth_date <= query.born_to) &&
       (!query.availability || a.bull_availability === query.availability) &&
+      (!query.missing_siniiga || lacksSiniiga(a)) &&
       (!query.on_ranch || a.bull_availability === 'EN_RANCHO' || a.bull_availability === 'AMBOS'),
   );
   const sort = query.sort ?? 'control_id';
@@ -128,6 +130,7 @@ export function localPage(
   return {
     items: rows.slice((page - 1) * size, page * size),
     total: rows.length,
+    missing_siniiga_count: rows.filter(lacksSiniiga).length,
     page,
     page_size: size,
   };
