@@ -2,48 +2,52 @@
 id: per-destination-cow-milk-log-writes-safe-offline-replay
 title: Per-destination cow milk log writes (safe offline replay)
 summary: "From #79 review: POST /api/milk/cow-logs replaces a cow's whole day, so a queued offline snapshot can overwrite a destination another device logged meanwhile. Add a per-destination upsert (cow, date, destination -> liters, client id) and switch the cow profile + milkCowLogs queued write to it. Server + small client change; no UI change."
+verifiedAt: 2026-12-22
 ---
 
 # Per-destination cow milk log writes (safe offline replay)
 
+
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+Setting one destination on a cow's profile (Producción tab) reads her whole day, then posts every destination back. `POST /api/milk/cow-logs` replaces each named cow's day. A destination left out is deleted (`services/milk.py` `put_cow_logs` / `_replace_cow_logs`). Here is how that loses data. Device A goes offline and sets Tanque. Device B, online, sets Antibióticos for the same cow and day. When A's queued write replays, its stale snapshot doesn't include B's Antibióticos row, so that row is deleted. Offline, `loadDay` may not even be readable, so the profile can't save at all.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+The offline queue (#81) and offline reading (#88) make queued cow-profile writes normal. Replays must only touch what the person actually changed. Raised in the #79 review.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/api/smartbell/schemas/milk.py`: `CowLogsIn` gains `replace_day: bool = True`.
+- `app/api/smartbell/services/milk.py`: `put_cow_logs` / `_replace_cow_logs`. With `replace_day=False`, only the named (cow, destination) rows are upserted. Other destinations of that cow and day are left alone. Client ids (`milk_log_ids`) keep their replay rules per entry.
+- `app/api/smartbell/routes/milk.py`: `put_cow_logs` passes the flag through.
+- `app/api/tests/` milk tests: new cases.
+- `app/web/src/features/milk/CowProduction.tsx` (`write`): sends only the one changed destination with `replace_day: false`, with no `loadDay` read first. Clearing a destination keeps using `DELETE /api/milk/cow-logs/{animal_id}/{date}/{destination}` (already exists).
+- `app/web/src/features/milk/cowCurve.ts` `dayEntries`: drop it if unused after the change.
+- `app/web/src/api/schema.d.ts`: regenerated.
+- `app/web/src/features/milk/milk.test.tsx`: profile write assertions.
+- `app/web/src/offline/milkWrites.ts`: no change expected. The body passes through opaquely. Verify a queued body keeps `replace_day`.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+- Use a flag on the existing endpoint, not a new endpoint. The offline queue, labels and replay handling all stay the same. The default `true` keeps today's behaviour for the Vacas tab bulk entry (`CowsTab.tsx`, which shows every destination of each cow and day), and for any bodies already sitting in phones' IndexedDB queues. Assumed (planner, 2026-12-22).
+- Merge mode keeps the duplicate-entry check, the active-female check, withdrawal warnings and the 409 for an id stored elsewhere. A replay whose ids are all stored is answered without writing, as today.
+- Out of scope: changing `CowsTab` bulk/edit to merge mode, and herd logs.
+- No migration. No visible UI change.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S. One flag in the service plus one client call site, with tests on both sides.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [ ] API test: an existing ANTIBIOTICOS row survives a `replace_day:false` post of TANQUE for the same cow and day.
+- [ ] API test: the default (no flag) still replaces the cow's day, so existing tests stay green unchanged.
+- [ ] API test: replaying the same merge body (same client ids) writes nothing and returns the stored rows.
+- [ ] Web test: setting one destination on the profile posts exactly one entry with `replace_day:false` and makes no GET of the day first. Clearing sends the DELETE.
+- [ ] Tests for the new code pass in CI.
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- `grep -n "replace\|destination left out" app/api/smartbell/services/milk.py`: is `put_cow_logs` still day-replacing by default?
+- `grep -n "dayEntries\|loadDay" app/web/src/features/milk/CowProduction.tsx`: is the profile still snapshotting the day?
