@@ -42,6 +42,25 @@ export function viewParams(view: TaskView): Record<string, string> {
 
 export const nextDay = (iso: string): string => format(addDays(parseISO(iso), 1), 'yyyy-MM-dd');
 
+/**
+ * A view of the open tasks saved on the device, as the API would list it. They may have been read
+ * on an earlier day, so `today` decides again which are past due. Within a day they keep the API's
+ * order (§3.3); past-due days go newest first.
+ */
+export function tasksOf(
+  saved: { overdue: readonly Task[]; upcoming: readonly Task[] },
+  view: TaskView,
+  today: string,
+): Task[] {
+  const tasks = [...saved.overdue, ...saved.upcoming];
+  if (view.type === 'day') return tasks.filter((task) => task.due_date === view.day);
+  const byDay = (a: Task, b: Task) =>
+    a.due_date === b.due_date ? 0 : a.due_date < b.due_date ? -1 : 1;
+  return view.type === 'overdue'
+    ? tasks.filter((task) => task.due_date < today).sort((a, b) => byDay(b, a))
+    : tasks.filter((task) => task.due_date >= today).sort(byDay);
+}
+
 // --- Grouping ------------------------------------------------------------------------------------
 
 export interface DayGroup {

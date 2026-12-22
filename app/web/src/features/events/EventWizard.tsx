@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { UNSAFE_DataRouterContext, useBlocker } from 'react-router-dom';
 
 import { useIsDesktop } from '../../app/useIsDesktop';
+import { NotOnDevice } from '../../offline/NotOnDevice';
 import { Banner } from '../../ui/Banner';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Modal } from '../../ui/Modal';
@@ -192,6 +193,8 @@ export function EventWizard({
             setBusy={setBusy}
             setFlowBusy={setFlowBusy}
           />
+        ) : animal.isPaused ? (
+          <NotOnDevice />
         ) : animal.isError ? (
           <Banner tone="error">{t('profile.loadError')}</Banner>
         ) : (

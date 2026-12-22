@@ -1,6 +1,7 @@
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
 
+import { useOnline } from '../offline/useOnline';
 import { cx, focusRing } from '../ui/cx';
 import { iconCheck, iconChevronDown } from '../ui/icons/glyphs';
 import { Icon } from '../ui/icons/Icon';
@@ -12,6 +13,7 @@ import { useActiveRanch } from './useActiveRanch';
 export function RanchSwitcher({ onDark = false }: { onDark?: boolean }) {
   const { t } = useTranslation();
   const { ranches, activeRanch, setActiveRanch } = useActiveRanch();
+  const online = useOnline();
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -30,7 +32,12 @@ export function RanchSwitcher({ onDark = false }: { onDark?: boolean }) {
         <Menu.Content sideOffset={8} className={menuContent}>
           <Menu.RadioGroup value={activeRanch.id} onValueChange={setActiveRanch}>
             {ranches.map((ranch) => (
-              <Menu.RadioItem key={ranch.id} value={ranch.id} className={menuItem}>
+              <Menu.RadioItem
+                key={ranch.id}
+                value={ranch.id}
+                disabled={!online && ranch.id !== activeRanch.id}
+                className={cx(menuItem, 'data-[disabled]:opacity-50')}
+              >
                 <span className="flex-1">{ranch.name}</span>
                 <Menu.ItemIndicator>
                   <Icon icon={iconCheck} size={16} />
@@ -38,6 +45,11 @@ export function RanchSwitcher({ onDark = false }: { onDark?: boolean }) {
               </Menu.RadioItem>
             ))}
           </Menu.RadioGroup>
+          {!online && ranches.length > 1 && (
+            <Menu.Label className="max-w-64 px-3 py-2 text-secondary-text type-body-sm">
+              {t('offline.needs.ranch')}
+            </Menu.Label>
+          )}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

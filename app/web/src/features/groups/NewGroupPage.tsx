@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { useActiveRanch } from '../../app/useActiveRanch';
+import { NeedsSignal } from '../../offline/NeedsSignal';
+import { useOnline } from '../../offline/useOnline';
 import { Banner } from '../../ui/Banner';
 import { Card } from '../../ui/Card';
 import { ChipGroup } from '../../ui/ChipGroup';
@@ -34,6 +36,7 @@ const NO_KPI = 'NONE';
 /** C3 / 1.10–1.11: Datos generales → Método selección vacas → Selección de indicador. */
 export function NewGroupPage() {
   const { t } = useTranslation();
+  const online = useOnline();
   const navigate = useNavigate();
   const { can } = useActiveRanch();
   const groups = useGroupList();
@@ -140,9 +143,12 @@ export function NewGroupPage() {
           finishLabel={t('groups.wizard.finish')}
           nextLoading={create.isPending}
           nextDisabled={
-            (touched && !stepValid) || (step === 1 && method === 'AUTO' && preview.isFetching)
+            (touched && !stepValid) ||
+            (step === 1 && method === 'AUTO' && preview.isFetching) ||
+            (!online && step === steps.length - 1)
           }
         >
+          <NeedsSignal className="mb-4" />
           {error && (
             <Banner tone="error" onClose={() => setError(null)} className="mb-4">
               {error}

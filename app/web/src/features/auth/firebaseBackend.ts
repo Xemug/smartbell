@@ -60,6 +60,7 @@ export function createFirebaseBackend(): AuthBackend {
   return {
     onChange: (listener) => onAuthStateChanged(auth, (user) => listener(user !== null)),
     getToken: async () => (auth.currentUser ? auth.currentUser.getIdToken() : null),
+    uid: () => auth.currentUser?.uid ?? null,
     signIn: (email, password) =>
       mapErrors(async () => {
         await signInWithEmailAndPassword(auth, email, password);

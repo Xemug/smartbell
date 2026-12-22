@@ -3,6 +3,8 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router-dom';
 
+import { DataAsOf } from '../../offline/DataAsOf';
+import { NotOnDevice } from '../../offline/NotOnDevice';
 import { Banner } from '../../ui/Banner';
 import { Card } from '../../ui/Card';
 import { cx, focusRing } from '../../ui/cx';
@@ -70,7 +72,9 @@ export function HeiferGroupPage() {
         </Link>
         <SplitIndicator label={t('groups.heifersIn')} count={group?.animals.length ?? 0} />
       </div>
-      {groups.isError && <Banner tone="error">{t('groups.loadError')}</Banner>}
+      {groups.isPaused && !groups.data && <NotOnDevice />}
+      {groups.data && <DataAsOf at={groups.dataUpdatedAt} failed={groups.isRefetchError} />}
+      {groups.isError && !groups.data && <Banner tone="error">{t('groups.loadError')}</Banner>}
       {group && (
         <Card
           title={

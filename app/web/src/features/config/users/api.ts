@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
@@ -20,7 +20,9 @@ export class ApiError extends Error {
 
 function fail(error: unknown, response: Response): never {
   const detail = (error as { detail?: unknown } | undefined)?.detail;
-  throw new ApiError(typeof detail === 'string' ? detail : `http_${response.status}`);
+  throw new ApiError(
+    typeof detail === 'string' && response.status < 500 ? detail : `http_${response.status}`,
+  );
 }
 
 export const usersKeys = {
@@ -41,16 +43,17 @@ export function usePlan() {
   });
 }
 
+export const membersQuery = queryOptions({
+  queryKey: usersKeys.members,
+  queryFn: async () => {
+    const { data, error, response } = await api.GET('/api/ranch/members');
+    if (!data) fail(error, response);
+    return data;
+  },
+});
+
 export function useMembers({ enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: usersKeys.members,
-    enabled,
-    queryFn: async () => {
-      const { data, error, response } = await api.GET('/api/ranch/members');
-      if (!data) fail(error, response);
-      return data;
-    },
-  });
+  return useQuery({ ...membersQuery, enabled });
 }
 
 export function useInvitations(enabled: boolean) {

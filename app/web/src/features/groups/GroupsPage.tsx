@@ -4,6 +4,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { useIsDesktop } from '../../app/useIsDesktop';
+import { DataAsOf } from '../../offline/DataAsOf';
+import { isRefused } from '../../offline/errors';
+import { NotOnDevice } from '../../offline/NotOnDevice';
+import { SignalButton } from '../../offline/SignalButton';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import {
@@ -90,7 +94,8 @@ function StoredGroups({ bulls }: { bulls: boolean }) {
   const groups = useGroupList();
   const [toDelete, setToDelete] = useState<GroupOut | null>(null);
 
-  if (groups.isError) {
+  if (groups.isPaused && !groups.data) return <NotOnDevice />;
+  if (groups.isError && (!groups.data || isRefused(groups))) {
     return (
       <Banner tone="error" title={t('groups.loadError')}>
         <Button size="sm" variant="outline" onClick={() => void groups.refetch()}>
@@ -109,14 +114,19 @@ function StoredGroups({ bulls }: { bulls: boolean }) {
           count={rows.length}
         />
         {can('GROUPS_CREATE') && (
-          <Button
+          <SignalButton
             leadingIcon={iconGroups}
             onClick={() => navigate(bulls ? NEW_BULL_GROUP_PATH : NEW_GROUP_PATH)}
           >
             {t(bulls ? 'groups.bulls.add' : 'groups.add')}
-          </Button>
+          </SignalButton>
         )}
       </div>
+      <DataAsOf
+        at={groups.dataUpdatedAt}
+        failed={groups.isRefetchError}
+        needsSignal={can('GROUPS_CREATE') ? t('offline.needs.groups') : undefined}
+      />
       {bulls && (
         <p className="text-center text-secondary-text type-body-sm lg:text-left">
           {t('groups.bulls.onRanchOnly')}
@@ -157,7 +167,7 @@ function StoredGroups({ bulls }: { bulls: boolean }) {
                     {can('GROUPS_VIEW_EDIT') ? t('groups.edit') : t('groups.seeMore')}
                   </Button>
                   {can('GROUPS_DELETE') && group.preset !== 'GENERAL' && (
-                    <Button
+                    <SignalButton
                       size="sm"
                       variant="ghost"
                       trailingIcon={iconTrash}
@@ -165,7 +175,7 @@ function StoredGroups({ bulls }: { bulls: boolean }) {
                       aria-label={`${t('groups.delete')} ${groupName(group, t)}`}
                     >
                       {t('groups.delete')}
-                    </Button>
+                    </SignalButton>
                   )}
                 </>
               }
@@ -183,7 +193,8 @@ function HeiferGroups() {
   const navigate = useNavigate();
   const heifers = useHeiferGroups();
 
-  if (heifers.isError) {
+  if (heifers.isPaused && !heifers.data) return <NotOnDevice />;
+  if (heifers.isError && (!heifers.data || isRefused(heifers))) {
     return (
       <Banner tone="error" title={t('groups.loadError')}>
         <Button size="sm" variant="outline" onClick={() => void heifers.refetch()}>
@@ -197,6 +208,7 @@ function HeiferGroups() {
       <p className="text-center text-secondary-text type-body-sm lg:text-left">
         {t('groups.heifers.computed')}
       </p>
+      <DataAsOf at={heifers.dataUpdatedAt} failed={heifers.isRefetchError} />
       <ul
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
         aria-busy={heifers.isPending}
