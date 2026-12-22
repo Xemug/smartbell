@@ -68,6 +68,7 @@ export const milkHerdLogWrite = defineWrite<
   prepare(input, { id, ranchId, today }) {
     return { id, ranchId, body: { ...input, id: input.id ?? id, date: input.date ?? today } };
   },
+  scope: ({ ranchId, body }) => `${ranchId}:${body.date}`,
   async send({ ranchId, body }) {
     const { data, error, response } = await attempt((signal) =>
       api.POST('/api/milk/herd-logs', {
@@ -101,6 +102,9 @@ export const milkCowLogsWrite = defineWrite<
       },
     };
   },
+  // The day, not the cow: Registro individual logs many cows in one write, and a write has one scope,
+  // so by cow it could pass a write from one of their profiles.
+  scope: ({ ranchId, body }) => `${ranchId}:${body.date}`,
   async send({ ranchId, body }) {
     const { data, error, response } = await attempt((signal) =>
       api.POST('/api/milk/cow-logs', {

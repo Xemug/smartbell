@@ -21,10 +21,11 @@ Offline logging on the cow profile is what the founder asked for when testing #8
 ## What it touches
 
 - `app/web/src/offline/queue.ts`: each write kind can name a record scope (`scope: { id }`, a TanStack v5 mutation option). Writes in one scope run one after another, in the order they were made, including after a reload restores them from IndexedDB.
-- `app/web/src/offline/milkWrites.ts`: `milkCowLogs` scope = `milk-cow:<animal_id>:<date>` (one entry per profile write since #89). Herd logs: `milk-herd:<date>`.
-- `app/web/src/offline/writes.ts`: event writes scoped per animal where two writes to one animal could conflict. Builder's call, logged as assumed.
+- `app/web/src/offline/milkWrites.ts`: both milk kinds are scoped by ranch and day (see Decisions).
+- `app/web/src/offline/writes.ts`: the registry; unchanged. The event kind itself is `app/web/src/features/events/recordEventWrite.ts`, scoped per animal.
+- `app/web/src/offline/useQueuedWrite.ts`: builds each write with its own scope. `app/web/src/offline/persist.ts`: works the scope out again on restore.
 - `app/web/src/features/milk/CowProduction.tsx`: lift the offline block. Swap `SignalButton` for `Button` on the add form and the edit dialog, drop `NeedsSignal` there and the edit action's `disabledReason` (about lines 193–277). **Delete stays signal-only**, because DELETE isn't queued.
-- `app/web/src/offline/queue.test.tsx`, `app/web/src/features/milk/milk.test.tsx`: ordering and offline-save tests.
+- `app/web/src/offline/order.test.tsx` (new), `app/web/src/features/milk/milk.test.tsx`: ordering and offline-save tests.
 
 ## Approach
 
@@ -32,13 +33,29 @@ Offline logging on the cow profile is what the founder asked for when testing #8
 - Ordering is per scope. Writes in different scopes still send in parallel.
 - Out of scope: queuing DELETEs, multi-tab coordination (that's the hardening card).
 
+## Decisions (assumed by the builder, 2026-12-22)
+
+- **Cow logs are scoped by day, not by cow.** Registro individual (`CowsTab.tsx`) logs many cows in one
+  write with `replace_day: true`, and a TanStack mutation has one scope. By cow, that write could
+  still pass one from a cow's profile. The cost: one day's cow logs send one after another, and one
+  being retried holds back the rest of that day. A refused one doesn't.
+- **Events are scoped per animal**: the API checks each event against what she already has.
+- **Scope survives the reload** (TanStack stores it), but writes already on phones have none, so it is
+  worked out again from the variables on every restore.
+- **`useMutation` is not used to send**: its options are the hook's, and it replaces a pending write's
+  options when the form renders again, which would drop a per-write scope.
+- **A write ends when the server answers**, not after the screens refresh, so a refresh doesn't hold
+  the next one back.
+- **Online, a write behind one still being sent just waits**: its form is not told "Guardado sin
+  conexión" unless the one ahead is itself held up.
+
 ## Effort
 
 S. One option per write kind, one screen's offline gate, and tests.
 
 ## Acceptance
 
-- [ ] A test with two queued writes to the same scope, the first one slow, shows the server receiving them in creation order, also after a simulated reload.
+- [x] A test with two queued writes to the same scope, the first one slow, shows the server receiving them in creation order, also after a simulated reload.
 - [ ] Offline on a cow's profile, Producción: adding and editing litres queue (the chip counts them) and send when the signal returns. Delete is still greyed out with the needs-signal reason. (human)
 - [ ] Tests for the new code pass in CI.
 

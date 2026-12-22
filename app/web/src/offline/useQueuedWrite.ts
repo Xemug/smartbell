@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type MutationOptions } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { useEffect, useRef, useState } from 'react';
 
@@ -14,6 +14,7 @@ import {
   refuse,
   watchQueued,
   writeOptions,
+  writeScope,
   type QueuedVariables,
   type WriteKind,
 } from './queue';
@@ -68,14 +69,17 @@ export function useQueuedWrite<K extends WriteKey>(
     };
   }, []);
 
-  const mutation = useMutation<ResultOf<K>, Error, VarsOf<K>>({
+  const options = (vars: VarsOf<K>): MutationOptions<ResultOf<K>, Error, VarsOf<K>> => ({
     ...(writeOptions(kind) as object),
-    onSuccess: async (result, vars, _context, { client: owner }) => {
+    scope: writeScope(kind, vars),
+    // Not awaited: the next write in its scope goes out now, not once the screens are refreshed.
+    onSuccess: (result) => {
       const waited = release(vars.id);
-      await afterSend(() => kind.onSent({ client: owner, vars, result, queued: !waited }));
-      if (waited) await afterSend(() => waited.onSent?.(result, vars));
+      void afterSend(() => kind.onSent({ client, vars, result, queued: !waited })).then(() => {
+        if (waited) return afterSend(() => waited.onSent?.(result, vars));
+      });
     },
-    onError: (error, vars) => {
+    onError: (error) => {
       const waited = release(vars.id);
       if (!waited || !mounted.current) refuse(kind, vars, error);
       if (!waited || error instanceof WriteDropped) return;
@@ -105,7 +109,13 @@ export function useQueuedWrite<K extends WriteKey>(
       notify({ kind: 'success', icon: iconClock, message: i18n.t('offline.savedOffline') });
       waited.onQueued?.(vars);
     });
-    mutation.mutate(vars);
+    // Not `useMutation`: its options are the hook's, and each write has its own scope. How it ended
+    // is told by the callbacks above.
+    client
+      .getMutationCache()
+      .build(client, options(vars))
+      .execute(vars)
+      .catch(() => {});
     return vars;
   };
 

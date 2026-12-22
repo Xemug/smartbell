@@ -38,7 +38,7 @@ or the app being killed.
 
 | File                       | What it does                                                                                            |
 | -------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `queue.ts`                 | `WriteKind` (prepare, send, describe, onSent), the retry rule and the refusal handling.                 |
+| `queue.ts`                 | `WriteKind` (prepare, scope, send, describe, onSent), the retry rule and the refusal handling.          |
 | `writes.ts`                | The registry of kinds (`recordEvent`, `milkHerdLog`, `milkCowLogs`) and `registerQueuedWrites`.         |
 | `useQueuedWrite.ts`        | The hook a form uses: `submit(input)`, and three outcomes: `onSent`, `onQueued`, `onRefused`.           |
 | `errors.ts`                | Reads a failed answer: retryable (no answer, 401, 408, 429, 5xx) or refused (any other 4xx). `newId()`. |
@@ -55,6 +55,10 @@ or the app being killed.
 - **Every body carries a client id**, made when the form is submitted. The API answers a replay
   with what it stored (events 200, milk logs as they are now), so a send cut off midway is sent
   again whole and nothing is recorded twice.
+- **Writes to the same record go out in the order they were made**, also after a reload: each kind
+  names a `scope`, and one scope sends one write at a time. Events: the animal. Milk logs: the
+  ranch and day (one write can log many cows). A write waiting to be sent again holds back the ones
+  behind it; a refused one doesn't. Different scopes send in parallel.
 - **The ranch is fixed when the write is made** and sent as `X-Ranch-Id`.
 - **A refusal is final.** While the form waits, it hears it (snackbar with the reason, the form
   stays open). After the form let go, it goes on the refused list with its reason.

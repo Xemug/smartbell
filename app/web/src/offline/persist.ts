@@ -7,9 +7,9 @@ import type {
 import { createStore, del, get, set, type UseStore } from 'idb-keyval';
 
 import { noAnswer } from './errors';
-import { isQueuedKey } from './queue';
+import { isQueuedKey, writeScope, type QueuedVariables } from './queue';
 import { deviceStorage } from './storage';
-import { registerQueuedWrites, writeKinds } from './writes';
+import { kindFor, registerQueuedWrites, writeKinds } from './writes';
 
 /** How long a cached screen is kept on the device. A queued write is kept until it is sent. */
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -29,6 +29,8 @@ const SAVE_EVERY = 2000;
  * The query cache and the queued writes, in IndexedDB.
  * - Restored writes come back paused, so `resumePausedMutations` sends them: one stored mid-retry
  *   (not paused at the time) would otherwise sit in the cache, pending, forever.
+ * - Their scope is worked out again from their variables: one stored by a version of the app without
+ *   scopes has none, and would be sent out of order.
  * - Past `MAX_AGE` only the cached screens are dropped. The library's own `maxAge` would drop the
  *   writes too, so it is off (see `persistOptions`) and the age is judged here.
  * - Every cache change asks for a save, and each save writes the whole store: filling it with a herd
@@ -109,7 +111,11 @@ export function indexedDbPersister(
         return undefined;
       }
       if (!client) return undefined;
-      for (const mutation of client.clientState.mutations) mutation.state.isPaused = true;
+      for (const mutation of client.clientState.mutations) {
+        mutation.state.isPaused = true;
+        const kind = kindFor(mutation.mutationKey);
+        if (kind) mutation.scope = writeScope(kind, mutation.state.variables as QueuedVariables);
+      }
       // Each screen by its own age: refreshing the herd daily must not keep an old one forever.
       client.clientState.queries = client.clientState.queries.filter(
         (query) => Date.now() - query.state.dataUpdatedAt <= MAX_AGE,

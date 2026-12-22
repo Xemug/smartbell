@@ -1,4 +1,9 @@
-import type { MutationOptions, QueryClient } from '@tanstack/react-query';
+import {
+  onlineManager,
+  type Mutation,
+  type MutationOptions,
+  type QueryClient,
+} from '@tanstack/react-query';
 
 import i18n from '../i18n';
 import { notify } from '../ui/useSnackbar';
@@ -53,6 +58,11 @@ export interface WriteKind<I, V extends QueuedVariables, R> {
   key: string;
   /** Turns the form's input into the persisted variables, giving every body a client id. */
   prepare(input: I, base: Omit<QueuedVariables, 'userId'> & { today: string }): Omit<V, 'userId'>;
+  /**
+   * The record it changes. Writes with the same scope are sent one at a time, in the order they were
+   * made; the others go out in parallel. Two writes that can touch one record must share it.
+   */
+  scope(vars: V): string;
   /** Sends it. Throws a `WriteRetryable` to be sent again, a `WriteRefused` to end it. */
   send(vars: V): Promise<R>;
   /** One line naming it in the pending and refused lists: "Celo · Vaca 00001". */
@@ -105,10 +115,16 @@ export function refuse(kind: AnyWriteKind, vars: QueuedVariables, error: unknown
   });
 }
 
+/** The scope a write is sent in, from its variables. Kinds never share one. */
+export function writeScope(kind: AnyWriteKind, vars: QueuedVariables) {
+  return { id: `${kind.key}:${kind.scope(vars)}` };
+}
+
 /**
  * The options every queued write runs with. Registered as mutation defaults when the app starts,
  * so a write restored after a reload can be sent: its own form's callbacks are gone by then, so
- * these treat it as queued.
+ * these treat it as queued. Its scope depends on its variables, so it is not here: a new write gets
+ * it in `useQueuedWrite`, a restored one in `persist.ts`.
  */
 export function writeOptions(kind: AnyWriteKind): MutationOptions<unknown, Error, QueuedVariables> {
   return {
@@ -121,8 +137,9 @@ export function writeOptions(kind: AnyWriteKind): MutationOptions<unknown, Error
     },
     retry: shouldRetry,
     retryDelay: (failures) => Math.min(retryTiming.base * 2 ** failures, retryTiming.max),
+    // Not awaited: the next write in its scope goes out now, not once the screens are refreshed.
     onSuccess: (result, vars, _context, { client }) =>
-      afterSend(() => kind.onSent({ client, vars, result, queued: true })),
+      void afterSend(() => kind.onSent({ client, vars, result, queued: true })),
     onError: (error, vars) => refuse(kind, vars, error),
   };
 }
@@ -144,21 +161,48 @@ export function isQueuedKey(key: readonly unknown[] | undefined, kinds: readonly
 }
 
 /**
+ * Whether a write can't go out now: no signal, or a send that failed. One that only waits its turn
+ * is held up if the write at the head of its scope is; at the head itself, it is about to go.
+ */
+function heldUp(client: QueryClient, mutation: Mutation): boolean {
+  const { failureCount, isPaused } = mutation.state;
+  if (failureCount > 0) return true;
+  if (!isPaused) return false;
+  if (!onlineManager.isOnline()) return true;
+  const scope = mutation.options.scope?.id;
+  const head = client
+    .getMutationCache()
+    .getAll()
+    .find((other) => other.options.scope?.id === scope && other.state.status === 'pending');
+  return !!head && head !== mutation && heldUp(client, head);
+}
+
+/**
  * Calls `onQueued` once if the write couldn't go out at once: paused because the app is offline,
- * or failed with a retryable error. Stops listening when it ends either way.
+ * failed with a retryable error, or behind a write that is. Behind one still being sent, it just
+ * waits. Stops listening when it ends either way.
  */
 export function watchQueued(client: QueryClient, id: string, onQueued: () => void): () => void {
-  const cache = client.getMutationCache();
-  const stop = cache.subscribe((event) => {
+  let own: Mutation | undefined;
+  const check = () => {
+    if (!own || !heldUp(client, own)) return;
+    stop();
+    onQueued();
+  };
+  const stopWrites = client.getMutationCache().subscribe((event) => {
+    if (event.type === 'removed' && event.mutation === own) return stop();
     if (event.type !== 'updated') return;
     const vars = event.mutation.state.variables as Partial<QueuedVariables> | undefined;
-    if (vars?.id !== id) return;
-    const { type } = event.action;
-    if (type === 'success' || type === 'error') stop();
-    else if (type === 'pause' || type === 'failed' || event.mutation.state.isPaused) {
-      stop();
-      onQueued();
+    if (vars?.id === id) {
+      own = event.mutation;
+      if (own.state.status !== 'pending') return stop();
     }
+    check();
   });
+  const stopOnline = onlineManager.subscribe(check);
+  const stop = () => {
+    stopWrites();
+    stopOnline();
+  };
   return stop;
 }
