@@ -990,6 +990,32 @@ async def test_a_ranch_with_its_numbers_gets_one_task_until_none_are_missing(
     assert again["id"] != task["id"]
 
 
+async def test_the_daily_job_opens_and_closes_the_siniiga_task(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """Read from the database: `GET /tasks` runs the rules itself, so it would hide a job that
+    doesn't."""
+    await _answer(tenant_api, owner, True)
+    cow = await new_cow(tenant_api, owner, "0100")
+
+    async def after_the_job() -> list[tuple[str, TaskStatus]]:
+        await run_ranch(tenant_db, owner.ranch_id, TODAY)
+        await tenant_db.commit()
+        rows = await tenant_db.execute(
+            select(Task.title, Task.status).where(
+                Task.ranch_id == owner.ranch_id, Task.kind == TaskKind.MISSING_SINIIGA
+            )
+        )
+        return [(title, status) for title, status in rows]
+
+    title = "Agregar el SINIIGA de 1 animal"
+    for _ in range(2):  # A second run never adds another.
+        assert await after_the_job() == [(title, TaskStatus.OPEN)]
+
+    await _give_number(tenant_api, owner, cow, "1412345678")
+    assert await after_the_job() == [(title, TaskStatus.DONE)]
+
+
 async def test_a_ranch_without_its_numbers_gets_no_siniiga_task(
     tenant_api: AsyncClient, owner: Account
 ) -> None:
