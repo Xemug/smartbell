@@ -36,9 +36,13 @@ Offline logging on the cow profile is what the founder asked for when testing #8
 ## Decisions (assumed by the builder, 2026-12-22)
 
 - **Cow logs are scoped by day, not by cow.** Registro individual (`CowsTab.tsx`) logs many cows in one
-  write with `replace_day: true`, and a TanStack mutation has one scope. By cow, that write could
+  write, and a TanStack mutation has one scope. By cow, that write could
   still pass one from a cow's profile. The cost: one day's cow logs send one after another, and one
   being retried holds back the rest of that day. A refused one doesn't.
+- **Registro individual sends `replace_day: false`** (`CowsTab.tsx`), and a correction sends only its own
+  destination. It used to replace the cow's day from the logs on screen, which don't include queued
+  writes: with the profile now queueing, that erased her queued litres even in the right order. This
+  changes #89's choice for that tab (found in review). The API's default is unchanged.
 - **Events are scoped per animal**: the API checks each event against what she already has.
 - **Scope survives the reload** (TanStack stores it), but writes already on phones have none, so it is
   worked out again from the variables on every restore.

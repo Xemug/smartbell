@@ -131,8 +131,11 @@ function authFor(permissions: Permission[]): AuthApi {
   };
 }
 
-function renderAt(path: string, permissions: Permission[] = WRITER) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderAt(
+  path: string,
+  permissions: Permission[] = WRITER,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={queryClient}>
       <SnackbarProvider>
@@ -731,6 +734,46 @@ describe('Registro individual', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps litres queued from her profile when she is also logged here with no signal', async () => {
+    cowLogs = [
+      { animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' },
+      { animal_id: 'v-001', date: today, destination: 'BECERRAS', liters: '2.00' },
+    ];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const edit = async (index: number, name: RegExp, liters: string) => {
+      const buttons = await screen.findAllByRole('button', { name });
+      await userEvent.click(buttons[index] as HTMLElement);
+      const field = within(await screen.findByRole('dialog')).getByLabelText('Litros');
+      await userEvent.clear(field);
+      await userEvent.type(field, liters);
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    };
+    // Both screens were read with signal.
+    const cows = renderAt('/leche?registro=individual', WRITER, client);
+    await screen.findAllByRole('button', { name: 'Editar V-001' });
+    cows.unmount();
+    const profile = renderAt('/vaca', WRITER, client);
+    await screen.findAllByRole('button', { name: /^Editar/ });
+    act(() => onlineManager.setOnline(false));
+    try {
+      await edit(0, /^Editar/, '22');
+      profile.unmount();
+      renderAt('/leche?registro=individual', WRITER, client);
+      await edit(1, /^Editar V-001$/, '4');
+      expect(posts('/api/milk/cow-logs')).toEqual([]);
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    await waitFor(() => expect(posts('/api/milk/cow-logs')).toHaveLength(2));
+    await waitFor(() =>
+      expect(cowLogs.map((l) => [l.destination, l.liters]).sort()).toEqual([
+        ['BECERRAS', '4'],
+        ['TANQUE', '22'],
+      ]),
+    );
+  });
+
   it('edits a cow logged today, keeping her other destinations', async () => {
     cowLogs = [
       { animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' },
@@ -746,11 +789,16 @@ describe('Registro individual', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(posts('/api/milk/cow-logs')).toHaveLength(1));
     const body = posts('/api/milk/cow-logs')[0]?.body as {
+      replace_day: boolean;
       entries: { destination: string; liters: string }[];
     };
-    expect(body.entries.map((e) => [e.destination, e.liters])).toEqual([
-      ['TANQUE', '18'],
-      ['BECERRAS', '2.00'],
-    ]);
+    expect(body.replace_day).toBe(false);
+    expect(body.entries.map((e) => [e.destination, e.liters])).toEqual([['TANQUE', '18']]);
+    await waitFor(() =>
+      expect(cowLogs.map((l) => [l.destination, l.liters])).toEqual([
+        ['BECERRAS', '2.00'],
+        ['TANQUE', '18'],
+      ]),
+    );
   });
 });
