@@ -131,9 +131,14 @@ export function profilesToKeep(
 
 function isBehind(client: QueryClient, row: Animal): boolean {
   const kept = client.getQueryState<AnimalDetail>(profileKeys.animal(row.id));
-  const events = client.getQueryState(profileKeys.events(row.id));
-  if (!kept?.data || !events?.data) return true;
-  if (toIso(new Date(Math.min(kept.dataUpdatedAt, events.dataUpdatedAt))) !== todayIso())
+  if (!kept?.data) return true;
+  // Everything read with a profile: one that failed is read again, not left out until tomorrow.
+  const reads = [
+    kept,
+    client.getQueryState(profileKeys.events(row.id)),
+    ...(row.sex === 'MACHO' ? [client.getQueryState(profileKeys.services(row.id))] : []),
+  ];
+  if (reads.some((read) => !read?.data || toIso(new Date(read.dataUpdatedAt)) !== todayIso()))
     return true;
   const detail = kept.data;
   return (Object.keys(row) as (keyof Animal)[]).some((key) => row[key] !== detail[key]);

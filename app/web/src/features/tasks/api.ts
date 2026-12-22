@@ -186,10 +186,10 @@ export function useTask(id: string) {
   });
   const unreachable = useUnreachable(task);
   const local =
-    unreachable && !task.data && saved.data
+    unreachable && saved.data && (!task.data || task.dataUpdatedAt < saved.dataUpdatedAt)
       ? [...saved.data.overdue, ...saved.data.upcoming].find((row) => row.id === id)
       : undefined;
-  const data = isRefused(task) ? undefined : (task.data ?? local);
+  const data = isRefused(task) ? undefined : (local ?? task.data);
   return {
     data,
     error: task.error,

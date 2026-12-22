@@ -367,6 +367,29 @@ it('shows the refusal, not the saved copy, of a task deleted meanwhile', async (
   expect(screen.queryByRole('button', { name: 'Completada' })).toBeNull();
 });
 
+it('opens the newer of a task read before and its saved row', async () => {
+  const saved = task({ id: 't-1', notes: 'Notas nuevas' });
+  const open = async (openedAt: number, savedAt: number) => {
+    const client = createQueryClient();
+    onlineManager.setOnline(false);
+    client.setQueryData(['tasks', 'one', 't-1'], task({ id: 't-1', notes: 'Notas viejas' }), {
+      updatedAt: openedAt,
+    });
+    client.setQueryData(
+      ['tasks', 'open'],
+      { overdue: [], upcoming: [saved] },
+      { updatedAt: savedAt },
+    );
+    return renderAt(client, '/tareas/t-1');
+  };
+  const now = Date.now();
+  const view = await open(now - 60_000, now);
+  expect(await screen.findByText('Notas nuevas')).toBeInTheDocument();
+  view.unmount();
+  await open(now, now - 60_000);
+  expect(await screen.findByText('Notas viejas')).toBeInTheDocument();
+});
+
 it('lists every saved task when only the first page was read before losing the signal', async () => {
   const client = await reopenedOffline('t-pages');
   vi.setSystemTime(new Date(2026, 11, 20, 15));
@@ -400,6 +423,21 @@ describe('the refresh', () => {
     vi.setSystemTime(new Date(2026, 11, 21, 6));
     await refreshAll(client);
     expect(profiles()).toHaveLength(3);
+  });
+
+  it("asks again for a bull's services that failed the first time", async () => {
+    const client = createQueryClient();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    refuse['/api/animals/b-1/services'] = 400;
+    await refreshAll(client);
+    warn.mockRestore();
+    expect(client.getQueryData(profileKeys.services('b-1'))).toBeUndefined();
+
+    refuse = {};
+    calls = [];
+    await refreshAll(client);
+    expect(calls).toContain('GET /api/animals/b-1/services');
+    expect(client.getQueryData(profileKeys.services('b-1'))).toEqual([]);
   });
 
   it('stops when the ranch changes under it, reading nothing into the next one', async () => {
