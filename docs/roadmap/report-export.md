@@ -51,4 +51,4 @@ S.
 
 - [x] PDF and XLS download for a period and contain every Básico KPI.
 - [x] A history entry is written.
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
