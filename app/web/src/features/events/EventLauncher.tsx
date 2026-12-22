@@ -10,7 +10,7 @@ import type { AnimalDetail } from '../animals/profile/api';
 import { EVENT_ICONS, launcherEntries, type EventKind, type LauncherGroup } from './eventTypes';
 import { EventWizard } from './EventWizard';
 import { hasFlow } from './flows';
-import { EventLauncherContext, type EventLauncherApi } from './launcherContext';
+import { EventLauncherContext, type EventLauncherApi, type EventOutcome } from './launcherContext';
 
 interface EventLauncherProps {
   animal: AnimalDetail;
@@ -79,7 +79,7 @@ interface OpenEvent {
   animalId: string;
   kind: EventKind;
   fromTask: boolean;
-  settle: (recorded: boolean) => void;
+  settle: (outcome: EventOutcome) => void;
   saving: { current: boolean };
 }
 
@@ -125,7 +125,9 @@ export function EventLauncherProvider({ children }: { children: ReactNode }) {
         setState({ mode: 'launcher', animal, group });
       },
       openEvent: (animalId, kind, taskId) =>
-        new Promise<boolean>((resolve) => startEvent(animalId, kind, Boolean(taskId), resolve)),
+        new Promise<EventOutcome>((resolve) =>
+          startEvent(animalId, kind, Boolean(taskId), resolve),
+        ),
     }),
     [dismiss, startEvent],
   );
@@ -161,8 +163,8 @@ export function EventLauncherProvider({ children }: { children: ReactNode }) {
           onSavingChange={(saving) => {
             open.saving.current = saving;
           }}
-          onClose={(recorded) => {
-            open.settle(recorded);
+          onClose={(recorded, queued) => {
+            open.settle(recorded && queued ? 'queued' : recorded);
             // Only this form: another may have been opened since.
             setState((now) => (now?.mode === 'event' && now.id === open.id ? null : now));
           }}

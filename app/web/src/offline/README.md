@@ -1,0 +1,54 @@
+# Offline write queue
+
+Writes made in the barn go out when the signal returns (docs/spikes/offline.md §3). A queued write
+is a TanStack mutation that is persisted with the query cache in IndexedDB, so it survives a reload
+or the app being killed.
+
+## Pieces
+
+| File                       | What it does                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `queue.ts`                 | `WriteKind` (prepare, send, describe, onSent), the retry rule and the refusal handling.                 |
+| `writes.ts`                | The registry of kinds (`recordEvent`, `milkHerdLog`, `milkCowLogs`) and `registerQueuedWrites`.         |
+| `useQueuedWrite.ts`        | The hook a form uses: `submit(input)`, and three outcomes: `onSent`, `onQueued`, `onRefused`.           |
+| `errors.ts`                | Reads a failed answer: retryable (no answer, 401, 408, 429, 5xx) or refused (any other 4xx). `newId()`. |
+| `persist.ts`               | The app's `QueryClient` and the IndexedDB persister (`maxAge` 7 days, buster `v1`).                     |
+| `connectivity.ts`          | Start-up online state, resume on returning to the foreground.                                           |
+| `refused.ts`               | The refused list, in `localStorage` until discarded or signed out.                                      |
+| `PendingWritesChip.tsx`    | The header's "N pendientes" / "N sin registrar" chip and its list.                                      |
+| `OfflineQueryProvider.tsx` | `PersistQueryClientProvider`, resuming restored writes once they are back.                              |
+
+## Rules
+
+- **Variables are plain data.** A restored write has only its key and variables; it is sent
+  through the mutation defaults registered at start-up. Never put a callback or a class in them.
+- **Every body carries a client id**, made when the form is submitted. The API answers a replay
+  with what it stored (events 200, milk logs as they are now), so a send cut off midway is sent
+  again whole and nothing is recorded twice.
+- **The ranch is fixed when the write is made** and sent as `X-Ranch-Id`.
+- **A refusal is final.** While the form waits, it hears it (snackbar with the reason, the form
+  stays open). After the form let go, it goes on the refused list with its reason.
+- **A write that can't go out at once is queued**: the form closes with "Guardado sin conexión",
+  and the success snackbar (naming the animal) comes when it is sent.
+- **Sign-out drops the queue and the cache**, so one person's records never go out with the next
+  person's account. Each write also carries its maker's user id: a write still retrying or
+  restored is held while no one is signed in and dropped if someone else signs in.
+- **Requests time out after 20 s**; only network errors and timeouts are retried.
+- **If the device can't store the queue**, the user is told to keep the app open (`storage.ts`),
+  and a store that can't be read is never overwritten or deleted that session.
+- **Never rename a kind's `key`**, and bump `BUSTER` only when the stored shapes can no longer be
+  read: either loses the writes waiting on devices.
+
+## Adding a kind
+
+1. Write a `defineWrite({...})` beside the feature (see `features/events/recordEventWrite.ts`,
+   `milkWrites.ts`).
+2. Add it to `WRITES` in `writes.ts`.
+3. In the form: `const write = useQueuedWrite('<key>', { onSent, onQueued, onRefused })` and
+   `write.submit(input)`.
+
+## Capacitor (mobile-store-release)
+
+Feed `onlineManager` from `@capacitor/network` with `onlineManager.setEventListener`, and call
+`resumeQueuedWrites(client)` from the `App` plugin's `resume` event: WKWebView's `online` event is
+unreliable.

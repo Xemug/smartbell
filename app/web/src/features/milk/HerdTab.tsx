@@ -19,7 +19,7 @@ import { HerdLogFields } from './HerdLogFields';
 import { chartPoints, longDate, periodQuery, PERIODS, type Period } from './period';
 import { TANK_LOG_PATH } from './paths';
 import { ProductionChart } from './ProductionChart';
-import { useQueuedWrite } from './useQueuedWrite';
+import { useQueuedWrite } from '../../offline/useQueuedWrite';
 
 /** Registro global (the shipped app's Producción screen): the chart by destination, and today's
  * herd log in three totals. The tank log's history is its own screen. Web puts the chart beside
@@ -92,16 +92,17 @@ function HerdLogCard({ today }: { today: string }) {
   const none = summary.isError ? t('milk.errors.load') : t('milk.herd.kpiNone');
 
   const submit = () => {
-    save.mutate(
+    // Queued offline, the queue's snackbar speaks; a refusal is told by the queue too.
+    save.submit(
       { by_destination: draftBody(draft) },
       {
-        onSuccess: (log) => {
+        onSent: (log) => {
           snackbar.show({
             message: t('milk.herd.saved', { liters: formatLiters(log.total_liters) }),
           });
           setDraft(EMPTY_DRAFT);
         },
-        onError: () => snackbar.show({ kind: 'error', message: t('milk.errors.save') }),
+        onQueued: () => setDraft(EMPTY_DRAFT),
       },
     );
   };

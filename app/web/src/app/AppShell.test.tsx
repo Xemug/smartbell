@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
@@ -76,6 +76,25 @@ describe('AppShell', () => {
     const names = [...nav.querySelectorAll('a, button')].map((el) => el.textContent);
     expect(names).toEqual(['Tareas', 'Vacas', 'Grupos', 'Reportes', 'Usuarios', 'Ranchos']);
   });
+
+  it.each([false, true])(
+    'shows the offline ribbon under the top bar only while offline (desktop: %s)',
+    (desktop) => {
+      const ribbon = 'Sin conexión. Lo que registres se enviará al recuperar la señal.';
+      renderShell({ desktop });
+      expect(screen.queryByText(ribbon)).toBeNull();
+      try {
+        act(() => onlineManager.setOnline(false));
+        const shown = screen.getByRole('status');
+        expect(shown).toHaveTextContent(ribbon);
+        // Right after the bar, inside the same sticky block.
+        expect(screen.getByRole('banner').nextElementSibling).toBe(shown);
+      } finally {
+        act(() => onlineManager.setOnline(true));
+      }
+      expect(screen.queryByText(ribbon)).toBeNull();
+    },
+  );
 
   it('goes to built tabs and marks the active one', async () => {
     const { router } = renderShell({ desktop: false });

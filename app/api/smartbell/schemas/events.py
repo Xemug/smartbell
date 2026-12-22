@@ -206,6 +206,10 @@ class MedicalTreatmentPayload(_Strict):
     start_date: date | None = None
     # None: nobody said. The engine then uses the kind's default, or the maximum (§3.6).
     withdrawal_days: int | None = Field(default=None, ge=0)
+    # A heat sync on a cow pregnant on its date (EventWarning.HEAT_SYNC_PREGNANT): whether the user
+    # confirmed the warning before saving. The server keeps it only when the warning applies
+    # (False if it applies and nobody confirmed, e.g. an older client); None otherwise.
+    pregnancy_warning_acknowledged: bool | None = None
 
     @model_validator(mode="after")
     def _one_shape(self) -> Self:

@@ -5,6 +5,8 @@ import { setTokenGetter } from '../../api/client';
 import { AuthError, type AuthBackend } from './backend';
 import { createFirebaseBackend } from './firebaseBackend';
 import { fetchAccount, openSession, type SessionProfile } from './session';
+import { setQueueOwner } from '../../offline/queue';
+import { refusedWrites } from '../../offline/refused';
 import { AuthContext, type AuthApi, type AuthState, type SignUpData } from './useAuth';
 
 // The API's refusals: the account can't be opened, so the Firebase sign-in is undone.
@@ -61,7 +63,12 @@ export function AuthProvider({
       generation.current++;
       // Whatever a failed sign-up left behind must not be sent with the next person's account.
       pendingProfile.current = undefined;
+      // The cache and the offline queue: one person's unsent records must not go out with the
+      // next person's account.
+      // Writes still retrying are held, then dropped if someone else signs in (src/offline).
+      setQueueOwner(null);
       queryClient.clear();
+      refusedWrites.clear();
       setState({ status: 'signedOut', error: pendingError.current });
       pendingError.current = undefined;
     });
@@ -70,6 +77,10 @@ export function AuthProvider({
       setTokenGetter(null);
     };
   }, [auth, sync, queryClient]);
+
+  // Queued writes go out only with the account that made them.
+  const ownerId = state.status === 'signedIn' ? state.account.user.id : null;
+  useEffect(() => setQueueOwner(ownerId), [ownerId]);
 
   const api = useMemo<AuthApi>(
     () => ({

@@ -35,6 +35,8 @@ import { RanchPage } from '../features/config/ranch/RanchPage';
 import { EditUserPage, NewUserPage } from '../features/config/users/UserFormPage';
 import { UsersPage } from '../features/config/users/UsersPage';
 import { DeletionRequestsPage } from '../features/deletionRequests/DeletionRequestsPage';
+import { HISTORY_PATH } from '../features/history/api';
+import { HistoryPage } from '../features/history/HistoryPage';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
 import { DELETION_REQUESTS_PATH, NEW_TASK_PATH, TASK_ROUTE } from '../features/tasks/taskList';
@@ -60,6 +62,7 @@ export const shellRoute: RouteObject = {
     { path: NEW_BULL_GROUP_PATH, element: <NewBullGroupPage /> },
     { path: `${HEIFER_GROUPS_PATH}/:key`, element: <HeiferGroupPage /> },
     { path: `${GROUPS_PATH}/:id`, element: <GroupDetailPage /> },
+    { path: HISTORY_PATH, element: <HistoryPage /> },
     // Reportes holds the milk KPI until `dashboard` builds its board; the KPI opens the milk section.
     { path: '/reportes', element: <ReportsPage /> },
     { path: MILK_PATH, element: <MilkPage /> },

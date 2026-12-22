@@ -23,6 +23,7 @@ from smartbell.schemas.event_api import (
     EventOut,
     EventUpdate,
     EventWritten,
+    LateCalfOut,
     PendingDeletionOut,
 )
 from smartbell.security.permissions import Permission
@@ -100,22 +101,33 @@ async def list_events(
     session: Session,
     today: Today,
 ) -> list[EventOut]:
-    """The bitácora, newest first. An abortion carries its §3.9 class."""
+    """The bitácora, newest first. An abortion carries its §3.9 class. A calf from one of her
+    earlier calvings registered on a later day adds a derived, read-only row (`late_calf`): the
+    calf's own ALTA, dated the day she was registered."""
     try:
         rows = await events.list_events(session, ctx.ranch_id, animal_id)
         losses = await events.event_losses(session, ctx.ranch_id, animal_id, today)
     except AnimalNotFound as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="animal_not_found") from error
+    late = await events.late_calf_registrations(session, ctx.ranch_id, animal_id, rows)
     names = await events.recorder_names(
-        session, {row.recorded_by for row in rows if row.recorded_by is not None}
+        session,
+        {row.recorded_by for row in [*rows, *(r.alta for r in late)] if row.recorded_by},
     )
     pending = await events.pending_deletions(session, ctx.ranch_id, [row.id for row in rows])
     out = [EventOut.model_validate(row) for row in rows]
     for event in out:
-        if event.recorded_by is not None:
-            event.recorded_by_name = names.get(event.recorded_by)
         event.loss = losses.get(event.id)
         event.deletion_requested = event.id in pending
+    for registration in late:
+        row = EventOut.model_validate(registration.alta)
+        row.late_calf = LateCalfOut(calved_on=registration.calved_on)
+        out.append(row)
+    for event in out:
+        if event.recorded_by is not None:
+            event.recorded_by_name = names.get(event.recorded_by)
+    # Newest first, as list_events orders hers: the derived rows fall in by date.
+    out.sort(key=lambda event: (event.occurred_on, event.created_at), reverse=True)
     return out
 
 

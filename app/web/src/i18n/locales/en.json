@@ -916,6 +916,10 @@
         "ANTICIPADO": "Early calving, heifer not registered",
         "RETRASADO": "Late calving, heifer not registered"
       },
+      "lateCalf": {
+        "HEMBRA": "Late heifer registration from the {{date}} calving",
+        "MACHO": "Late calf registration from the {{date}} calving"
+      },
       "loss": {
         "EARLY_EMBRYONIC_DEATH": "Early embryonic death",
         "CALVING": "Early calving"
@@ -1572,6 +1576,11 @@
           "REDUCCION_LECHE": "Milk production reduction",
           "VACUNAS": "Vaccines",
           "OTROS": "Other"
+        },
+        "pregnantWarning": {
+          "title": "Sync a pregnant {{kind}}?",
+          "body": "This {{kind}} ({{id}}) is pregnant. Prostaglandin-based syncs can make her abort. Record it only if it is on purpose (on the vet's advice).",
+          "confirm": "Record anyway"
         }
       },
       "followup": {
@@ -1638,6 +1647,63 @@
         }
       }
     }
+  },
+  "offline": {
+    "signOut": {
+      "title": "Sign out with unsent records?",
+      "unsent_one": "1 record hasn't been sent yet.",
+      "unsent_other": "{{count}} records haven't been sent yet.",
+      "refused_one": "1 record couldn't be saved and is still on your list to review.",
+      "refused_other": "{{count}} records couldn't be saved and are still on your list to review.",
+      "loss": "If you sign out now, they are lost. To keep them, wait for signal and for them to be sent.",
+      "stay": "Stay signed in",
+      "confirm": "Sign out and lose them"
+    },
+    "ribbon": "No connection. What you record will be sent when the signal returns.",
+    "savedOffline": "Saved offline; it will be sent when the signal returns",
+    "refusedNow": "Couldn't record it: {{reason}}",
+    "refused": "Couldn't record: {{what}} — {{reason}}",
+    "sent": "Sent: {{what}}",
+    "eventLabel": "{{what}} · {{kind}} {{id}}",
+    "herdLogLabel": "Herd log {{date}} · {{liters}} l",
+    "cowLogsLabel_one": "Per-cow log {{date}} · {{count}} cow",
+    "cowLogsLabel_other": "Per-cow log {{date}} · {{count}} cows",
+    "chipPending_one": "{{count}} pending",
+    "chipPending_other": "{{count}} pending",
+    "chipRefused_one": "{{count}} not recorded",
+    "chipRefused_other": "{{count}} not recorded",
+    "panelTitle": "Unsent records",
+    "pendingTitle": "Waiting to be sent",
+    "pendingHint": "They go out on their own when the signal returns.",
+    "refusedTitle": "Couldn't be recorded",
+    "refusedHint": "The server refused them. Review them and record them again if needed.",
+    "discard": "Discard",
+    "discardLabel": "Discard: {{what}}",
+    "empty": "No unsent records.",
+    "profilePending_one": "{{count}} event waiting to be sent: {{list}}",
+    "profilePending_other": "{{count}} events waiting to be sent: {{list}}",
+    "reasons": {
+      "animal_removed": "the animal was removed",
+      "animal_not_found": "the animal no longer exists",
+      "bull_semen_only": "the bull is marked semen only",
+      "before_birth": "the date is before the animal's birth",
+      "date_in_future": "the date can't be in the future",
+      "deleted": "the record was deleted since",
+      "other_animal": "the record belongs to another animal",
+      "other_type": "a different record already has that id",
+      "other_log": "another record already has that id",
+      "admin_only": "only an admin can do that",
+      "not_a_cow": "one of the animals isn't a cow",
+      "http_403": "you have no permission on this ranch",
+      "unknown": "the server didn't accept it",
+      "milk_log_id_conflict": "This log changed on another device. Reload and try again."
+    },
+    "changesLabel": "{{what}}: diet or potrero changes",
+    "storageFailed": "Couldn't store records on this device. Keep the app open until the pending ones are sent.",
+    "chipUnstored_one": "{{count}} not stored",
+    "chipUnstored_other": "{{count}} not stored",
+    "storageBanner": "This device isn't storing the pending records: closing the app loses them. Keep it open until they are sent.",
+    "herdLogDay": "Herd log {{date}}"
   },
   "milk": {
     "title": "Milk production",
@@ -1889,6 +1955,83 @@
       "TORO": "bull",
       "BECERRO": "calf",
       "NOVILLO": "steer"
+    }
+  },
+  "history": {
+    "title": "Event history",
+    "forbidden": "Your user may not see the history.",
+    "period": "History period",
+    "roleLabel": "Users to review",
+    "allUsers": "All users",
+    "categoryLabel": "Event type",
+    "allEvents": "All events",
+    "searchLabel": "Search by cow ID or name",
+    "searchPlaceholder": "ID",
+    "filters": "Filters",
+    "loadError": "We couldn't load the history.",
+    "retry": "Try again",
+    "empty": "No events match the selected filters; try other filters",
+    "loadMore": "Show more events",
+    "system": "Smartbell",
+    "deletedUser": "Deleted user",
+    "categories": {
+      "GANADO": "Cattle",
+      "USUARIOS": "Users",
+      "DISPOSITIVOS": "Devices",
+      "SALUD": "Health",
+      "REPORTES": "Reports",
+      "FINANZAS": "Finance",
+      "RANCHO": "Ranch"
+    },
+    "detail": {
+      "title": "Event: {{event}}",
+      "date": "Date",
+      "category": "Event type",
+      "description": "Description",
+      "user": "User",
+      "cows": "Cow ID",
+      "group": "Group",
+      "ranch": "Ranch",
+      "users": "Users",
+      "goneAnimal": "Deleted animal"
+    },
+    "events": {
+      "ANIMALS_ADDED": "Animals added",
+      "ANIMALS_REMOVED_SLAUGHTER": "Animals removed: slaughter",
+      "ANIMALS_REMOVED_SOLD": "Animals removed: sold",
+      "ANIMALS_REMOVED_DEATH": "Animals removed: death",
+      "ANIMALS_REMOVED_ERROR": "Animals removed: entry error",
+      "ANIMALS_EDITED": "Animals edited",
+      "GROUP_ANIMALS_ADDED": "Added to paddock",
+      "GROUP_EDITED": "Paddock edited",
+      "GROUP_DELETED": "Paddock deleted",
+      "GROUP_ANIMALS_MOVED": "Paddock change",
+      "GROUP_ANIMALS_SENT": "Paddock change",
+      "GROUP_CREATED": "Paddock created",
+      "GROUP_BULLS_MOVED": "Bull group change",
+      "GROUP_BULLS_SENT": "Bull group change",
+      "GROUP_BULLS_DELETED": "Bull group deleted",
+      "GROUP_BULLS_DELETED_OUT": "Bull group deleted",
+      "USERS_ADDED": "Users added",
+      "USERS_REMOVED": "Users removed",
+      "USERS_EDITED": "Users edited",
+      "DIET_CHANGED": "Diet change",
+      "ANIMALS_ILL": "Illness",
+      "ANIMALS_INJURED": "Injury",
+      "TREATMENT_APPLIED": "Treatment",
+      "HEAT_IDENTIFIED": "Heat",
+      "PREGNANCY_DIAGNOSED": "Pregnancy",
+      "CALVED": "Calving",
+      "TREATMENT_CHANGED": "Treatment change",
+      "ANIMALS_CURED": "Cured",
+      "HEAT_NOT_OBSERVED": "Heat not observed",
+      "PREGNANCY_NEGATIVE": "Negative diagnosis",
+      "ABORTED": "Abortion",
+      "VACCINATED": "Vaccine",
+      "WEIGHED": "Weighing",
+      "RANCH_ADDED": "Ranch added",
+      "RANCH_REMOVED": "Ranch removed",
+      "RANCH_EDITED": "Ranch edited"
     }
   }
 }

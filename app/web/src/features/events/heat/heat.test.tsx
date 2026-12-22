@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { eventBody } from '../../../test/eventBodies';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
@@ -64,7 +65,7 @@ beforeEach(() => {
         return Response.json({ ...body, id: 'b-new', kind: 'TORO' }, { status: 201 });
       }
       if (request.method === 'POST' && url.pathname === '/api/animals/a-4/events') {
-        posts.push(JSON.parse(await request.text()) as Record<string, unknown>);
+        posts.push((await eventBody(request)) as Record<string, unknown>);
         return Response.json({ animal: cow, open_alerts: [] }, { status: 201 });
       }
       return Response.json({ detail: 'not_mocked' }, { status: 404 });
