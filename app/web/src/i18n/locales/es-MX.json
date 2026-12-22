@@ -1639,6 +1639,7 @@
     }
   },
   "offline": {
+    "ribbon": "Sin conexión. Lo que registres se enviará al recuperar la señal.",
     "savedOffline": "Guardado sin conexión; se enviará al recuperar la señal",
     "refusedNow": "No se pudo registrar: {{reason}}",
     "refused": "No se pudo registrar: {{what}} — {{reason}}",

@@ -1639,6 +1639,7 @@
     }
   },
   "offline": {
+    "ribbon": "No connection. What you record will be sent when the signal returns.",
     "savedOffline": "Saved offline; it will be sent when the signal returns",
     "refusedNow": "Couldn't record it: {{reason}}",
     "refused": "Couldn't record: {{what}} — {{reason}}",

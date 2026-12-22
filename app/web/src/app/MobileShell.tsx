@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { OfflineRibbon } from '../offline/OfflineRibbon';
 import { PendingWritesChip } from '../offline/PendingWritesChip';
 import { cx } from '../ui/cx';
 import { iconBell } from '../ui/icons/glyphs';
@@ -13,14 +14,18 @@ import { focusRingOnDark } from './shellStyles';
 
 export function MobileHeader() {
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-primary px-4">
-      <Icon icon={iconBell} size={28} className="shrink-0 text-button-text" />
-      <div className="flex min-w-0 flex-1">
-        <RanchSwitcher onDark />
-      </div>
-      <PendingWritesChip />
-      <AvatarMenu showCount />
-    </header>
+    // The ribbon sticks with the bar, just below it.
+    <div className="sticky top-0 z-30">
+      <header className="flex h-14 items-center gap-2 bg-primary px-4">
+        <Icon icon={iconBell} size={28} className="shrink-0 text-button-text" />
+        <div className="flex min-w-0 flex-1">
+          <RanchSwitcher onDark />
+        </div>
+        <PendingWritesChip />
+        <AvatarMenu showCount />
+      </header>
+      <OfflineRibbon />
+    </div>
   );
 }
 
