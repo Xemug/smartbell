@@ -148,14 +148,14 @@ describe('the Historial page', () => {
     expect(lastQuery().get('cursor')).toBe('next');
   });
 
-  it('searches by cow ID and filters by role and event type', async () => {
+  it('searches part of a cow ID as you type, and filters by role and event type', async () => {
     renderPage();
     await screen.findByText(/No se encontraron eventos/);
     await userEvent.type(
-      screen.getByRole('searchbox', { name: 'Buscar por ID de vaca' }),
-      '00003{Enter}',
+      screen.getByRole('searchbox', { name: 'Buscar por ID o nombre de vaca' }),
+      'tes',
     );
-    await waitFor(() => expect(lastQuery().get('animal')).toBe('00003'));
+    await waitFor(() => expect(lastQuery().get('animal')).toBe('tes'));
 
     await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
     await userEvent.click(screen.getByRole('combobox', { name: 'Usuarios a revisar' }));
@@ -166,9 +166,11 @@ describe('the Historial page', () => {
     expect(screen.queryByRole('option', { name: 'De Finanzas' })).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole('option', { name: 'De Salud' }));
     await waitFor(() => expect(lastQuery().get('category')).toBe('SALUD'));
-    expect(lastQuery().get('animal')).toBe('00003');
+    expect(lastQuery().get('animal')).toBe('tes');
 
-    await userEvent.clear(screen.getByRole('searchbox', { name: 'Buscar por ID de vaca' }));
+    await userEvent.clear(
+      screen.getByRole('searchbox', { name: 'Buscar por ID o nombre de vaca' }),
+    );
     await waitFor(() => expect(lastQuery().get('animal')).toBeNull());
   });
 

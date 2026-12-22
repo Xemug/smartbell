@@ -1868,7 +1868,7 @@
     "allUsers": "Todos los usuarios",
     "categoryLabel": "Tipo de evento",
     "allEvents": "Todos los eventos",
-    "searchLabel": "Buscar por ID de vaca",
+    "searchLabel": "Buscar por ID o nombre de vaca",
     "searchPlaceholder": "ID",
     "filters": "Filtros",
     "loadError": "No pudimos cargar el historial.",

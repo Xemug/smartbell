@@ -2,9 +2,9 @@
 
     GET /history?category=&role=&from=&to=&animal=&limit=&cursor=
         newest first. `category` and `role` (the doer's role on the ranch now) narrow it;
-        `from`/`to` are ranch days, both included; `animal` is a cow's control ID, matched whole
-        and ignoring case, and keeps the entries that list that animal. `limit` pages it with an
-        opaque `cursor`.
+        `from`/`to` are ranch days, both included; `animal` keeps the entries listing an animal
+        whose control ID or name contains it, ignoring case, as the Vacas search does. `limit`
+        pages it with an opaque `cursor`.
 
 Reading it takes `USERS_VIEW` ("Consulta listado / actividad usuarios", §7.8).
 """
@@ -18,7 +18,7 @@ from collections.abc import Iterable, Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
@@ -35,6 +35,7 @@ from smartbell.schemas.history import (
 from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
 from smartbell.services import history_feed
+from smartbell.services.animals import like_pattern
 from smartbell.services.history import render
 
 router = APIRouter(tags=["history"])
@@ -71,19 +72,21 @@ def _decode_cursor(cursor: str) -> history_feed.FeedPosition:
 
 
 async def _animal_ids(
-    session: AsyncSession, ranch_id: uuid.UUID, control_id: str
+    session: AsyncSession, ranch_id: uuid.UUID, text: str
 ) -> frozenset[uuid.UUID]:
-    """The ranch's animal with exactly this control ID; failing that, every one that matches
-    ignoring case (IDs are unique only with case, so "A12" and "a12" can both exist)."""
-    rows = (
-        await session.execute(
-            select(Animal.id, Animal.control_id).where(
-                Animal.ranch_id == ranch_id, func.lower(Animal.control_id) == control_id.lower()
-            )
+    """The ranch's animals whose control ID or name contains `text`, ignoring case: the Vacas
+    search (`GET /animals?q=`). Removed animals count too, since their entries stay."""
+    pattern = like_pattern(text)
+    rows = await session.scalars(
+        select(Animal.id).where(
+            Animal.ranch_id == ranch_id,
+            or_(
+                Animal.control_id.ilike(pattern, escape="\\"),
+                Animal.name.ilike(pattern, escape="\\"),
+            ),
         )
-    ).all()
-    exact = frozenset(animal_id for animal_id, stored in rows if stored == control_id)
-    return exact or frozenset(animal_id for animal_id, _ in rows)
+    )
+    return frozenset(rows)
 
 
 class _Lookups:
@@ -201,13 +204,13 @@ async def list_history(
     if start is not None and end is not None and end < start:
         raise _query_error("to", "range", "to is before from")
     after = _decode_cursor(cursor) if cursor is not None else None
-    control_id = animal.strip() if animal else ""
+    search = animal.strip() if animal else ""
     where = history_feed.FeedFilter(
         category=category,
         role=role,
         start=start,
         end=end,
-        animal_ids=await _animal_ids(session, ctx.ranch_id, control_id) if control_id else None,
+        animal_ids=await _animal_ids(session, ctx.ranch_id, search) if search else None,
     )
     page = await history_feed.feed(session, ctx.ranch_id, where, after=after, limit=limit)
     names = await _lookups(session, ctx.ranch_id, page.rows)

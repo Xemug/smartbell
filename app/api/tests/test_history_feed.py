@@ -21,13 +21,15 @@ async def owner(tenant_api: AsyncClient) -> Account:
     return await sign_up(tenant_api, "owner")
 
 
-async def new_cow(api: AsyncClient, account: Account, control_id: str, ranch: uuid.UUID) -> str:
+async def new_cow(
+    api: AsyncClient, account: Account, control_id: str, ranch: uuid.UUID, **fields: Any
+) -> str:
     body = {
         "control_id": control_id,
         "birth_date": "2022-01-15",
         "last_calving_date": "2026-06-01",
         "lactation_number": 2,
-    }
+    } | fields
     response = await api.post("/api/animals", headers=account.headers(ranch), json=body)
     assert response.status_code == 201, response.text
     return str(response.json()["id"])
@@ -108,23 +110,28 @@ async def test_search_by_cow_id_returns_only_its_entries(
     assert (await feed(tenant_api, owner, animal="nope"))["items"] == []
 
 
-async def test_search_prefers_the_exact_case_and_otherwise_takes_every_match(
+async def test_search_matches_part_of_the_id_or_name_like_the_vacas_search(
     tenant_api: AsyncClient, owner: Account
 ) -> None:
-    upper = await new_cow(tenant_api, owner, "A12", owner.ranch_id)
-    lower = await new_cow(tenant_api, owner, "a12", owner.ranch_id)
+    test = await new_cow(tenant_api, owner, "Test-1", owner.ranch_id)
+    one = await new_cow(tenant_api, owner, "00021", owner.ranch_id, name="Lucera")
+    other = await new_cow(tenant_api, owner, "00030", owner.ranch_id)
 
-    def cows(items: list[dict[str, Any]]) -> set[str]:
+    async def cows(text: str) -> set[str]:
+        items = (await feed(tenant_api, owner, animal=text))["items"]
         return {a["id"] for item in items for a in item["animals"]}
 
-    assert cows((await feed(tenant_api, owner, animal="A12"))["items"]) == {upper}
-    assert cows((await feed(tenant_api, owner, animal="a12"))["items"]) == {lower}
-    # No exact match: every cow that matches ignoring case, rather than one picked at random.
-    mixed = {
-        await new_cow(tenant_api, owner, "Ab", owner.ranch_id),
-        await new_cow(tenant_api, owner, "aB", owner.ranch_id),
-    }
-    assert cows((await feed(tenant_api, owner, animal="AB"))["items"]) == mixed
+    assert await cows("tes") == {test}  # part of the ID, any case
+    assert await cows("1") == {test, one}
+    assert await cows("luc") == {one}  # the name too
+    assert await cows("%") == set()  # LIKE wildcards are plain text
+    assert await cows("0003") == {other}
+    # A cow taken off the ranch keeps its history, so the search still finds it.
+    removed = await tenant_api.post(
+        f"/api/animals/{other}/removal", headers=owner.headers(), json={"reason": "MUERTE"}
+    )
+    assert removed.status_code == 200, removed.text
+    assert other in await cows("0003")
 
 
 async def test_date_range_uses_ranch_days(

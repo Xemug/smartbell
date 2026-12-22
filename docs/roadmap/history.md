@@ -34,9 +34,9 @@ V4 removed the Historial tab and deferred the global feed (`docs/reconciliation-
 
 - **Entry point:** `/historial`, from the avatar menu on mobile and web. No new tab.
 - **Access:** `USERS_VIEW` ("Consulta listado / actividad usuarios", §7.8). Every preset has it today.
-- **API:** `GET /api/history?category=&role=&from=&to=&animal=&limit=&cursor=`, newest first. `role` is the doer's role on the ranch now, so someone who left matches no role. `from`/`to` are ranch days (America/Mexico_City). `animal` is a cow's control ID, matched whole, ignoring case.
+- **API:** `GET /api/history?category=&role=&from=&to=&animal=&limit=&cursor=`, newest first. `role` is the doer's role on the ranch now, so someone who left matches no role. `from`/`to` are ranch days (America/Mexico_City). `animal` works like the Vacas search: part of a control ID or name, ignoring case, applied as you type (300 ms). Removed cows are found too, since their entries stay (founder, 2026-12-21).
 - **Type filter:** Con Ganado, Con Usuarios, De Salud, De Rancho. Dispositivos, Reportes and Finanzas write no entries yet (`legacy-2019-web.md` §2), so they're left out; no migration was added.
-- **Search:** by cow ID only. The 2019 "search by user" is covered by the role filter.
+- **Search:** by cow (ID or name), the same interaction as Vacas. The 2019 "search by user" is covered by the role filter.
 
 ## Effort
 

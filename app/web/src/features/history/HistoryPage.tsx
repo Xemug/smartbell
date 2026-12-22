@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
@@ -34,6 +34,8 @@ import {
 const CATEGORIES: HistoryCategory[] = ['GANADO', 'USUARIOS', 'SALUD', 'RANCHO'];
 const ROLES: Role[] = ['DUENO', 'ADMINISTRADOR', 'MEDICO', 'TECNICO_CAMPO', 'NUTRIOLOGO'];
 const ALL = 'ALL';
+/** As the Vacas search: the list follows the box once typing pauses. */
+const SEARCH_DELAY_MS = 300;
 
 // adr 1.7: a bar on the left marks the category; pink for reproduction, inside De Salud.
 const REPRODUCTION = new Set([
@@ -66,6 +68,17 @@ export function HistoryPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [open, setOpen] = useState<HistoryItem | null>(null);
   const allowed = can('USERS_VIEW');
+  const applySearch = (text: string) =>
+    setFilters((current) =>
+      (current.animal ?? '') === text.trim()
+        ? current
+        : { ...current, animal: text.trim() || undefined },
+    );
+  useEffect(() => {
+    const timer = setTimeout(() => applySearch(search), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+    // Only a new search string should restart the wait.
+  }, [search]);
   const pages = useHistoryPages(filters, allowed);
 
   if (!allowed) {
@@ -81,7 +94,7 @@ export function HistoryPage() {
     filters.from && filters.to ? { from: filters.from, to: filters.to } : null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setFilters((current) => ({ ...current, animal: search.trim() || undefined }));
+    applySearch(search); // Enter doesn't wait.
   };
   const pickers = (
     <>
@@ -136,11 +149,8 @@ export function HistoryPage() {
             placeholder={t('history.searchPlaceholder')}
             trailingIcon={iconSearch}
             value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              // Clearing the box shows everything again without another Enter.
-              if (!event.target.value) setFilters((f) => ({ ...f, animal: undefined }));
-            }}
+            maxLength={60}
+            onChange={(event) => setSearch(event.target.value)}
           />
           {!desktop && (
             <IconButton

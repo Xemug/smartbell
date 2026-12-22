@@ -1868,7 +1868,7 @@
     "allUsers": "All users",
     "categoryLabel": "Event type",
     "allEvents": "All events",
-    "searchLabel": "Search by cow ID",
+    "searchLabel": "Search by cow ID or name",
     "searchPlaceholder": "ID",
     "filters": "Filters",
     "loadError": "We couldn't load the history.",
