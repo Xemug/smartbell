@@ -9,6 +9,7 @@ import { useMemo } from 'react';
 
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
+import { isRefused } from '../../offline/errors';
 import { useOnline } from '../../offline/useOnline';
 import { useUnreachable } from '../../offline/useUnreachable';
 import { todayIso } from '../../ui/dates';
@@ -141,16 +142,16 @@ export function useTaskPages(view: TaskView, today: string) {
     getNextPageParam: (last) => nextPageParam(view, last.param, last.next_cursor),
   });
   const unreachable = useUnreachable(pages);
-  const local =
-    unreachable && saved.data && !(pages.data && pages.dataUpdatedAt >= saved.dataUpdatedAt)
-      ? saved.data
-      : null;
-  const known = Boolean(local ?? pages.data);
+  // Pages with more behind them can't go on without the server: the saved tasks are all there.
+  const whole = pages.data && !pages.hasNextPage && pages.dataUpdatedAt >= saved.dataUpdatedAt;
+  const local = unreachable && saved.data && !whole ? saved.data : null;
+  const read = isRefused(pages) ? undefined : pages.data;
+  const known = Boolean(local ?? read);
   const tasks = useMemo(
-    () => (local ? tasksOf(local, view, today) : pages.data?.pages.flatMap((page) => page.items)),
+    () => (local ? tasksOf(local, view, today) : read?.pages.flatMap((page) => page.items)),
     // The view is a new object each render: its parts are what counts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [local, pages.data, view.type, view.type === 'day' ? view.day : null, today],
+    [local, read, view.type, view.type === 'day' ? view.day : null, today],
   );
   return {
     tasks: tasks ?? [],
@@ -188,7 +189,7 @@ export function useTask(id: string) {
     unreachable && !task.data && saved.data
       ? [...saved.data.overdue, ...saved.data.upcoming].find((row) => row.id === id)
       : undefined;
-  const data = task.data ?? local;
+  const data = isRefused(task) ? undefined : (task.data ?? local);
   return {
     data,
     error: task.error,

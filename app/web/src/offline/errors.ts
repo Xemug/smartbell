@@ -61,14 +61,19 @@ export function failure(status: number, error: unknown): WriteRetryable | WriteR
 }
 
 /**
- * Whether a failed read got no answer (no signal, a timeout, a 5xx), so what the device keeps is the
+ * Whether a failed read got no answer (no signal, a timeout, a 5xx, or "too many requests"), so what the device keeps is the
  * best there is. A refusal (403, 404) is an answer: saved data must not hide it. The reads name every
  * 5xx `http_5xx`, whatever its body says.
  */
 export function noAnswer(error: unknown): boolean {
   if (isNetworkError(error)) return true;
   const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && code.startsWith('http_5');
+  return typeof code === 'string' && /^(network|http_(5\d\d|408|429))$/.test(code);
+}
+
+/** Whether the server's last word on a query is no: what was read before must not stay on screen. */
+export function isRefused(query: { isError: boolean; error: unknown }): boolean {
+  return query.isError && !noAnswer(query.error);
 }
 
 function isNetworkError(error: unknown): boolean {
@@ -79,7 +84,7 @@ function isNetworkError(error: unknown): boolean {
   );
 }
 
-/** How long one request may hang before the write is queued and sent again. */
+/** How long one request may hang before a write is queued and sent again, or a read given up. */
 export const REQUEST_TIMEOUT = 20_000;
 
 /**

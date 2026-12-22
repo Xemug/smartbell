@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
+import { isRefused } from '../../offline/errors';
 import { useOnline } from '../../offline/useOnline';
 import { useUnreachable } from '../../offline/useUnreachable';
 import { ApiError, animalKeys, groupListQuery } from '../animals/list/api';
@@ -66,7 +67,7 @@ export function useGroup(id: string) {
     unreachable && (!group.data || group.dataUpdatedAt < list.dataUpdatedAt)
       ? list.data?.find((row) => row.id === id)
       : undefined;
-  const data = saved ?? group.data;
+  const data = saved ?? (isRefused(group) ? undefined : group.data);
   return { data, isError: !data && group.isError, notOnDevice: !online && !data };
 }
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { setTokenGetter } from '../../api/client';
 import { AuthError, type AuthBackend } from './backend';
 import { createFirebaseBackend } from './firebaseBackend';
+import { noAnswer } from '../../offline/errors';
 import { keptAccount } from './keptAccount';
 import {
   fetchAccount,
@@ -19,6 +20,8 @@ import { AuthContext, type AuthApi, type AuthState, type SignUpData } from './us
 // The API's refusals: the account can't be opened, so the Firebase sign-in is undone.
 const accountRefusals = new Set(['email_in_use', 'email_required']);
 
+/** While the app runs on the kept account, how often the real one is asked for again. */
+const REOPEN_EVERY = 60_000;
 /** With an account kept on the device, how long the API may take before the app opens with it. */
 const SESSION_WAIT = 8000;
 
@@ -89,7 +92,7 @@ export function AuthProvider({
         result = { ok: false, code: 'network' };
       }
       if (run !== generation.current) return;
-      if (!result.ok && kept && (result.code === 'network' || result.code.startsWith('http_5'))) {
+      if (!result.ok && kept && noAnswer(result)) {
         openKept(kept);
         return;
       }
@@ -118,6 +121,8 @@ export function AuthProvider({
     };
     const stopOnline = onlineManager.subscribe(reopen);
     document.addEventListener('visibilitychange', reopen);
+    // The phone may say it has signal all along while the API doesn't answer.
+    const again = setInterval(reopen, REOPEN_EVERY);
     setTokenGetter(() => auth.getToken());
     const unsubscribe = auth.onChange((signedIn) => {
       if (signedIn) {
@@ -141,6 +146,7 @@ export function AuthProvider({
     return () => {
       unsubscribe();
       stopOnline();
+      clearInterval(again);
       document.removeEventListener('visibilitychange', reopen);
       setTokenGetter(null);
     };

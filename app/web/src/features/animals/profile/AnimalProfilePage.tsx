@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useActiveRanch } from '../../../app/useActiveRanch';
 import { useIsDesktop } from '../../../app/useIsDesktop';
 import { DataAsOf } from '../../../offline/DataAsOf';
+import { isRefused } from '../../../offline/errors';
 import { NotOnDevice } from '../../../offline/NotOnDevice';
 import { Banner } from '../../../ui/Banner';
 import { PendingEventsBanner } from '../../events/PendingEventsBanner';
@@ -102,7 +103,7 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
 
   const animalQuery = useAnimal(id);
   const eventsQuery = useAnimalEvents(id);
-  const animal = animalQuery.data;
+  const animal = isRefused(animalQuery) ? undefined : animalQuery.data;
   const milkVisible = can('REPORTS_VIEW');
   const milkQuery = useCowMilk(id, milkVisible && animal?.sex === 'HEMBRA');
   const servicesQuery = useBullServices(id, animal?.sex === 'MACHO');
@@ -260,7 +261,7 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
             {desktop && <h2 className="type-title-sm">{t('profile.registros')}</h2>}
             {eventsQuery.isPaused && !eventsQuery.data ? (
               <NotOnDevice />
-            ) : eventsQuery.isError && !eventsQuery.data ? (
+            ) : eventsQuery.isError && (!eventsQuery.data || isRefused(eventsQuery)) ? (
               <Banner tone="error">{t('profile.bitacora.loadError')}</Banner>
             ) : (
               <RecordsPanel

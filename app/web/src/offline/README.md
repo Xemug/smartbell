@@ -21,7 +21,8 @@ always, and falls back to what is kept when it gets no answer.
 
 - **A refusal is an answer.** Only "no answer" (network, timeout, 5xx) falls back to saved data.
 - **A new screen** handles three states: data (with `DataAsOf`), `isPaused` without data
-  (`NotOnDevice`), and an error without data. Data on hand is shown even if its refresh failed.
+  (`NotOnDevice`), and an error without data. Data on hand is shown even if its refresh got no
+  answer, and gives way to the error if the server refused it (`isRefused`).
 - **A new server-only action** uses `SignalButton` (or `disabledReason` in a `DataTable`). Mutations
   outside the queue fail at once without signal; they are never held and sent later.
 - **Screens are stored every 2 s at most**, queued writes at once. If the store is full, the writes are

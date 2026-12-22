@@ -50,7 +50,10 @@ export function indexedDbPersister(
   /** The queued writes in the last save that worked. */
   let savedWrites: string | null = null;
 
+  let saves = 0;
+
   const save = async (client: PersistedClient) => {
+    const run = ++saves;
     clearTimeout(timer);
     waiting = null;
     savedAt = performance.now();
@@ -64,12 +67,13 @@ export function indexedDbPersister(
     } catch (error) {
       console.error('offline queue: could not store the cache', error);
     }
+    // A newer save has more recent writes: this one must not land on top of it.
+    if (run !== saves) return;
     try {
       await set(KEY, { ...client, clientState: { ...whole, queries: [] } }, store);
       deviceStorage.ok();
     } catch (error) {
       console.error('offline queue: could not store the queued writes', error);
-      if (savedWrites === writes) savedWrites = null;
       deviceStorage.failed();
     }
   };
@@ -88,7 +92,9 @@ export function indexedDbPersister(
     persistClient: async (client) => {
       if (unreadable) return;
       const rest = savedAt + SAVE_EVERY - performance.now();
-      if (rest <= 0 || writesIn(client) !== savedWrites) return save(client);
+      // Emptied by a sign-out: that person's screens go now.
+      const emptied = client.clientState.queries.length === 0;
+      if (rest <= 0 || emptied || writesIn(client) !== savedWrites) return save(client);
       if (!waiting) timer = setTimeout(saveWaiting, rest);
       waiting = client;
     },
@@ -111,6 +117,7 @@ export function indexedDbPersister(
       return client;
     },
     removeClient: async () => {
+      saves++;
       clearTimeout(timer);
       waiting = null;
       savedWrites = null;
@@ -188,7 +195,11 @@ export function persistOptions(
 export function createQueryClient() {
   const client = new QueryClient({
     mutationCache: new MutationCache(),
-    defaultOptions: { queries: { gcTime: MAX_AGE }, mutations: { networkMode: 'always' } },
+    defaultOptions: {
+      // A refusal won't change by asking again.
+      queries: { gcTime: MAX_AGE, retry: (failures, error) => failures < 3 && noAnswer(error) },
+      mutations: { networkMode: 'always' },
+    },
   });
   registerQueuedWrites(client);
   return client;

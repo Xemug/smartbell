@@ -144,11 +144,19 @@ const AUTH = {
   },
 } as unknown as AuthApi;
 
-function renderAt(client: QueryClient, path: string, refresh = false) {
-  return render(
+const authWith = (ranches: ReturnType<typeof ranch>[]) =>
+  ({
+    state: { ...AUTH.state, account: { ...(AUTH.state as { account: object }).account, ranches } },
+  }) as unknown as AuthApi;
+
+const renderAt = (client: QueryClient, path: string, refresh = false) =>
+  render(tree(client, path, refresh));
+
+function tree(client: QueryClient, path: string, refresh = false, auth = AUTH) {
+  return (
     <QueryClientProvider client={client}>
       <SnackbarProvider>
-        <AuthContext.Provider value={AUTH}>
+        <AuthContext.Provider value={auth}>
           <MemoryRouter initialEntries={[path]}>
             <ActiveRanchProvider>
               <EventLauncherProvider>
@@ -166,7 +174,7 @@ function renderAt(client: QueryClient, path: string, refresh = false) {
           </MemoryRouter>
         </AuthContext.Provider>
       </SnackbarProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 
@@ -317,13 +325,54 @@ describe('reopened without signal', () => {
     expect(screen.getByText('Para cambiar de rancho necesitas señal.')).toBeInTheDocument();
     view.unmount();
 
-    // Opened on the other ranch: the first one's cows are dropped, not shown as its own.
+    // Sent to the other ranch without signal, it stays on the one it has.
     localStorage.setItem('smartbell.activeRanch.u-1', 'r-2');
+    const offline = renderAt(client, '/vacas');
+    expect(await screen.findByRole('link', { name: '00001' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Rancho Uno/ })).toBeInTheDocument();
+    offline.unmount();
+
+    // With signal it goes there, and the first one's cows are dropped, not shown as its own.
+    act(() => onlineManager.setOnline(true));
+    server.clear();
+    network = true;
     renderAt(client, '/vacas');
-    expect(await screen.findByText(/no está guardado en este teléfono/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Rancho Dos/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '00001' })).toBeNull();
     expect(client.getQueryData(herdQuery.queryKey)).toBeUndefined();
+    expect(cacheRanch.of(client)).toBe('r-2');
   });
+});
+
+it("drops a ranch's screens when the account turns out to have lost it", async () => {
+  const client = await reopenedOffline('t-lost');
+  const view = renderAt(client, '/vacas');
+  await screen.findByRole('link', { name: '00001' });
+  view.rerender(tree(client, '/vacas', false, authWith([ranch('r-2', 'Rancho Dos')])));
+  expect(await screen.findByRole('button', { name: /Rancho Dos/ })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '00001' })).toBeNull();
+  expect(client.getQueryData(herdQuery.queryKey)).toBeUndefined();
+});
+
+it('shows the refusal, not the saved copy, of a task deleted meanwhile', async () => {
+  const client = createQueryClient();
+  await refreshAll(client);
+  client.setQueryData(['tasks', 'one', 't-1'], task({ id: 't-1', notes: 'Solo antibióticos' }));
+  // /api/tasks/t-1 answers 404.
+  renderAt(client, '/tareas/t-1');
+  await waitFor(() => expect(screen.queryByText('Solo antibióticos')).toBeNull());
+  expect(screen.queryByRole('button', { name: 'Completada' })).toBeNull();
+});
+
+it('lists every saved task when only the first page was read before losing the signal', async () => {
+  const client = await reopenedOffline('t-pages');
+  vi.setSystemTime(new Date(2026, 11, 20, 15));
+  client.setQueryData(['tasks', 'list', { type: 'today' }, '2026-12-20'], {
+    pages: [{ items: [], next_cursor: null, param: { phase: 'first', cursor: null } }],
+    pageParams: [{ phase: 'first', cursor: null }],
+  });
+  renderAt(client, '/');
+  expect(await screen.findByText('Hacer inventario')).toBeInTheDocument();
 });
 
 describe('the refresh', () => {
@@ -423,6 +472,51 @@ describe('the store', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     vi.restoreAllMocks();
     await waitFor(async () => expect(await stored()).toBe(2));
+  });
+
+  it('never lets a save that failed late overwrite a newer write', async () => {
+    const store = createStore('t-late', 'offline');
+    const persister = indexedDbPersister(store);
+    const withWrites = (...ids: string[]) => {
+      const client = createQueryClient();
+      client.setQueryData(['a'], 1);
+      const state = at(client);
+      state.clientState.mutations = ids.map((id) => ({
+        mutationKey: ['recordEvent'],
+        state: { submittedAt: 1, variables: { id } },
+      })) as unknown as PersistedClient['clientState']['mutations'];
+      return state;
+    };
+    const first = withWrites('w-1');
+    first.clientState.queries.forEach((q) => (q.state = { ...q.state, data: () => 1 }));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await Promise.all([
+      persister.persistClient(first),
+      persister.persistClient(withWrites('w-1', 'w-2')),
+    ]);
+    log.mockRestore();
+    const stored = await get<PersistedClient>('smartbell-query-cache', store);
+    expect(stored?.clientState.mutations).toHaveLength(2);
+  });
+
+  it('stores a write made between two saves at once, and alone when the screens do not fit', async () => {
+    const store = createStore('t-full', 'offline');
+    const persister = indexedDbPersister(store);
+    const client = createQueryClient();
+    client.setQueryData(['a'], 1);
+    await persister.persistClient(at(client));
+    const queued = at(client);
+    queued.clientState.mutations = [
+      { mutationKey: ['recordEvent'], state: { submittedAt: 1, variables: { id: 'w-1' } } },
+    ] as unknown as PersistedClient['clientState']['mutations'];
+    // Too big to store: a function can't be cloned into IndexedDB either.
+    queued.clientState.queries.forEach((q) => (q.state = { ...q.state, data: () => 1 }));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await persister.persistClient(queued);
+    log.mockRestore();
+    const stored = await get<PersistedClient>('smartbell-query-cache', store);
+    expect(stored?.clientState.mutations).toHaveLength(1);
+    expect(stored?.clientState.queries).toEqual([]);
   });
 
   it('keeps a screen whose refresh got no answer, and drops one the server refused', async () => {

@@ -9,6 +9,7 @@ import { useMemo } from 'react';
 
 import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
+import { isRefused } from '../../../offline/errors';
 import { useOnline } from '../../../offline/useOnline';
 import { useUnreachable } from '../../../offline/useUnreachable';
 import { localPage, useHerd } from './herd';
@@ -72,7 +73,8 @@ export function useAnimalPage(query: ListQuery) {
     [unreachable, own, herd.data, groups.data, asked],
   );
   // Offline, the previous page would pass for the one asked for.
-  const data = local ?? (!online && page.isPlaceholderData ? undefined : page.data);
+  const stale = isRefused(page) || (!online && page.isPlaceholderData);
+  const data = local ?? (stale ? undefined : page.data);
   return {
     data,
     isPending: !data && page.isPending,

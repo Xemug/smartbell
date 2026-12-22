@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { DataAsOf } from '../../offline/DataAsOf';
+import { isRefused } from '../../offline/errors';
 import { NotOnDevice } from '../../offline/NotOnDevice';
 import { SignalButton } from '../../offline/SignalButton';
 import { Banner } from '../../ui/Banner';
@@ -94,7 +95,7 @@ function StoredGroups({ bulls }: { bulls: boolean }) {
   const [toDelete, setToDelete] = useState<GroupOut | null>(null);
 
   if (groups.isPaused && !groups.data) return <NotOnDevice />;
-  if (groups.isError && !groups.data) {
+  if (groups.isError && (!groups.data || isRefused(groups))) {
     return (
       <Banner tone="error" title={t('groups.loadError')}>
         <Button size="sm" variant="outline" onClick={() => void groups.refetch()}>
@@ -193,7 +194,7 @@ function HeiferGroups() {
   const heifers = useHeiferGroups();
 
   if (heifers.isPaused && !heifers.data) return <NotOnDevice />;
-  if (heifers.isError && !heifers.data) {
+  if (heifers.isError && (!heifers.data || isRefused(heifers))) {
     return (
       <Banner tone="error" title={t('groups.loadError')}>
         <Button size="sm" variant="outline" onClick={() => void heifers.refetch()}>

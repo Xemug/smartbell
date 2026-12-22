@@ -62,7 +62,7 @@ export async function refreshOfflineData(
     if (signal.aborted || !onlineManager.isOnline() || getActiveRanchId() !== ranchId)
       throw new Stopped();
     try {
-      return await client.fetchQuery({ ...query, staleTime: 0 });
+      return await client.fetchQuery({ ...query, staleTime: 0, retry: false });
     } catch (error) {
       if (noAnswer(error) || error instanceof CancelledError) throw new Stopped();
       console.warn('offline data: refused', query.queryKey, error);

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useActiveRanch } from '../app/useActiveRanch';
 import { useOptionalAuth } from '../features/auth/useAuth';
 import { recordEventWrite, type RecordEventVars } from '../features/events/recordEventWrite';
+import { cacheRanch } from './cacheRanch';
 import { refreshOfflineData } from './refresh';
 import { refreshTiming } from './refreshTiming';
 
@@ -44,7 +45,11 @@ export function OfflineRefresh() {
         touched,
       });
       running = false;
-      if (finished) finishedAt = Date.now();
+      if (finished) {
+        finishedAt = Date.now();
+        // As fresh as the data, or it would be dropped first and leave it with no ranch.
+        cacheRanch.set(client, ranchId);
+      }
       if (askedAgain) {
         askedAgain = false;
         schedule(refreshTiming.afterWrite);
