@@ -1571,6 +1571,11 @@
           "REDUCCION_LECHE": "Milk production reduction",
           "VACUNAS": "Vaccines",
           "OTROS": "Other"
+        },
+        "pregnantWarning": {
+          "title": "Sync a pregnant {{kind}}?",
+          "body": "This {{kind}} ({{id}}) is pregnant. Prostaglandin-based syncs can make her abort. Record it only if it is on purpose (on the vet's advice).",
+          "confirm": "Record anyway"
         }
       },
       "followup": {

@@ -1550,3 +1550,160 @@ async def test_a_bulls_services_list_the_cows_he_served_newest_first(
     ]
     assert response.json()[0]["cow_id"] == second
     assert foreign.status_code == 404
+
+
+# --- Heat sync on a pregnant cow (warn-before-heat-sync-on-a-pregnant-cow) ----------------------
+
+HEAT_SYNC = {
+    "type": "MEDICAL_TREATMENT",
+    "kind": "SINCRONIZACION_CELO",
+    "start_date": TODAY.isoformat(),
+}
+
+
+async def test_heat_sync_on_a_pregnant_cow_warns_and_records_the_confirmation(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await pregnant_cow(tenant_api, owner, days(-60))
+
+    body = await recorded(
+        tenant_api, owner, animal_id, HEAT_SYNC | {"pregnancy_warning_acknowledged": True}
+    )
+
+    # Recorded anyway (a vet may induce on purpose), with the warning and the confirmation.
+    assert body["derived"]["warnings"] == ["HEAT_SYNC_PREGNANT"]
+    assert body["event"]["payload"]["pregnancy_warning_acknowledged"] is True
+
+
+async def test_heat_sync_on_a_pregnant_cow_unconfirmed_still_records_and_warns(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await pregnant_cow(tenant_api, owner, days(-60))
+
+    body = await recorded(tenant_api, owner, animal_id, HEAT_SYNC)
+
+    # A client that never asked (an older build, a queued offline save) learns it here.
+    assert body["derived"]["warnings"] == ["HEAT_SYNC_PREGNANT"]
+    assert body["event"]["payload"]["pregnancy_warning_acknowledged"] is False
+
+
+async def test_heat_sync_on_a_dry_pregnant_cow_warns(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await new_cow(
+        tenant_api,
+        owner,
+        "0400",
+        repro_stage="SECA",
+        repro_stage_date=days(-10),
+        last_service_date=days(-230),
+    )
+
+    body = await recorded(tenant_api, owner, animal_id, HEAT_SYNC)
+
+    assert body["animal"]["repro_state"] == "SECA"
+    assert body["derived"]["warnings"] == ["HEAT_SYNC_PREGNANT"]
+
+
+async def test_heat_sync_on_an_open_cow_has_no_warning(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await new_cow(tenant_api, owner, "0100")
+
+    body = await recorded(
+        tenant_api, owner, animal_id, HEAT_SYNC | {"pregnancy_warning_acknowledged": True}
+    )
+
+    assert body["derived"]["warnings"] == []
+    # The flag means "warned and confirmed": kept only when the warning applied.
+    assert "pregnancy_warning_acknowledged" not in body["event"]["payload"]
+
+
+async def test_other_treatment_on_a_pregnant_cow_has_no_warning(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await pregnant_cow(tenant_api, owner, days(-60))
+
+    body = await recorded(tenant_api, owner, animal_id, HEAT_SYNC | {"kind": "VACUNAS"})
+
+    assert body["derived"]["warnings"] == []
+
+
+async def test_heat_sync_dated_before_her_pregnancy_check_has_no_warning(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await served_cow(tenant_api, owner, days(-60))
+    check = {"type": "PREGNANCY_CHECK", "method": "TACTO", "result": "POSITIVE"}
+    await recorded(tenant_api, owner, animal_id, check, on=days(-20))
+
+    # Her state on the event's date counts, not today's: 30 days ago she was only served.
+    before = await recorded(
+        tenant_api, owner, animal_id, HEAT_SYNC | {"start_date": days(-30)}, on=days(-30)
+    )
+    after = await recorded(tenant_api, owner, animal_id, HEAT_SYNC)
+
+    assert before["derived"]["warnings"] == []
+    assert after["derived"]["warnings"] == ["HEAT_SYNC_PREGNANT"]
+
+
+async def test_heat_sync_warning_on_a_replay_and_kept_on_edit(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await pregnant_cow(tenant_api, owner, days(-60))
+    event_id = str(uuid.uuid4())
+    payload = HEAT_SYNC | {"pregnancy_warning_acknowledged": True}
+    await recorded(tenant_api, owner, animal_id, payload, id=event_id)
+
+    replay = await post(tenant_api, owner, animal_id, payload, id=event_id)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["derived"]["warnings"] == ["HEAT_SYNC_PREGNANT"]
+
+    # An edit that doesn't send the flag keeps the confirmation.
+    edited = await tenant_api.patch(
+        f"/api/animals/{animal_id}/events/{event_id}",
+        headers=owner.headers(),
+        json={"payload": HEAT_SYNC | {"withdrawal_days": 1}},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["derived"]["warnings"] == ["HEAT_SYNC_PREGNANT"]
+    assert edited.json()["event"]["payload"]["pregnancy_warning_acknowledged"] is True
+
+
+async def test_heat_sync_edited_so_the_warning_no_longer_applies_drops_it(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await pregnant_cow(tenant_api, owner, days(-60))
+    event_id = str(uuid.uuid4())
+    payload = HEAT_SYNC | {"pregnancy_warning_acknowledged": True}
+    await recorded(tenant_api, owner, animal_id, payload, id=event_id)
+
+    edited = await tenant_api.patch(
+        f"/api/animals/{animal_id}/events/{event_id}",
+        headers=owner.headers(),
+        json={"payload": HEAT_SYNC | {"kind": "VACUNAS"}},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["derived"]["warnings"] == []
+    assert "pregnancy_warning_acknowledged" not in edited.json()["event"]["payload"]
+
+    # A later replay of the create doesn't warn from a stale flag.
+    replay = await post(tenant_api, owner, animal_id, payload, id=event_id)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["derived"]["warnings"] == []
+
+
+async def test_treatment_edited_into_a_heat_sync_on_a_pregnant_cow_warns(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    animal_id = await pregnant_cow(tenant_api, owner, days(-60))
+    event_id = str(uuid.uuid4())
+    await recorded(tenant_api, owner, animal_id, HEAT_SYNC | {"kind": "VACUNAS"}, id=event_id)
+
+    edited = await tenant_api.patch(
+        f"/api/animals/{animal_id}/events/{event_id}",
+        headers=owner.headers(),
+        json={"payload": HEAT_SYNC},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["derived"]["warnings"] == ["HEAT_SYNC_PREGNANT"]
+    assert edited.json()["event"]["payload"]["pregnancy_warning_acknowledged"] is False

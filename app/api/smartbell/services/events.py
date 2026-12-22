@@ -20,7 +20,7 @@ from smartbell.domain.groups import (
     group_after_cure,
     membership_refusal,
 )
-from smartbell.domain.repro import Projection, project
+from smartbell.domain.repro import PREGNANT_STATES, Projection, project
 from smartbell.domain.withdrawal import kind_withdrawal_until, separates_milk, withdrawal_until
 from smartbell.enums import (
     NON_DELETABLE_EVENT_TYPES,
@@ -31,11 +31,13 @@ from smartbell.enums import (
     CalvingTiming,
     DeletionRequestStatus,
     EventType,
+    EventWarning,
     GroupPreset,
     GroupSelection,
     HeatOutcome,
     HistoryKey,
     LossKind,
+    MedicalTreatmentKind,
     PregnancyCheckResult,
     Role,
     ServiceMethod,
@@ -445,6 +447,16 @@ async def _derive(
         prior = await _prior_projection(session, animal, settings, on, exclude)
         payload.timing = _calving_timing(prior, on) or payload.timing or CalvingTiming.ESPERADO
         derived.calving_timing = payload.timing
+    if isinstance(payload, MedicalTreatmentPayload):
+        warned = False
+        if payload.kind is MedicalTreatmentKind.SINCRONIZACION_CELO:
+            prior = await _prior_projection(session, animal, settings, on, exclude)
+            warned = prior.repro_state in PREGNANT_STATES
+        if warned:
+            derived.warnings.append(EventWarning.HEAT_SYNC_PREGNANT)
+            payload.pregnancy_warning_acknowledged = bool(payload.pregnancy_warning_acknowledged)
+        else:
+            payload.pregnancy_warning_acknowledged = None
     return derived
 
 
@@ -806,6 +818,12 @@ async def _replay(
         )
         if isinstance(stored, CalvingPayload):
             derived.calving_timing = stored.timing
+        # The create kept the flag only when it warned (`_derive`), so a replay warns the same.
+        if (
+            isinstance(stored, MedicalTreatmentPayload)
+            and stored.pregnancy_warning_acknowledged is not None
+        ):
+            derived.warnings.append(EventWarning.HEAT_SYNC_PREGNANT)
     derived.loss = projection.losses.get(event.id)
     alerts = await session.scalars(
         select(Alert).where(Alert.animal_id == animal.id, Alert.status == AlertStatus.PENDING)
@@ -945,6 +963,13 @@ async def edit_event(
             if payload.type is not event.type:
                 raise _invalid(("payload", "type"), "type_changed", "No se puede cambiar el tipo")
             await _check_refs(session, ctx.ranch_id, animal, body.payload, old)
+            # An edit form that doesn't know the heat-sync warning doesn't undo a confirmation.
+            if (
+                isinstance(payload, MedicalTreatmentPayload)
+                and isinstance(old, MedicalTreatmentPayload)
+                and payload.pregnancy_warning_acknowledged is None
+            ):
+                payload.pregnancy_warning_acknowledged = old.pregnancy_warning_acknowledged
         elif old is not None:
             payload = old
         else:
