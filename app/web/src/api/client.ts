@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch';
 
+import { REQUEST_TIMEOUT } from '../offline/errors';
 import type { paths } from './schema';
 
 // Same-origin by default: the Vite dev server proxies /api to the FastAPI app.
@@ -7,8 +8,12 @@ const baseUrl = import.meta.env.VITE_API_BASE_URL ?? window.location.origin;
 
 export const api = createClient<paths>({
   baseUrl,
-  // Resolve fetch per call so tests can stub it.
-  fetch: (request) => globalThis.fetch(request),
+  // Resolve fetch per call so tests can stub it. A read is given up in time: with one bar of signal
+  // it can hang for minutes, and what the device keeps would wait behind it.
+  fetch: (request) =>
+    request.method === 'GET'
+      ? globalThis.fetch(request, { signal: AbortSignal.timeout(REQUEST_TIMEOUT) })
+      : globalThis.fetch(request),
 });
 
 let getToken: (() => Promise<string | null>) | null = null;

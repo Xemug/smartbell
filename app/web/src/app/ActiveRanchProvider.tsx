@@ -1,9 +1,10 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { onlineManager, useIsRestoring, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { setActiveRanchId } from '../api/client';
 import { takeLinkedRanch } from './linkedRanch';
 import { useOptionalAuth } from '../features/auth/useAuth';
+import { cacheRanch } from '../offline/cacheRanch';
 import { ActiveRanchContext, activeRanchKey, type Permission, type Ranch } from './useActiveRanch';
 
 // Only the shell's own tests render it without an AuthProvider; they get these stubs.
@@ -48,7 +49,13 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
 
   const ranches = useMemo<Ranch[]>(() => account?.ranches ?? stubRanches, [account]);
   const linked = account && ranches.some((ranch) => ranch.id === linkedId) ? linkedId : null;
-  const activeId = linked ?? storedId;
+  // Opened without signal, the app stays on the ranch it has on the device, whatever a link says:
+  // the other one's screens would be empty and these would be lost.
+  const restoring = useIsRestoring();
+  const keptFor = restoring ? undefined : cacheRanch.of(queryClient);
+  const [pinned, setPinned] = useState(() => !onlineManager.isOnline());
+  const keptId = pinned && ranches.some((ranch) => ranch.id === keptFor) ? keptFor : null;
+  const activeId = keptId ?? linked ?? storedId;
   const activeRanch = ranches.find((ranch) => ranch.id === activeId) ?? ranches[0] ?? noRanch;
   // Remembered like a switch, so the app reopens on it.
   useEffect(() => {
@@ -64,15 +71,30 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
   // Signing out unmounts the shell: the next account's first calls must not carry this ranch.
   useEffect(() => () => setActiveRanchId(null), []);
 
+  // The cached screens may be another ranch's: restored from the device when an email link opened
+  // this one, or read before the account lost that ranch. They go before anything shows them.
+  const [, recheck] = useState(0);
+  const foreign = currentId !== null && keptFor !== undefined && keptFor !== currentId;
+  useLayoutEffect(() => {
+    if (restoring || !currentId) return;
+    if (foreign) queryClient.removeQueries();
+    cacheRanch.set(queryClient, currentId);
+    if (foreign) recheck((n) => n + 1);
+  }, [restoring, currentId, foreign, queryClient]);
+
   const setActiveRanch = useCallback(
     (id: string) => {
+      // Only this ranch's data is on the device: without signal a switch would leave nothing.
+      if (!onlineManager.isOnline()) return;
       if (id === activeRanch.id || !ranches.some((ranch) => ranch.id === id)) return;
+      setPinned(false);
       setLinkedId(null);
       setChosen({ key: storageKey, id });
       writeStored(storageKey, id);
       setActiveRanchId(id);
       // Reset, not invalidate: the old ranch's data must not show while the new one loads.
       void queryClient.resetQueries();
+      cacheRanch.set(queryClient, id);
     },
     [activeRanch.id, ranches, storageKey, queryClient],
   );
@@ -88,5 +110,9 @@ export function ActiveRanchProvider({ children }: { children: ReactNode }) {
     }),
     [account, ranches, activeRanch, setActiveRanch],
   );
-  return <ActiveRanchContext.Provider value={api}>{children}</ActiveRanchContext.Provider>;
+  return (
+    <ActiveRanchContext.Provider value={api}>
+      {foreign ? null : children}
+    </ActiveRanchContext.Provider>
+  );
 }

@@ -5,6 +5,8 @@ export interface AuthBackend {
   /** Fires once with the restored session, then on every sign-in and sign-out. */
   onChange(listener: (signedIn: boolean) => void): () => void;
   getToken(): Promise<string | null>;
+  /** Who is signed in, known without signal: whose kept account may open. */
+  uid(): string | null;
   signIn(email: string, password: string): Promise<void>;
   signUp(email: string, password: string, displayName: string): Promise<void>;
   signInWithProvider(provider: SocialProvider): Promise<void>;

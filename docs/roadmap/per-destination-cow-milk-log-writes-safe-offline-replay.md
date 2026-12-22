@@ -37,7 +37,7 @@ The offline queue (#81) and offline reading (#88) make queued cow-profile writes
 - As built: `loadDay`, `saveError`, `dayEntries` and three `milk.errors.*` strings only they used are gone; refusals are told by the queue.
 - Deploy order is safe: `scripts/deploy.sh` ships the API before the web app.
 - Out of scope: changing `CowsTab` bulk/edit to merge mode, and herd logs.
-- Follow-up, not in this card: queued writes resume in parallel (no mutation `scope` in `offline/queue.ts`), so two offline entries for the same cow, day and destination may land in either order. The Vacas tab and herd log already have this gap; the profile now shares it, since it can queue while offline.
+- Follow-up, not in this card: queued writes resume in parallel (no mutation `scope` in `offline/queue.ts`), so two offline entries for the same cow, day and destination may land in either order. The Vacas tab and herd log already have this gap; the profile's Save and Edit stay signal-only, as #88 left them, until the replay-order card fixes this and lifts the block (planner, 2026-12-22). A save whose signal drops midway still queues, now safely.
 - No migration. No visible UI change.
 
 ## Effort

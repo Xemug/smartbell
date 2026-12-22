@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { NotOnDevice } from '../../offline/NotOnDevice';
 import { cx, focusRing } from '../../ui/cx';
 import { Field } from '../../ui/Field';
 import { iconChevronDown, iconSearch } from '../../ui/icons/glyphs';
@@ -126,7 +127,8 @@ function AnimalSearch({ onPick }: { onPick: (animal: PickedAnimal | null) => voi
           </button>
         </p>
       )}
-      {!page.isFetching && !page.isError && rows.length === 0 && (
+      {page.notOnDevice && <NotOnDevice />}
+      {!page.isFetching && !page.isError && !page.notOnDevice && rows.length === 0 && (
         <p className="text-center type-body-md text-secondary-text">{t('tasks.form.noResults')}</p>
       )}
     </div>

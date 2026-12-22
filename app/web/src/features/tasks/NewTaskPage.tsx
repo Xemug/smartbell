@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { useActiveRanch } from '../../app/useActiveRanch';
+import { NeedsSignal } from '../../offline/NeedsSignal';
+import { SignalButton } from '../../offline/SignalButton';
 import { Banner } from '../../ui/Banner';
-import { Button } from '../../ui/Button';
 import { DateField } from '../../ui/DateField';
 import { iconCalendarCheck } from '../../ui/icons/glyphs';
 import { Select } from '../../ui/Select';
@@ -134,8 +135,9 @@ export function NewTaskPage() {
           hint={`${notes.length}/${NOTES_MAX}`}
           onChange={(e) => setNotes(e.target.value)}
         />
+        <NeedsSignal />
         <div className="flex justify-end">
-          <Button
+          <SignalButton
             type="submit"
             variant="danger"
             size="lg"
@@ -143,7 +145,7 @@ export function NewTaskPage() {
             loading={create.isPending}
           >
             {t('tasks.form.save')}
-          </Button>
+          </SignalButton>
         </div>
       </form>
     </TaskScreen>
