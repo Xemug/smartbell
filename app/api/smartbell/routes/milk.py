@@ -9,11 +9,16 @@
     GET    /milk/cows/{animal_id}     one cow's average and peak day
     GET    /milk/cows/{animal_id}/logs     one cow's logs in a date range (her milking curve)
     DELETE /milk/cow-logs/{animal_id}/{date}/{destination}   delete one cow log
+    GET    /milk/prices               the price per litre over time, newest first
+    POST   /milk/prices               record a price from a day on (same day: updates it)
+    PATCH  /milk/prices/{id}          correct a price or its day
+    DELETE /milk/prices/{id}          delete a price
 
 Both POSTs take optional client ids (the offline queue): replaying a stored id writes nothing and
 answers what is stored; an id stored elsewhere is a 409 `milk_log_id_conflict`.
 
 Writing takes EVENTS_RECORD (logging is field work, like events); reading takes REPORTS_VIEW.
+Prices are money: reading and writing them takes FINANCES.
 Field refusals use FastAPI's validation shape, like the animal routes.
 """
 
@@ -39,6 +44,9 @@ from smartbell.schemas.milk import (
     HerdLogIn,
     HerdLogOut,
     LatestDay,
+    MilkPriceEdit,
+    MilkPriceIn,
+    MilkPriceOut,
     MilkSummary,
     PeakDay,
 )
@@ -52,6 +60,7 @@ router = APIRouter(prefix="/milk", tags=["milk"])
 Session = Annotated[AsyncSession, Depends(get_session)]
 Writer = Annotated[RanchContext, Depends(require(Permission.EVENTS_RECORD))]
 Reader = Annotated[RanchContext, Depends(require(Permission.REPORTS_VIEW))]
+Finances = Annotated[RanchContext, Depends(require(Permission.FINANCES))]
 
 
 def _field_error(error: FieldError) -> HTTPException:
@@ -90,6 +99,9 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
     except milk.CowLogNotFound as error:
         await session.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="cow_log_not_found") from error
+    except milk.MilkPriceNotFound as error:
+        await session.rollback()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="milk_price_not_found") from error
 
 
 # --- Herd log ----------------------------------------------------------------------------------
@@ -278,3 +290,43 @@ async def summary(
             for bucket in result.buckets
         ],
     )
+
+
+# --- Price per litre ---------------------------------------------------------------------------
+
+
+@router.get("/prices", response_model=list[MilkPriceOut])
+async def list_prices(ctx: Finances, session: Session) -> list[MilkPriceOut]:
+    prices = await milk.list_prices(session, ctx.ranch_id)
+    return [MilkPriceOut.model_validate(price) for price in prices]
+
+
+@router.post("/prices", response_model=MilkPriceOut)
+async def put_price(
+    body: MilkPriceIn, ctx: Finances, session: Session, today: Today
+) -> MilkPriceOut:
+    async with _writing(session):
+        price = await milk.put_price(
+            session, ctx.ranch_id, body.effective_on, body.price_per_liter, today
+        )
+        out = MilkPriceOut.model_validate(price)
+    return out
+
+
+@router.patch("/prices/{price_id}", response_model=MilkPriceOut)
+async def edit_price(
+    price_id: uuid.UUID, body: MilkPriceEdit, ctx: Finances, session: Session, today: Today
+) -> MilkPriceOut:
+    async with _writing(session):
+        price = await milk.edit_price(
+            session, ctx.ranch_id, price_id, body.effective_on, body.price_per_liter, today
+        )
+        out = MilkPriceOut.model_validate(price)
+    return out
+
+
+@router.delete("/prices/{price_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_price(price_id: uuid.UUID, ctx: Finances, session: Session) -> Response:
+    async with _writing(session):
+        await milk.delete_price(session, ctx.ranch_id, price_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

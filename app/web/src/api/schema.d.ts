@@ -881,6 +881,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/milk/prices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Prices */
+    get: operations['list_prices_api_milk_prices_get'];
+    put?: never;
+    /** Put Price */
+    post: operations['put_price_api_milk_prices_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/milk/prices/{price_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Price */
+    delete: operations['delete_price_api_milk_prices__price_id__delete'];
+    options?: never;
+    head?: never;
+    /** Edit Price */
+    patch: operations['edit_price_api_milk_prices__price_id__patch'];
+    trace?: never;
+  };
   '/api/herd/counts': {
     parameters: {
       query?: never;
@@ -2797,6 +2833,38 @@ export interface components {
      * @enum {string}
      */
     MilkGranularity: 'DAY' | 'WEEK' | 'MONTH' | 'QUARTER' | 'SEMESTER' | 'YEAR';
+    /**
+     * MilkPriceEdit
+     * @description What is left out (or null) stays as it is.
+     */
+    MilkPriceEdit: {
+      /** Effective On */
+      effective_on?: string | null;
+      /** Price Per Liter */
+      price_per_liter?: number | string | null;
+    };
+    /** MilkPriceIn */
+    MilkPriceIn: {
+      /** Effective On */
+      effective_on?: string | null;
+      /** Price Per Liter */
+      price_per_liter: number | string;
+    };
+    /** MilkPriceOut */
+    MilkPriceOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Effective On
+       * Format: date
+       */
+      effective_on: string;
+      /** Price Per Liter */
+      price_per_liter: string;
+    };
     /** MilkSummary */
     MilkSummary: {
       granularity: components['schemas']['MilkGranularity'];
@@ -5709,6 +5777,140 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MilkSummary'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_prices_api_milk_prices_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MilkPriceOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  put_price_api_milk_prices_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MilkPriceIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MilkPriceOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  delete_price_api_milk_prices__price_id__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        price_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  edit_price_api_milk_prices__price_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        price_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MilkPriceEdit'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MilkPriceOut'];
         };
       };
       /** @description Validation Error */

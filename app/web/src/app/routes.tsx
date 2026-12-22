@@ -16,7 +16,8 @@ import {
 } from '../features/animals/profile/AnimalProfilePage';
 import { FIRST_COW_PATH } from '../features/auth/guards';
 import { MilkPage } from '../features/milk/MilkPage';
-import { MILK_PATH, TANK_LOG_PATH } from '../features/milk/paths';
+import { MILK_PATH, PRICES_PATH, TANK_LOG_PATH } from '../features/milk/paths';
+import { PricesPage } from '../features/milk/PricesPage';
 import { TankLogPage } from '../features/milk/TankLogPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { GroupDetailPage } from '../features/groups/GroupDetailPage';
@@ -67,6 +68,7 @@ export const shellRoute: RouteObject = {
     { path: '/reportes', element: <ReportsPage /> },
     { path: MILK_PATH, element: <MilkPage /> },
     { path: TANK_LOG_PATH, element: <TankLogPage /> },
+    { path: PRICES_PATH, element: <PricesPage /> },
     { path: '/ranchos', element: <PlaceholderPage titleKey="nav.ranchos" /> },
     { path: '/usuarios', element: <PlaceholderPage titleKey="nav.usuarios" /> },
     { path: '/config/perfil', element: <AccountPage /> },

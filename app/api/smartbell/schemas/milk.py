@@ -159,3 +159,33 @@ class CowMilkStats(BaseModel):
     total_liters: Decimal
     avg_daily_liters: Decimal | None
     peak: PeakDay | None
+
+
+# --- Price per litre ---------------------------------------------------------------------------
+
+# The column: Numeric(8, 2), in MXN.
+PricePerLiter = Annotated[Decimal, Field(ge=0, le=Decimal("999999.99"), decimal_places=2)]
+
+
+class MilkPriceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    effective_on: dt.date | None = None  # The ranch's today when omitted.
+    price_per_liter: PricePerLiter
+
+
+class MilkPriceEdit(BaseModel):
+    """What is left out (or null) stays as it is."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    effective_on: dt.date | None = None
+    price_per_liter: PricePerLiter | None = None
+
+
+class MilkPriceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    effective_on: dt.date
+    price_per_liter: Decimal

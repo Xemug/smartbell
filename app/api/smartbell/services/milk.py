@@ -27,7 +27,14 @@ from smartbell.enums import (
     MilkWarning,
     Sex,
 )
-from smartbell.models import Animal, HerdDailyCount, MilkCowLog, MilkHerdLog, MilkLogId
+from smartbell.models import (
+    Animal,
+    HerdDailyCount,
+    MilkCowLog,
+    MilkHerdLog,
+    MilkLogId,
+    MilkPrice,
+)
 from smartbell.services.animals import AnimalNotFound, AnimalRemoved, FieldError, get_animal
 
 CENTS = Decimal("0.01")
@@ -788,3 +795,105 @@ async def summary(
             else None
         ),
     )
+
+
+# --- Price per litre ---------------------------------------------------------------------------
+
+
+class MilkPriceNotFound(Exception):
+    pass
+
+
+def _price_day(day: dt.date, today: dt.date) -> dt.date:
+    if day > today:
+        raise _invalid(("body", "effective_on"), "date_in_future", "La fecha no puede ser futura")
+    return day
+
+
+async def list_prices(session: AsyncSession, ranch_id: uuid.UUID) -> Sequence[MilkPrice]:
+    """Every price of the ranch, newest first."""
+    return (
+        await session.scalars(
+            select(MilkPrice)
+            .where(MilkPrice.ranch_id == ranch_id)
+            .order_by(MilkPrice.effective_on.desc())
+        )
+    ).all()
+
+
+async def price_on(session: AsyncSession, ranch_id: uuid.UUID, day: dt.date) -> MilkPrice | None:
+    """The price that applies on `day`: the latest one on or before it, None before the first."""
+    return (
+        await session.scalars(
+            select(MilkPrice)
+            .where(MilkPrice.ranch_id == ranch_id, MilkPrice.effective_on <= day)
+            .order_by(MilkPrice.effective_on.desc())
+            .limit(1)
+        )
+    ).first()
+
+
+async def put_price(
+    session: AsyncSession,
+    ranch_id: uuid.UUID,
+    day: dt.date | None,
+    price: Decimal,
+    today: dt.date,
+) -> MilkPrice:
+    """Records the price from a day on (today by default). A day that already has one is updated
+    and keeps its id."""
+    day = _price_day(day or today, today)
+    statement = dialect_insert(session, MilkPrice).values(
+        id=uuid.uuid4(), ranch_id=ranch_id, effective_on=day, price_per_liter=price
+    )
+    await session.execute(
+        statement.on_conflict_do_update(
+            index_elements=["ranch_id", "effective_on"], set_={"price_per_liter": price}
+        )
+    )
+    return (
+        await session.scalars(
+            select(MilkPrice)
+            .where(MilkPrice.ranch_id == ranch_id, MilkPrice.effective_on == day)
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+
+
+async def _get_price(session: AsyncSession, ranch_id: uuid.UUID, price_id: uuid.UUID) -> MilkPrice:
+    """The price, locked for the change: one deleted meanwhile is a not-found. So is another
+    ranch's, so ids can't be probed."""
+    price = await session.get(MilkPrice, price_id, with_for_update=True)
+    if price is None or price.ranch_id != ranch_id:
+        raise MilkPriceNotFound
+    return price
+
+
+async def edit_price(
+    session: AsyncSession,
+    ranch_id: uuid.UUID,
+    price_id: uuid.UUID,
+    day: dt.date | None,
+    price: Decimal | None,
+    today: dt.date,
+) -> MilkPrice:
+    """Corrects a price; what is None stays. Moving it to a day that has another price is refused
+    (409): unlike adding, it would silently drop one of the two."""
+    row = await _get_price(session, ranch_id, price_id)
+    if day is not None and day != row.effective_on:
+        row.effective_on = _price_day(day, today)
+    if price is not None:
+        row.price_per_liter = price
+    try:
+        async with session.begin_nested():
+            await session.flush()
+    except IntegrityError as error:
+        raise FieldError(
+            409, ["body", "effective_on"], "price_date_taken", "Ese día ya tiene un precio"
+        ) from error
+    return row
+
+
+async def delete_price(session: AsyncSession, ranch_id: uuid.UUID, price_id: uuid.UUID) -> None:
+    await session.delete(await _get_price(session, ranch_id, price_id))
+    await session.flush()
