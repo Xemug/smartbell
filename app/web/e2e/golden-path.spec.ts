@@ -84,15 +84,13 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   await expect(page.getByText('Disponible a partir del 2 mar')).toBeVisible();
 
   // 5 March: in heat, clean, inseminated with a bull added on the spot. Her automatic heat task
-  // keeps the day her window opened (2 March), so the home's Vencidas lists it.
+  // keeps the day her window opened (2 March), so the home's Vencidas lists it; tapping it there
+  // opens the heat form.
   await setToday(page, '2027-03-05');
   await page.goto('/');
   await page.getByRole('button', { name: 'Vencidas' }).click();
-  await expect(
-    page.getByRole('button', { name: new RegExp(`Observar el celo .*${cow}`) }),
-  ).toBeVisible();
-  await openProfile(page, cow);
-  await launch(page, 'Celo');
+  const heatTask = page.getByRole('button', { name: new RegExp(`Observar el celo .*${cow}`) });
+  await heatTask.click();
   const heat = page.getByRole('dialog', { name: 'Registro de celo' });
   await heat.getByRole('button', { name: 'Confirmar' }).click();
   await heat.getByRole('button', { name: 'Sí' }).click(); // clean
@@ -110,7 +108,10 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   await heat.getByRole('button', { name: 'Registrar diagnóstico' }).click();
   await expect(page.getByText('Celo registrado')).toBeVisible();
   await expect(heat).toBeHidden();
+  // Recording it closes the task: it leaves the list.
+  await expect(heatTask).toHaveCount(0);
   // Served on 5 March: the check is due 35 to 45 days later.
+  await openProfile(page, cow);
   await expect(banners).toContainText('Confirma preñez');
 
   // 12 April: the check finds her pregnant.
@@ -185,7 +186,6 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
 // The rest of the v1 path, waiting on the cards that build it (docs/roadmap/golden-path-e2e.md).
 // Each one joins the walk above, at its day, when its card ships.
 test.describe('the rest of the golden path', () => {
-  test.fixme('heat is recorded from its automatic task on the tasks home (tasks-home)', () => {});
   test.fixme('the General dashboard counts her and her calf (dashboard)', () => {});
   test.fixme('the same walk runs in the store builds (mobile-store-release)', () => {});
 });
