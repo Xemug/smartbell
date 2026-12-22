@@ -21,12 +21,14 @@ export function OfflineRibbon() {
   const { t } = useTranslation();
   if (useOnline()) return null;
   return (
-    // The page colour behind it: the tint alone is see-through, and the list scrolls under it.
-    <div role="status" className="bg-primary-background">
-      <div className="flex items-center gap-2 bg-warning-10 px-4 py-2 text-primary-text type-body-sm lg:px-6">
-        <Icon icon={iconInfoCircle} size={20} className="shrink-0" />
-        <span className="min-w-0">{t('offline.ribbon')}</span>
-      </div>
+    // The table header's near-black: strong against the blue bar and the page, without the red
+    // that means something failed (a refused write, a device that can't store the queue).
+    <div
+      role="status"
+      className="flex items-center gap-2 bg-primary-text px-4 py-2 text-button-text type-body-sm lg:px-6"
+    >
+      <Icon icon={iconInfoCircle} size={20} className="shrink-0" />
+      <span className="min-w-0">{t('offline.ribbon')}</span>
     </div>
   );
 }
