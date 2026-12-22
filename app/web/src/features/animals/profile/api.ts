@@ -152,6 +152,30 @@ export function useRemoveAnimal(animalId: string) {
   });
 }
 
+/** A refused number, with the API's own message ("Este número SINIIGA ya está registrado"). */
+export class SiniigaRefused extends Error {}
+
+/** Adds, corrects or clears (null) the animal's SINIIGA. The API checks the number. */
+export function useSetSiniiga(animalId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (siniiga: string | null) => {
+      const { data, error, response } = await api.PATCH('/api/animals/{animal_id}', {
+        params: { path: { animal_id: animalId } },
+        body: { siniiga },
+      });
+      if (data) return data;
+      const detail = (error as { detail?: unknown } | undefined)?.detail;
+      const message = Array.isArray(detail) ? (detail[0] as { msg?: unknown }).msg : null;
+      // Pydantic puts "Value error, " before the validator's own text.
+      if (typeof message === 'string')
+        throw new SiniigaRefused(message.replace(/^Value error, /, ''));
+      fail(error, response);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: animalKeys.all }),
+  });
+}
+
 export type BullAvailability = NonNullable<AnimalDetail['bull_availability']>;
 
 /** Moves a cow to another potrero from her profile: a GROUP_CHANGE on her bitácora, which the

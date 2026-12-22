@@ -1002,3 +1002,65 @@ describe('recording an event from the profile', () => {
     expect(within(await saludCard()).queryByRole('button', { name: registrar })).toBeNull();
   });
 });
+
+describe('her SINIIGA', () => {
+  /** Answers the SINIIGA PATCH as the API does; everything else goes to the usual mock. */
+  function answerPatch(refusal: { status: number; msg: string } | null) {
+    const usual = globalThis.fetch as unknown as (request: Request) => Promise<Response>;
+    vi.stubGlobal('fetch', async (request: Request) => {
+      if (request.method !== 'PATCH') return usual(request);
+      const body = (await request.clone().json()) as { siniiga: string | null };
+      calls.push({ method: 'PATCH', path: new URL(request.url).pathname, body });
+      if (refusal)
+        return Response.json(
+          { detail: [{ loc: ['body', 'siniiga'], type: 'x', msg: refusal.msg }] },
+          { status: refusal.status },
+        );
+      cow = { ...cow, siniiga: 'MX-00-14-1234-5678' };
+      return Response.json(cow);
+    });
+  }
+
+  async function type(number: string) {
+    await userEvent.click(await screen.findByRole('button', { name: 'Cambiar SINIIGA' }));
+    const dialog = await screen.findByRole('dialog', { name: `SINIIGA de ${cow.control_id}` });
+    await userEvent.type(within(dialog).getByLabelText('SINIIGA'), number);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    return dialog;
+  }
+
+  beforeEach(() => {
+    cow = detail({ id: ID, siniiga: null });
+  });
+
+  it('adds a number that arrived later', async () => {
+    renderAt(`/vacas/${ID}`);
+    expect(await screen.findByText('Sin SINIIGA')).toBeInTheDocument();
+    answerPatch(null);
+
+    await type('1412345678');
+
+    expect(await screen.findByText('MX-00-14-1234-5678')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ siniiga: '1412345678' });
+    expect(screen.queryByText('Sin SINIIGA')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [422, 'Value error, El SINIIGA debe tener 10 dígitos', 'El SINIIGA debe tener 10 dígitos'],
+    [409, 'Este número SINIIGA ya está registrado', 'Este número SINIIGA ya está registrado'],
+  ])('shows why a number was refused (%i)', async (status, msg, shown) => {
+    renderAt(`/vacas/${ID}`);
+    await screen.findByText('Sin SINIIGA');
+    answerPatch({ status, msg });
+
+    const dialog = await type('14');
+
+    expect(await within(dialog).findByText(shown)).toBeInTheDocument();
+  });
+
+  it('is read-only without the permission to edit animals', async () => {
+    renderAt(`/vacas/${ID}`, ['ANIMALS_VIEW']);
+    expect(await screen.findByText('Sin SINIIGA')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cambiar SINIIGA' })).not.toBeInTheDocument();
+  });
+});

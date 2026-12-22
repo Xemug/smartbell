@@ -8,12 +8,16 @@ import { iconEdit } from '../../../ui/icons/glyphs';
 import { Modal } from '../../../ui/Modal';
 import { RadioGroup } from '../../../ui/RadioGroup';
 import { Select } from '../../../ui/Select';
+import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { useGroupList, type GroupOut } from '../../groups/api';
 import { groupName, movableGroups } from '../../groups/labels';
+import { lacksSiniiga } from '../list/animalFacts';
 import {
+  SiniigaRefused,
   useChangeGroup,
   useSetBullAvailability,
+  useSetSiniiga,
   type AnimalDetail,
   type BullAvailability,
 } from './api';
@@ -262,6 +266,84 @@ export function AvailabilityFact({
         loading={save.isPending}
         onConfirm={commit}
       />
+    </>
+  );
+}
+
+/** The SINIIGA, or "Sin SINIIGA"; Cambiar is where a number that arrives later is added. */
+export function SiniigaFact({ animal, editable }: { animal: AnimalDetail; editable: boolean }) {
+  const { t } = useTranslation();
+  const snackbar = useSnackbar();
+  const save = useSetSiniiga(animal.id);
+  const current = animal.siniiga ?? '';
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(current);
+  const [error, setError] = useState<string | null>(null);
+  const openDialog = () => {
+    setValue(current);
+    setError(null);
+    setOpen(true);
+  };
+  const typed = value.trim();
+  const submit = () => {
+    if (save.isPending || typed === current) return;
+    save.mutate(typed || null, {
+      onSuccess: () => {
+        snackbar.show({ kind: 'success', message: t('siniiga.edit.done') });
+        setOpen(false);
+      },
+      onError: (failure) =>
+        setError(failure instanceof SiniigaRefused ? failure.message : t('siniiga.edit.error')),
+    });
+  };
+
+  return (
+    <>
+      <Fact
+        label={t('siniiga.edit.label')}
+        value={animal.siniiga ?? (lacksSiniiga(animal) ? t('siniiga.missing') : t('animals.none'))}
+        action={editable ? { label: t('siniiga.edit.change'), onClick: openDialog } : undefined}
+      />
+      <Modal
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && !save.isPending) setOpen(false);
+        }}
+        title={t('siniiga.edit.title', { id: animal.control_id })}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={save.isPending}>
+              {t('ui.cancel')}
+            </Button>
+            <Button loading={save.isPending} disabled={typed === current} onClick={submit}>
+              {t('siniiga.edit.save')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <TextField
+            label={t('siniiga.edit.label')}
+            hint={t('animalForm.siniigaHint')}
+            placeholder="1012345678"
+            autoComplete="off"
+            inputMode="numeric"
+            maxLength={20}
+            value={value}
+            error={error ?? undefined}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setError(null);
+            }}
+          />
+        </form>
+      </Modal>
     </>
   );
 }

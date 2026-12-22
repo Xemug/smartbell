@@ -540,7 +540,8 @@
       "salud": "Salud",
       "bajas": "Bajas",
       "edad": "Edad",
-      "disponibilidad": "Disponibilidad"
+      "disponibilidad": "Disponibilidad",
+      "siniiga": "SINIIGA"
     },
     "values": {
       "grupo": {
@@ -594,6 +595,9 @@
         "EN_RANCHO": "En rancho",
         "SEMEN": "Solo semen",
         "AMBOS": "Ambos"
+      },
+      "siniiga": {
+        "SIN_SINIIGA": "Sin SINIIGA"
       }
     },
     "emptyList": {
@@ -2032,6 +2036,30 @@
       "RANCH_ADDED": "Alta rancho",
       "RANCH_REMOVED": "Baja rancho",
       "RANCH_EDITED": "Edición de rancho"
+    }
+  },
+  "siniiga": {
+    "question": "Tengo los números SINIIGA de mis vacas",
+    "questionHint": "Puedes registrar animales sin SINIIGA y agregarlo después. Si los tienes, te recordamos cuáles faltan.",
+    "continue": "Continuar",
+    "saved": "Tu respuesta se guardó",
+    "saveError": "No pudimos guardar tu respuesta. Intenta de nuevo.",
+    "missing": "Sin SINIIGA",
+    "count": "Sin SINIIGA: {{count}}",
+    "edit": {
+      "label": "SINIIGA",
+      "change": "Cambiar SINIIGA",
+      "title": "SINIIGA de {{id}}",
+      "save": "Guardar",
+      "done": "El SINIIGA se guardó",
+      "error": "No pudimos guardarlo. Intenta de nuevo."
+    },
+    "task": {
+      "list": "Animales sin SINIIGA",
+      "help": "Abre cada animal para agregar su número. La tarea se cierra sola cuando no falte ninguno.",
+      "none": "Todos tus animales ya tienen SINIIGA",
+      "more_one": "y {{count}} más",
+      "more_other": "y {{count}} más"
     }
   }
 }

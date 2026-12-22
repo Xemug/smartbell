@@ -44,7 +44,7 @@ async def test_upgrade_head_on_empty_database(db_conn: AsyncConnection) -> None:
     await db_conn.run_sync(_upgrade_head)
 
     version = (await db_conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    assert version == "0018"
+    assert version == "0019"
 
 
 async def test_upgrade_creates_every_model_table(db_conn: AsyncConnection) -> None:
@@ -447,3 +447,50 @@ async def test_0018_lets_existing_tecnicos_register_animals(
 
     assert await stored("memberships") == members_before
     assert await stored("invitations") == invitations_before
+
+
+async def test_0019_takes_missing_siniiga_tasks_and_undoes_cleanly(
+    db_conn: AsyncConnection, db_backend: str
+) -> None:
+    await db_conn.run_sync(_upgrade_head)
+    ids = {
+        name: uuid.uuid4() if db_backend == "postgresql" else uuid.uuid4().hex
+        for name in ("owner", "ranch", "review", "siniiga")
+    }
+    await db_conn.execute(
+        text(
+            "INSERT INTO users (id, first_name, email, created_at)"
+            " VALUES (:owner, 'Ana', 'ana@example.com', :created_at)"
+        ),
+        {"owner": ids["owner"], "created_at": CREATED_AT},
+    )
+    await db_conn.execute(
+        text(
+            "INSERT INTO ranches (id, name, owner_user_id, created_at)"
+            " VALUES (:ranch, 'El Roble', :owner, :created_at)"
+        ),
+        {"ranch": ids["ranch"], "owner": ids["owner"], "created_at": CREATED_AT},
+    )
+
+    async def add_task(name: str, kind: str) -> None:
+        await db_conn.execute(
+            text(
+                "INSERT INTO tasks (id, ranch_id, source, kind, title, due_date, created_at)"
+                " VALUES (:id, :ranch, 'SYSTEM', :kind, 'x', '2026-12-22', :created_at)"
+            ),
+            {"id": ids[name], "ranch": ids["ranch"], "kind": kind, "created_at": CREATED_AT},
+        )
+
+    await add_task("review", "DELETION_REVIEW")
+    await add_task("siniiga", "MISSING_SINIIGA")
+
+    await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0018"))
+
+    kinds = (await db_conn.execute(text("SELECT kind FROM tasks"))).scalars().all()
+    assert kinds == ["DELETION_REVIEW"]
+    indexes = await db_conn.run_sync(lambda c: {i["name"] for i in inspect(c).get_indexes("tasks")})
+    assert "uq_tasks_open_alert_id" in indexes
+    with pytest.raises(IntegrityError):
+        async with db_conn.begin_nested():
+            await add_task("siniiga", "MISSING_SINIIGA")
+    await db_conn.run_sync(_upgrade_head)

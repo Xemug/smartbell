@@ -47,6 +47,8 @@ export async function uploadPhoto(file: File): Promise<User> {
   return data;
 }
 
+export const ranchKey = (id: string) => ['ranch', id] as const;
+
 export async function getRanch(): Promise<RanchDetail> {
   const { data, error, response } = await api.GET('/api/ranch');
   if (!data) throw refusal(error, response);

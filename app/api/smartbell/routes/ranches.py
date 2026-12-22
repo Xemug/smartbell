@@ -41,6 +41,8 @@ class RanchDetail(RanchOut):
     animal_count: int  # "Vacas en Sistema": its active cows (no heifers or males).
     # The herd declared at onboarding: the home's value banner reads registered vs declared (§7.5).
     target_cow_count: int | None
+    # "Tengo los números SINIIGA de mis vacas" (§7.7). Null: not asked yet.
+    has_siniiga_numbers: bool | None
 
 
 def ranch_out(ranch: Ranch, membership: Membership) -> RanchOut:
@@ -77,6 +79,7 @@ class RanchUpdate(BaseModel):
     address: str | None = Field(default=None, max_length=300)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+    has_siniiga_numbers: bool | None = None
 
     @model_validator(mode="after")
     def _pin_is_a_pair(self) -> "RanchUpdate":
@@ -87,6 +90,8 @@ class RanchUpdate(BaseModel):
             raise ValueError("latitude and longitude go together")
         if "name" in sent and self.name is None:
             raise ValueError("name can't be null")
+        if "has_siniiga_numbers" in sent and self.has_siniiga_numbers is None:
+            raise ValueError("has_siniiga_numbers can't be null")
         return self
 
 
@@ -175,6 +180,7 @@ async def _detail(session: AsyncSession, ctx: RanchContext, ranch: Ranch) -> Ran
         target_cow_count=await session.scalar(
             select(RanchSettings.target_cow_count).where(RanchSettings.ranch_id == ranch.id)
         ),
+        has_siniiga_numbers=ranch.has_siniiga_numbers,
     )
 
 

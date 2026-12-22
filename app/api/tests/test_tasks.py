@@ -929,3 +929,81 @@ async def test_a_cursor_after_the_longest_title_still_works(
 
     assert _ids(first["items"]) == [longest["id"]]
     assert _ids(second["items"]) == [str(later.id)]
+
+
+# --- Missing SINIIGA (`siniiga-compliance`) ------------------------------------------------------
+
+
+async def _answer(api: AsyncClient, account: Account, has_numbers: bool) -> None:
+    response = await api.patch(
+        "/api/ranch", headers=account.headers(), json={"has_siniiga_numbers": has_numbers}
+    )
+    assert response.status_code == 200, response.text
+
+
+async def _siniiga_tasks(api: AsyncClient, account: Account) -> list[dict[str, Any]]:
+    return [row for row in await listed(api, account) if row["kind"] == "MISSING_SINIIGA"]
+
+
+async def _give_number(api: AsyncClient, account: Account, animal: uuid.UUID, number: str) -> None:
+    response = await api.patch(
+        f"/api/animals/{animal}", headers=account.headers(), json={"siniiga": number}
+    )
+    assert response.status_code == 200, response.text
+
+
+async def test_a_ranch_with_its_numbers_gets_one_task_until_none_are_missing(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    await _answer(tenant_api, owner, True)
+    assert await _siniiga_tasks(tenant_api, owner) == []  # No animals, so none are missing.
+    first = await new_cow(tenant_api, owner, "0100")
+    second = await new_cow(tenant_api, owner, "0101")
+
+    for _ in range(2):  # Reading again, or the daily job, never adds another.
+        await run_ranch(tenant_db, owner.ranch_id, TODAY)
+        await tenant_db.commit()
+        [task] = await _siniiga_tasks(tenant_api, owner)
+    assert (task["title"], task["source"]) == ("Agregar el SINIIGA de 2 animales", "SYSTEM")
+    refused = await tenant_api.post(
+        f"/api/tasks/{task['id']}/complete", headers=owner.headers(), json={}
+    )
+    assert (refused.status_code, refused.json()["detail"]) == (409, "closes_on_rule")
+
+    await _give_number(tenant_api, owner, first, "1412345678")
+    [same] = await _siniiga_tasks(tenant_api, owner)
+    assert (same["id"], same["title"]) == (task["id"], "Agregar el SINIIGA de 1 animal")
+
+    await _give_number(tenant_api, owner, second, "1412345679")
+    assert await _siniiga_tasks(tenant_api, owner) == []
+    closed = await tenant_db.get_one(Task, uuid.UUID(task["id"]), populate_existing=True)
+    assert (closed.status, closed.completion_rule) == (TaskStatus.DONE, "no_missing_siniiga")
+
+    # Another animal without a number brings one back.
+    await new_cow(tenant_api, owner, "0102")
+    [again] = await _siniiga_tasks(tenant_api, owner)
+    assert again["id"] != task["id"]
+
+
+async def test_a_ranch_without_its_numbers_gets_no_siniiga_task(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    await new_cow(tenant_api, owner, "0100")
+    assert await _siniiga_tasks(tenant_api, owner) == []  # Not asked yet.
+    await _answer(tenant_api, owner, False)
+    assert await _siniiga_tasks(tenant_api, owner) == []
+
+    await _answer(tenant_api, owner, True)
+    assert len(await _siniiga_tasks(tenant_api, owner)) == 1
+    await _answer(tenant_api, owner, False)  # Changing the answer drops it.
+    assert await _siniiga_tasks(tenant_api, owner) == []
+
+
+async def test_a_semen_only_bull_needs_no_siniiga(tenant_api: AsyncClient, owner: Account) -> None:
+    await _answer(tenant_api, owner, True)
+    bull = {"sex": "MACHO", "last_calving_date": None, "lactation_number": None}
+    await new_cow(tenant_api, owner, "T-1", bull_availability="SEMEN", **bull)
+    assert await _siniiga_tasks(tenant_api, owner) == []
+    await new_cow(tenant_api, owner, "T-2", bull_availability="EN_RANCHO", **bull)
+    [task] = await _siniiga_tasks(tenant_api, owner)
+    assert task["title"] == "Agregar el SINIIGA de 1 animal"

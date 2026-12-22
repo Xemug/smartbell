@@ -140,6 +140,12 @@ describe('what a tap does', () => {
     expect(canComplete(review, true)).toBe(false);
   });
 
+  it('opens the animals of a missing-SINIIGA task, which no click completes', () => {
+    const missing = task({ source: 'SYSTEM', kind: 'MISSING_SINIIGA' });
+    expect(taskAction(missing, paths, true)).toEqual({ type: 'detail' });
+    expect(canComplete(missing, true)).toBe(false);
+  });
+
   it('opens the detail of manual tasks and of automatic ones with no form', () => {
     expect(taskAction(task(), paths, true)).toEqual({ type: 'detail' });
     expect(

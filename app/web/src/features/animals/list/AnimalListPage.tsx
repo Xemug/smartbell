@@ -6,6 +6,7 @@ import { useActiveRanch } from '../../../app/useActiveRanch';
 import { useIsDesktop } from '../../../app/useIsDesktop';
 import { Banner } from '../../../ui/Banner';
 import { Button } from '../../../ui/Button';
+import { Chip } from '../../../ui/Chip';
 import { cx, focusRing } from '../../../ui/cx';
 import {
   DataTable,
@@ -38,13 +39,15 @@ import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { isBullGroup } from '../../groups/labels';
 import { MoveToGroupDialog } from '../../groups/MoveToGroupDialog';
-import { ageInMonths, daysInMilk } from './animalFacts';
+import { SiniigaChip } from '../SiniigaChip';
+import { ageInMonths, daysInMilk, lacksSiniiga } from './animalFacts';
 import { useAnimalPage, useGroups, useKindCount, useRemoveAnimals, type Animal } from './api';
 import {
   categoriesFor,
   LIST_KINDS,
   listQuery,
   listStateParams,
+  NO_SINIIGA,
   parseListState,
   variablesFor,
   type ListKind,
@@ -65,8 +68,8 @@ const KIND_ICONS: Record<ListKind, Glyph> = {
 const KINDS = Object.keys(LIST_KINDS) as ListKind[];
 const SEARCH_DELAY_MS = 300;
 
-/** "Vacas · 003": the counter on each list's tab. */
-function useKindLabels(compact: boolean): Record<ListKind, string> {
+/** "Vacas · 003", the counter on each list's tab, and how many of each list lack a SINIIGA. */
+function useKindCounts(compact: boolean) {
   const { t } = useTranslation();
   const counts = {
     vacas: useKindCount('vacas'),
@@ -74,13 +77,16 @@ function useKindLabels(compact: boolean): Record<ListKind, string> {
     toros: useKindCount('toros'),
   };
   const label = (kind: ListKind) => {
-    const total = counts[kind].data;
+    const total = counts[kind].data?.total;
     const name = t(`animals.kinds.${kind}`);
     if (total === undefined) return name;
     // A phone has room for the three tabs only without the separator and padding.
     return compact ? `${name} ${total}` : `${name} · ${String(total).padStart(3, '0')}`;
   };
-  return { vacas: label('vacas'), vaquillas: label('vaquillas'), toros: label('toros') };
+  return {
+    kindLabels: { vacas: label('vacas'), vaquillas: label('vaquillas'), toros: label('toros') },
+    missingSiniiga: (kind: ListKind) => counts[kind].data?.missingSiniiga ?? 0,
+  };
 }
 
 /** The Vacas tab: cows, heifers and bulls, with search, filter, sort, pages and bajas (B1, 1.14). */
@@ -99,7 +105,7 @@ export function AnimalListPage() {
   const page = useAnimalPage(query);
   const groups = useGroups();
   const remove = useRemoveAnimals();
-  const kindLabels = useKindLabels(!desktop);
+  const { kindLabels, missingSiniiga } = useKindCounts(!desktop);
 
   const [selected, setSelected] = useState<string[]>([]);
   const [toRemove, setToRemove] = useState<Animal[] | null>(null);
@@ -181,6 +187,8 @@ export function AnimalListPage() {
   const applyFilter = (filter: FilterOf<FilterCategories> | null) =>
     update({ filter: filter as ListState['filter'] });
 
+  const noSiniiga = missingSiniiga(state.kind);
+  const showingNoSiniiga = state.filter?.category === 'siniiga';
   const showingRemoved = state.filter?.category === 'bajas';
   const canRemove = can('ANIMALS_DELETE') && !showingRemoved;
   // Bulk "Cambiar de potrero" (groups card); a baja has no potrero to change.
@@ -198,17 +206,20 @@ export function AnimalListPage() {
     header: t(`animals.columns.id.${state.kind}`),
     sortValue: (a) => a.control_id,
     cell: (a) => (
-      <Link
-        to={`${ANIMALS_PATH}/${a.id}`}
-        className={cx('inline-flex items-center gap-2 rounded-sm text-primary-text', focusRing)}
-      >
-        <Icon
-          icon={KIND_ICONS[state.kind]}
-          size={28}
-          className="hidden text-secondary-text md:block"
-        />
-        <span className="underline-offset-2 hover:underline">{a.control_id}</span>
-      </Link>
+      <span className="inline-flex flex-col items-start gap-1">
+        <Link
+          to={`${ANIMALS_PATH}/${a.id}`}
+          className={cx('inline-flex items-center gap-2 rounded-sm text-primary-text', focusRing)}
+        >
+          <Icon
+            icon={KIND_ICONS[state.kind]}
+            size={28}
+            className="hidden text-secondary-text md:block"
+          />
+          <span className="underline-offset-2 hover:underline">{a.control_id}</span>
+        </Link>
+        {lacksSiniiga(a) && <SiniigaChip />}
+      </span>
     ),
   };
   const breedColumn: DataTableColumn<Animal> = {
@@ -412,6 +423,21 @@ export function AnimalListPage() {
           </>
         )}
       </div>
+
+      {(noSiniiga > 0 || showingNoSiniiga) && (
+        <Chip
+          size="sm"
+          className="self-start"
+          selected={showingNoSiniiga}
+          onClick={() =>
+            update({
+              filter: showingNoSiniiga ? null : { category: 'siniiga', variable: NO_SINIIGA },
+            })
+          }
+        >
+          {t('siniiga.count', { count: noSiniiga })}
+        </Chip>
+      )}
 
       {state.filter && (
         <p className="text-secondary-text type-body-sm">

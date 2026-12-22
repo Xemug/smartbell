@@ -62,8 +62,12 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   await startClock(page, '2027-03-01');
   await signUp(page);
   await expect(page.getByRole('heading', { name: 'Registra tu primera vaca' })).toBeVisible();
-  // TODO(onboarding-hub): register her through the first-cow form once it is built.
-  await page.goto('/vacas/nueva');
+  // The SINIIGA question comes first; left unticked, it saves "no" and goes on to the form.
+  await expect(
+    page.getByRole('checkbox', { name: 'Tengo los números SINIIGA de mis vacas' }),
+  ).not.toBeChecked();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect(page).toHaveURL(/\/vacas\/nueva$/);
   await page.getByLabel('Nombre o Número interno').fill(cow);
   await page.getByLabel('Fecha nacimiento').fill('15/01/2023');
   await page.getByRole('button', { name: 'Tengo más datos de mi animal' }).click();

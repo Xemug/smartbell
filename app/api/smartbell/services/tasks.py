@@ -21,7 +21,7 @@ import uuid
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import (
@@ -39,6 +39,7 @@ from smartbell.models import Alert, Animal, Event, Membership, Ranch, RanchSetti
 from smartbell.schemas.event_api import EventCreate
 from smartbell.security.ranch import RanchContext
 from smartbell.services import alerts, events, plans
+from smartbell.services.animals import lacks_siniiga
 
 # --- Display priority (§3.3) ---------------------------------------------------------------------
 # Within a day: register animals > health > reproduction > user-created > recurring > marketing.
@@ -62,6 +63,7 @@ _BUCKET: dict[TaskKind, int] = {
     TaskKind.CALVING_OBSERVE: REPRODUCTION,
     TaskKind.HEIFER_TO_REGISTER: REPRODUCTION,
     TaskKind.DELETION_REVIEW: USER,
+    TaskKind.MISSING_SINIIGA: USER,  # Paperwork: after the day's health and reproduction work.
     TaskKind.BUY_PLAN: PROMO,
 }
 # The order of kinds inside a bucket follows the §3.3 list: heat, pregnancy, dry-off, close-up,
@@ -113,10 +115,23 @@ FIRST_EVENT_TITLE = "Registrar primer evento de mi primer vaca - {id}"
 RULE_REGISTERED = "registered_ge_declared_or_plan"
 RULE_PLAN = "has_plan"
 RULE_FIRST_EVENT = "ranch_has_event"
+RULE_SINIIGA = "no_missing_siniiga"
 # Registering, removing or moving an animal writes these on its own: they aren't the first event
 # FIRST_EVENT asks for.
 BOOKKEEPING_EVENTS = (EventType.ALTA, EventType.REMOVAL, EventType.GROUP_CHANGE)
-RULE_KINDS = frozenset({TaskKind.REGISTER_ANIMALS, TaskKind.BUY_PLAN, TaskKind.FIRST_EVENT})
+RULE_KINDS = frozenset(
+    {
+        TaskKind.REGISTER_ANIMALS,
+        TaskKind.BUY_PLAN,
+        TaskKind.FIRST_EVENT,
+        TaskKind.MISSING_SINIIGA,
+    }
+)
+
+
+def siniiga_title(missing: int) -> str:
+    noun = "animal" if missing == 1 else "animales"
+    return f"Agregar el SINIIGA de {missing} {noun}"
 
 
 async def _rule_tasks(session: AsyncSession, ranch_id: uuid.UUID) -> dict[TaskKind, list[Task]]:
@@ -154,6 +169,9 @@ async def sync_ranch_rules(session: AsyncSession, ranch_id: uuid.UUID, today: dt
     - FIRST_EVENT: once the ranch has a cow and no event yet, on its first registered cow; it
       closes when the ranch's first event is recorded (not counting the ALTA, removal and group
       moves that registering and managing animals write on their own).
+    - MISSING_SINIIGA: while a ranch that said it has its SINIIGA numbers has animals without one,
+      with the current count in the title. It closes when none are missing and comes back if one
+      is registered without a number; changing the answer to no drops it.
 
     An open rule task is carried to `today`, so it stays on top of the list instead of sinking
     into the past. The ranch row is locked first, so two reads never add the same task twice.
@@ -185,6 +203,20 @@ async def sync_ranch_rules(session: AsyncSession, ranch_id: uuid.UUID, today: dt
         .order_by(Event.created_at)
         .limit(1)
     )
+
+    has_numbers = await session.scalar(
+        select(Ranch.has_siniiga_numbers).where(Ranch.id == ranch_id)
+    )
+    missing_siniiga = 0
+    if has_numbers:
+        missing_siniiga = (
+            await session.scalar(
+                select(func.count())
+                .select_from(Animal)
+                .where(Animal.ranch_id == ranch_id, lacks_siniiga())
+            )
+            or 0
+        )
 
     def add(kind: TaskKind, source: TaskSource, title: str, **fields: object) -> None:
         task = Task(
@@ -242,6 +274,16 @@ async def sync_ranch_rules(session: AsyncSession, ranch_id: uuid.UUID, today: dt
             FIRST_EVENT_TITLE.format(id=cows[0].control_id),
             animal_id=cows[0].id,
         )
+
+    siniiga = _open(existing.get(TaskKind.MISSING_SINIIGA, []))
+    if siniiga is not None and not has_numbers:
+        siniiga.status = TaskStatus.DELETED
+    elif siniiga is not None and missing_siniiga == 0:
+        _close_by_rule(siniiga, RULE_SINIIGA)
+    elif siniiga is not None:
+        siniiga.title = siniiga_title(missing_siniiga)
+    elif missing_siniiga:
+        add(TaskKind.MISSING_SINIIGA, TaskSource.SYSTEM, siniiga_title(missing_siniiga))
 
     for rows in existing.values():
         for row in rows:
@@ -525,8 +567,8 @@ async def complete_task(
     - `negated` ("No entró") closes the task's alert as NEGATED, with no event.
     - Otherwise the task's alert, if any, is confirmed by hand.
 
-    Rule tasks (register animals, buy a plan, first event) close on their condition, not a click,
-    and a deletion review closes when its request is approved or rejected;
+    Rule tasks (register animals, buy a plan, first event, missing SINIIGA) close on their
+    condition, not a click, and a deletion review closes when its request is approved or rejected;
     the first-event task closes when the event sent with it is recorded. A recurring manual task
     creates its next instance.
     """

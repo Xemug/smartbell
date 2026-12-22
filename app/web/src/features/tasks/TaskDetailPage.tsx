@@ -13,6 +13,7 @@ import { useSnackbar } from '../../ui/useSnackbar';
 import { ApiError } from '../animals/list/api';
 import { useMembers } from '../config/users/api';
 import { useCompleteTask, useDeleteTask, useTask } from './api';
+import { MissingSiniigaList } from './MissingSiniigaList';
 import { TaskScreen } from './TaskScreen';
 import { TASKS_PATH, canComplete } from './taskList';
 
@@ -122,6 +123,7 @@ export function TaskDetailPage() {
           </Fact>
         )}
       </dl>
+      {open && row.kind === 'MISSING_SINIIGA' && <MissingSiniigaList />}
       {(deletable || completable) && (
         <div className="grid auto-cols-fr grid-flow-col gap-3">
           {deletable && (

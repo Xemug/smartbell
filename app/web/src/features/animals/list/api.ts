@@ -24,6 +24,7 @@ export const animalKeys = {
   all: ['animals'] as const,
   list: (query: ListQuery) => ['animals', 'list', query] as const,
   count: (kind: ListKind) => ['animals', 'count', kind] as const,
+  missingSiniiga: ['animals', 'missingSiniiga'] as const,
   groups: ['groups'] as const,
 };
 
@@ -40,7 +41,7 @@ export function useAnimalPage(query: ListQuery) {
   });
 }
 
-/** How many active animals a list holds, for its counter. */
+/** How many active animals a list holds, and how many of them lack a SINIIGA. */
 export function useKindCount(kind: ListKind) {
   return useQuery({
     queryKey: animalKeys.count(kind),
@@ -49,7 +50,21 @@ export function useKindCount(kind: ListKind) {
         params: { query: { kind: LIST_KINDS[kind], page_size: 1 } },
       });
       if (!data) fail(error, response);
-      return data.total;
+      return { total: data.total, missingSiniiga: data.missing_siniiga_count };
+    },
+  });
+}
+
+/** Every animal with no SINIIGA, of any kind: the first 100 by ID, and how many there are. */
+export function useMissingSiniiga() {
+  return useQuery({
+    queryKey: animalKeys.missingSiniiga,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET('/api/animals', {
+        params: { query: { missing_siniiga: true, page_size: 100 } },
+      });
+      if (!data) fail(error, response);
+      return data;
     },
   });
 }

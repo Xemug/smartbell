@@ -62,6 +62,7 @@ describe('API query', () => {
     expect(query('repro', 'ABIERTA').repro).toBe('ABIERTA');
     expect(query('salud', 'ENFERMA').health).toBe('ENFERMA');
     expect(query('bajas', 'MUERTE').removed_reason).toBe('MUERTE');
+    expect(query('siniiga', 'SIN_SINIIGA').missing_siniiga).toBe(true);
   });
 
   it('sends kind, trimmed search, page and the server sort key', () => {

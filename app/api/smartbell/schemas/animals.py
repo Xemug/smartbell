@@ -245,6 +245,8 @@ class AnimalCreated(AnimalDetail):
 class AnimalPage(BaseModel):
     items: list[AnimalOut]
     total: int
+    # How many of the matching animals lack a SINIIGA (`services.animals.lacks_siniiga`).
+    missing_siniiga_count: int
     page: int
     page_size: int
 
