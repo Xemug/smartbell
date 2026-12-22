@@ -8,6 +8,7 @@ import {
   iconLogOut,
   iconMessage,
   iconSettings,
+  iconTrash,
   iconUser,
   iconUsers,
 } from '../ui/icons/glyphs';
@@ -24,6 +25,7 @@ import { useOptionalAuth } from '../features/auth/useAuth';
 import { useGuardedSignOut } from '../offline/useGuardedSignOut';
 import { useSupportLinks } from './support';
 import { cx } from '../ui/cx';
+import { DELETION_REQUESTS_PATH } from '../features/tasks/taskList';
 
 const configItems: { key: string; path: string; icon: Glyph }[] = [
   { key: 'profile', path: '/config/perfil', icon: iconUser },
@@ -65,6 +67,12 @@ export function AvatarMenu({ showCount = false }: { showCount?: boolean }) {
               <Menu.Item className={menuItem} onSelect={() => navigate(HISTORY_PATH)}>
                 <Icon icon={iconHistory} size={20} />
                 {t('history.title')}
+              </Menu.Item>
+            )}
+            {can('ANIMALS_DELETE') && (
+              <Menu.Item className={menuItem} onSelect={() => navigate(DELETION_REQUESTS_PATH)}>
+                <Icon icon={iconTrash} size={20} />
+                {t('deletionRequests.title')}
               </Menu.Item>
             )}
             {isAdmin && (

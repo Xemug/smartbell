@@ -134,6 +134,12 @@ describe('what a tap does', () => {
     expect(canComplete(task({ kind: 'BUY_PLAN' }), true)).toBe(false);
   });
 
+  it('opens the deletion requests from a review task, which no click completes', () => {
+    const review = task({ source: 'SYSTEM', kind: 'DELETION_REVIEW', animal_id: 'a-1' });
+    expect(taskAction(review, paths, true)).toEqual({ type: 'navigate', to: '/solicitudes' });
+    expect(canComplete(review, true)).toBe(false);
+  });
+
   it('opens the detail of manual tasks and of automatic ones with no form', () => {
     expect(taskAction(task(), paths, true)).toEqual({ type: 'detail' });
     expect(

@@ -863,7 +863,8 @@
       "filtered_one": "{{count}} filter applied",
       "filtered_other": "{{count}} filters applied",
       "empty": "No events match the selected filters; try others.",
-      "loadError": "We couldn't load the event log."
+      "loadError": "We couldn't load the event log.",
+      "deletionRequested": "Deletion requested"
     },
     "categories": {
       "reproduccion": "Reproduction",
@@ -1925,6 +1926,36 @@
     },
     "stillOpen": "The event was saved, but the task is still open. Open it to complete it.",
     "detailLoadError": "The task could not be loaded"
+  },
+  "deletionRequests": {
+    "title": "Deletion requests",
+    "intro": "A member without delete permission asked to remove these events from the log. If you approve, the event is deleted and the animal is recalculated.",
+    "empty": "No pending requests.",
+    "loadError": "Requests could not be loaded. Try again later.",
+    "requestedBy": "Requested by {{name}} on {{date}}",
+    "requestedOn": "Requested on {{date}}",
+    "eventOn": "{{event}} · {{date}}",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approveTitle": "Approve request",
+    "approveBody": "The event will be deleted from {{animal}}'s log and no record of it will stay. Continue?",
+    "approveConfirm": "Yes, delete",
+    "rejectTitle": "Reject request",
+    "rejectBody": "The event stays in {{animal}}'s log. Continue?",
+    "rejectConfirm": "Yes, reject",
+    "approved": "Event deleted",
+    "rejected": "Request rejected",
+    "closed": "Someone already answered this request",
+    "animalRemoved": "The animal was removed: reject the request",
+    "error": "Connection failure, try again later",
+    "viewAnimal": "View animal",
+    "nouns": {
+      "VACA": "cow",
+      "VAQUILLA": "heifer",
+      "TORO": "bull",
+      "BECERRO": "calf",
+      "NOVILLO": "steer"
+    }
   },
   "history": {
     "title": "Event history",

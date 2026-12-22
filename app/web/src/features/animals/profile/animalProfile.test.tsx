@@ -509,6 +509,16 @@ describe('the bitácora', () => {
     expect(within(dialog).getByText('Inseminación artificial')).toBeInTheDocument();
   });
 
+  it('marks an event waiting for an approver to delete it', async () => {
+    events = [
+      event('ILLNESS', { illness: 'MASTITIS' }, { id: 'e-ill', deletion_requested: true }),
+      event('WEIGHT', { kg: 400 }, { id: 'e-weight', occurred_on: '2026-10-01' }),
+    ];
+    renderAt(`/vacas/${ID}/registros`);
+    expect(await screen.findByText('Eliminación solicitada')).toBeInTheDocument();
+    expect(screen.getAllByText('Eliminación solicitada')).toHaveLength(1);
+  });
+
   it('shows a calf registered after her calving as a late registration row', async () => {
     // The API's derived row: the calf's own ALTA, dated the registration day (option B).
     events = [

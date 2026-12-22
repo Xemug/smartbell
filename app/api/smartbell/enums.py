@@ -422,6 +422,7 @@ class TaskKind(_Name):
     MILK_WITHDRAWAL = auto()
     HEIFER_TO_REGISTER = auto()
     VACCINE_DUE = auto()
+    DELETION_REVIEW = auto()  # A deletion request waits for someone with ANIMALS_DELETE.
 
 
 class TaskFrequency(_Name):

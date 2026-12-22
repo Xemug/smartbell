@@ -863,7 +863,8 @@
       "filtered_one": "{{count}} filtro aplicado",
       "filtered_other": "{{count}} filtros aplicados",
       "empty": "No se encontró ningún evento con los filtros seleccionados, prueba con otros filtros.",
-      "loadError": "No pudimos cargar la bitácora."
+      "loadError": "No pudimos cargar la bitácora.",
+      "deletionRequested": "Eliminación solicitada"
     },
     "categories": {
       "reproduccion": "Reproducción",
@@ -1925,6 +1926,36 @@
     },
     "stillOpen": "El evento se guardó, pero la tarea sigue abierta. Ábrela para completarla.",
     "detailLoadError": "No se pudo cargar la tarea"
+  },
+  "deletionRequests": {
+    "title": "Solicitudes de eliminación",
+    "intro": "Un miembro sin permiso para eliminar pidió quitar estos eventos de la bitácora. Si apruebas, el evento se elimina y la información del animal se recalcula.",
+    "empty": "No hay solicitudes pendientes.",
+    "loadError": "No se pudieron cargar las solicitudes. Intenta más tarde.",
+    "requestedBy": "Solicitó {{name}} el {{date}}",
+    "requestedOn": "Solicitada el {{date}}",
+    "eventOn": "{{event}} · {{date}}",
+    "approve": "Aprobar",
+    "reject": "Rechazar",
+    "approveTitle": "Aprobar solicitud",
+    "approveBody": "El evento se eliminará de la bitácora de {{animal}} y no quedará ningún registro. ¿Continuar?",
+    "approveConfirm": "Sí, eliminar",
+    "rejectTitle": "Rechazar solicitud",
+    "rejectBody": "El evento se queda en la bitácora de {{animal}}. ¿Continuar?",
+    "rejectConfirm": "Sí, rechazar",
+    "approved": "Evento eliminado",
+    "rejected": "Solicitud rechazada",
+    "closed": "Alguien más ya respondió esta solicitud",
+    "animalRemoved": "El animal ya fue dado de baja: rechaza la solicitud",
+    "error": "Falla de conexión, intenta más tarde",
+    "viewAnimal": "Ver animal",
+    "nouns": {
+      "VACA": "vaca",
+      "VAQUILLA": "vaquilla",
+      "TORO": "toro",
+      "BECERRO": "becerro",
+      "NOVILLO": "novillo"
+    }
   },
   "history": {
     "title": "Historial de eventos",
