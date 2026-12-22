@@ -94,7 +94,7 @@ function stubApi(session: () => Response): ApiCall[] {
   return calls;
 }
 
-function renderApp(backend: FakeBackend, path: string) {
+function renderApp(backend: FakeBackend, path: string, client = new QueryClient()) {
   vi.stubGlobal(
     'matchMedia',
     vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
@@ -102,7 +102,7 @@ function renderApp(backend: FakeBackend, path: string) {
   vi.stubGlobal('scrollTo', vi.fn());
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <SnackbarProvider>
         <AuthProvider backend={backend}>
           <RouterProvider router={router} />
@@ -428,5 +428,72 @@ describe('opening without signal', () => {
     await ranchButton('Mi rancho');
     await act(() => backend.signOut());
     expect(localStorage.getItem('smartbell.account')).toBeNull();
+  });
+
+  it("signing out takes that person's screens with it", async () => {
+    stubApi(() => Response.json(account(false)));
+    const client = new QueryClient();
+    const backend = new FakeBackend('ana@example.com');
+    renderApp(backend, '/', client);
+    await ranchButton('Mi rancho');
+    client.setQueryData(['animals', 'herd'], { animals: [], complete: true });
+    await act(() => backend.signOut());
+    expect(client.getQueryData(['animals', 'herd'])).toBeUndefined();
+  });
+
+  it('leaves the kept account when the server refuses it once there is signal', async () => {
+    await openedBefore();
+    stubApi(() => Response.json({ detail: 'forbidden' }, { status: 403 }));
+    onlineManager.setOnline(false);
+    renderApp(new FakeBackend('ana@example.com'), '/');
+    await ranchButton('Mi rancho');
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mi rancho/ })).toBeNull();
+    cleanup();
+
+    stubApi(() => Response.json({ detail: 'email_in_use' }, { status: 409 }));
+    onlineManager.setOnline(false);
+    const backend = new FakeBackend('ana@example.com');
+    renderApp(backend, '/');
+    await ranchButton('Mi rancho');
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(backend.signOut).toHaveBeenCalled());
+  });
+
+  it('opens with it when the API is down, or the token or the API hangs', async () => {
+    await openedBefore();
+    stubApi(() => Response.json({ detail: 'Service Unavailable' }, { status: 503 }));
+    renderApp(new FakeBackend('ana@example.com'), '/');
+    expect(await ranchButton('Mi rancho')).toBeInTheDocument();
+    cleanup();
+
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    const hung = vi.fn(
+      (request: Request) =>
+        new Promise<Response>((_, reject) =>
+          request.signal.addEventListener('abort', () => reject(new TypeError('aborted'))),
+        ),
+    );
+    vi.stubGlobal('fetch', hung);
+    renderApp(new FakeBackend('ana@example.com'), '/');
+    await waitFor(() => expect(hung).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /Mi rancho/ })).toBeNull();
+    limit.abort();
+    expect(await ranchButton('Mi rancho')).toBeInTheDocument();
+    timeout.mockRestore();
+    cleanup();
+
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const backend = new FakeBackend('ana@example.com');
+      backend.getToken = () => new Promise(() => {});
+      renderApp(backend, '/');
+      await act(() => vi.advanceTimersByTimeAsync(8000));
+      expect(screen.getByRole('button', { name: /Mi rancho/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

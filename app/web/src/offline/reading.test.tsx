@@ -17,7 +17,7 @@ import { ActiveRanchProvider } from '../app/ActiveRanchProvider';
 import { RanchSwitcher } from '../app/RanchSwitcher';
 import type { Permission } from '../app/useActiveRanch';
 import { AnimalListPage } from '../features/animals/list/AnimalListPage';
-import { herdQuery, localPage, type Herd } from '../features/animals/list/herd';
+import { HERD_LIMIT, herdQuery, localPage, type Herd } from '../features/animals/list/herd';
 import type { Animal } from '../features/animals/list/api';
 import { AnimalProfilePage } from '../features/animals/profile/AnimalProfilePage';
 import { profileKeys, type AnimalDetail } from '../features/animals/profile/api';
@@ -348,10 +348,13 @@ it("drops a ranch's screens when the account turns out to have lost it", async (
   const client = await reopenedOffline('t-lost');
   const view = renderAt(client, '/vacas');
   await screen.findByRole('link', { name: '00001' });
+  client.getMutationCache().build(client, { mutationKey: ['recordEvent'] });
   view.rerender(tree(client, '/vacas', false, authWith([ranch('r-2', 'Rancho Dos')])));
   expect(await screen.findByRole('button', { name: /Rancho Dos/ })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '00001' })).toBeNull();
   expect(client.getQueryData(herdQuery.queryKey)).toBeUndefined();
+  // Its unsent events still go out: they carry their own ranch.
+  expect(client.getMutationCache().getAll()).toHaveLength(1);
 });
 
 it('shows the refusal, not the saved copy, of a task deleted meanwhile', async () => {
@@ -397,6 +400,33 @@ describe('the refresh', () => {
     vi.setSystemTime(new Date(2026, 11, 21, 6));
     await refreshAll(client);
     expect(profiles()).toHaveLength(3);
+  });
+
+  it('stops when the ranch changes under it, reading nothing into the next one', async () => {
+    const client = createQueryClient();
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const response = await real(request);
+      if (new URL(request.url).pathname === '/api/groups') setActiveRanchId('r-2');
+      return response;
+    });
+    expect(await refreshAll(client)).toBe(false);
+    expect(calls.filter((call) => /animals\/[ab]-/.test(call))).toEqual([]);
+  });
+
+  it('keeps a herd of several pages whole, up to the limit', async () => {
+    const herdOf = async (size: number) => {
+      server = new Map(
+        Array.from({ length: size }, (_, i) => [
+          `a-${i}`,
+          cow(`a-${i}`, String(i).padStart(5, '0')),
+        ]),
+      );
+      const herd = await createQueryClient().fetchQuery(herdQuery);
+      return { kept: new Set(herd.animals.map((a) => a.id)).size, complete: herd.complete };
+    };
+    expect(await herdOf(150)).toEqual({ kept: 150, complete: true });
+    expect(await herdOf(HERD_LIMIT + 1)).toEqual({ kept: HERD_LIMIT, complete: false });
   });
 
   it('goes on past a refusal and stops when there is no answer', async () => {
@@ -472,6 +502,22 @@ describe('the store', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     vi.restoreAllMocks();
     await waitFor(async () => expect(await stored()).toBe(2));
+  });
+
+  it('stores a screen in its turn, and an emptied cache (a sign-out) at once', async () => {
+    const store = createStore('t-turn', 'offline');
+    const persister = indexedDbPersister(store);
+    const client = createQueryClient();
+    const stored = async () =>
+      (await get<PersistedClient>('smartbell-query-cache', store))?.clientState.queries.length;
+    await persister.persistClient(at(client));
+    client.setQueryData(['a'], 1);
+    await persister.persistClient(at(client));
+    expect(await stored()).toBe(0);
+    await waitFor(async () => expect(await stored()).toBe(1), { timeout: 3000 });
+    client.clear();
+    await persister.persistClient(at(client));
+    expect(await stored()).toBe(0);
   });
 
   it('never lets a save that failed late overwrite a newer write', async () => {
