@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { useActiveRanch } from '../../app/useActiveRanch';
+import { NeedsSignal } from '../../offline/NeedsSignal';
+import { useOnline } from '../../offline/useOnline';
 import { Banner } from '../../ui/Banner';
 import { Card } from '../../ui/Card';
 import { TextArea } from '../../ui/TextArea';
@@ -19,6 +21,7 @@ const DESCRIPTION_MAX = 120;
  * have no indicator, so the cow wizard's AUTO rule and indicator steps are left out. */
 export function NewBullGroupPage() {
   const { t } = useTranslation();
+  const online = useOnline();
   const navigate = useNavigate();
   const { can } = useActiveRanch();
   const create = useCreateGroup();
@@ -93,8 +96,9 @@ export function NewBullGroupPage() {
           onBack={() => (step === 0 ? navigate(BULL_GROUPS_PATH) : setStep(step - 1))}
           finishLabel={t('groups.bulls.finish')}
           nextLoading={create.isPending}
-          nextDisabled={touched && !stepValid}
+          nextDisabled={(touched && !stepValid) || (!online && step === 1)}
         >
+          <NeedsSignal className="mb-4" />
           {error && (
             <Banner tone="error" onClose={() => setError(null)} className="mb-4">
               {error}

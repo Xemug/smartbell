@@ -113,6 +113,8 @@ export function refuse(kind: AnyWriteKind, vars: QueuedVariables, error: unknown
 export function writeOptions(kind: AnyWriteKind): MutationOptions<unknown, Error, QueuedVariables> {
   return {
     mutationKey: [kind.key],
+    // Waits for the signal; the app's other mutations fail at once without it (persist.ts).
+    networkMode: 'online',
     mutationFn: (vars) => {
       checkOwner(vars);
       return kind.send(vars);

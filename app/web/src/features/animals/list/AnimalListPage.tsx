@@ -4,6 +4,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useActiveRanch } from '../../../app/useActiveRanch';
 import { useIsDesktop } from '../../../app/useIsDesktop';
+import { DataAsOf } from '../../../offline/DataAsOf';
+import { NotOnDevice } from '../../../offline/NotOnDevice';
+import { SignalButton } from '../../../offline/SignalButton';
+import { useOnline } from '../../../offline/useOnline';
 import { Banner } from '../../../ui/Banner';
 import { Button } from '../../../ui/Button';
 import { cx, focusRing } from '../../../ui/cx';
@@ -88,6 +92,7 @@ export function AnimalListPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const desktop = useIsDesktop();
+  const online = useOnline();
   const { can } = useActiveRanch();
   const snackbar = useSnackbar();
   const [params, setParams] = useSearchParams();
@@ -307,6 +312,7 @@ export function AnimalListPage() {
         {
           label: t('animals.remove.one'),
           icon: iconTrash,
+          disabledReason: online ? undefined : t('offline.needsSignal'),
           onClick: (animal) => {
             removeFrom.current = document.activeElement as HTMLElement | null;
             setToRemove([animal]);
@@ -369,12 +375,12 @@ export function AnimalListPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
         {can('ANIMALS_CREATE') && (
-          <Button
+          <SignalButton
             leadingIcon={iconPlus}
             onClick={() => navigate(`${NEW_ANIMAL_PATH}?tipo=${state.kind}`)}
           >
             {t(`animals.add.${state.kind}`)}
-          </Button>
+          </SignalButton>
         )}
         <TextField
           type="search"
@@ -437,7 +443,7 @@ export function AnimalListPage() {
             {t('animals.bulk.selected', { count: selected.length })}
           </span>
           {canMove && (
-            <Button
+            <SignalButton
               size="sm"
               leadingIcon={iconArrowRight}
               onClick={(event) => {
@@ -446,10 +452,10 @@ export function AnimalListPage() {
               }}
             >
               {t('animals.bulk.move')}
-            </Button>
+            </SignalButton>
           )}
           {canRemove && (
-            <Button
+            <SignalButton
               size="sm"
               variant="danger"
               leadingIcon={iconTrash}
@@ -459,7 +465,7 @@ export function AnimalListPage() {
               }}
             >
               {t('animals.bulk.remove')}
-            </Button>
+            </SignalButton>
           )}
           <IconButton
             icon={iconX}
@@ -477,7 +483,22 @@ export function AnimalListPage() {
         </Banner>
       )}
 
-      {page.isError ? (
+      {page.notOnDevice ? null : (
+        <DataAsOf
+          at={page.asOf}
+          failed={page.unreachable && !page.isPending}
+          needsSignal={
+            canRemove || canMove || can('ANIMALS_CREATE') ? t('offline.needs.animals') : undefined
+          }
+        />
+      )}
+      {page.partial && (
+        <p className="text-secondary-text type-body-sm">{t('offline.partialHerd')}</p>
+      )}
+
+      {page.notOnDevice ? (
+        <NotOnDevice />
+      ) : page.isError ? (
         <Banner tone="error" title={t('animals.loadError')}>
           <Button size="sm" variant="outline" onClick={() => void page.refetch()}>
             {t('animals.retry')}

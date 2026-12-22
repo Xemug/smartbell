@@ -4,6 +4,8 @@ import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
 import { useActiveRanch } from '../../../app/useActiveRanch';
+import { NeedsSignal } from '../../../offline/NeedsSignal';
+import { SignalButton } from '../../../offline/SignalButton';
 import { Banner } from '../../../ui/Banner';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
@@ -519,9 +521,10 @@ export function AnimalForm({
           </div>
         )}
       </div>
+      <NeedsSignal />
       <div className={cx('flex flex-col-reverse gap-2', !stacked && 'lg:flex-row lg:justify-end')}>
         {secondaryAction}
-        <Button
+        <SignalButton
           type="submit"
           size="lg"
           fullWidth
@@ -529,7 +532,7 @@ export function AnimalForm({
           className={stacked ? undefined : 'lg:w-64'}
         >
           {submitLabel ?? t('animalForm.submit')}
-        </Button>
+        </SignalButton>
       </div>
 
       {(['dam', 'sire'] as const).map((slot) => (

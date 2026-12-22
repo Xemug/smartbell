@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { useActiveRanch } from '../../../app/useActiveRanch';
+import { NotOnDevice } from '../../../offline/NotOnDevice';
+import { useOnline } from '../../../offline/useOnline';
 import { Banner } from '../../../ui/Banner';
 import { Button } from '../../../ui/Button';
 import { ConfirmDialog } from '../../../ui/ConfirmDialog';
@@ -40,10 +42,14 @@ interface RecordsPanelProps {
   /** A bull's services; undefined while loading or for a cow. */
   services: BullService[] | undefined;
   servicesFailed: boolean;
+  /** No signal, and his services were never saved on the device. */
+  servicesMissing?: boolean;
   /** False when the user may not see litres (no REPORTS_VIEW). */
   milkVisible: boolean;
   /** Her milk stats failed to load (not the same as none logged). */
   milkFailed?: boolean;
+  /** No signal, and her milk stats were never saved on the device. */
+  milkMissing?: boolean;
   tab: RecordTab;
   onTabChange: (tab: RecordTab) => void;
   filter: BitacoraFilter;
@@ -66,11 +72,13 @@ function Production({
   milk,
   visible,
   failed,
+  missing,
 }: {
   animal: AnimalDetail;
   milk: CowMilk | undefined;
   visible: boolean;
   failed: boolean;
+  missing: boolean;
 }) {
   const { t } = useTranslation();
   const { can } = useActiveRanch();
@@ -79,7 +87,7 @@ function Production({
     t('profile.production.litres', { liters: Math.round(Number(value) * 10) / 10 });
   return (
     <div className="flex flex-col gap-4">
-      {failed && !milk ? (
+      {missing ? null : failed && !milk ? (
         <Banner tone="error">{t('milk.errors.load')}</Banner>
       ) : !milk || milk.days_logged === 0 ? (
         <Banner tone="info">{t('profile.production.empty')}</Banner>
@@ -164,6 +172,7 @@ function Diets({
   const [deleting, setDeleting] = useState<Diet | null>(null);
   // As in the event detail: whoever records events may delete these (or ask an admin to).
   const canDelete = can('EVENTS_RECORD') && animal.status === 'ACTIVE';
+  const online = useOnline();
   const confirmDelete = () => {
     if (!deleting) return;
     remove.mutate(deleting.eventId, {
@@ -234,6 +243,8 @@ function Diets({
                     row.own ? (
                       <IconButton
                         icon={iconTrash}
+                        disabled={!online}
+                        title={online ? undefined : t('offline.needsSignal')}
                         label={t('profile.diet.deleteRow', { date: toDisplay(row.since) })}
                         onClick={() => setDeleting(row)}
                       />
@@ -265,8 +276,17 @@ function Diets({
   );
 }
 
-function Services({ services, failed }: { services: BullService[] | undefined; failed: boolean }) {
+function Services({
+  services,
+  failed,
+  missing,
+}: {
+  services: BullService[] | undefined;
+  failed: boolean;
+  missing: boolean;
+}) {
   const { t } = useTranslation();
+  if (missing) return <NotOnDevice />;
   if (failed) return <Banner tone="error">{t('profile.services.loadError')}</Banner>;
   return (
     <DataTable<BullService>
@@ -309,8 +329,10 @@ export function RecordsPanel({
   milk,
   services,
   servicesFailed,
+  servicesMissing = false,
   milkVisible,
   milkFailed,
+  milkMissing = false,
   tab,
   onTabChange,
   filter,
@@ -333,12 +355,13 @@ export function RecordsPanel({
           milk={milk}
           visible={milkVisible}
           failed={milkFailed ?? false}
+          missing={milkMissing}
         />
       ),
     },
     servicios: {
       label: t('profile.records.servicios'),
-      content: <Services services={services} failed={servicesFailed} />,
+      content: <Services services={services} failed={servicesFailed} missing={servicesMissing} />,
     },
     peso: {
       label: t('profile.records.peso'),

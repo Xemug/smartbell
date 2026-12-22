@@ -3,8 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { useActiveRanch } from '../../app/useActiveRanch';
+import { DataAsOf } from '../../offline/DataAsOf';
+import { NotOnDevice } from '../../offline/NotOnDevice';
+import { SignalButton } from '../../offline/SignalButton';
 import { Banner } from '../../ui/Banner';
-import { Button } from '../../ui/Button';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { toDisplay } from '../../ui/dates';
 import { iconCalendarCheck, iconTrash } from '../../ui/icons/glyphs';
@@ -46,12 +48,10 @@ export function TaskDetailPage() {
   });
   const [confirming, setConfirming] = useState(false);
 
-  if (task.isPending) {
+  if (task.notOnDevice) {
     return (
       <TaskScreen title={t('tasks.title')}>
-        <div className="flex justify-center p-8">
-          <Spinner size={32} />
-        </div>
+        <NotOnDevice />
       </TaskScreen>
     );
   }
@@ -71,6 +71,16 @@ export function TaskDetailPage() {
             </>
           )}
         </Banner>
+      </TaskScreen>
+    );
+  }
+
+  if (!task.data) {
+    return (
+      <TaskScreen title={t('tasks.title')}>
+        <div className="flex justify-center p-8">
+          <Spinner size={32} />
+        </div>
       </TaskScreen>
     );
   }
@@ -99,6 +109,11 @@ export function TaskDetailPage() {
 
   return (
     <TaskScreen title={title}>
+      <DataAsOf
+        at={task.asOf}
+        failed={task.unreachable}
+        needsSignal={deletable || completable ? t('offline.needs.tasks') : undefined}
+      />
       {!open && <Banner tone="info">{t('tasks.detail.closed')}</Banner>}
       <dl className="flex flex-col gap-4">
         <Fact label={t('tasks.detail.date')}>{toDisplay(row.due_date)}</Fact>
@@ -125,7 +140,7 @@ export function TaskDetailPage() {
       {(deletable || completable) && (
         <div className="grid auto-cols-fr grid-flow-col gap-3">
           {deletable && (
-            <Button
+            <SignalButton
               variant="danger"
               size="lg"
               leadingIcon={iconTrash}
@@ -133,10 +148,10 @@ export function TaskDetailPage() {
               onClick={() => setConfirming(true)}
             >
               {t('tasks.detail.delete')}
-            </Button>
+            </SignalButton>
           )}
           {completable && (
-            <Button
+            <SignalButton
               variant="success"
               size="lg"
               leadingIcon={iconCalendarCheck}
@@ -150,7 +165,7 @@ export function TaskDetailPage() {
               }
             >
               {t('tasks.detail.complete')}
-            </Button>
+            </SignalButton>
           )}
         </div>
       )}

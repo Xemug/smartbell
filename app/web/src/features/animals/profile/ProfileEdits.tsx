@@ -2,6 +2,7 @@ import { format } from 'date-fns';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { SignalButton } from '../../../offline/SignalButton';
 import { Button } from '../../../ui/Button';
 import { ConfirmDialog } from '../../../ui/ConfirmDialog';
 import { iconEdit } from '../../../ui/icons/glyphs';
@@ -38,7 +39,7 @@ function Fact({
         <span className="truncate type-body-md">{value}</span>
       </div>
       {action && (
-        <Button
+        <SignalButton
           variant="ghost"
           size="sm"
           leadingIcon={iconEdit}
@@ -46,7 +47,7 @@ function Fact({
           onClick={action.onClick}
         >
           {t('profile.cambiar')}
-        </Button>
+        </SignalButton>
       )}
     </div>
   );

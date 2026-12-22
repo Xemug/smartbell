@@ -1,17 +1,8 @@
-import { onlineManager } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { iconInfoCircle } from '../ui/icons/glyphs';
 import { Icon } from '../ui/icons/Icon';
-
-/** Whether the app has signal, as the offline queue sees it (TanStack's `onlineManager`). */
-function useOnline() {
-  return useSyncExternalStore(
-    (listener) => onlineManager.subscribe(listener),
-    () => onlineManager.isOnline(),
-  );
-}
+import { useOnline } from './useOnline';
 
 /**
  * Under the top bar while there is no signal: says that what is recorded now is kept and sent

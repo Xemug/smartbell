@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { NotOnDevice } from '../../offline/NotOnDevice';
 import { DataTable, PAGE_SIZE, type DataTableColumn } from '../../ui/DataTable';
 import { SplitIndicator } from '../../ui/SplitIndicator';
 import { TextField } from '../../ui/TextField';
@@ -102,9 +103,13 @@ export function CowPicker({ selected, onChange, bulls = false }: CowPickerProps)
         onPageChange={setPage}
         loading={cows.isFetching && !cows.data}
         empty={
-          <p className="text-center text-secondary-text">
-            {t(bulls ? 'groups.bulls.noBulls' : 'groups.wizard.noCows')}
-          </p>
+          cows.notOnDevice ? (
+            <NotOnDevice />
+          ) : (
+            <p className="text-center text-secondary-text">
+              {t(bulls ? 'groups.bulls.noBulls' : 'groups.wizard.noCows')}
+            </p>
+          )
         }
       />
     </div>
