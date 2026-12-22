@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import {
   iconHelpCircle,
+  iconHistory,
   iconLogOut,
   iconMessage,
   iconSettings,
@@ -18,6 +19,7 @@ import { CountBadge } from './CountBadge';
 import { menuContent, menuItem } from './menuStyles';
 import { useActiveRanch } from './useActiveRanch';
 import { ADMIN_SUPPORT_PATH, useIsAdmin } from '../features/admin/useIsAdmin';
+import { HISTORY_PATH } from '../features/history/api';
 import { useOptionalAuth } from '../features/auth/useAuth';
 import { useGuardedSignOut } from '../offline/useGuardedSignOut';
 import { useSupportLinks } from './support';
@@ -34,7 +36,7 @@ export function AvatarMenu({ showCount = false }: { showCount?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const auth = useOptionalAuth();
-  const { unreadCount } = useActiveRanch();
+  const { unreadCount, can } = useActiveRanch();
   const links = useSupportLinks();
   const isAdmin = useIsAdmin();
   const count = showCount ? unreadCount : 0;
@@ -58,6 +60,13 @@ export function AvatarMenu({ showCount = false }: { showCount?: boolean }) {
                 {t(`config.${item.key}`)}
               </Menu.Item>
             ))}
+            {/* V4 has no Historial tab; the feed lives here (assumed, planner 2026-12-20). */}
+            {can('USERS_VIEW') && (
+              <Menu.Item className={menuItem} onSelect={() => navigate(HISTORY_PATH)}>
+                <Icon icon={iconHistory} size={20} />
+                {t('history.title')}
+              </Menu.Item>
+            )}
             {isAdmin && (
               <Menu.Item className={menuItem} onSelect={() => navigate(ADMIN_SUPPORT_PATH)}>
                 <Icon icon={iconHelpCircle} size={20} />

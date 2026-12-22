@@ -785,7 +785,8 @@ class AnimalFilters:
     page_size: int = PAGE_SIZE
 
 
-def _like(text: str) -> str:
+def like_pattern(text: str) -> str:
+    """An ILIKE pattern for text anywhere in the value, with LIKE's wildcards escaped (`\\`)."""
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
 
@@ -802,7 +803,7 @@ def _filters(ranch_id: uuid.UUID, filters: AnimalFilters) -> list[ColumnElement[
     if filters.sex is not None:
         conditions.append(Animal.sex == filters.sex)
     if filters.q:
-        pattern = _like(filters.q.strip())
+        pattern = like_pattern(filters.q.strip())
         conditions.append(
             or_(
                 Animal.control_id.ilike(pattern, escape="\\"),
