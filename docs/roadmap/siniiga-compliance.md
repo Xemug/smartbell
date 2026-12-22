@@ -61,4 +61,4 @@ S.
 - [x] A ranch that answered yes gets one task, which closes when the last number is added.
 - [x] A ranch that answered no gets the chip and filter but no task.
 - [ ] Chip wording approved (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
