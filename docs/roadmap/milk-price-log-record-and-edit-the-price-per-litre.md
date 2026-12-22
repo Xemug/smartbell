@@ -47,8 +47,7 @@ Assumed (builder, 2026-12-22):
 - **Someone without `FINANCES` who types `/leche/precios`** is sent back to `/leche`.
 - **"Current price"** is the latest one on or before today, so an imported future price doesn't count yet.
 - **The list has no date filter** (unlike the tank log): prices change a few times a year.
-- **Offline:** the shared disabled state comes with PR #88. Until it merges, this card carries the same
-  `useOnline` hook and `disabledReason` on `DataTable` actions, and its own `milk.price.needsSignal` copy.
+- **Offline:** uses the shared pieces from PR #88 (`SignalButton`, `NeedsSignal`, `DataAsOf`, `NotOnDevice`).
 
 ## Effort
 

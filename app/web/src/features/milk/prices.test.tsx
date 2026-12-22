@@ -278,6 +278,13 @@ describe('Registro de precios', () => {
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
   });
 
+  it('says the prices are not on this phone when opened without signal', async () => {
+    onlineManager.setOnline(false);
+    renderAt('/leche/precios');
+    expect(await screen.findByText(/Sin señal, y esto no está guardado/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agregar precio' })).toBeDisabled();
+  });
+
   it('disables every write without signal and says so', async () => {
     renderAt('/leche/precios');
     const edit = await screen.findByRole('button', { name: 'Editar 01/11/2026' });

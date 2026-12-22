@@ -3,6 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router-dom';
 
 import { useActiveRanch } from '../../app/useActiveRanch';
+import { DataAsOf } from '../../offline/DataAsOf';
+import { isRefused } from '../../offline/errors';
+import { NeedsSignal } from '../../offline/NeedsSignal';
+import { NotOnDevice } from '../../offline/NotOnDevice';
+import { SignalButton } from '../../offline/SignalButton';
 import { useOnline } from '../../offline/useOnline';
 import { Banner } from '../../ui/Banner';
 import { BottomSheet } from '../../ui/BottomSheet';
@@ -52,7 +57,6 @@ function PriceLog() {
   );
   const tooMuch = draft !== null && overMax(draft.price, MAX_PRICE);
   const ready =
-    online &&
     draft !== null &&
     draft.date !== '' &&
     draft.price !== '' &&
@@ -66,7 +70,7 @@ function PriceLog() {
   };
 
   const submit = () => {
-    if (!draft || !ready || save.isPending) return;
+    if (!draft || !ready || !online || save.isPending) return;
     save.mutate(draft, {
       onSuccess: (price) => {
         snackbar.show({
@@ -100,7 +104,7 @@ function PriceLog() {
     });
   };
 
-  const disabledReason = online ? undefined : t('milk.price.needsSignal');
+  const disabledReason = online ? undefined : t('offline.needsSignal');
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
@@ -114,64 +118,68 @@ function PriceLog() {
         </Link>
         <h1 className="type-title-md">{t('milk.price.title')}</h1>
       </header>
-      {!online && <Banner tone="info">{t('milk.price.needsSignal')}</Banner>}
-      {prices.isError && !prices.data ? (
+      {prices.data && !isRefused(prices) && (
+        <DataAsOf
+          at={prices.dataUpdatedAt}
+          failed={prices.isRefetchError}
+          needsSignal={t('milk.price.needsSignal')}
+        />
+      )}
+      {prices.isPaused && !prices.data ? (
+        <NotOnDevice />
+      ) : prices.isError && (!prices.data || isRefused(prices)) ? (
         <Banner tone="error">{t('milk.price.errors.load')}</Banner>
       ) : (
-        // Without signal and never read, there is nothing to wait for: no table, only the banner.
-        (online || prices.data) && (
-          <DataTable<MilkPrice>
-            label={t('milk.price.title')}
-            rows={prices.data ?? []}
-            loading={prices.isPending}
-            keepPage
-            getRowId={(price) => price.id}
-            getRowLabel={(price) => toDisplay(price.effective_on)}
-            columns={[
-              {
-                key: 'date',
-                header: t('milk.price.since'),
-                cell: (price) => toDisplay(price.effective_on),
-              },
-              {
-                key: 'price',
-                header: t('milk.price.price'),
-                align: 'right',
-                cell: (price) =>
-                  t('milk.price.perLiter', { price: formatPrice(price.price_per_liter) }),
-              },
-            ]}
-            rowActions={[
-              {
-                label: t('milk.log.edit'),
-                icon: iconPencil,
-                disabledReason,
-                onClick: (price) =>
-                  setDraft({
-                    original: price,
-                    date: price.effective_on,
-                    price: String(Number(price.price_per_liter)),
-                  }),
-              },
-              {
-                label: t('milk.log.delete'),
-                icon: iconTrash,
-                disabledReason,
-                onClick: setDeleting,
-              },
-            ]}
-            empty={<p className="p-4 text-center type-body-sm">{t('milk.price.empty')}</p>}
-          />
-        )
+        <DataTable<MilkPrice>
+          label={t('milk.price.title')}
+          rows={prices.data ?? []}
+          loading={prices.isPending}
+          keepPage
+          getRowId={(price) => price.id}
+          getRowLabel={(price) => toDisplay(price.effective_on)}
+          columns={[
+            {
+              key: 'date',
+              header: t('milk.price.since'),
+              cell: (price) => toDisplay(price.effective_on),
+            },
+            {
+              key: 'price',
+              header: t('milk.price.price'),
+              align: 'right',
+              cell: (price) =>
+                t('milk.price.perLiter', { price: formatPrice(price.price_per_liter) }),
+            },
+          ]}
+          rowActions={[
+            {
+              label: t('milk.log.edit'),
+              icon: iconPencil,
+              disabledReason,
+              onClick: (price) =>
+                setDraft({
+                  original: price,
+                  date: price.effective_on,
+                  price: String(Number(price.price_per_liter)),
+                }),
+            },
+            {
+              label: t('milk.log.delete'),
+              icon: iconTrash,
+              disabledReason,
+              onClick: setDeleting,
+            },
+          ]}
+          empty={<p className="p-4 text-center type-body-sm">{t('milk.price.empty')}</p>}
+        />
       )}
-      <Button
+      <SignalButton
         leadingIcon={iconPlus}
         onClick={() => setDraft({ date: todayIso(), price: '' })}
-        disabled={!online}
         fullWidth
       >
         {t('milk.price.add')}
-      </Button>
+      </SignalButton>
       <BottomSheet
         open={draft !== null}
         onOpenChange={(next) => !next && !save.isPending && setDraft(null)}
@@ -181,9 +189,14 @@ function PriceLog() {
             <Button variant="outline" onClick={() => setDraft(null)} disabled={save.isPending}>
               {t('milk.log.cancel')}
             </Button>
-            <Button type="submit" form="milk-price" disabled={!ready} loading={save.isPending}>
+            <SignalButton
+              type="submit"
+              form="milk-price"
+              disabled={!ready}
+              loading={save.isPending}
+            >
               {t('milk.log.save')}
-            </Button>
+            </SignalButton>
           </>
         }
       >
@@ -226,9 +239,7 @@ function PriceLog() {
                 tooMuch ? t('milk.price.errors.max', { max: formatPrice(MAX_PRICE) }) : undefined
               }
             />
-            {!online && (
-              <p className="type-body-sm text-secondary-text">{t('milk.price.needsSignal')}</p>
-            )}
+            <NeedsSignal />
           </form>
         )}
       </BottomSheet>

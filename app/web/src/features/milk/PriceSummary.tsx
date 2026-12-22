@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { isRefused } from '../../offline/errors';
 import { cx, focusRing } from '../../ui/cx';
 import { toDisplay } from '../../ui/dates';
 import { iconChevronRight } from '../../ui/icons/glyphs';
@@ -14,10 +15,12 @@ import { priceOn, useMilkPrices } from './prices';
 export function PriceSummary({ today }: { today: string }) {
   const { t } = useTranslation();
   const prices = useMilkPrices();
-  const current = prices.data && priceOn(prices.data, today);
+  // A refused read (a permission lost) hides what was read before.
+  const data = isRefused(prices) ? undefined : prices.data;
+  const current = data && priceOn(data, today);
   const detail = current
     ? t('milk.price.sinceDay', { date: toDisplay(current.effective_on) })
-    : prices.data
+    : data
       ? t('milk.price.none')
       : prices.isError || prices.isPaused // Paused: no signal, and never read here.
         ? t('milk.price.errors.load')
