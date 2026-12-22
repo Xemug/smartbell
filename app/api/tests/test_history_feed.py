@@ -7,13 +7,23 @@ import uuid
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import Role
 from smartbell.models import HistoryEntry
+from smartbell.routes.animals import get_today
 from tests.conftest import Account, add_member, sign_up
+
+TODAY = dt.date(2026, 12, 20)
+
+
+@pytest.fixture(autouse=True)
+def pinned_today(tenant_app: FastAPI) -> None:
+    # The ranch's date, not the machine's: in the evening in Mexico, UTC is already tomorrow.
+    tenant_app.dependency_overrides[get_today] = lambda: TODAY
 
 
 @pytest.fixture
@@ -52,7 +62,7 @@ async def test_recording_and_moving_cows_fill_the_feed_by_category_and_role(
         f"/api/animals/{first}/events",
         headers=vet.headers(owner.ranch_id),
         json={
-            "occurred_on": dt.date.today().isoformat(),
+            "occurred_on": TODAY.isoformat(),
             "payload": {"type": "HEAT", "outcome": "NOT_INSEMINATED", "clean": True},
         },
     )
