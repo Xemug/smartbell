@@ -8,12 +8,22 @@ import { ApiError } from '../animals/list/api';
 import { useMilkSummary } from '../milk/api';
 import { formatLiters } from '../milk/format';
 import { MILK_PATH } from '../milk/paths';
+import { ReportOverview } from './overview/ReportOverview';
 
-/**
- * Reportes, until `dashboard` builds its KPI board here: the milk production KPI, which opens the
- * milk section (founder, 2026-12-20: milk is its own section, reached from this KPI).
- */
+/** Reportes: the milk production KPI, then the herd's report. */
 export function ReportsPage() {
+  const { t } = useTranslation();
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+      <h1 className="ramp-page-title text-primary">{t('reports.title')}</h1>
+      <MilkKpi />
+      <ReportOverview />
+    </div>
+  );
+}
+
+/** Opens the milk section (founder, 2026-12-20: milk is its own section, reached from this KPI). */
+function MilkKpi() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const summary = useMilkSummary('week', todayIso());
@@ -28,20 +38,18 @@ export function ReportsPage() {
         ? t(denied ? 'profile.production.noAccess' : 'milk.errors.load')
         : t('milk.herd.kpiNone');
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
-      <h1 className="ramp-page-title text-primary">{t('reports.title')}</h1>
-      <KpiTile
-        label={t('reports.milk')}
-        icon={iconDiscDim}
-        tone="info"
-        onClick={() => navigate(MILK_PATH)}
-        rows={[
-          {
-            value: latest?.liters_per_cow != null ? formatLiters(latest.liters_per_cow) : '–',
-            label,
-          },
-        ]}
-      />
-    </div>
+    <KpiTile
+      label={t('reports.milk')}
+      icon={iconDiscDim}
+      tone="info"
+      onClick={() => navigate(MILK_PATH)}
+      className="lg:max-w-md"
+      rows={[
+        {
+          value: latest?.liters_per_cow != null ? formatLiters(latest.liters_per_cow) : '–',
+          label,
+        },
+      ]}
+    />
   );
 }
