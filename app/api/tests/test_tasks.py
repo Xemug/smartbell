@@ -955,6 +955,8 @@ async def _give_number(api: AsyncClient, account: Account, animal: uuid.UUID, nu
 async def test_a_ranch_with_its_numbers_gets_one_task_until_none_are_missing(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:
+    neighbour = await sign_up(tenant_api, "neighbour")
+    await new_cow(tenant_api, neighbour, "0900")  # Never counted here.
     await _answer(tenant_api, owner, True)
     assert await _siniiga_tasks(tenant_api, owner) == []  # No animals, so none are missing.
     first = await new_cow(tenant_api, owner, "0100")
@@ -971,6 +973,9 @@ async def test_a_ranch_with_its_numbers_gets_one_task_until_none_are_missing(
     assert (refused.status_code, refused.json()["detail"]) == (409, "closes_on_rule")
 
     await _give_number(tenant_api, owner, first, "1412345678")
+    # The open detail counts again too, without going through the list.
+    detail = await tenant_api.get(f"/api/tasks/{task['id']}", headers=owner.headers())
+    assert detail.json()["title"] == "Agregar el SINIIGA de 1 animal"
     [same] = await _siniiga_tasks(tenant_api, owner)
     assert (same["id"], same["title"]) == (task["id"], "Agregar el SINIIGA de 1 animal")
 

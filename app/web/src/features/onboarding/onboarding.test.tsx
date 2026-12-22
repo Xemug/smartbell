@@ -10,24 +10,25 @@ import { FirstCowPage } from './FirstCowPage';
 const QUESTION = 'Tengo los números SINIIGA de mis vacas';
 
 let saved: { has_siniiga_numbers: boolean | null; can_edit: boolean };
+let current: string;
 let patches: unknown[];
 let refuse: boolean;
+let unreadable: boolean;
 
-const activeRanch: ActiveRanchApi = {
-  ranches: [{ id: 'r-1', name: 'Mi rancho' }],
-  activeRanch: { id: 'r-1', name: 'Mi rancho' },
+const activeRanch = (id: string): ActiveRanchApi => ({
+  ranches: [{ id, name: 'Mi rancho' }],
+  activeRanch: { id, name: 'Mi rancho' },
   setActiveRanch: vi.fn(),
   can: () => true,
   unreadCount: 0,
   userName: 'Ana',
-};
+});
 
 function renderPage() {
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <ActiveRanchContext.Provider value={activeRanch}>
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = (id: string) => (
+    <QueryClientProvider client={client}>
+      <ActiveRanchContext.Provider value={activeRanch(id)}>
         <MemoryRouter initialEntries={['/primera-vaca']}>
           <Routes>
             <Route path="/primera-vaca" element={<FirstCowPage />} />
@@ -35,20 +36,25 @@ function renderPage() {
           </Routes>
         </MemoryRouter>
       </ActiveRanchContext.Provider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(page('r-1'));
+  return {
+    switchRanch: (id: string) => {
+      current = id;
+      view.rerender(page(id));
+    },
+  };
 }
 
-const next = async () => {
-  const button = screen.getByRole('button', { name: 'Continuar' });
-  await waitFor(() => expect(button).toBeEnabled());
-  await userEvent.click(button);
-};
+const next = async () => userEvent.click(await screen.findByRole('button', { name: 'Continuar' }));
 
 beforeEach(() => {
   saved = { has_siniiga_numbers: null, can_edit: true };
+  current = 'r-1';
   patches = [];
   refuse = false;
+  unreadable = false;
   vi.stubGlobal('fetch', async (request: Request) => {
     if (request.method === 'PATCH') {
       const body = await request.json();
@@ -56,7 +62,9 @@ beforeEach(() => {
       if (refuse) return Response.json({ detail: 'boom' }, { status: 500 });
       Object.assign(saved, body);
     }
-    return Response.json({ id: 'r-1', name: 'Mi rancho', ...saved });
+    if (unreadable) return Response.json({ detail: 'boom' }, { status: 500 });
+    const id = request.headers.get('X-Ranch-Id') ?? current;
+    return Response.json({ id, name: 'Mi rancho', ...saved });
   });
 });
 
@@ -65,9 +73,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('the first-cow step', () => {
   it('saves yes, then opens the registration form', async () => {
     renderPage();
-    const box = screen.getByRole('checkbox', { name: QUESTION });
-    await waitFor(() => expect(box).toBeEnabled());
-    await userEvent.click(box);
+    await userEvent.click(await screen.findByRole('checkbox', { name: QUESTION }));
     await next();
 
     expect(await screen.findByText('formulario')).toBeInTheDocument();
@@ -85,11 +91,35 @@ describe('the first-cow step', () => {
   it('keeps a yes saved before', async () => {
     saved.has_siniiga_numbers = true;
     renderPage();
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: QUESTION })).toBeChecked());
+    expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeChecked();
     await next();
 
     expect(await screen.findByText('formulario')).toBeInTheDocument();
-    expect(patches).toEqual([{ has_siniiga_numbers: true }]);
+    expect(patches).toEqual([]);
+  });
+
+  it('saves nothing when the saved answer could not be read', async () => {
+    saved.has_siniiga_numbers = true;
+    unreadable = true;
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No pudimos cargar los datos del rancho.',
+    );
+    expect(screen.queryByRole('checkbox', { name: QUESTION })).not.toBeInTheDocument();
+    await next();
+
+    expect(await screen.findByText('formulario')).toBeInTheDocument();
+    expect(patches).toEqual([]);
+  });
+
+  it('does not carry a tick over to another ranch', async () => {
+    const { switchRanch } = renderPage();
+    await userEvent.click(await screen.findByRole('checkbox', { name: QUESTION }));
+    expect(screen.getByRole('checkbox', { name: QUESTION })).toBeChecked();
+
+    switchRanch('r-2');
+
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: QUESTION })).not.toBeChecked());
   });
 
   it('stays, and says so, when the answer could not be saved', async () => {
@@ -106,9 +136,8 @@ describe('the first-cow step', () => {
   it('asks nothing of someone who may not edit the ranch', async () => {
     saved.can_edit = false;
     renderPage();
-    await waitFor(() =>
-      expect(screen.queryByRole('checkbox', { name: QUESTION })).not.toBeInTheDocument(),
-    );
+    expect(await screen.findByRole('button', { name: 'Continuar' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: QUESTION })).not.toBeInTheDocument();
     await next();
 
     expect(await screen.findByText('formulario')).toBeInTheDocument();

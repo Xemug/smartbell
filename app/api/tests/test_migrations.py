@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from smartbell import models  # noqa: F401 - registers every table on Base.metadata
 from smartbell.db import Base
+from smartbell.enums import TaskKind
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -455,7 +456,7 @@ async def test_0019_takes_missing_siniiga_tasks_and_undoes_cleanly(
     await db_conn.run_sync(_upgrade_head)
     ids = {
         name: uuid.uuid4() if db_backend == "postgresql" else uuid.uuid4().hex
-        for name in ("owner", "ranch", "review", "siniiga")
+        for name in ("owner", "ranch", *TaskKind)
     }
     await db_conn.execute(
         text(
@@ -472,25 +473,25 @@ async def test_0019_takes_missing_siniiga_tasks_and_undoes_cleanly(
         {"ranch": ids["ranch"], "owner": ids["owner"], "created_at": CREATED_AT},
     )
 
-    async def add_task(name: str, kind: str) -> None:
+    async def add_task(kind: str) -> None:
         await db_conn.execute(
             text(
                 "INSERT INTO tasks (id, ranch_id, source, kind, title, due_date, created_at)"
                 " VALUES (:id, :ranch, 'SYSTEM', :kind, 'x', '2026-12-22', :created_at)"
             ),
-            {"id": ids[name], "ranch": ids["ranch"], "kind": kind, "created_at": CREATED_AT},
+            {"id": ids[kind], "ranch": ids["ranch"], "kind": kind, "created_at": CREATED_AT},
         )
 
-    await add_task("review", "DELETION_REVIEW")
-    await add_task("siniiga", "MISSING_SINIIGA")
+    for kind in TaskKind:  # The rebuilt check still takes every kind.
+        await add_task(kind)
 
     await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0018"))
 
     kinds = (await db_conn.execute(text("SELECT kind FROM tasks"))).scalars().all()
-    assert kinds == ["DELETION_REVIEW"]
+    assert set(kinds) == set(TaskKind) - {"MISSING_SINIIGA"}
     indexes = await db_conn.run_sync(lambda c: {i["name"] for i in inspect(c).get_indexes("tasks")})
     assert "uq_tasks_open_alert_id" in indexes
     with pytest.raises(IntegrityError):
         async with db_conn.begin_nested():
-            await add_task("siniiga", "MISSING_SINIIGA")
+            await add_task("MISSING_SINIIGA")
     await db_conn.run_sync(_upgrade_head)

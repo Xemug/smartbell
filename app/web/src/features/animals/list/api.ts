@@ -23,7 +23,8 @@ function fail(error: unknown, response: Response): never {
 export const animalKeys = {
   all: ['animals'] as const,
   list: (query: ListQuery) => ['animals', 'list', query] as const,
-  count: (kind: ListKind) => ['animals', 'count', kind] as const,
+  // Not 'count': caches saved on phones hold a plain number under that key.
+  counts: (kind: ListKind) => ['animals', 'counts', kind] as const,
   missingSiniiga: ['animals', 'missingSiniiga'] as const,
   groups: ['groups'] as const,
 };
@@ -44,7 +45,7 @@ export function useAnimalPage(query: ListQuery) {
 /** How many active animals a list holds, and how many of them lack a SINIIGA. */
 export function useKindCount(kind: ListKind) {
   return useQuery({
-    queryKey: animalKeys.count(kind),
+    queryKey: animalKeys.counts(kind),
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/animals', {
         params: { query: { kind: LIST_KINDS[kind], page_size: 1 } },
