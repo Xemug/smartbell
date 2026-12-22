@@ -1805,10 +1805,7 @@
       "save": "No se pudo guardar. Revisa tu conexión e intenta de nuevo.",
       "load": "No se pudieron cargar los datos de leche.",
       "max": "Máximo {{max}} lts",
-      "maxTotal": "Entre los tres, máximo {{max}} lts",
-      "date_in_future": "La fecha es posterior a hoy en el rancho.",
-      "animal_removed": "Este animal ya no está en el rancho; no se le pueden registrar litros.",
-      "milk_log_id_conflict": "Este registro cambió en otro dispositivo. Recarga e intenta de nuevo."
+      "maxTotal": "Entre los tres, máximo {{max}} lts"
     },
     "destination": {
       "TANQUE": "Tanque",

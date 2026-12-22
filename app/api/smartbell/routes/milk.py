@@ -142,7 +142,9 @@ async def put_cow_logs(body: CowLogsIn, ctx: Writer, session: Session, today: To
         for entry in body.entries
     ]
     async with _writing(session):
-        result = await milk.put_cow_logs(session, ctx.ranch_id, body.date, entries, today)
+        result = await milk.put_cow_logs(
+            session, ctx.ranch_id, body.date, entries, today, replace_day=body.replace_day
+        )
         out = CowLogsOut(
             logs=[CowLogOut.model_validate(log) for log in result.logs],
             warnings=[
