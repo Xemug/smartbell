@@ -59,7 +59,7 @@ S. One preset code, a data migration, one doc cell and tests.
 - [x] A técnico can record a calving and register its calf, which clears the reminder.
 - [x] "Nuevo animal" and "Agregar Vaca" show with `ANIMALS_CREATE`, without the removal actions.
 - [x] §7.8 shows Altas vacas ✓ for Técnico.
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
 
 ## Verify
 
