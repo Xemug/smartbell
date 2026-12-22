@@ -249,7 +249,11 @@ beforeEach(() => {
           ...cowLogs.filter(
             (l) =>
               l.date !== day ||
-              !logs.some((n: { animal_id: string }) => n.animal_id === l.animal_id),
+              !logs.some(
+                (n: { animal_id: string; destination: string }) =>
+                  n.animal_id === l.animal_id &&
+                  (body.replace_day !== false || n.destination === l.destination),
+              ),
           ),
           ...logs,
         ];
@@ -503,15 +507,17 @@ describe("A cow's production (profile)", () => {
     await waitFor(() => expect(posts('/api/milk/cow-logs')).toHaveLength(1));
     const body = posts('/api/milk/cow-logs')[0]?.body as {
       date: string;
+      replace_day: boolean;
       entries: { animal_id: string; destination: string; liters: string; id: string }[];
     };
     expect(body.date).toBe(today);
+    expect(body.replace_day).toBe(false);
     expect(body.entries.map((e) => [e.animal_id, e.destination, e.liters])).toEqual([
-      ['v-001', 'TANQUE', '20.00'],
       ['v-001', 'BECERRAS', '3'],
     ]);
     expect(body.entries.every((e) => e.id)).toBe(true);
     expect(await within(table).findByText('3')).toBeInTheDocument();
+    expect(within(table).getByText('20')).toBeInTheDocument();
   });
 
   it('corrects and deletes one of her logs', async () => {
@@ -534,18 +540,16 @@ describe("A cow's production (profile)", () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(posts('/api/milk/cow-logs')).toHaveLength(1));
     const body = posts('/api/milk/cow-logs')[0]?.body as {
+      replace_day: boolean;
       entries: { destination: string; liters: string }[];
     };
-    expect(body.entries.map((e) => [e.destination, e.liters])).toEqual([
-      ['TANQUE', '22'],
-      ['ANTIBIOTICOS', '4.00'],
-    ]);
+    expect(body.replace_day).toBe(false);
+    expect(body.entries.map((e) => [e.destination, e.liters])).toEqual([['TANQUE', '22']]);
     expect(
       await screen.findByText(/V-001 no está en retiro y su leche se registró como antibióticos/),
     ).toBeInTheDocument();
 
-    const deletes = within(table).getAllByRole('button', { name: /Eliminar/ });
-    await userEvent.click(deletes[deletes.length - 1] as HTMLElement);
+    await userEvent.click(within(table).getByRole('button', { name: /Eliminar.*Antibióticos/ }));
     const confirm = await screen.findByRole('alertdialog');
     await userEvent.click(within(confirm).getByRole('button', { name: 'Eliminar' }));
     await waitFor(() =>
@@ -558,26 +562,17 @@ describe("A cow's production (profile)", () => {
     );
   });
 
-  it('sends nothing when her day cannot be read first, so her other logs are not wiped', async () => {
+  it('sends one destination without reading her day first', async () => {
     cowLogs = [{ animal_id: 'v-001', date: today, destination: 'TANQUE', liters: '20.00' }];
     renderAt('/vaca');
     const table = await screen.findByRole('table', { name: 'Registros de producción de la vaca' });
     await within(table).findByText('20');
-    const stub = vi.mocked(fetch).getMockImplementation();
-    vi.mocked(fetch).mockImplementation(async (request) => {
-      const url = new URL((request as Request).url);
-      if (url.pathname.endsWith('/logs') && url.searchParams.get('start') === today) {
-        return Response.json({ detail: 'boom' }, { status: 500 });
-      }
-      return stub ? stub(request) : Response.json({}, { status: 404 });
-    });
     await userEvent.click(screen.getByRole('radio', { name: 'Vaquillas' }));
     await userEvent.type(screen.getByLabelText('Litros'), '3');
+    const before = calls.length;
     await userEvent.click(screen.getByRole('button', { name: 'Registrar producción de la vaca' }));
-    expect(
-      await screen.findByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
-    ).toBeInTheDocument();
-    expect(posts('/api/milk/cow-logs')).toHaveLength(0);
+    await waitFor(() => expect(posts('/api/milk/cow-logs')).toHaveLength(1));
+    expect(calls[before]).toMatchObject({ method: 'POST', path: '/api/milk/cow-logs' });
   });
 
   it('treats deleting a log already gone as deleted', async () => {

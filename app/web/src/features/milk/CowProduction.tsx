@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { api } from '../../api/client';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
@@ -20,14 +19,12 @@ import { ApiError } from '../animals/list/api';
 import { profileKeys } from '../animals/profile/api';
 import {
   DESTINATIONS,
-  fail,
-  milkKeys,
   useCowHistory,
   useDeleteCowLog,
   type CowLog,
   type MilkDestination,
 } from './api';
-import { cowCurve, cowRange, dayEntries, type CowPeriod } from './cowCurve';
+import { cowCurve, cowRange, type CowPeriod } from './cowCurve';
 import { destinationFor } from './destination';
 import { formatLiters, MAX_COW_LITERS, overMax } from './format';
 import { ProductionChart } from './ProductionChart';
@@ -72,40 +69,16 @@ export function CowProduction({
 
   const refreshStats = () => queryClient.invalidateQueries({ queryKey: profileKeys.milk(cow.id) });
 
-  /** Her logs of one day as the server has them now: a POST replaces her whole day. */
-  const loadDay = (day: string) =>
-    queryClient.fetchQuery({
-      queryKey: milkKeys.cowHistory(cow.id, day, day),
-      staleTime: 0,
-      queryFn: async () => {
-        const { data, error, response } = await api.GET('/api/milk/cows/{animal_id}/logs', {
-          params: { path: { animal_id: cow.id }, query: { start: day, end: day } },
-        });
-        if (!data) fail(error, response);
-        return data;
-      },
-    });
-
-  /** The save's message for an API error code; network and unknown failures get the generic one. */
-  const saveError = (error: unknown) => {
-    const code = error instanceof ApiError ? error.code : '';
-    const known = ['date_in_future', 'animal_removed', 'milk_log_id_conflict'];
-    return known.includes(code) ? t(`milk.errors.${code}`) : t('milk.errors.save');
-  };
-
-  /** Sets one destination of one day, her others kept. Her day is read first: a POST replaces
-   * it, so nothing is sent when it can't be read. */
-  const write = async (day: string, target: MilkDestination, value: string, done: () => void) => {
-    let entries;
-    try {
-      entries = dayEntries(cow.id, await loadDay(day), target, value);
-    } catch (error) {
-      snackbar.show({ kind: 'error', message: saveError(error) });
-      return;
-    }
+  /** Sets one destination of one day. Only that one is sent (`replace_day: false`), so a write
+   * replayed late never touches a destination another device logged meanwhile. */
+  const write = (day: string, target: MilkDestination, value: string, done: () => void) => {
     // Queued offline, the queue's snackbar speaks; a refusal is told by the queue too.
     save.submit(
-      { date: day, entries },
+      {
+        date: day,
+        entries: [{ animal_id: cow.id, destination: target, liters: value }],
+        replace_day: false,
+      },
       {
         onSent: (result) => {
           for (const code of new Set(result.warnings.map((warning) => warning.code))) {
@@ -181,7 +154,7 @@ export function CowProduction({
           aria-labelledby="cow-log"
           onSubmit={(event) => {
             event.preventDefault();
-            if (liters && !tooMuch) void write(date, destination, liters, () => setLiters(''));
+            if (liters && !tooMuch) write(date, destination, liters, () => setLiters(''));
           }}
         >
           <h3 id="cow-log" className="type-title-sm text-primary">
@@ -279,8 +252,7 @@ export function CowProduction({
             </Button>
             <Button
               onClick={() =>
-                editing &&
-                void write(editing.date, editing.destination, draft, () => setEditing(null))
+                editing && write(editing.date, editing.destination, draft, () => setEditing(null))
               }
               disabled={!draft || overMax(draft, MAX_COW_LITERS)}
               loading={save.isPending}

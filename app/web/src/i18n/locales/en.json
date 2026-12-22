@@ -1792,10 +1792,7 @@
       "save": "Couldn't save. Check your connection and try again.",
       "load": "Couldn't load the milk data.",
       "max": "At most {{max}} L",
-      "maxTotal": "All three together: at most {{max}} L",
-      "date_in_future": "The date is after the ranch's today.",
-      "animal_removed": "This animal is no longer on the ranch; litres can't be logged.",
-      "milk_log_id_conflict": "This log changed on another device. Reload and try again."
+      "maxTotal": "All three together: at most {{max}} L"
     },
     "destination": {
       "TANQUE": "Tank",

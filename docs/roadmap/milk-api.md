@@ -37,7 +37,7 @@ Per domain-model.md §7.3 and v4-reports.md §3 (`docs/design-inventory/v4-repor
 | POST | `/milk/herd-logs` | EVENTS_RECORD | `{date?, total_liters}`; upsert on (ranch, day). `date` defaults to the ranch's today; future → 422 `date_in_future`. |
 | GET | `/milk/herd-logs?start&end` | REPORTS_VIEW | Newest first; defaults to the last 7 days (shipped app S2 "Últimos 7 días"). |
 | DELETE | `/milk/herd-logs/{date}` | EVENTS_RECORD | S2's delete; 404 `herd_log_not_found`. Editing is a re-POST. |
-| POST | `/milk/cow-logs` | EVENTS_RECORD | `{date?, entries: [{animal_id, destination=TANQUE, liters}]}`; each cow named replaces her whole day (a destination left out is cleared, so a corrected destination isn't counted twice); returns `{logs, warnings}`. |
+| POST | `/milk/cow-logs` | EVENTS_RECORD | `{date?, entries: [{animal_id, destination=TANQUE, liters}]}`; each cow named replaces her whole day (a destination left out is cleared, so a corrected destination isn't counted twice), unless `replace_day: false`, which sets only the destinations named; returns `{logs, warnings}`. |
 | GET | `/milk/cow-logs?date` | REPORTS_VIEW | One day's cow logs, so the per-cow screen can drop cows already logged. |
 | GET | `/milk/summary?granularity&start&end` | REPORTS_VIEW | Buckets (DAY, WEEK, MONTH, QUARTER, SEMESTER, YEAR) plus `latest` (the KPI tile) and `lactating_cows`. Defaults: DAY over the last 7 days. |
 | GET | `/milk/cows/{animal_id}` | REPORTS_VIEW | Per-cow average per logged day and peak day (date, litres, DIM). |

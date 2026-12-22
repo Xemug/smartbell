@@ -284,12 +284,14 @@ describe('milk writes', () => {
           { animal_id: 'a-1', destination: 'TANQUE', liters: 12 },
           { animal_id: 'a-2', destination: 'TANQUE', liters: 9, id: 'kept' },
         ],
+        replace_day: false,
       },
       base,
     ).body;
     expect(cows.date).toBe('2026-12-20');
     expect(cows.entries[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(cows.entries[1]?.id).toBe('kept');
+    expect(cows.replace_day).toBe(false); // passed through, so a late replay stays a merge
   });
 
   it('send with the ranch they were made in', async () => {

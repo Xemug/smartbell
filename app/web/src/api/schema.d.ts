@@ -1682,6 +1682,11 @@ export interface components {
       date?: string | null;
       /** Entries */
       entries: components['schemas']['CowLogEntry'][];
+      /**
+       * Replace Day
+       * @default true
+       */
+      replace_day: boolean;
     };
     /** CowLogsOut */
     CowLogsOut: {

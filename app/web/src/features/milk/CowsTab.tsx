@@ -78,7 +78,7 @@ export function CowsTab({ today }: { today: string }) {
       liters: values[cow.id] ?? '0',
     }));
     save.submit(
-      { entries },
+      { entries, replace_day: true },
       {
         onSent: (result) => {
           const first = filled[0];
@@ -221,7 +221,7 @@ function LoggedToday({
       }));
     const name = cowName(byId.get(editing.animal_id));
     save.submit(
-      { date: editing.date, entries },
+      { date: editing.date, entries, replace_day: true },
       {
         onSent: (result) => {
           snackbar.show({ message: t('milk.cows.savedOne', { id: name }), icon: iconCow });

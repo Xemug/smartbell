@@ -1,7 +1,7 @@
 import { addDays, differenceInCalendarDays, format, subDays } from 'date-fns';
 
 import { fromIso, toIso } from '../../ui/dates';
-import { DESTINATIONS, type CowLog, type MilkDestination } from './api';
+import type { CowLog, MilkDestination } from './api';
 import type { ChartPoint } from './period';
 
 /** The cow chart's periods: her current lactation, a week per point (her milking curve), or the
@@ -61,23 +61,4 @@ export function cowCurve(
       ANTIBIOTICOS: value('ANTIBIOTICOS'),
     };
   });
-}
-
-/**
- * The cow's whole day after one change, since a POST replaces her day: her other destinations
- * as they are, and `destination` set to `liters` (left out when null, which deletes it).
- */
-export function dayEntries(
-  animalId: string,
-  day: CowLog[],
-  destination: MilkDestination,
-  liters: string | null,
-): { animal_id: string; destination: MilkDestination; liters: string }[] {
-  const entries = day
-    .filter((log) => log.destination !== destination)
-    .map((log) => ({ animal_id: animalId, destination: log.destination, liters: log.liters }));
-  if (liters !== null) entries.push({ animal_id: animalId, destination, liters });
-  return entries.sort(
-    (a, b) => DESTINATIONS.indexOf(a.destination) - DESTINATIONS.indexOf(b.destination),
-  );
 }
