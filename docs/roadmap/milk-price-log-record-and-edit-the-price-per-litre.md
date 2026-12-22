@@ -60,7 +60,7 @@ S. One small CRUD over an existing table, plus one list screen copied from the t
 - [x] Imported prices show on `/leche/precios` for an imported ranch (fixture or test data).
 - [ ] An owner adds, edits and deletes a price on a 375 px screen. The current price shows on `/leche`. (human)
 - [ ] A técnico de campo doesn't see the price summary. (human)
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
 
 ## Verify
 
