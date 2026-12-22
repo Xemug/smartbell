@@ -268,10 +268,13 @@ async def put_cow_logs(
     day: dt.date | None,
     entries: Sequence[CowEntry],
     today: dt.date,
+    *,
+    replace_day: bool = True,
 ) -> CowLogsResult:
     """Logs litres per cow and destination for one day. Each cow named in the body has her day
     replaced: a destination left out is cleared, so moving litres from TANQUE to ANTIBIOTICOS
-    doesn't count them twice.
+    doesn't count them twice. With `replace_day=False` only the destinations named are set and
+    her others stay as they are.
 
     Every cow must be an active female of the ranch; one bad entry refuses the whole body. Logs
     that break the withdrawal rule are saved and come back as warnings.
@@ -281,7 +284,9 @@ async def put_cow_logs(
     is left as she is now (a row deleted or replaced since stays so), even if she was removed
     since. Every other cow in the body has her day replaced as always (a second device's log of
     the same cow: the last write wins). So a queued body that gained a cow before its retry
-    writes only the new cow. An id stored for another ranch, day, cow or destination is a 409.
+    writes only the new cow. With `replace_day=False` they are judged per entry instead: an entry
+    accepted before is left as it is now, even next to a new one. An id stored for another ranch,
+    day, cow or destination is a 409.
     """
     day = _log_date(day, today)
     seen: set[tuple[uuid.UUID, MilkDestination]] = set()
@@ -306,7 +311,11 @@ async def put_cow_logs(
     ids = list(dict.fromkeys(entry.animal_id for entry in entries))
     # A cow with any new entry (no id, or an id not accepted before) is written; the rest replay.
     fresh = {entry.animal_id for entry in entries if entry.id not in stored_ids}
-    writes = [entry for entry in entries if entry.animal_id in fresh]
+    writes = [
+        entry
+        for entry in entries
+        if (entry.animal_id in fresh if replace_day else entry.id not in stored_ids)
+    ]
     write_ids = [animal_id for animal_id in ids if animal_id in fresh]
     animals: dict[uuid.UUID, Animal] = {}
     if writes:
@@ -335,7 +344,9 @@ async def put_cow_logs(
                             )
                         )
                 await session.flush()
-                await _replace_cow_logs(session, ranch_id, day, writes, write_ids)
+                if replace_day:
+                    await _clear_cow_days(session, ranch_id, day, write_ids)
+                await _upsert_cow_logs(session, ranch_id, day, writes)
         except IntegrityError:
             # A client id accepted for another row at the same moment: a 409, as if seen first.
             if not seen_ids:
@@ -344,7 +355,8 @@ async def put_cow_logs(
             raise
     logs = await list_cow_logs(session, ranch_id, day, ids)
     # From the rows as they are now, so a replayed cow corrected since isn't warned about the
-    # body's destinations. A written cow's rows are the body's entries.
+    # body's destinations. A written cow's rows are the body's entries, plus the destinations she
+    # already had when her day isn't replaced.
     warnings = [
         (log.animal_id, warning)
         for log in logs
@@ -416,19 +428,20 @@ async def _stored_cow_log_ids(
     return {row.id for row in known}
 
 
-async def _replace_cow_logs(
-    session: AsyncSession,
-    ranch_id: uuid.UUID,
-    day: dt.date,
-    entries: Sequence[CowEntry],
-    ids: Sequence[uuid.UUID],
+async def _clear_cow_days(
+    session: AsyncSession, ranch_id: uuid.UUID, day: dt.date, ids: Sequence[uuid.UUID]
 ) -> None:
     await session.execute(
         delete(MilkCowLog).where(
             MilkCowLog.ranch_id == ranch_id, MilkCowLog.date == day, MilkCowLog.animal_id.in_(ids)
         )
     )
-    # An upsert too, as a backstop to the lock above.
+
+
+async def _upsert_cow_logs(
+    session: AsyncSession, ranch_id: uuid.UUID, day: dt.date, entries: Sequence[CowEntry]
+) -> None:
+    # An upsert even after clearing the day, as a backstop to the lock in `_writable_cows`.
     statement = dialect_insert(session, MilkCowLog).values(
         [
             {
