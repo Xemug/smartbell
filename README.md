@@ -47,14 +47,20 @@ if the Node on your PATH is the wrong version or architecture.
 compose), or the next free port for any that is taken (another checkout running, say), and prints
 each port it moved. So two checkouts can run at once. When Postgres isn't on 5432, `dev.sh` also prints
 an `export DATABASE_URL=…` line. Run it before api commands you run yourself in that checkout
-(`alembic`, `uvicorn`): without it they use localhost:5432, which may be another checkout's database. If Postgres fails to start, it removes the
+(`alembic`, `uvicorn`): without it they use localhost:5432, which may be another checkout's database.
+`dev.sh` itself ignores a `DATABASE_URL` left over from another checkout, and says so. If Postgres fails to start, it removes the
 half-made container so running it again works.
 
 Open http://localhost:5173: the placeholder page shows the API health ("ok").
 
+To test with data, run `./scripts/dev.sh --fixture`: it also seeds the fixture herd and sets up its
+owner's login, then prints the address to open and the email and password to sign in with. Use it on
+every start (the auth emulator forgets its accounts); a herd that's already there is kept.
+
 Without Docker, point `DATABASE_URL` at any Postgres and run `SKIP_DOCKER=1 ./scripts/dev.sh`.
 `API_PORT`, `WEB_PORT` and `POSTGRES_PORT` fix those ports instead.
-`bash scripts/test-dev-checks.sh` tests the Node and port checks.
+`bash scripts/test-dev-checks.sh` tests the Node and port checks, and
+`bash scripts/test-dev-fixture.sh` tests `--fixture`.
 
 ## Checks
 

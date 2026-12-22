@@ -51,7 +51,7 @@ async function launch(page: Page, event: string) {
   await page.getByRole('button', { name: event, exact: true }).click();
 }
 
-test('a new account takes its first cow from sign-up through heat, pregnancy and calving', async ({
+test('a new account takes its first cow from sign-up through heat, pregnancy, calving and milk', async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
@@ -161,13 +161,31 @@ test('a new account takes its first cow from sign-up through heat, pregnancy and
   const heifers = page.getByRole('tab', { name: /^Vaquillas\D+0*1$/ });
   await heifers.click();
   await expect(page.getByRole('link', { name: calf, exact: true })).toBeVisible();
+
+  // 14 December: her first day in milk. The herd's litres go in from the Reportes KPI, which
+  // opens the milk section, in three totals (milk-screens).
+  await setToday(page, '2027-12-14');
+  await page.goto('/reportes');
+  await page.getByRole('button', { name: /Producción de leche/ }).click();
+  await expect(page).toHaveURL(/\/leche$/);
+  await page.getByRole('textbox', { name: 'Tanque' }).fill('380');
+  await page.getByRole('textbox', { name: 'Vaquillas' }).fill('20');
+  await page.getByRole('button', { name: 'Registrar mi producción de hoy' }).click();
+  await expect(page.getByText('Producción del hato registrada: 400 lts')).toBeVisible();
+  // Her own litres, from her profile's Producción tab: they join her logs and her curve.
+  await openProfile(page, cow);
+  await page.goto(`${new URL(page.url()).pathname}/registros?tab=produccion`);
+  await page.getByRole('textbox', { name: 'Litros' }).fill('24');
+  await page.getByRole('button', { name: 'Registrar producción de la vaca' }).click();
+  await expect(page.getByText('Producción del 14/12/2027 registrada')).toBeVisible();
+  const logs = page.getByRole('table', { name: 'Registros de producción de la vaca' });
+  await expect(logs.getByRole('row', { name: /14\/12\/2027 .*Tanque .*24/ })).toBeVisible();
 });
 
 // The rest of the v1 path, waiting on the cards that build it (docs/roadmap/golden-path-e2e.md).
 // Each one joins the walk above, at its day, when its card ships.
 test.describe('the rest of the golden path', () => {
   test.fixme('heat is recorded from its automatic task on the tasks home (tasks-home)', () => {});
-  test.fixme('the milk log takes her litres after calving (milk-screens)', () => {});
   test.fixme('the General dashboard counts her and her calf (dashboard)', () => {});
   test.fixme('the same walk runs in the store builds (mobile-store-release)', () => {});
 });

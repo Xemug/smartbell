@@ -150,10 +150,28 @@ async def test_bull_name_unique_per_ranch(session: AsyncSession, cow: Cow) -> No
 
 async def test_herd_log_one_per_ranch_per_day(session: AsyncSession, ranch: Ranch) -> None:
     day = dt.date(2026, 10, 1)
-    await add(session, MilkHerdLog(ranch_id=ranch.id, date=day, total_liters=Decimal(100)))
+    await add(
+        session,
+        MilkHerdLog(
+            ranch_id=ranch.id,
+            date=day,
+            total_liters=Decimal(100),
+            tanque_liters=Decimal(100),
+            becerras_liters=0,
+            antibioticos_liters=0,
+        ),
+    )
 
     await assert_refused(
-        session, MilkHerdLog(ranch_id=ranch.id, date=day, total_liters=Decimal(90))
+        session,
+        MilkHerdLog(
+            ranch_id=ranch.id,
+            date=day,
+            total_liters=Decimal(90),
+            tanque_liters=Decimal(90),
+            becerras_liters=0,
+            antibioticos_liters=0,
+        ),
     )
 
 

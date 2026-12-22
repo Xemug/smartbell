@@ -41,6 +41,8 @@ function renderShell({ desktop, path = '/', media, supportConfig = defaultConfig
     if (pathname === '/api/support/config') return Response.json(supportConfig);
     if (pathname === '/api/support/fake-door-taps') return new Response(null, { status: 204 });
     if (pathname === '/api/groups') return Response.json([]);
+    // The milk KPI on Reportes and the milk section: this suite only checks the navigation.
+    if (pathname.startsWith('/api/milk')) return Response.json({}, { status: 404 });
     if (pathname === '/api/animals')
       return Response.json({ items: [], total: 0, page: 1, page_size: 10 });
     if (pathname === '/api/tasks') return Response.json({ items: [], next_cursor: null });
@@ -84,7 +86,6 @@ describe('AppShell', () => {
   });
 
   it.each([
-    [false, 'Reportes'],
     [false, 'Ranchos'],
     [true, 'Usuarios'],
   ])('fake door (desktop %s): %s opens the modal and stays put', async (desktop, tab) => {
@@ -120,7 +121,7 @@ describe('AppShell', () => {
 
   it('counts each fake-door tap by feature', async () => {
     const { fetch } = renderShell({ desktop: true });
-    await userEvent.click(screen.getByRole('button', { name: 'Reportes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ranchos' }));
     await screen.findByRole('dialog');
     await vi.waitFor(() => {
       const taps = fetch.mock.calls
@@ -132,7 +133,7 @@ describe('AppShell', () => {
     const tap = fetch.mock.calls
       .map(([request]) => request)
       .find((request) => new URL(request.url).pathname === '/api/support/fake-door-taps');
-    expect(await tap?.json()).toEqual({ feature: 'REPORTES' });
+    expect(await tap?.json()).toEqual({ feature: 'RANCHOS' });
   });
 
   it('uses the number and copy the api serves', async () => {
@@ -219,8 +220,19 @@ describe('AppShell', () => {
   });
 
   it('holds deep links to unbuilt features on a placeholder page', () => {
-    renderShell({ desktop: true, path: '/reportes' });
-    expect(screen.getByRole('heading', { name: 'Reportes' })).toBeInTheDocument();
+    renderShell({ desktop: true, path: '/ranchos' });
+    expect(screen.getByRole('heading', { name: 'Ranchos' })).toBeInTheDocument();
+  });
+
+  it('opens Reportes, and keeps it lit in the milk section its KPI opens', async () => {
+    const { router } = renderShell({ desktop: true });
+    await userEvent.click(screen.getByRole('link', { name: 'Reportes' }));
+    expect(router.state.location.pathname).toBe('/reportes');
+    expect(await screen.findByRole('heading', { name: 'Reportes' })).toBeInTheDocument();
+    cleanup();
+    renderShell({ desktop: true, path: '/leche/registros' });
+    expect(screen.getByRole('link', { name: 'Reportes' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Vacas' })).not.toHaveAttribute('aria-current');
   });
 });
 

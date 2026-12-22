@@ -742,6 +742,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/milk/cow-logs/{animal_id}/{day}/{destination}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete Cow Log
+     * @description Deletes one cow's litres for a day and destination (the profile's history list).
+     */
+    delete: operations['delete_cow_log_api_milk_cow_logs__animal_id___day___destination__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/milk/cows/{animal_id}/logs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Cow History
+     * @description One cow's logs, newest first: the last 30 days unless a range is given.
+     */
+    get: operations['cow_history_api_milk_cows__animal_id__logs_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/milk/cows/{animal_id}': {
     parameters: {
       query?: never;
@@ -1463,6 +1503,14 @@ export interface components {
       avg_lactating_cows: string | null;
       /** Lactating Fallback Days */
       lactating_fallback_days: number;
+      /** Herd By Destination */
+      herd_by_destination: {
+        [key: string]: string;
+      };
+      /** Avg Daily By Destination */
+      avg_daily_by_destination: {
+        [key: string]: string;
+      };
     };
     /** BucketOut */
     BucketOut: {
@@ -2210,14 +2258,24 @@ export interface components {
       /** Buckets */
       buckets: components['schemas']['HerdCountBucket'][];
     };
-    /** HerdLogIn */
+    /**
+     * HerdLogIn
+     * @description The herd's litres for a day by destination; a destination left out is zero.
+     *
+     *     `total_liters` alone is the older body (before destinations): all of it is tank. It stays
+     *     accepted so writes queued offline by older clients still replay. Send one or the other.
+     */
     HerdLogIn: {
       /** Id */
       id?: string | null;
       /** Date */
       date?: string | null;
+      /** By Destination */
+      by_destination?: {
+        [key: string]: number | string;
+      } | null;
       /** Total Liters */
-      total_liters: number | string;
+      total_liters?: number | string | null;
     };
     /** HerdLogOut */
     HerdLogOut: {
@@ -2228,6 +2286,10 @@ export interface components {
       date: string;
       /** Total Liters */
       total_liters: string;
+      /** By Destination */
+      by_destination: {
+        [key: string]: string;
+      };
       /** Entered By */
       entered_by: string | null;
     };
@@ -2557,6 +2619,10 @@ export interface components {
       lactating_cows: number;
       /** Lactating Fallback */
       lactating_fallback: boolean;
+      /** Tank Liters */
+      tank_liters: string;
+      /** Tank Liters Per Cow */
+      tank_liters_per_cow: string | null;
     };
     /**
      * LitersSource
@@ -5255,6 +5321,75 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CowLogsOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  delete_cow_log_api_milk_cow_logs__animal_id___day___destination__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        animal_id: string;
+        day: string;
+        destination: components['schemas']['MilkDestination'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cow_history_api_milk_cows__animal_id__logs_get: {
+    parameters: {
+      query?: {
+        start?: string | null;
+        end?: string | null;
+      };
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        animal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CowLogOut'][];
         };
       };
       /** @description Validation Error */

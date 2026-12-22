@@ -83,7 +83,7 @@ from smartbell.models import (
 )
 from smartbell.schemas.events import AltaPayload
 from smartbell.security.permissions import preset
-from smartbell.services import revenuecat
+from smartbell.services import milk, revenuecat
 from smartbell.services.groups import GENERAL_DESCRIPTION, PRESET_NAMES
 from smartbell.services.plans import PRO_ENTITLEMENT
 from smartbell.services.projection import reproject_ranch
@@ -1372,9 +1372,12 @@ class Importer:
         for (ranch_id, on), docs in sorted(
             days.items(), key=lambda item: (str(item[0][0]), item[0][1])
         ):
-            total = liters(
-                sum(number(doc.data.get(f)) or 0 for doc in docs for f in COW_MILK_DESTINATIONS)
-            )
+            # The legacy app logged the herd by destination too; kept as it was split.
+            by_destination = {
+                dest: liters(sum(number(doc.data.get(f)) or 0 for doc in docs))
+                for f, dest in COW_MILK_DESTINATIONS.items()
+            }
+            total = sum(by_destination.values(), Decimal(0))
             several += len(docs) > 1
             name = self.ranch_names[ranch_id]
             if total > MAX_HERD_LITERS:
@@ -1395,8 +1398,8 @@ class Importer:
                 id=uuid.uuid4(),
                 ranch_id=ranch_id,
                 date=on,
-                total_liters=total,
                 entered_by=self.users.get(ref_id(docs[-1].data.get("user_id")) or ""),
+                **milk.herd_values(by_destination),
             )
             self.session.add(log)
             self.herd_days.add((ranch_id, on))

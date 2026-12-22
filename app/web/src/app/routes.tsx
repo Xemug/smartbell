@@ -15,6 +15,10 @@ import {
   RECORDS_ROUTE,
 } from '../features/animals/profile/AnimalProfilePage';
 import { FIRST_COW_PATH } from '../features/auth/guards';
+import { MilkPage } from '../features/milk/MilkPage';
+import { MILK_PATH, TANK_LOG_PATH } from '../features/milk/paths';
+import { TankLogPage } from '../features/milk/TankLogPage';
+import { ReportsPage } from '../features/reports/ReportsPage';
 import { GroupDetailPage } from '../features/groups/GroupDetailPage';
 import { GroupsPage } from '../features/groups/GroupsPage';
 import { HeiferGroupPage } from '../features/groups/HeiferGroupPage';
@@ -57,7 +61,10 @@ export const shellRoute: RouteObject = {
     { path: `${HEIFER_GROUPS_PATH}/:key`, element: <HeiferGroupPage /> },
     { path: `${GROUPS_PATH}/:id`, element: <GroupDetailPage /> },
     { path: HISTORY_PATH, element: <HistoryPage /> },
-    { path: '/reportes', element: <PlaceholderPage titleKey="nav.reportes" /> },
+    // Reportes holds the milk KPI until `dashboard` builds its board; the KPI opens the milk section.
+    { path: '/reportes', element: <ReportsPage /> },
+    { path: MILK_PATH, element: <MilkPage /> },
+    { path: TANK_LOG_PATH, element: <TankLogPage /> },
     { path: '/ranchos', element: <PlaceholderPage titleKey="nav.ranchos" /> },
     { path: '/usuarios', element: <PlaceholderPage titleKey="nav.usuarios" /> },
     { path: '/config/perfil', element: <AccountPage /> },
