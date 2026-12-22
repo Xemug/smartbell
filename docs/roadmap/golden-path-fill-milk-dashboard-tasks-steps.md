@@ -41,9 +41,9 @@ S. One step in one existing spec.
 
 ## Acceptance
 
-- [ ] The golden path records the heat from its tasks-home task at both 360 and 1280 px, and the e2e CI job is green.
+- [x] The golden path records the heat from its tasks-home task at both 360 and 1280 px, and the e2e CI job is green.
 - [x] Only the dashboard and store-build `fixme`s remain.
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
 
 ## Verify
 
