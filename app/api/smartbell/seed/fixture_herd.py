@@ -170,17 +170,27 @@ class Herd:
             )
         )
 
-    def calved(self, cow: Animal, days_ago: int, *, lactation: int) -> None:
+    def calved(
+        self, cow: Animal, days_ago: int, *, lactation: int, interval: int | None = None
+    ) -> None:
+        """Her last calving and, with `interval`, the one that many days before it."""
         on = self.ago(days_ago)
         alta = next(
             event
             for event in self.events
             if event.animal_id == cow.id and event.type is EventType.ALTA
         )
-        alta.payload |= {"lactation_number": lactation - 1}  # What she had already calved.
-        self.record(
-            cow, EventType.CALVING, on, timing=CalvingTiming.ESPERADO, calf_registered=False
-        )
+        calvings = [on] if interval is None else [self.ago(days_ago + interval), on]
+        # What she had already calved.
+        alta.payload |= {"lactation_number": lactation - len(calvings)}
+        for calving in calvings:
+            self.record(
+                cow,
+                EventType.CALVING,
+                calving,
+                timing=CalvingTiming.ESPERADO,
+                calf_registered=False,
+            )
         cow.last_calving_date = on
         cow.lactation_number = lactation
         cow.lactation_state = LactationState.LACTANDO
@@ -190,7 +200,7 @@ class Herd:
     def link_calf(self, dam: Animal, calf: Animal) -> None:
         calving = next(
             event
-            for event in self.events
+            for event in reversed(self.events)  # Her last one.
             if event.animal_id == dam.id and event.type is EventType.CALVING
         )
         calving.payload |= {"calf_registered": True, "calf_animal_id": str(calf.id)}
@@ -444,20 +454,24 @@ def milking_herd(herd: Herd, bulls: list[Animal]) -> None:
     fresh = herd.cow(group=GroupPreset.RECIEN_PARIDAS)
     herd.calved(fresh, 12, lactation=1)
     fresher = herd.cow(group=GroupPreset.RECIEN_PARIDAS)
-    herd.calved(fresher, 30, lactation=4)
+    herd.calved(fresher, 30, lactation=4, interval=390)
     herd.heat_due(fresher, 9, HeatOutcome.VWP)
 
     open_cow = herd.cow(group=GroupPreset.ALTA_PRODUCCION)
-    herd.calved(open_cow, 75, lactation=2)
+    herd.calved(open_cow, 75, lactation=2, interval=385)
     herd.heat_due(open_cow, 18, HeatOutcome.DIRTY_NOT_MEDICATED)
 
-    for days_since_calving, days_since_heat in ((85, 21), (125, 20), (160, 22)):
+    for days_since_calving, days_since_heat, interval in (
+        (85, 21, 372),
+        (125, 20, 401),
+        (160, 22, 436),
+    ):
         waiting = herd.cow()
-        herd.calved(waiting, days_since_calving, lactation=2)
+        herd.calved(waiting, days_since_calving, lactation=2, interval=interval)
         herd.heat_due(waiting, days_since_heat, HeatOutcome.NOT_INSEMINATED)
 
     medicated = herd.cow()
-    herd.calved(medicated, 95, lactation=3)
+    herd.calved(medicated, 95, lactation=3, interval=395)
     herd.record(
         medicated,
         EventType.HEAT,
@@ -470,7 +484,7 @@ def milking_herd(herd: Herd, bulls: list[Animal]) -> None:
     medicated.milk_withdrawal_until = herd.ago(4) + dt.timedelta(days=8)
 
     negative = herd.cow()
-    herd.calved(negative, 170, lactation=2)
+    herd.calved(negative, 170, lactation=2, interval=418)
     herd.served(negative, 46, bull=bull)
     herd.record(
         negative,
@@ -504,7 +518,7 @@ def milking_herd(herd: Herd, bulls: list[Animal]) -> None:
     aborted.development_stage = DevelopmentStage.VACA_ADULTA_VACIA
 
     recovered = herd.cow()
-    herd.calved(recovered, 130, lactation=3)
+    herd.calved(recovered, 130, lactation=3, interval=452)
     herd.record(
         recovered,
         EventType.ILLNESS,
@@ -525,7 +539,7 @@ def milking_herd(herd: Herd, bulls: list[Animal]) -> None:
         herd.confirmed(pregnant, herd.served(pregnant, days_since_service, bull=bull))
 
     moved = herd.cow()
-    herd.calved(moved, 200, lactation=2)
+    herd.calved(moved, 200, lactation=2, interval=380)
     herd.confirmed(moved, herd.served(moved, 150, bull=bulls[2]))
     herd.record(
         moved,
