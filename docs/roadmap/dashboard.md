@@ -2,6 +2,7 @@
 id: dashboard
 title: Reportes 'General' dashboard (V4)
 summary: The V4 General view under Reportes: Vacas / Vaquillas / Toros counters, Días abiertos and DEL cards, heat watch split into A revisar hoy / Para seguimiento, sick, pregnancy follow-up toward calving, a herd-distribution donut on web, and litres per cow per day, each drilling into a filtered list; Expandido/Avanzado as fake doors.
+verifiedAt: 2026-12-23
 ---
 
 # Reportes 'General' dashboard (V4)
