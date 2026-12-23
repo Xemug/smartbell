@@ -22,7 +22,7 @@ First screen after onboarding; ties alerts and registry together.
 
 ## What it touches
 
-`app/api/smartbell/api/dashboard.py` (one aggregate endpoint), `app/web/src/features/dashboard/*`.
+One aggregate endpoint: a new `app/api/smartbell/routes/dashboard.py` with its service in `app/api/smartbell/services/` (reuse `herd_counts.py` and `projection.py`, don't recount). Web: `app/web/src/features/dashboard/*`, mounted on `/reportes` by `app/web/src/features/reports/ReportsPage.tsx` above the existing `overview/ReportOverview.tsx`.
 
 **Figma:** [V 3259-9504](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=3259-9504), [V 3633-1096](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=3633-1096)
 **Inventory:** v4-reports.md §1.1, §3; 2019 reference: `legacy-2019-web.md` §1, Founder decisions (files in `docs/design-inventory/`, except `domain-model.md` in `docs/`). Domain rules: `docs/domain-model.md` (§7 overrides earlier sections). Reconciliation: `docs/reconciliation-v4.md`. Screen index: `docs/screen-inventory.md`.

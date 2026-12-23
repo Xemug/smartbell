@@ -16,6 +16,8 @@ Completes the reports experience.
 
 **Depends on:** `reports-overview`.
 
+**Note (planner, 2026-12-23):** `reports-overview` shipped (PR #95). Build the detail from its `KpiCard.tsx` in `app/web/src/features/reports/overview/` and the `/reports/basic` endpoint in `app/api/smartbell/routes/reports.py`, which already returns each KPI's previous-period value. It left the trend chart, the gauge, the band's info dot and the other KPIs' details to this card. For a trend over time, add a series endpoint next to `/reports/basic` rather than calling it once per period. The 2019 app paired each KPI with a trend chart and a bar or percent chart (`docs/design-inventory/legacy-2019-web.md` §3 and its images): use that as reference only, since the R frames win.
+
 ## What it touches
 
 `app/web/src/features/reports/detail/*` (Recharts line/bar, Gauge component).
