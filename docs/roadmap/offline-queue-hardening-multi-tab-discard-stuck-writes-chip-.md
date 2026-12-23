@@ -72,6 +72,9 @@ Client only. No API change and no migration.
    - `queue.test.tsx` had one test that discarded a refused write in one tap; it now confirms too.
 3. **The chip shows both counts.** Show "N pendientes · M sin registrar" when both exist, keep the
    red tone when any is refused, and keep `chipUnstored` taking priority as today.
+   - **Assumed (planner, 2026-12-23):** below 480 px, when both counts show, the chip is compact so
+     the ranch's name stays readable: the clock with N and the alert with M, no words. The full
+     words stay in its aria-label and the panel, and it stays red. A single count keeps its words.
 
 **Out of scope:** automatic retry limits or expiry, and a server-side outbox.
 

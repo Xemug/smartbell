@@ -554,9 +554,10 @@ describe('discarding', () => {
     act(() => refusedWrites.add({ ...refusal, id: 'r-1', label: 'Celo · Vaca 00002' }));
     onlineManager.setOnline(false);
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    await userEvent.click(
-      await screen.findByRole('button', { name: '1 pendiente · 1 sin registrar' }),
-    );
+    // Its name keeps the words where only the icons and numbers show (under 480 px).
+    const chip = await screen.findByRole('button', { name: '1 pendiente · 1 sin registrar' });
+    expect(chip).toHaveClass('bg-error');
+    await userEvent.click(chip);
     await userEvent.click(screen.getByRole('button', { name: discard }));
     await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
     // The other list is left alone, and the panel stays open on it.
