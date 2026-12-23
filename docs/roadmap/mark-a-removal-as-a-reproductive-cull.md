@@ -48,7 +48,7 @@ S. One conditional field in two existing dialogs, copy, one server validator and
 - [x] `POST /animals/{id}/removal` with `repro_cull` and reason VENTA_OTRO_RANCHO or ERROR_REGISTRO answers 422.
 - [x] After a Sí cull, `GET /api/reports/basic` for that period shows `culled_repro` = 1 instead of "sin_datos".
 - [x] Web and API tests cover the above, and CI is green.
-- [ ] Founder checks the question copy and the three answers in the Baja on a phone. (human)
+- [x] Founder checks the question copy and the three answers in the Baja on a phone. (human: tested and approved 2026-12-23)
 
 ## Verify
 
