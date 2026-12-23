@@ -1,4 +1,4 @@
-"""The fixture herd: the 7 prototype cows of event-flows.md plus 31 more.
+"""The fixture herd: the 7 prototype cows of event-flows.md plus 32 more.
 
     uv run python -m smartbell.seed.fixture_herd [--today YYYY-MM-DD]
 
@@ -448,7 +448,7 @@ def young_stock(herd: Herd, bull: Animal) -> None:
 
 
 def milking_herd(herd: Herd, bulls: list[Animal]) -> None:
-    """Fifteen cows spread over the rest of the cycle, one twist per cow."""
+    """Sixteen cows spread over the rest of the cycle, one twist per cow."""
     bull = bulls[1]
 
     fresh = herd.cow(group=GroupPreset.RECIEN_PARIDAS)
@@ -552,6 +552,15 @@ def milking_herd(herd: Herd, bulls: list[Animal]) -> None:
     sold.removed_at = dt.datetime.combine(herd.ago(6), dt.time(12), dt.UTC)
     herd.calved(sold, 500, lactation=5)
     herd.record(sold, EventType.REMOVAL, herd.ago(6), reason=RemovalReason.VENTA_RASTRO)
+
+    # Last, so no other cow's number moves: due her first heat since calving, the dashboard's
+    # "A revisar hoy". A day before the middle of the window, so she stays there a few days.
+    first_heat = herd.cow(group=GroupPreset.RECIEN_PARIDAS)
+    since_calving = herd.settings.heat_cycle_days - 1
+    herd.calved(first_heat, since_calving, lactation=2)
+    center = herd.ago(since_calving) + dt.timedelta(days=herd.settings.heat_cycle_days)
+    side = dt.timedelta(days=herd.window_side)
+    herd.work(first_heat, AlertKind.HEAT, center - side, center + side)
 
 
 def siniiga_numbers(herd: Herd) -> None:

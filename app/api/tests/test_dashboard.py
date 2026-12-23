@@ -252,7 +252,8 @@ async def test_every_tile_matches_the_fixture_herd_and_its_list(
     due = {a.id for a, p in herd if p.calving and p.calving.start <= TODAY <= p.calving.end}
     assert {row.id for row in body.pregnancies if row.due_now} == due
     if kind is AnimalKind.VACA:
-        assert heats and due and body.sick and split.served and split.open
+        assert body.heat.first and body.heat.later  # Both halves of the tile have cows.
+        assert due and body.sick and split.served and split.open
 
 
 async def test_removed_animals_leave_the_board(tenant_api: AsyncClient, owner: Account) -> None:
