@@ -495,6 +495,25 @@ describe("someone else's sign-in, with records held on the device", () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('asks again at a later sign-in, for records made since', async () => {
+    await anasRecordsHeld();
+    const backend = new FakeBackend('beto@example.com');
+    openApp(backend);
+    await goOn();
+    await screen.findByText('Hola beto@example.com');
+    act(() => backend.set(null));
+    act(() => backend.set('ana@example.com'));
+    await screen.findByText('Hola ana@example.com');
+    signal(false);
+    act(() => submit(50));
+    act(() => backend.set(null));
+    signal(true);
+    act(() => backend.set('beto@example.com'));
+    expect(await question()).toHaveTextContent('guarda 1 registro sin enviar');
+    await settle();
+    expect(sent).toEqual([]);
+  });
+
   it('asks when the stored queue is read only after the session answers', async () => {
     await anasRecordsHeld();
     // Only the queue is held, so nothing hints at it until it has been read.
