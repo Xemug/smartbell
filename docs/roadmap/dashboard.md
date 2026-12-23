@@ -68,11 +68,11 @@ M.
 
 ## Acceptance
 
-- [ ] Tile counts match the fixture herd's projections (API test).
-- [ ] The heat tile shows "A revisar hoy" and "Para seguimiento". The API test has a cow on her first post-calving cycle in the first count and a cow on her second cycle in the second, and the two counts sum to the cows whose expected-heat window includes today.
-- [ ] "Seguimiento preñez" counts only cows with a confirmed pregnancy. Its list is sorted by expected calving date, shows days to calving, and highlights cows inside their calving window (API and component tests).
-- [ ] At ≥960px the herd donut shows Preñadas / Con servicio / Abiertas, which sum to the centre total, with Enfermas as a legend count. Below 960px the donut is not rendered.
+- [x] Tile counts match the fixture herd's projections (API test).
+- [x] The heat tile shows "A revisar hoy" and "Para seguimiento". The API test has a cow on her first post-calving cycle in the first count and a cow on her second cycle in the second, and the two counts sum to the cows whose expected-heat window includes today.
+- [x] "Seguimiento preñez" counts only cows with a confirmed pregnancy. Its list is sorted by expected calving date, shows days to calving, and highlights cows inside their calving window (API and component tests).
+- [x] At ≥960px the herd donut shows Preñadas / Con servicio / Abiertas, which sum to the centre total, with Enfermas as a legend count. Below 960px the donut is not rendered.
 - [ ] On a phone and on a desktop browser, the heat split, the pregnancy follow-up list and the web donut look right and their counts match the lists they open (human).
-- [ ] Each tile opens a filtered list whose count equals the tile.
+- [x] Each tile opens a filtered list whose count equals the tile.
 - [ ] Matches M 1725-93380 and W 1091-41524 (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
