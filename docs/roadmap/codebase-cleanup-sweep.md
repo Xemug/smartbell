@@ -1,49 +1,52 @@
 ---
 id: codebase-cleanup-sweep
 title: Codebase cleanup sweep
-summary: "One pass across api and web for dead code, duplicated logic and leftovers, plus removing the 40,000 committed node_modules files from git. Behaviour does not change."
+summary: "One pass across api and web for dead code, duplicated logic and stale leftovers, after retire-dairy-milk-tracker removes the old prototype. Behaviour does not change."
 ---
 
 # Codebase cleanup sweep
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+About 90 cards have shipped, each reviewed on its own. Nothing has looked across the whole codebase since. The likely buildup:
+- helpers written twice in different features (date formatting, padding counts to `002`, animal-kind labels, filter params in the address);
+- API services that recount what `services/herd_counts.py` or `services/projection.py` already give;
+- unused exports, components and i18n keys;
+- `wip` leftovers.
+
+There's also a folder problem: `dairy-milk-tracker/` still sits in the repo with about 40,000 committed `node_modules` files. `retire-dairy-milk-tracker` removes it.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+Later features (onboarding, vaccination plan, the mobile build) will copy whatever pattern they find. One sweep now keeps them copying the right one, and makes PRs smaller and reviews faster.
+
+**Depends on:** `retire-dairy-milk-tracker`. Also wait for the cards being built now (`dashboard`, `reports-kpi-detail`, `offline-queue-survives-an-involuntary-sign-out`, `mark-a-removal-as-a-reproductive-cull`) to merge, so the sweep doesn't clean code that's still moving.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+`app/api/smartbell/**`, `app/web/src/**`, the es-MX and English i18n catalogs, and `scripts/`. It doesn't touch `legacy/firebase` (still the live FlutterFlow app's rules) or `docs/` beyond this spec.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+1. **Find it with tools first, then read.**
+   - Web: `npx knip` (unused files, exports, dependencies) and a check for i18n keys used nowhere.
+   - API: `vulture` (dead code, at a high confidence threshold) and `ruff check --select ERA,F401,F841`.
+   - Both: duplicate-code detection (`jscpd` across `app/web/src` and `app/api/smartbell`).
+2. **Triage in the PR description.** Make one table: finding, file, verdict (remove / merge into X / keep because …). Keep anything whose use is dynamic (route registries, i18n keys built at runtime, Alembic migrations, the fixture herd).
+3. **Change in small commits by kind:** remove dead code, merge duplicates into the existing shared place (`app/web/src/ui`, `features/*/api.ts` helpers, `smartbell/services`), remove unused dependencies. **No behaviour changes, no renames of public API operation ids, no migrations.**
+4. **Keep it from coming back.** Add `knip` and `vulture` to CI as **warnings, not failures**, so the next sweep starts from a list.
+
+**Out of scope:** restyling, refactors that change architecture, test rewrites, and the `legacy/` folder. If a finding needs one of those, open a card instead of doing it here.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+M. The tools give the list quickly. Deciding what's really unused, and proving nothing broke, is the work.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
-
-## Verify
-
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- [ ] The PR lists every finding with its verdict.
+- [ ] Unused files, exports, dependencies and i18n keys found by the tools are removed or listed as kept with a reason.
+- [ ] Each duplicate kept in two places is either merged into one shared helper or listed with why it stays.
+- [ ] `knip` and `vulture` run in CI as non-blocking steps.
+- [ ] API and web tests, typecheck, lint and the e2e test pass unchanged in CI, with no test deleted except tests of removed dead code.
+- [ ] A quick run-through of sign-in, Tareas, Vacas, an animal profile, Leche and Reportes on staging behaves as before (human).
