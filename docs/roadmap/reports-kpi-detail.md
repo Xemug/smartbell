@@ -2,6 +2,7 @@
 id: reports-kpi-detail
 title: Report KPI detail screens
 summary: Per-KPI detail: change over period, trend chart, Malo→Excelente gauge, coaching copy, distribution table that drills to a cow list. Deferred: marked 'Futuro' or not in Smartbell 4.0.
+verifiedAt: 2026-12-23
 ---
 
 # Report KPI detail screens
