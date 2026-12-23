@@ -486,6 +486,8 @@ def test_a_loss_at_260_days_or_more_counts_as_a_calving() -> None:
         ("2026-03-01", "2026-03-14", Step.DAY, 14, "2026-03-02"),
         ("2026-03-01", "2026-03-15", Step.WEEK, 3, "2026-03-08"),
         ("2026-01-01", "2026-04-08", Step.WEEK, 14, "2026-01-08"),
+        ("2026-01-01", "2026-04-09", Step.MONTH, 4, "2026-02-01"),
+        ("2024-01-01", "2026-01-01", Step.MONTH, 25, "2024-02-01"),
         ("2025-11-20", "2026-03-31", Step.MONTH, 5, "2025-12-01"),
         ("2024-01-01", "2026-01-02", Step.QUARTER, 9, "2024-04-01"),
         # Seven years, starting inside a quarter: the most points a trend has.

@@ -134,6 +134,14 @@ async def test_month_report_from_recorded_events(tenant_api: AsyncClient, owner:
     assert set(values) == set(by_key)
     assert values["services_performed"][1] == {"value": 1, "alt_value": None, "expected": 1}
     assert [v["value"] for v in values["services_per_conception"]] == [None] * 4 + [2.0]
+    assert [v["value"] for v in values["animals_in_system"]] == [1] * 5
+    response = await tenant_api.get(
+        "/api/reports/basic/series", headers=owner.headers(), params={"category": "VAQUILLA"}
+    )
+    heifer_trend = response.json()
+    assert heifer_trend["category"] == "VAQUILLA"
+    herd = next(k for k in heifer_trend["kpis"] if k["key"] == "animals_in_system")
+    assert [v["value"] for v in herd["values"]] == [None] * 5  # No heifer yet.
 
     heifers = await report(tenant_api, owner, category="VAQUILLA")
     assert kpis(heifers)["animals_in_system"]["value"] == 0
@@ -219,6 +227,21 @@ async def test_a_removed_animal_is_still_named(tenant_api: AsyncClient, owner: A
     )
     body = await report(tenant_api, owner)
     assert [(a["control_id"], a["removed"]) for a in body["animals"]] == [("0001", True)]
+
+
+async def test_a_trend_in_the_toggles_second_unit(tenant_api: AsyncClient, owner: Account) -> None:
+    cow = await add(
+        tenant_api,
+        owner,
+        {"control_id": "0001", "birth_date": "2021-01-01", "last_calving_date": "2025-02-15",
+         "lactation_number": 1},
+    )  # fmt: skip
+    calving = {"type": "CALVING", "calf_registered": False}
+    await event(tenant_api, owner, cow, "2026-03-05", calving)
+    response = await tenant_api.get("/api/reports/basic/series", headers=owner.headers())
+    values = {kpi["key"]: kpi["values"] for kpi in response.json()["kpis"]}
+    first = values["calving_interval"][0]
+    assert (first["value"], first["alt_value"]) == (383.0, 12.6)
 
 
 async def test_another_ranchs_trend_is_not_shown(

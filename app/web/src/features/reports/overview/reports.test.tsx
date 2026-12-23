@@ -1,11 +1,13 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { addDays } from 'date-fns';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActiveRanchContext, type Permission } from '../../../app/useActiveRanch';
 import i18n from '../../../i18n';
+import { fromIso, toIso } from '../../../ui/dates';
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
 import type { BasicSeries } from '../detail/api';
 import { pinPosition } from '../detail/gaugePosition';
@@ -95,15 +97,23 @@ const values: Record<KpiKey, Partial<Kpi>> = {
     better: 'LOWER',
   },
   age_at_first_calving: { value: 27.6, unit: 'MONTHS', alt_value: 2.3, alt_unit: 'YEARS' },
-  days_to_first_service: { value: 75, unit: 'DAYS', band: 'BUENO' },
+  days_to_first_service: {
+    value: 75,
+    unit: 'DAYS',
+    band: 'BUENO',
+    distribution: [bucket('<70'), bucket('75-80', [['a-0002', 75, '2026-12-09']])],
+  },
   sick: { value: 7, expected: 8 },
   culled_total: { value: 9 },
   culled_repro: { value: null, previous: null, reason: 'sin_datos' },
   lactation_distribution: {
     value: 3,
     distribution: [
-      { label: '1', count: 2, animal_ids: [], measures: [] },
-      { label: '2', count: 1, animal_ids: [], measures: [] },
+      bucket('1', [
+        ['a-0001', 1, null],
+        ['a-0002', 1, null],
+      ]),
+      bucket('2', [['a-0003', 2, null]]),
     ],
   },
   dim: {
@@ -140,18 +150,22 @@ function reportFor(query: URLSearchParams): BasicReport {
   };
 }
 
-/** Two weeks of trend with every KPI's own value, but no calving interval in the second. */
+/** Two weeks of trend from the period's start, with every KPI's own value (1000 more for heifers),
+ * but no calving interval in the second. */
 function seriesFor(query: URLSearchParams): BasicSeries {
+  const start = query.get('start') ?? '2026-12-01';
+  const day = (n: number) => toIso(addDays(fromIso(start), n));
+  const heifers = query.get('category') === 'VAQUILLA';
   return {
-    period: { start: query.get('start') ?? '', end: query.get('end') ?? '' },
-    category: 'VACA',
+    period: { start, end: query.get('end') ?? '2026-12-14' },
+    category: heifers ? 'VAQUILLA' : 'VACA',
     step: 'WEEK',
     points: [
-      { start: '2026-12-01', end: '2026-12-07' },
-      { start: '2026-12-08', end: '2026-12-14' },
+      { start, end: day(6) },
+      { start: day(7), end: day(13) },
     ],
     kpis: Object.entries(values).map(([key, { value = 0, alt_value = null, expected = null }]) => {
-      const point = { value, alt_value, expected };
+      const point = { value: value && value + (heifers ? 1000 : 0), alt_value, expected };
       const none = { value: null, alt_value: null, expected: null };
       return {
         key: key as KpiKey,
@@ -476,6 +490,32 @@ describe('the animals behind an average', () => {
     );
   });
 
+  it('lists the animals of a number of calvings, and of days to first service', async () => {
+    renderPage({ desktop: true });
+    const pick = async (kpi: string, range: string) => {
+      await userEvent.click(await screen.findByRole('button', { name: `Ver más: ${kpi}` }));
+      const detail = screen.getByRole('dialog');
+      await userEvent.click(within(detail).getByRole('button', { name: range }));
+      const list = screen.getByRole('dialog');
+      expect(list).not.toBe(detail);
+      return list;
+    };
+    const lactations = await pick('Animales con partos registrados', '1');
+    expect(table(lactations, 'Animales por número de partos')).toEqual([
+      '0001HolsteinPreñada1General',
+      '0002HolsteinRecién parida1General',
+    ]);
+    // A number of calvings has no date.
+    expect(
+      within(lactations).queryByRole('columnheader', { name: /^Fecha/ }),
+    ).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}{Escape}');
+    const days = await pick('Días entre parto y primer servicio', '75-80');
+    expect(table(days, 'Días entre parto y primer servicio')).toEqual([
+      '0002HolsteinRecién parida7509/12/2026General',
+    ]);
+  });
+
   it('opens one range on a phone as the list alone, saying which it is', async () => {
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: /^Preñez/ }));
@@ -560,13 +600,21 @@ describe('the detail of a KPI', () => {
     expect(
       within(detail).getByRole('img', { name: /^467: Malo\..* 450, 435, 420$/ }),
     ).toBeVisible();
-    expect(detail).toHaveTextContent('¡hay que mejorar!');
+    expect(detail).toHaveTextContent('Ah jijo, güero, ¡hay que mejorar!');
+    expect(detail).toHaveTextContent('Revisa este número con tu veterinario');
+    const pin = () =>
+      within(detail)
+        .getByRole('img', { name: /Escala de Malo/ })
+        .querySelector<HTMLElement>('[style*="left"]')?.style.left;
+    expect(pin()).toBe('0%');
     expect(detail).toHaveTextContent('Este número empeoró 6.1% contra el periodo anterior.');
     expect(await within(detail).findByRole('figure')).toHaveAccessibleName(/1 dic: 467; 8 dic: –/);
     await userEvent.click(within(detail).getByRole('switch', { name: /ver en meses/ }));
     expect(
       within(detail).getByRole('img', { name: /^15\.3: Malo\..* 14\.8, 14\.3, 13\.8$/ }),
     ).toBeVisible();
+    // Still judged in days: 15.3 against the days' edges would be Excelente.
+    expect(pin()).toBe('0%');
     expect(within(detail).getByRole('figure')).toHaveAccessibleName(/1 dic: 15\.3/);
     // The card behind reads in the same unit.
     await userEvent.click(within(detail).getByRole('button', { name: 'Cerrar' }));
@@ -598,6 +646,65 @@ describe('the detail of a KPI', () => {
     // Saved with the first one: no signal needed.
     const saved = await openDetail('Desechadas');
     expect(within(saved).getByRole('figure')).toBeInTheDocument();
+  });
+
+  it('asks for the trend of the category and period on screen', async () => {
+    renderPage({ desktop: true, path: '/reportes?inicio=2026-10-01&fin=2026-10-31' });
+    const chart = async () => {
+      const detail = await openDetail('Desechadas');
+      const name = (await within(detail).findByRole('figure')).getAttribute('aria-label');
+      await userEvent.click(within(detail).getByRole('button', { name: 'Cerrar' }));
+      return name;
+    };
+    expect(await chart()).toContain('1 oct: 9;');
+    await userEvent.click(screen.getByRole('button', { name: /^Vaquillas/ }));
+    await screen.findByRole('group', { name: 'Vaquillas en sistema' });
+    expect(await chart()).toContain('1 oct: 1,009;');
+    await userEvent.click(screen.getByRole('button', { name: /Periodo del reporte/ }));
+    await userEvent.click(screen.getByRole('button', { name: /\b5 de octubre/ }));
+    await userEvent.click(screen.getByRole('button', { name: /\b9 de octubre/ }));
+    expect(await chart()).toContain('5 oct: 1,009;');
+    expect(trends.map((query) => Object.fromEntries(query))).toEqual([
+      { start: '2026-10-01', end: '2026-10-31', category: 'VACA' },
+      { start: '2026-10-01', end: '2026-10-31', category: 'VAQUILLA' },
+      { start: '2026-10-05', end: '2026-10-09', category: 'VAQUILLA' },
+    ]);
+  });
+
+  it("never shows the cows' saved trend as the heifers', nor another period's", async () => {
+    renderPage({ desktop: true });
+    // Both reports are saved, but only the cows' trend.
+    await userEvent.click(await screen.findByRole('button', { name: /^Vaquillas/ }));
+    await screen.findByRole('group', { name: 'Vaquillas en sistema' });
+    await userEvent.click(screen.getByRole('button', { name: /^Vacas/ }));
+    await within(await openDetail('Desechadas')).findByRole('figure');
+    await userEvent.keyboard('{Escape}');
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: /^Vaquillas/ }));
+    const detail = await openDetail('Desechadas');
+    expect(detail).toHaveTextContent('La tendencia no está guardada en este teléfono.');
+    const november = { start: '2026-11-01', end: '2026-11-30' };
+    const december = { start: '2026-12-01', end: '2026-12-31' };
+    expect(reportKeys.series(november, 'VACA')).not.toEqual(reportKeys.series(december, 'VACA'));
+  });
+
+  it('has all its copy in both languages', () => {
+    const bands = ['MALO', 'ACEPTABLE', 'BUENO', 'EXCELENTE', 'NONE'];
+    const keys = [
+      ...Object.keys(values).map((key) => `tips.${key}`),
+      ...bands.flatMap((band) => [`headline.${band}`, `advice.${band}`]),
+      ...['heats', 'pregnancy_checks', 'services_performed', 'calvings', 'sick'].flatMap((key) => [
+        `pairs.${key}.done`,
+        `pairs.${key}.expected`,
+      ]),
+      ...['DAY', 'WEEK', 'MONTH', 'QUARTER'].map((step) => `step.${step}`),
+    ];
+    for (const lng of ['es-MX', 'en']) {
+      const missing = keys.filter(
+        (key) => !i18n.getResource(lng, 'translation', `reports.detail.${key}`),
+      );
+      expect(missing).toEqual([]);
+    }
   });
 
   it('dates a saved trend whose refresh got no answer, and hides a refused one', async () => {
