@@ -58,7 +58,7 @@ export const GROUPS: KpiGroup[] = [
   },
 ];
 
-/** The herd on the period's last day. DEL is not here: it has its own tile on the board, for today. */
+/** The herd on the period's last day. DEL is not here: it has its own card on top, for today. */
 export const HERD_KPIS: KpiKey[] = ['days_open', 'animals_in_system', 'lactation_distribution'];
 
 /** The averages that open the list of the animals behind them. */

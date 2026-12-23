@@ -2,7 +2,7 @@
 
     GET /dashboard    today's counts and to-do lists for cows or heifers
 
-Reading takes REPORTS_VIEW, like the reports it sits above.
+Reading takes REPORTS_VIEW, which every role has: this is the home screen.
 """
 
 from typing import Annotated, Literal

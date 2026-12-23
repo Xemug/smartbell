@@ -76,8 +76,8 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   await page.getByRole('button', { name: 'Registrar' }).click();
   await expect(page.getByText(`Felicidades, el animal ${cow} quedó registrado`)).toBeVisible();
 
-  // The tasks home lists today's onboarding tasks.
-  await page.goto('/');
+  // Tareas lists today's onboarding tasks.
+  await page.goto('/tareas');
   await expect(page.getByRole('button', { name: 'Contratar mi plan' })).toBeVisible();
 
   // Her first heat is due three cycles after calving, 2 to 8 March: not open yet.
@@ -88,10 +88,10 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   await expect(page.getByText('Disponible a partir del 2 mar')).toBeVisible();
 
   // 5 March: in heat, clean, inseminated with a bull added on the spot. Her automatic heat task
-  // keeps the day her window opened (2 March), so the home's Vencidas lists it; tapping it there
+  // keeps the day her window opened (2 March), so Tareas' Vencidas lists it; tapping it there
   // opens the heat form.
   await setToday(page, '2027-03-05');
-  await page.goto('/');
+  await page.goto('/tareas');
   await page.getByRole('button', { name: 'Vencidas' }).click();
   const heatTask = page.getByRole('button', { name: new RegExp(`Observar el celo .*${cow}`) });
   await heatTask.click();
@@ -167,11 +167,11 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   await heifers.click();
   await expect(page.getByRole('link', { name: calf, exact: true })).toBeVisible();
 
-  // 14 December: her first day in milk. The herd's litres go in from the Reportes KPI, which
+  // 14 December: her first day in milk. The herd's litres go in from the milk count, which
   // opens the milk section, in three totals (milk-screens).
   await setToday(page, '2027-12-14');
-  await page.goto('/reportes');
-  // The General dashboard counts her, no longer pregnant, and her calf.
+  await page.goto('/');
+  // Inicio's dashboard counts her, no longer pregnant, and her calf.
   const board = page.getByRole('region', { name: 'General', exact: true });
   await expect(board.getByRole('button', { name: 'Vacas: 001' })).toBeVisible();
   await expect(board.getByRole('button', { name: 'Vaquillas: 001' })).toBeVisible();

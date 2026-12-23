@@ -43,7 +43,7 @@ import { ValueBanner } from './ValueBanner';
 const profilePath = (id: string) => `/vacas/${id}`;
 
 /**
- * The V4 home (v4 §1.9, 3099-9569): today's tasks first, grouped by month and day in the §3.3
+ * The Tareas tab (v4 §1.9, 3099-9569): today's tasks first, grouped by month and day in the §3.3
  * order, with "load more" pulling later days in pages. Vencidas lists open tasks due before
  * today; the calendar shows any day's tasks.
  */

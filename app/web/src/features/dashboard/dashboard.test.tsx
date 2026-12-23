@@ -1,14 +1,15 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActiveRanchContext } from '../../app/useActiveRanch';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { animalKeys } from '../animals/list/api';
-import { ReportsPage } from '../reports/ReportsPage';
+import { useBackTo } from '../../app/backTo';
 import { dashboardKeys, type Dashboard } from './api';
+import { HomePage } from './HomePage';
 
 const watch = (control: string) => ({
   id: `a-${control}`,
@@ -29,6 +30,16 @@ const pregnancy = (
   days_to_calving: days,
   calving_window: null,
   due_now,
+});
+
+const animal = (control: string) => ({
+  id: `a-${control}`,
+  control_id: control,
+  birth_date: '2022-12-01',
+  last_calving_date: '2026-10-23',
+  repro_state: 'ABIERTA',
+  lactation_state: 'LACTANDO',
+  bull_availability: 'SEMEN',
 });
 
 const COWS: Dashboard = {
@@ -99,13 +110,20 @@ let board: (category: string) => Response | Promise<Response>;
 let basic: (category: string) => Response;
 let milk: () => Response;
 let taps: unknown[];
+let lists: Record<string, string>[];
+let list: () => Response;
 
 function Where() {
   const { pathname, search } = useLocation();
   return <output>{pathname + search}</output>;
 }
 
-function renderBoard({ path = '/reportes', desktop = false } = {}) {
+/** Any screen the board links to, with its back arrow. */
+function Elsewhere() {
+  return <Link to={useBackTo()?.backTo ?? '/lost'}>Regresar</Link>;
+}
+
+function renderBoard({ path = '/', desktop = false } = {}) {
   vi.stubGlobal(
     'matchMedia',
     vi.fn(() => ({ matches: desktop, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
@@ -128,8 +146,8 @@ function renderBoard({ path = '/reportes', desktop = false } = {}) {
           <MemoryRouter initialEntries={[path]}>
             <Where />
             <Routes>
-              <Route path="/reportes" element={<ReportsPage />} />
-              <Route path="*" element={null} />
+              <Route path="/" element={<HomePage />} />
+              <Route path="*" element={<Elsewhere />} />
             </Routes>
           </MemoryRouter>
         </ActiveRanchContext.Provider>
@@ -140,7 +158,8 @@ function renderBoard({ path = '/reportes', desktop = false } = {}) {
 }
 
 const general = () => screen.getByRole('region', { name: 'General' });
-const at = () => screen.getByRole('status').textContent;
+// Also while a dialog hides the page from the accessibility tree.
+const at = () => screen.getByRole('status', { hidden: true }).textContent;
 const rows = (dialog: HTMLElement) =>
   within(within(dialog).getByRole('table')).getAllByRole('row').slice(1);
 const button = (name: RegExp) => within(general()).findByRole('button', { name });
@@ -155,6 +174,9 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 22, 12));
   taps = [];
+  lists = [];
+  list = () =>
+    Response.json({ items: [animal('0001'), animal('0002')], total: 2, page: 1, page_size: 10 });
   basic = (category) => Response.json(report(category));
   milk = () => Response.json({ detail: 'permission_denied' }, { status: 403 });
   board = (category) => Response.json(category === 'VACA' ? COWS : HEIFERS);
@@ -166,6 +188,10 @@ beforeEach(() => {
       if (url.pathname === '/api/dashboard') return board(category);
       if (url.pathname === '/api/reports/basic') return basic(category);
       if (url.pathname.startsWith('/api/milk')) return milk();
+      if (url.pathname === '/api/animals') {
+        lists.push(Object.fromEntries(url.searchParams));
+        return list();
+      }
       if (url.pathname === '/api/groups') return Response.json([]);
       if (request.method === 'POST') taps.push(await request.json());
       return Response.json({ detail: 'not_found' }, { status: 404 });
@@ -180,32 +206,37 @@ afterEach(() => {
 });
 
 describe('the counters', () => {
-  it('switch the board and the address, and link each list', async () => {
+  it('switch the board and the address, and open each list', async () => {
     renderBoard();
     const cows = await screen.findByRole('button', { name: 'Vacas: 020' });
     const heifers = screen.getByRole('button', { name: 'Vaquillas: 008' });
     expect(cows).toHaveAttribute('aria-pressed', 'true');
     expect(await button(/^003 Vacas enfermas/)).toBeEnabled();
-    expect(screen.getByRole('link', { name: 'Ver lista de vacas' })).toHaveAttribute(
-      'href',
-      '/vacas',
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Ver lista de vacas' }));
+    expect(screen.getByRole('dialog', { name: 'Vacas' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
 
     await userEvent.click(heifers);
     expect(heifers).toHaveAttribute('aria-pressed', 'true');
-    expect(at()).toBe('/reportes?animales=vaquillas');
+    expect(at()).toBe('/?animales=vaquillas');
     expect(await button(/^000 Vaquillas enfermas/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver lista de vaquillas' })).toHaveAttribute(
-      'href',
-      '/vacas?tipo=vaquillas',
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Ver lista de vaquillas' }));
+    expect(screen.getByRole('dialog', { name: 'Vaquillas' })).toBeInTheDocument();
+    await waitFor(() => expect(lists.at(-1)).toMatchObject({ kind: 'VAQUILLA' }));
   });
 
-  it('send bulls straight to their list: they have no board', async () => {
-    renderBoard();
-    const bulls = await screen.findByRole('link', { name: 'Toros: 002' });
+  it('open the bulls over the board, which stays as it was: they have none of their own', async () => {
+    renderBoard({ path: '/?animales=vaquillas' });
+    const bulls = await screen.findByRole('button', { name: 'Toros: 002' });
     await userEvent.click(bulls);
-    expect(at()).toBe('/vacas?tipo=toros');
+    const dialog = screen.getByRole('dialog', { name: 'Toros' });
+    expect(await within(dialog).findByText('2 toros')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('Solo semen')).toHaveLength(2);
+    expect(lists).toEqual([{ kind: 'TORO', page: '1', page_size: '10' }]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(at()).toBe('/?animales=vaquillas');
+    await waitFor(() => expect(bulls).toHaveFocus());
   });
 
   it("never show one category's tiles as the other's while it loads", async () => {
@@ -301,13 +332,57 @@ describe('the other tiles', () => {
     );
     await userEvent.keyboard('{Escape}');
     await press(/^003 Vacas enfermas/);
-    expect(at()).toBe('/vacas?filtro=salud&valor=ENFERMA');
+    const sick = screen.getByRole('dialog', { name: 'Vacas enfermas' });
+    expect(await within(sick).findByText('2 vacas')).toBeInTheDocument();
+    expect(rows(sick)[0]).toHaveTextContent('0001Vacía60');
+    expect(lists).toEqual([{ kind: 'VACA', health: 'ENFERMA', page: '1', page_size: '10' }]);
+    // Still on Inicio, with the dialog in the address.
+    expect(at()).toBe('/?ver=enfermas');
   });
 
-  it('open the sick list on the web too', async () => {
+  it('open the sick list on the web too, sorted by the server', async () => {
     renderBoard({ desktop: true });
     await press(/^Vacas enfermas.*003/);
-    expect(at()).toBe('/vacas?filtro=salud&valor=ENFERMA');
+    const sick = screen.getByRole('dialog', { name: 'Vacas enfermas' });
+    await userEvent.click(await within(sick).findByRole('button', { name: /^DEL/ }));
+    await waitFor(() =>
+      expect(lists.at(-1)).toMatchObject({ health: 'ENFERMA', sort: '-last_calving_date' }),
+    );
+  });
+
+  it('offer a retry when their list fails to load', async () => {
+    list = () => Response.json({ detail: 'boom' }, { status: 500 });
+    renderBoard();
+    await press(/^003 Vacas enfermas/);
+    const sick = screen.getByRole('dialog', { name: 'Vacas enfermas' });
+    list = () => Response.json({ items: [animal('0009')], total: 1, page: 1, page_size: 10 });
+    await userEvent.click(await within(sick).findByRole('button', { name: /Reintentar/ }));
+    expect(await within(sick).findByRole('link', { name: '0009' })).toBeInTheDocument();
+  });
+
+  it.each([
+    [/^003 Vacas enfermas/, 'Vacas enfermas', '0002'],
+    [/^001 Para seguimiento/, 'Vacas a observar celos', '0003'],
+    [/^004 Seguimiento preñez/, 'Seguimiento preñez', '0011'],
+    [/^DEL/, 'DEL: rangos por días', '0001'],
+  ])('come back from a profile to the list it was opened from: %s', async (tile, title, id) => {
+    renderBoard();
+    await press(tile);
+    await userEvent.click(
+      await within(screen.getByRole('dialog', { name: title })).findByRole('link', { name: id }),
+    );
+    expect(at()).toBe(`/vacas/a-${id}`);
+    await userEvent.click(screen.getByRole('link', { name: 'Regresar' }));
+    const dialog = await screen.findByRole('dialog', { name: title });
+    expect(await within(dialog).findByRole('link', { name: id })).toBeInTheDocument();
+  });
+
+  it('open milk as its own section, whose back arrow returns here', async () => {
+    renderBoard({ path: '/?animales=vaquillas' });
+    await press(/Producción de leche/);
+    expect(at()).toBe('/leche');
+    await userEvent.click(screen.getByRole('link', { name: 'Regresar' }));
+    expect(at()).toBe('/?animales=vaquillas');
   });
 
   it('are read again when an animal changes', async () => {
@@ -319,7 +394,7 @@ describe('the other tiles', () => {
   });
 
   it('show a dash for heifers, which have no days in milk', async () => {
-    renderBoard({ path: '/reportes?animales=vaquillas' });
+    renderBoard({ path: '/?animales=vaquillas' });
     await button(/^000 Vaquillas enfermas/);
     // Días abiertos and DEL, once their report has answered.
     const none = await within(general()).findAllByText('Sin datos');
@@ -336,17 +411,20 @@ describe('the herd donut', () => {
     renderBoard({ desktop: true });
     const donut = await screen.findByRole('region', { name: 'Distribución del hato' });
     await within(donut).findByText('20');
-    const links = within(donut)
-      .getAllByRole('link')
-      .map((link) => [link.textContent, link.getAttribute('href')]);
-    expect(links).toEqual([
-      ['Ver más', '/vacas'],
-      ['004 Preñadas', '/vacas?filtro=repro&valor=PRENADAS'],
-      ['006 Con servicio', '/vacas?filtro=repro&valor=SERVIDA'],
-      ['010 Abiertas', '/vacas?filtro=repro&valor=ABIERTAS'],
-      ['003 Enfermas', '/vacas?filtro=salud&valor=ENFERMA'],
-    ]);
     expect(donut.querySelectorAll('.recharts-sector')).toHaveLength(3);
+    for (const [name, title, asked] of [
+      [/^Ver más/, 'Vacas', {}],
+      ['004 Preñadas', 'Preñadas', { repro_group: 'PRENADAS' }],
+      ['006 Con servicio', 'Con servicio', { repro: 'SERVIDA' }],
+      ['010 Abiertas', 'Abiertas', { repro_group: 'ABIERTAS' }],
+      ['003 Enfermas', 'Vacas enfermas', { health: 'ENFERMA' }],
+    ] as const) {
+      await userEvent.click(within(donut).getByRole('button', { name }));
+      const dialog = screen.getByRole('dialog', { name: title });
+      expect(await within(dialog).findByText('2 vacas')).toBeInTheDocument();
+      expect(lists.at(-1)).toEqual({ kind: 'VACA', page: '1', page_size: '10', ...asked });
+      await userEvent.keyboard('{Escape}');
+    }
   });
 
   it('stays off the phone', async () => {
@@ -394,9 +472,9 @@ describe('without an answer', () => {
     expect(screen.queryByRole('button', { name: 'Reintentar resumen' })).not.toBeInTheDocument();
   });
 
-  it('says the averages failed, apart from the report of another period', async () => {
+  it('says the averages failed, apart from the board', async () => {
     basic = () => Response.json({ detail: 'boom' }, { status: 500 });
-    renderBoard({ path: '/reportes?vista=avanzados' });
+    renderBoard();
     await button(/^003 Vacas enfermas/);
     expect(await within(general()).findAllByText('No pudimos cargar tu reporte.')).toHaveLength(2);
   });

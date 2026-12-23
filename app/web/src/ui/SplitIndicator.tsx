@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Link, type To } from 'react-router-dom';
 
 import { cx, focusRing } from './cx';
 import type { Glyph } from './icons/glyphs';
@@ -15,8 +14,8 @@ interface SplitIndicatorProps {
   active?: boolean;
   /** Makes it a toggle, as on the list filters; without it this is a read-only figure. */
   onClick?: () => void;
-  /** Makes it a link to what is counted, instead of a toggle. */
-  to?: To;
+  /** Tapping opens a dialog with what is counted, so it isn't a toggle. */
+  opensDialog?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -30,7 +29,7 @@ export function SplitIndicator({
   count,
   active = true,
   onClick,
-  to,
+  opensDialog = false,
   disabled,
   className,
 }: SplitIndicatorProps) {
@@ -59,12 +58,6 @@ export function SplitIndicator({
   );
   const box = cx('inline-flex h-control-md overflow-hidden rounded-moon-i-xs', className);
 
-  if (to)
-    return (
-      <Link to={to} aria-label={name} className={cx(box, focusRing)}>
-        {body}
-      </Link>
-    );
   if (!onClick)
     return (
       <div role="group" aria-label={name} className={box}>
@@ -76,7 +69,8 @@ export function SplitIndicator({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-pressed={active}
+      aria-pressed={opensDialog ? undefined : active}
+      aria-haspopup={opensDialog ? 'dialog' : undefined}
       aria-label={name}
       className={cx(box, 'disabled:cursor-not-allowed disabled:opacity-50', focusRing)}
     >

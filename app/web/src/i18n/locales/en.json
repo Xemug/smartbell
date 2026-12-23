@@ -3,12 +3,11 @@
     "name": "Smartbell"
   },
   "nav": {
+    "inicio": "Home",
     "tareas": "Tasks",
     "vacas": "Cows",
     "grupos": "Groups",
-    "reportes": "Reports",
-    "usuarios": "Users",
-    "ranchos": "Ranches"
+    "reportes": "Reports"
   },
   "shell": {
     "mainNav": "Main navigation",
@@ -1884,7 +1883,6 @@
     "back": "Back to reports"
   },
   "dashboard": {
-    "notSaved": "Not saved on this phone",
     "counters": "Animals on the ranch",
     "seeList_VACA": "See the list of cows",
     "seeList_VAQUILLA": "See the list of heifers",
@@ -1943,6 +1941,15 @@
       "expanded": "Expanded",
       "advanced": "Advanced",
       "feature": "{{name}} report"
+    },
+    "list": {
+      "count_VACA_one": "{{count}} cow",
+      "count_VACA_other": "{{count}} cows",
+      "count_VAQUILLA_one": "{{count}} heifer",
+      "count_VAQUILLA_other": "{{count}} heifers",
+      "count_TORO_one": "{{count}} bull",
+      "count_TORO_other": "{{count}} bulls",
+      "none": "No animals on this list."
     }
   },
   "reports": {
@@ -2093,7 +2100,14 @@
       "range_VAQUILLA_one": "{{range}} days: {{count}} heifer",
       "allRanges_VAQUILLA_other": "All ranges: {{count}} heifers",
       "range_VAQUILLA_other": "{{range}} days: {{count}} heifers"
-    }
+    },
+    "categories": {
+      "label": "Animal type",
+      "VACA": "Cows",
+      "VAQUILLA": "Heifers"
+    },
+    "dimUnit": "average days in milk on {{day}}",
+    "notSaved": "Not saved on this phone"
   },
   "tasks": {
     "title": "Tasks",

@@ -193,18 +193,6 @@ beforeEach(() => {
         reads.push(url.searchParams);
         return answer(url.searchParams);
       }
-      if (url.pathname === '/api/dashboard') {
-        const category = url.searchParams.get('category');
-        return Response.json({
-          date: '2026-12-22',
-          category,
-          counts: { VACA: 20, VAQUILLA: 8, TORO: 2 },
-          heat: { first: [], later: [] },
-          sick: 0,
-          pregnancies: [],
-          distribution: { total: 20, pregnant: 0, served: 0, open: 20 },
-        });
-      }
       if (url.pathname === '/api/reports/basic/export') {
         exports.push(url.searchParams);
         return answerExport();
@@ -296,11 +284,11 @@ describe('Básicos', () => {
     await screen.findByRole('button', { name: /^Celo/ });
     // Bulls have no report: nothing in it is about them.
     expect(screen.queryByRole('button', { name: /^Toros/ })).not.toBeInTheDocument();
-    const heifers = screen.getByRole('button', { name: /^Vaquillas:/ });
+    const heifers = screen.getByRole('button', { name: /^Vaquillas/ });
     await userEvent.click(heifers);
     await waitFor(() => expect(lastRead()).toEqual({ ...october, category: 'VAQUILLA' }));
     expect(heifers).toHaveAttribute('aria-pressed', 'true');
-    const cows = screen.getByRole('button', { name: /^Vacas:/ });
+    const cows = screen.getByRole('button', { name: /^Vacas/ });
     expect(cows).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(cows);
     await waitFor(() => expect(lastRead()).toEqual({ ...october, category: 'VACA' }));
@@ -325,12 +313,12 @@ describe('Básicos', () => {
       new Promise((resolve) => {
         release = () => resolve(Response.json(reportFor(query)));
       });
-    await userEvent.click(screen.getByRole('button', { name: /^Vaquillas:/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Vaquillas/ }));
     await waitFor(() => expect(lastRead()).toEqual({ category: 'VAQUILLA' }));
     expect(screen.queryByRole('region', { name: 'Celo' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Descargar mi reporte' })).toBeDisabled();
     // The counters are the ranch's, whichever is chosen.
-    expect(screen.getByRole('button', { name: /^Vaquillas:/ })).toHaveTextContent('008');
+    expect(screen.getByRole('button', { name: /^Vaquillas/ })).toHaveTextContent('008');
     release();
     expect(await screen.findByRole('region', { name: 'Celo' })).toBeInTheDocument();
     expect(card('Vaquillas en sistema')).toBeInTheDocument();
@@ -354,16 +342,16 @@ describe('Básicos', () => {
     await waitFor(() => expect(field).toHaveTextContent('01/12/2026 – 22/12/2026'));
   });
 
-  it("keeps today's counters when the period on screen has no saved report", async () => {
+  it('drops the counters with the period they were counted in', async () => {
     renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31' });
-    const heifers = await screen.findByRole('button', { name: /^Vaquillas:/ });
+    const heifers = await screen.findByRole('button', { name: /^Vaquillas/ });
     await waitFor(() => expect(heifers).toHaveTextContent('008'));
     onlineManager.setOnline(false);
     await userEvent.click(screen.getByRole('button', { name: /Periodo del reporte/ }));
     await userEvent.click(screen.getByRole('button', { name: /\b5 de octubre/ }));
     await userEvent.click(screen.getByRole('button', { name: /\b9 de octubre/ }));
     expect(await screen.findByText(/no está guardado en este teléfono/)).toBeInTheDocument();
-    expect(heifers).toHaveTextContent('008');
+    expect(heifers).not.toHaveTextContent('008');
   });
 
   it('keeps the report with its age when a refresh gets no answer, and drops it when refused', async () => {
@@ -376,6 +364,7 @@ describe('Básicos', () => {
     answer = () => Response.json({ detail: 'permission_denied' }, { status: 403 });
     await act(() => client.refetchQueries({ queryKey: reportKeys.all }));
     expect(await screen.findByText(/No tienes permiso para ver los reportes/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Vaquillas/ })).not.toHaveTextContent('008');
     expect(screen.queryByRole('region', { name: 'Celo' })).not.toBeInTheDocument();
   });
 
@@ -399,8 +388,7 @@ describe('Básicos', () => {
   it('says there is no signal instead of loading forever', async () => {
     onlineManager.setOnline(false);
     renderPage();
-    // One for the board, one for the report.
-    expect(await screen.findAllByText(/no está guardado en este teléfono/)).toHaveLength(2);
+    expect(await screen.findByText(/no está guardado en este teléfono/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Descargar mi reporte' })).toBeDisabled();
   });
 });
@@ -433,11 +421,11 @@ describe('the animals behind an average', () => {
     );
   });
 
-  it("opens today's DEL by range, whatever period the report shows", async () => {
-    renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31' });
+  it("opens today's DEL by range, whatever the report shows", async () => {
+    renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31&animales=vaquillas' });
     const tile = await screen.findByRole('button', { name: /^DEL/ });
     expect(reads.map((read) => Object.fromEntries(read))).toContainEqual({ category: 'VACA' });
-    await waitFor(() => expect(tile).toHaveTextContent('187'));
+    expect(tile).toHaveTextContent('al 22/12/2026');
     await userEvent.click(tile);
     const dialog = screen.getByRole('dialog', { name: 'DEL: rangos por días' });
     expect(table(dialog, 'DEL: rangos por días')).toEqual([

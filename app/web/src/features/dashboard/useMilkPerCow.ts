@@ -22,7 +22,7 @@ export function useMilkPerCow(today: string): {
     ? t('reports.milkUnit')
     : summary.isPending
       ? summary.fetchStatus === 'paused'
-        ? t('dashboard.notSaved')
+        ? t('reports.notSaved')
         : ''
       : summary.isError
         ? t(denied ? 'profile.production.noAccess' : 'milk.errors.load')

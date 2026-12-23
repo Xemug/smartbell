@@ -48,7 +48,7 @@ function renderAt(path: string, permissions: Permission[] = ALL) {
           <EventLauncherContext.Provider value={{ openLauncher: vi.fn(), openEvent }}>
             <MemoryRouter initialEntries={[path]}>
               <Routes>
-                <Route path="/" element={<TasksHomePage />} />
+                <Route path="/tareas" element={<TasksHomePage />} />
                 <Route path="/tareas/nueva" element={<NewTaskPage />} />
                 <Route path="/tareas/:id" element={<TaskDetailPage />} />
                 <Route path="*" element={null} />
@@ -121,7 +121,7 @@ describe('the tasks home', () => {
           ])
         : page([task({ id: 'l', title: 'Separar a seca vaca 3387', due_date: '2027-01-05' })]);
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/tareas');
 
     expect(await screen.findByText('Contratar mi plan')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tareas Diciembre 2026' })).toBeInTheDocument();
@@ -155,12 +155,12 @@ describe('the tasks home', () => {
         ? page([task({ id: 'o', title: 'Observar celo vaca 123', due_date: '2026-12-18' })])
         : page([]);
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/tareas');
     expect(await screen.findByText('No tienes tareas para hoy')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Vencidas' }));
     expect(await screen.findByText('Observar celo vaca 123')).toBeInTheDocument();
-    expect(screen.getByTestId('where')).toHaveTextContent('/?vista=vencidas');
+    expect(screen.getByTestId('where')).toHaveTextContent('/tareas?vista=vencidas');
 
     await user.click(screen.getByRole('button', { name: 'Elegir día' }));
     const dialog = await screen.findByRole('dialog');
@@ -176,7 +176,7 @@ describe('the tasks home', () => {
     routes['GET /api/ranch'] = () => Response.json({ animal_count: 2, target_cow_count: 50 });
     routes['GET /api/tasks'] = () => page([]);
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/tareas');
 
     expect(await screen.findByText('$4,200')).toBeInTheDocument();
     expect(screen.getByText('$105,000')).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe('the tasks home', () => {
       return true;
     });
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/tareas');
 
     await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
 
@@ -226,7 +226,7 @@ describe('the tasks home', () => {
       return Response.json({ task: { ...tutorial, status: 'DONE' } });
     };
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/tareas');
 
     await user.click(await screen.findByRole('checkbox', { name: /Da click para terminar/ }));
 
@@ -264,7 +264,7 @@ describe('a manual task', () => {
     await user.type(screen.getByRole('textbox', { name: /Notas/ }), 'Comprar jeringas');
     await user.click(screen.getByRole('button', { name: 'Guardar tarea' }));
 
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/tareas$/));
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
       title: 'Hacer inventario',
       due_date: '2026-12-20',
@@ -292,7 +292,7 @@ describe('a manual task', () => {
 
     await user.click(screen.getByRole('button', { name: 'Completada' }));
 
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/tareas$/));
     expect(calls.find((c) => c.path === '/api/tasks/m/complete')?.body).toEqual({ negated: false });
   });
 
@@ -307,7 +307,7 @@ describe('a manual task', () => {
     const dialog = await screen.findByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }));
 
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/tareas$/));
     expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/tasks/m')).toBe(true);
   });
 
@@ -348,7 +348,7 @@ describe('the edges', () => {
       return Response.json({ task: { ...heat, status: 'DONE' } });
     };
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/tareas');
 
     await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
 
@@ -361,7 +361,7 @@ describe('the edges', () => {
     routes['GET /api/tasks/h'] = () => Response.json(heat);
     routes['POST /api/tasks/h/complete'] = () => Response.json({ detail: 'boom' }, { status: 500 });
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/tareas');
 
     await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
 
@@ -374,7 +374,7 @@ describe('the edges', () => {
     routes['GET /api/tasks'] = () => page([heat]);
     openEvent = vi.fn(async () => 'queued' as const);
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/tareas');
 
     await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
 
@@ -389,7 +389,7 @@ describe('the edges', () => {
     routes['GET /api/tasks'] = () => page([heat]);
     openEvent = vi.fn(async () => false);
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/tareas');
 
     await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
 
@@ -400,7 +400,7 @@ describe('the edges', () => {
 
   it('offers Nuevo animal to a member who can register animals but not delete them', async () => {
     const user = userEvent.setup();
-    renderAt('/', ['ANIMALS_CREATE', 'ANIMALS_VIEW', 'ANIMALS_EDIT', 'EVENTS_RECORD']);
+    renderAt('/tareas', ['ANIMALS_CREATE', 'ANIMALS_VIEW', 'ANIMALS_EDIT', 'EVENTS_RECORD']);
 
     await user.click(await screen.findByRole('button', { name: 'Nuevo animal' }));
 
@@ -411,7 +411,7 @@ describe('the edges', () => {
     routes['GET /api/tasks'] = () => page([heat]);
     routes['GET /api/tasks/h'] = () => Response.json(heat);
     const user = userEvent.setup();
-    renderAt('/', ['ANIMALS_VIEW']);
+    renderAt('/tareas', ['ANIMALS_VIEW']);
 
     await user.click(await screen.findByRole('button', { name: /Observar el celo de vaca 123/ }));
 

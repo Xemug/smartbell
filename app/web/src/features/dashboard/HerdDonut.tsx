@@ -1,17 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { Link, type To } from 'react-router-dom';
 import { Pie, PieChart } from 'recharts';
 
 import { cx, focusRing } from '../../ui/cx';
-import { listPath, type ListKind } from '../animals/list/listState';
 import { padCount } from '../reports/overview/kpis';
 import type { Dashboard } from './api';
+import type { BoardView } from './boardView';
 
-const SLICES = [
-  { key: 'pregnant', category: 'repro', variable: 'PRENADAS' },
-  { key: 'served', category: 'repro', variable: 'SERVIDA' },
-  { key: 'open', category: 'repro', variable: 'ABIERTAS' },
-] as const;
+const SLICES = ['pregnant', 'served', 'open'] as const;
 // Spelled out: Tailwind drops a class it can't find whole in the source.
 const COLOURS = {
   pregnant: 'herd-pregnant',
@@ -25,15 +20,23 @@ const SIZE = 168;
  * "Distribución del hato" (W 1091:41524), web only. The three slices are the whole category, so
  * they add up to the centre. A sick animal is already in one of them: Enfermas is only a line.
  */
-export function HerdDonut({ board, list }: { board: Dashboard | undefined; list: ListKind }) {
+export function HerdDonut({
+  board,
+  onOpen,
+}: {
+  board: Dashboard | undefined;
+  onOpen: (view: BoardView) => void;
+}) {
   const { t } = useTranslation();
   const split = board?.distribution;
-  const legend = (key: keyof typeof COLOURS, count: number | undefined, to: To) => (
+  const legend = (key: keyof typeof COLOURS, count: number | undefined) => (
     <li key={key}>
-      <Link
-        to={to}
+      <button
+        type="button"
+        disabled={!board}
+        onClick={() => onOpen(key)}
         className={cx(
-          'flex flex-col rounded-moon-i-xs p-2 hover:bg-secondary-background',
+          'flex flex-col rounded-moon-i-xs p-2 text-left enabled:hover:bg-secondary-background',
           focusRing,
         )}
       >
@@ -42,7 +45,7 @@ export function HerdDonut({ board, list }: { board: Dashboard | undefined; list:
           <span aria-hidden className={cx('herd-swatch h-3 w-3 rounded-full', COLOURS[key])} />
           {t(`dashboard.herd.${key}`)}
         </span>
-      </Link>
+      </button>
     </li>
   );
   return (
@@ -63,7 +66,7 @@ export function HerdDonut({ board, list }: { board: Dashboard | undefined; list:
             <div aria-hidden>
               <PieChart width={SIZE} height={SIZE} className="herd-donut">
                 <Pie
-                  data={SLICES.map(({ key }) => ({
+                  data={SLICES.map((key) => ({
                     key,
                     value: split?.[key] ?? 0,
                     className: COLOURS[key],
@@ -81,19 +84,19 @@ export function HerdDonut({ board, list }: { board: Dashboard | undefined; list:
               {split?.total ?? '–'}
             </span>
           </div>
-          <Link
-            to={listPath(list)}
+          <button
+            type="button"
+            disabled={!board}
+            onClick={() => onOpen('all')}
             aria-label={`${t('ui.seeMore')}: ${t('dashboard.herd.title')}`}
             className={cx('rounded-sm text-primary type-label-sm', focusRing)}
           >
             {t('ui.seeMore')}
-          </Link>
+          </button>
         </div>
         <ul className="grid grid-cols-2 gap-x-8 gap-y-2">
-          {SLICES.map(({ key, category, variable }) =>
-            legend(key, split?.[key], listPath(list, category, variable)),
-          )}
-          {legend('sick', board?.sick, listPath(list, 'salud', 'ENFERMA'))}
+          {SLICES.map((key) => legend(key, split?.[key]))}
+          {legend('sick', board?.sick)}
         </ul>
       </div>
     </section>

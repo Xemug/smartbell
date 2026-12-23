@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
+import { useBackHere } from '../../app/backTo';
 import { FakeDoorModal } from '../../app/FakeDoorModal';
 import { recordFakeDoorTap } from '../../app/support';
 import { useIsDesktop } from '../../app/useIsDesktop';
@@ -26,13 +27,15 @@ import { Icon } from '../../ui/icons/Icon';
 import { KpiTile } from '../../ui/KpiTile';
 import { SplitIndicator } from '../../ui/SplitIndicator';
 import { ApiError } from '../animals/list/api';
-import { LIST_KINDS, listPath, type ListKind } from '../animals/list/listState';
+import { LIST_KINDS, type ListKind, type ListState } from '../animals/list/listState';
 import { MILK_PATH } from '../milk/paths';
 import { useReportFilters, type Category } from '../reports/overview/filters';
 import { padCount } from '../reports/overview/kpis';
+import { AnimalsDialog, type AnimalsShown } from './AnimalsDialog';
 import { useDashboard } from './api';
 import { AverageTile } from './AverageTile';
 import { BoardCard, BoardRow, BoardRowButton } from './BoardRow';
+import { useBoardView, type BoardView } from './boardView';
 import { HeatDialog, type HeatCycle } from './HeatDialog';
 import { HerdDonut } from './HerdDonut';
 import { PregnancyDialog } from './PregnancyDialog';
@@ -41,7 +44,21 @@ import { useMilkPerCow } from './useMilkPerCow';
 const LISTS: Record<Category, ListKind> = { VACA: 'vacas', VAQUILLA: 'vaquillas' };
 const CYCLES: HeatCycle[] = ['first', 'later'];
 
-/** Reportes, "General" (V 3259:9504; W 1091:41524 for the web layout): what needs attention today. */
+/** The views that list animals as the Vacas tab would filter them. */
+const FILTERS: Partial<Record<BoardView, ListState['filter']>> = {
+  all: null,
+  bulls: null,
+  sick: { category: 'salud', variable: 'ENFERMA' },
+  pregnant: { category: 'repro', variable: 'PRENADAS' },
+  served: { category: 'repro', variable: 'SERVIDA' },
+  open: { category: 'repro', variable: 'ABIERTAS' },
+};
+
+/**
+ * The "General" board (V 3259:9504; W 1091:41524 for the web layout): what needs attention today.
+ * Every count opens its animals in a dialog over the board (founder, 2026-12-23). Only milk leaves
+ * it, being its own section.
+ */
 export function Dashboard() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -56,16 +73,31 @@ export function Dashboard() {
   const denied = query.error instanceof ApiError && query.error.code === 'permission_denied';
   const list = LISTS[category];
 
-  const [cycle, setCycle] = useState<HeatCycle | null>(null);
-  const [pregnancies, setPregnancies] = useState(false);
+  const [view, setView] = useBoardView();
+  const close = () => setView(null);
+  const openOr = (each: BoardView) => (open: boolean) => setView(open ? each : null);
+  const backHere = useBackHere();
   const milk = useMilkPerCow(today);
 
-  const openSick = board && (() => navigate(listPath(list, 'salud', 'ENFERMA')));
-  const openPregnancies = board && (() => setPregnancies(true));
-  const openMilk = () => navigate(MILK_PATH);
+  const openSick = board && (() => setView('sick'));
+  const openPregnancies = board && (() => setView('pregnancies'));
+  const openMilk = () => navigate(MILK_PATH, { state: backHere });
   const heatTitle = t('dashboard.heat.title', { context: category });
   const sickLabel = t('dashboard.sick', { context: category });
   const pregnancyLabel = t('dashboard.pregnancy.title');
+  const titles: Partial<Record<BoardView, string>> = {
+    all: t(`animals.kinds.${list}`),
+    bulls: t('animals.kinds.toros'),
+    sick: sickLabel,
+    pregnant: t('dashboard.herd.pregnant'),
+    served: t('dashboard.herd.served'),
+    open: t('dashboard.herd.open'),
+  };
+  const filter = view ? FILTERS[view] : undefined;
+  const shown: AnimalsShown | null =
+    view && filter !== undefined
+      ? { title: titles[view] ?? '', kind: view === 'bulls' ? 'toros' : list, filter }
+      : null;
   const averages = (
     <>
       <AverageTile
@@ -74,8 +106,17 @@ export function Dashboard() {
         category={category}
         icon={iconDiscPregnant}
         tone="error"
+        open={view === 'days_open'}
+        onOpenChange={openOr('days_open')}
       />
-      <AverageTile stacked={desktop} kpiKey="dim" category={category} icon={iconDiscDim} />
+      <AverageTile
+        stacked={desktop}
+        kpiKey="dim"
+        category={category}
+        icon={iconDiscDim}
+        open={view === 'dim'}
+        onOpenChange={openOr('dim')}
+      />
     </>
   );
 
@@ -97,24 +138,26 @@ export function Dashboard() {
             active={category === 'VAQUILLA'}
             onClick={() => setCategory('VAQUILLA')}
           />
-          {/* Bulls have no heats or pregnancies, so no board: straight to their list. */}
+          {/* Bulls have no heats or pregnancies, so no board: only their list. */}
           <SplitIndicator
             label={t('animals.kinds.toros')}
             icon={iconBull}
             count={counts?.[LIST_KINDS.toros]}
             active={false}
-            to={listPath('toros')}
+            opensDialog
+            onClick={() => setView('bulls')}
           />
         </div>
-        <Link
-          to={listPath(list)}
+        <button
+          type="button"
+          onClick={() => setView('all')}
           className={cx(
             'self-start rounded-sm py-1 text-primary underline underline-offset-2 type-label-md lg:self-auto',
             focusRing,
           )}
         >
           {t('dashboard.seeList', { context: category })}
-        </Link>
+        </button>
       </div>
 
       {board ? (
@@ -142,7 +185,7 @@ export function Dashboard() {
                   key={each}
                   type="button"
                   disabled={!board}
-                  onClick={() => setCycle(each)}
+                  onClick={() => setView(each)}
                   className={cx(
                     'flex flex-1 flex-col items-center justify-center border-t p-3 enabled:hover:bg-secondary-background',
                     focusRing,
@@ -181,7 +224,7 @@ export function Dashboard() {
                 onClick={openPregnancies}
               />
             </div>
-            <HerdDonut board={board} list={list} />
+            <HerdDonut board={board} onOpen={setView} />
           </div>
         </div>
       ) : (
@@ -195,7 +238,7 @@ export function Dashboard() {
               <BoardRowButton
                 key={each}
                 value={padCount(board?.heat[each].length)}
-                onClick={board && (() => setCycle(each))}
+                onClick={board && (() => setView(each))}
               >
                 {t(`dashboard.heat.${each}`)}
               </BoardRowButton>
@@ -238,13 +281,18 @@ export function Dashboard() {
         <>
           <HeatDialog
             board={board}
-            cycle={cycle}
-            onCycleChange={setCycle}
-            onClose={() => setCycle(null)}
+            cycle={view === 'first' || view === 'later' ? view : null}
+            onCycleChange={setView}
+            onClose={close}
           />
-          <PregnancyDialog board={board} open={pregnancies} onOpenChange={setPregnancies} />
+          <PregnancyDialog
+            board={board}
+            open={view === 'pregnancies'}
+            onOpenChange={openOr('pregnancies')}
+          />
         </>
       )}
+      <AnimalsDialog key={view} shown={shown} onClose={close} />
     </section>
   );
 }
@@ -274,7 +322,7 @@ function ViewSwitcher() {
             className="!px-2"
             onClick={() => {
               setAsked(t('dashboard.views.feature', { name }));
-              void recordFakeDoorTap('reportes');
+              void recordFakeDoorTap('REPORTES');
             }}
           >
             {name}

@@ -7,7 +7,7 @@ import { cx } from '../ui/cx';
 import { iconBell } from '../ui/icons/glyphs';
 import { Icon } from '../ui/icons/Icon';
 import { AvatarMenu } from './AvatarMenu';
-import { mobileNavItems, type NavId } from './navigation';
+import { navItems } from './navigation';
 import { NavEntry } from './NavEntry';
 import { RanchSwitcher } from './RanchSwitcher';
 import { focusRingOnDark } from './shellStyles';
@@ -29,7 +29,7 @@ export function MobileHeader() {
   );
 }
 
-export function MobileTabBar({ onFakeDoor }: { onFakeDoor: (id: NavId) => void }) {
+export function MobileTabBar() {
   const { t } = useTranslation();
 
   // The snackbar layer lives above the router, so it learns the bar's height from here.
@@ -46,11 +46,10 @@ export function MobileTabBar({ onFakeDoor }: { onFakeDoor: (id: NavId) => void }
       aria-label={t('shell.mainNav')}
       className="fixed inset-x-0 bottom-0 z-30 flex bg-primary pb-[env(safe-area-inset-bottom)]"
     >
-      {mobileNavItems.map((item) => (
+      {navItems.map((item) => (
         <NavEntry
           key={item.id}
           item={item}
-          onFakeDoor={onFakeDoor}
           className={cx(
             'flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-button-text type-label-sm aria-[current=page]:bg-primary-dark',
             focusRingOnDark,

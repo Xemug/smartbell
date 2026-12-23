@@ -15,6 +15,7 @@ import {
   RECORDS_ROUTE,
 } from '../features/animals/profile/AnimalProfilePage';
 import { FIRST_COW_PATH } from '../features/auth/guards';
+import { HomePage } from '../features/dashboard/HomePage';
 import { MilkPage } from '../features/milk/MilkPage';
 import { MILK_PATH, PRICES_PATH, TANK_LOG_PATH } from '../features/milk/paths';
 import { PricesPage } from '../features/milk/PricesPage';
@@ -41,15 +42,22 @@ import { HistoryPage } from '../features/history/HistoryPage';
 import { FirstCowPage } from '../features/onboarding/FirstCowPage';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
-import { DELETION_REQUESTS_PATH, NEW_TASK_PATH, TASK_ROUTE } from '../features/tasks/taskList';
+import {
+  DELETION_REQUESTS_PATH,
+  NEW_TASK_PATH,
+  TASK_ROUTE,
+  TASKS_PATH,
+} from '../features/tasks/taskList';
 import { TasksHomePage } from '../features/tasks/TasksHomePage';
 import { AppShell } from './AppShell';
+import { HOME_PATH } from './navigation';
 import { PlaceholderPage } from './PlaceholderPage';
 
 export const shellRoute: RouteObject = {
   element: <AppShell />,
   children: [
-    { path: '/', element: <TasksHomePage /> },
+    { path: HOME_PATH, element: <HomePage /> },
+    { path: TASKS_PATH, element: <TasksHomePage /> },
     { path: NEW_TASK_PATH, element: <NewTaskPage /> },
     { path: TASK_ROUTE, element: <TaskDetailPage /> },
     { path: DELETION_REQUESTS_PATH, element: <DeletionRequestsPage /> },
@@ -69,8 +77,9 @@ export const shellRoute: RouteObject = {
     { path: MILK_PATH, element: <MilkPage /> },
     { path: TANK_LOG_PATH, element: <TankLogPage /> },
     { path: PRICES_PATH, element: <PricesPage /> },
-    { path: '/ranchos', element: <PlaceholderPage titleKey="nav.ranchos" /> },
-    { path: '/usuarios', element: <PlaceholderPage titleKey="nav.usuarios" /> },
+    // Tabs until 2026-12-23; both live in the avatar menu.
+    { path: '/ranchos', element: <Navigate to="/config/ranchos" replace /> },
+    { path: '/usuarios', element: <Navigate to="/config/usuarios" replace /> },
     { path: '/config/perfil', element: <AccountPage /> },
     { path: '/config/ranchos', element: <RanchPage /> },
     { path: '/config/mensajes', element: <PlaceholderPage titleKey="config.messages" /> },
@@ -87,6 +96,6 @@ export const shellRoute: RouteObject = {
         </RequireAdmin>
       ),
     },
-    { path: '*', element: <Navigate to="/" replace /> },
+    { path: '*', element: <Navigate to={HOME_PATH} replace /> },
   ],
 };

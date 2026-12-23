@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import type { components } from '../../../api/schema';
+import { useBackHere } from '../../../app/backTo';
 import { useIsDesktop } from '../../../app/useIsDesktop';
 import { cx, focusRing } from '../../../ui/cx';
 import { DataTable, type DataTableColumn, type DataTableSort } from '../../../ui/DataTable';
@@ -66,6 +67,7 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
   const list = useRef<HTMLDivElement>(null);
   const groupName = useGroupName();
   const desktop = useIsDesktop();
+  const backHere = useBackHere();
 
   const heifers = report.category === 'VAQUILLA';
   // Days counted to the period's end, by range; the others count services, each with its date.
@@ -107,6 +109,7 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
       cell: (row) => (
         <Link
           to={`${ANIMALS_PATH}/${row.animal.id}`}
+          state={backHere}
           className={cx(
             'inline-flex items-center gap-2 rounded-sm align-middle underline underline-offset-2',
             focusRing,

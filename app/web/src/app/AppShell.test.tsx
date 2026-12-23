@@ -64,18 +64,24 @@ function renderShell({ desktop, path = '/', media, supportConfig = defaultConfig
 const prefilled = (href: string | null) => new URL(href ?? '').searchParams.get('text');
 
 describe('AppShell', () => {
-  it('shows the five mobile tabs, with Tareas first and no Alertas or Historial', () => {
-    renderShell({ desktop: false });
-    const nav = screen.getByRole('navigation');
-    const names = [...nav.querySelectorAll('a, button')].map((el) => el.textContent);
-    expect(names).toEqual(['Tareas', 'Vacas', 'Grupos', 'Reportes', 'Ranchos']);
+  it.each([false, true])('shows the five tabs, Inicio first (desktop: %s)', (desktop) => {
+    renderShell({ desktop });
+    const names = within(screen.getByRole('navigation'))
+      .getAllByRole('link')
+      .map((el) => el.textContent);
+    expect(names).toEqual(['Inicio', 'Tareas', 'Vacas', 'Grupos', 'Reportes']);
+    expect(within(screen.getByRole('navigation')).queryByRole('button')).toBeNull();
   });
 
-  it('shows the six web items', () => {
-    renderShell({ desktop: true });
-    const nav = screen.getByRole('navigation');
-    const names = [...nav.querySelectorAll('a, button')].map((el) => el.textContent);
-    expect(names).toEqual(['Tareas', 'Vacas', 'Grupos', 'Reportes', 'Usuarios', 'Ranchos']);
+  it('opens on the dashboard, with Tareas one tab away', async () => {
+    const { router } = renderShell({ desktop: false });
+    expect(screen.getByRole('heading', { name: 'Inicio' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'General' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(screen.getByRole('link', { name: 'Tareas' }));
+    expect(router.state.location.pathname).toBe('/tareas');
+    expect(screen.getByRole('link', { name: 'Tareas' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current');
   });
 
   it.each([false, true])(
@@ -105,21 +111,6 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Tareas' })).not.toHaveAttribute('aria-current');
   });
 
-  it.each([
-    [false, 'Ranchos'],
-    [true, 'Usuarios'],
-  ])('fake door (desktop %s): %s opens the modal and stays put', async (desktop, tab) => {
-    const { router } = renderShell({ desktop });
-    await userEvent.click(screen.getByRole('button', { name: tab }));
-    const dialog = await screen.findByRole('dialog', { name: 'Funcionalidad en construcción' });
-    const link = within(dialog).getByRole('link', { name: 'Contactar en WhatsApp' });
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(prefilled(link.getAttribute('href'))).toBe(
-      `Me interesa la funcionalidad ${tab}, quisiera conocer más acerca de la misma`,
-    );
-    expect(router.state.location.pathname).toBe('/');
-  });
-
   it('avatar menu has the §1.13 items and Soporte opens WhatsApp prefilled', async () => {
     renderShell({ desktop: false });
     await userEvent.click(screen.getByRole('button', { name: /Menú de cuenta/ }));
@@ -140,21 +131,16 @@ describe('AppShell', () => {
     );
   });
 
-  it('counts each fake-door tap by feature', async () => {
+  it('counts a fake-door tap by feature', async () => {
     const { fetch } = renderShell({ desktop: true });
-    await userEvent.click(screen.getByRole('button', { name: 'Ranchos' }));
-    await screen.findByRole('dialog');
-    await vi.waitFor(() => {
-      const taps = fetch.mock.calls
+    await userEvent.click(screen.getByRole('button', { name: 'Expandido' }));
+    await screen.findByRole('dialog', { name: 'Funcionalidad en construcción' });
+    const taps = () =>
+      fetch.mock.calls
         .map(([request]) => request)
         .filter((request) => new URL(request.url).pathname === '/api/support/fake-door-taps');
-      expect(taps).toHaveLength(1);
-      expect(taps[0]?.method).toBe('POST');
-    });
-    const tap = fetch.mock.calls
-      .map(([request]) => request)
-      .find((request) => new URL(request.url).pathname === '/api/support/fake-door-taps');
-    expect(await tap?.json()).toEqual({ feature: 'RANCHOS' });
+    await vi.waitFor(() => expect(taps()).toHaveLength(1));
+    expect(await taps()[0]?.json()).toEqual({ feature: 'REPORTES' });
   });
 
   it('uses the number and copy the api serves', async () => {
@@ -175,10 +161,10 @@ describe('AppShell', () => {
     expect(prefilled(soporte.getAttribute('href'))).toBe('Ayuda, por favor.');
     await userEvent.keyboard('{Escape}');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Ranchos' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Expandido' }));
     const dialog = await screen.findByRole('dialog');
     const link = within(dialog).getByRole('link', { name: 'Contactar en WhatsApp' });
-    expect(prefilled(link.getAttribute('href'))).toBe('Quiero Ranchos ya.');
+    expect(prefilled(link.getAttribute('href'))).toBe('Quiero Reporte Expandido ya.');
   });
 
   it('avatar items route to their config pages', async () => {
@@ -216,12 +202,13 @@ describe('AppShell', () => {
     };
     renderShell({ desktop: false, path: '/vacas', media });
     const heading = screen.getByRole('heading', { name: 'Administra tus vacas' });
-    expect(screen.queryByRole('link', { name: 'Usuarios' })).toBeNull();
+    const bell = { name: /^Notificaciones/ };
+    expect(screen.queryByRole('link', bell)).toBeNull();
 
     media.matches = true;
     act(() => listeners.forEach((fn) => fn()));
 
-    expect(await screen.findByRole('button', { name: 'Usuarios' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', bell)).toBeInTheDocument();
     expect(heading).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Administra tus vacas' })).toBe(heading);
   });
@@ -253,9 +240,12 @@ describe('AppShell', () => {
     expect(screen.getByRole('navigation')).toBeInTheDocument();
   });
 
-  it('holds deep links to unbuilt features on a placeholder page', () => {
-    renderShell({ desktop: true, path: '/ranchos' });
-    expect(screen.getByRole('heading', { name: 'Ranchos' })).toBeInTheDocument();
+  it.each([
+    ['/ranchos', '/config/ranchos'],
+    ['/usuarios', '/config/usuarios'],
+  ])('sends the old tab %s to its place in the account menu', (from, to) => {
+    const { router } = renderShell({ desktop: true, path: from });
+    expect(router.state.location.pathname).toBe(to);
   });
 
   it('opens Reportes, and keeps it lit in the milk section its KPI opens', async () => {
@@ -263,6 +253,8 @@ describe('AppShell', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Reportes' }));
     expect(router.state.location.pathname).toBe('/reportes');
     expect(await screen.findByRole('heading', { name: 'Reportes' })).toBeInTheDocument();
+    // The report alone: the board is on Inicio.
+    expect(screen.queryByRole('region', { name: 'General' })).toBeNull();
     cleanup();
     renderShell({ desktop: true, path: '/leche/registros' });
     expect(screen.getByRole('link', { name: 'Reportes' })).toHaveAttribute('aria-current', 'page');

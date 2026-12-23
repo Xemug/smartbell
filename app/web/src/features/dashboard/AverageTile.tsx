@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { isRefused } from '../../offline/errors';
@@ -16,24 +15,31 @@ interface AverageTileProps {
   icon: Glyph;
   tone?: 'primary' | 'error';
   stacked?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
-/** An average as of today, whatever period the report below shows: it opens which animal is where,
- * which is a question about now. The report engine works it out. */
-export function AverageTile({ kpiKey, category, icon, tone, stacked }: AverageTileProps) {
+/** An average as of today, worked out by the report engine: it opens which animal is where. */
+export function AverageTile({
+  kpiKey,
+  category,
+  icon,
+  tone,
+  stacked,
+  open,
+  onOpenChange,
+}: AverageTileProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
   const query = useBasicReport({ category }, todayIso());
-  const report = isRefused(query) ? undefined : query.data;
+  const report = isRefused(query) || query.isPlaceholderData ? undefined : query.data;
   const kpi = report && findKpi(report, kpiKey);
   const measured = kpi && isMeasured(kpi) && kpi.value !== null ? kpi : null;
-  // The report below may show another period's average, so the tile says its day.
   const note = report
     ? measured
       ? t('dashboard.averages.asOf', { day: toDisplay(report.period.end) })
       : t('reports.noData')
     : query.fetchStatus === 'paused'
-      ? t('dashboard.notSaved')
+      ? t('reports.notSaved')
       : query.isError
         ? t('reports.errors.load')
         : undefined;
@@ -46,10 +52,10 @@ export function AverageTile({ kpiKey, category, icon, tone, stacked }: AverageTi
         stacked={stacked}
         value={formatValue(kpi?.value ?? null, 'DAYS')}
         note={note}
-        onClick={measured ? () => setOpen(true) : undefined}
+        onClick={measured ? () => onOpenChange(true) : undefined}
       />
       {report && measured && (
-        <MeasureDialog open={open} onOpenChange={setOpen} report={report} kpi={measured} />
+        <MeasureDialog open={open} onOpenChange={onOpenChange} report={report} kpi={measured} />
       )}
     </>
   );
