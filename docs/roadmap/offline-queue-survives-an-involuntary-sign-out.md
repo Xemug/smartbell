@@ -2,48 +2,107 @@
 id: offline-queue-survives-an-involuntary-sign-out
 title: Offline queue survives an involuntary sign-out
 summary: "From #81: an expired session or removed account drops queued writes without asking. Keep queued/refused writes keyed to the account; on re-sign-in as the same user, resume sending; a different user never sees them. Small client change + tests."
+verifiedAt: 2026-12-23
 ---
 
 # Offline queue survives an involuntary sign-out
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+When Firebase signs the user out by itself, every write still waiting on the device is deleted without
+a word, and so is the refused list. This happens when the session is revoked: the password was changed
+on another device, or the account was disabled and re-enabled. A técnico who recorded ten heats in the
+barn loses them. They only find out when the records are missing.
+
+Only the deliberate sign-out asks first (`useGuardedSignOut`). The involuntary one goes through the
+same `auth.onChange(false)` branch in `AuthProvider` and wipes everything.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+Offline capture is the reason ranchers trust the app in the barn (docs/spikes/offline.md). #81 shipped
+the guarded sign-out, #88 shipped offline reading, and #94 shipped same-record ordering. This closes the
+last path where a queued write is lost silently. It was deliberately ordered after #94, because both
+touch the queue.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/web/src/features/auth/AuthProvider.tsx`: the `auth.onChange` signed-out branch. Today it always
+  runs `setQueueOwner(null)`, `queryClient.clear()` (screens and writes), `refusedWrites.clear()` and
+  `keptAccount.clear()`. It also has the `signOut` entry in the `api` memo.
+- `app/web/src/offline/queue.ts`: `setQueueOwner` and `checkOwner`. A write whose `userId` is not the
+  owner is dropped. With no owner, the write is held (`WriteRetryable`).
+- `app/web/src/offline/refused.ts`: `RefusedWrite` has no owner today. Add `userId`.
+- `app/web/src/offline/connectivity.ts`: `resumeQueuedWrites`, the resume trigger.
+- `app/web/src/offline/useGuardedSignOut.tsx`: its doc comment describes the drop.
+- `app/web/src/offline/README.md`: the "Sign-out drops the queue and the cache" bullet.
+- `app/web/src/features/auth/LoginPage.tsx`: the notice (see Approach).
+- `app/web/src/i18n` locale files: the notice text (es, plus en if the project keeps both).
+- Tests: `app/web/src/features/auth/auth.test.tsx`, `app/web/src/offline/queue.test.tsx`.
+
+Client only. No API change and no migration.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+1. **Tell the two sign-outs apart.** `api.signOut` (the only path behind `useGuardedSignOut`) sets a
+   ref such as `deliberate.current = true` before calling `auth.signOut()`. The `onChange(false)`
+   branch reads the ref and resets it.
+   - **Deliberate:** exactly today's behaviour. Everything is dropped; the user was asked first.
+   - **Involuntary:** drop the cached screens only (`queryClient.getQueryCache().clear()`), and keep
+     the mutation cache and the refused list. `setQueueOwner(null)` already holds the writes, and
+     `keptAccount.clear()` stays. `pendingProfile` is still cleared.
+   - A failed sign-up's own `auth.signOut()` (the `accountRefusals` path) counts as deliberate, because
+     nothing was queued by that user.
+2. **Persist while signed out.** The persister already saves at once when the screens are emptied
+   (`emptied` in `persist.ts`), so the held writes stay in IndexedDB across a reload. A test must
+   prove it.
+3. **Same user signs back in.** When `ownerId` is set, resume the paused writes (call
+   `resumeQueuedWrites(client)` or the equivalent). They are sent with that user's token and in scope
+   order (#94). The refused list shows again.
+4. **A different user signs in.** Writes whose `userId` differs are already dropped by `checkOwner`.
+   Drop them in the same pass from the mutation cache, so they don't linger in storage. Drop refused
+   entries whose `userId` differs, and also entries with no `userId` (stored by an older build).
+   The new user never sees either.
+5. **Notice on the sign-in screen.** If the device holds writes or refused entries from a previous
+   user after an involuntary sign-out, `LoginPage` shows one line above the form: "Tienes N registros
+   sin enviar. Entra con la misma cuenta para enviarlos." No name or email is shown; the device may be
+   shared.
+6. Update the README bullet and the `useGuardedSignOut` comment.
+
+**Assumed (planner, 2026-12-23), founder may overturn:**
+- A different user signing in on the same device silently discards the previous user's unsent writes.
+  Alternatives would be to warn or block, but a shared phone in a barn is normal and the second
+  person must be able to work.
+- Held writes have no time limit. They wait until someone signs in.
+- A 401 from the API is not a sign-out. It stays retryable (`errors.ts` RETRYABLE), so nothing changes
+  there.
+
+**Out of scope:** multi-tab coordination (offline-queue-hardening card), a screen that lists the held
+writes, and changes to the deliberate sign-out dialog.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S. One branch in `AuthProvider`, an owner field on the refused list, a resume call, one line on the
+login screen, and tests. The queue already has the owner check.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [ ] An involuntary sign-out (the backend's `onChange(false)` without `api.signOut`) keeps the queued
+      writes in the mutation cache and in IndexedDB, and keeps the refused list. The cached screens are
+      cleared. Unit test.
+- [ ] The deliberate sign-out still drops everything, as today. The existing test still passes.
+- [ ] After an involuntary sign-out and a reload, signing in as the same user sends the held writes in
+      order, and the refused list reappears. Test.
+- [ ] Signing in as a different user sends none of them, removes them from the cache and storage, and
+      shows none of the previous user's refused entries. Test.
+- [ ] The sign-in screen shows "Tienes N registros sin enviar…" only when held writes or refused
+      entries exist, without any name or email. (human)
+- [ ] The README and the `useGuardedSignOut` comment describe the new behaviour.
+- [ ] CI green (lint, types, unit, e2e).
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- `grep -n "queryClient.clear\|refusedWrites.clear\|setQueueOwner" app/web/src/features/auth/AuthProvider.tsx`
+  must still show the single signed-out branch described above.
+- `grep -n "checkOwner\|WriteDropped" app/web/src/offline/queue.ts`: the owner check still drops
+  other users' writes and holds them when there is no owner.
+- `grep -n "emptied" app/web/src/offline/persist.ts`: an emptied cache is still saved at once.
