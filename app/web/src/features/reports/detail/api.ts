@@ -11,8 +11,6 @@ export type BasicSeries = components['schemas']['BasicSeriesOut'];
 export function useBasicSeries({ period, category }: BasicReport) {
   return useQuery({
     queryKey: reportKeys.series(period, category),
-    // Going from one detail to the next asks once; recording an event still marks it old.
-    staleTime: 60_000,
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/reports/basic/series', {
         params: { query: { ...period, category } },

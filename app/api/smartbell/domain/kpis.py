@@ -11,7 +11,7 @@ import datetime as dt
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TypedDict
 
@@ -674,14 +674,23 @@ def basic_series(
     period: Period,
     category: AnimalKind = AnimalKind.VACA,
 ) -> BasicSeries:
-    """Every Básico KPI for `category` along `period`, each point counted as its own period."""
+    """Every Básico KPI for `category` along `period`, each point counted as its own period. A point
+    before the first animal was in the herd has no values: nobody was counting, which isn't zero."""
     herd = [(a, _history(a, settings)) for a in animals if a.kind is category]
     windows = list(windows)
     step, points = period.steps()
+    since = min((animal.in_herd_from for animal, _ in herd), default=None)
+
+    def values(point: Period) -> dict[KpiKey, Kpi]:
+        kpis = _PeriodView(herd, windows, settings, point).compute()
+        if since is not None and since <= point.end:
+            return kpis
+        return {key: replace(kpi, value=None, expected=None) for key, kpi in kpis.items()}
+
     return BasicSeries(
         period=period,
         category=category,
         step=step,
         points=points,
-        kpis=tuple(_PeriodView(herd, windows, settings, point).compute() for point in points),
+        kpis=tuple(values(point) for point in points),
     )

@@ -227,14 +227,14 @@ async def test_another_ranchs_trend_is_not_shown(
     owner, url = ranch_pair.owner, "/api/reports/basic/series"
     await add(tenant_api, owner, {"control_id": "0001", "birth_date": "2021-01-01"})
 
-    async def last_herd(ranch: uuid.UUID) -> int:
+    async def last_herd(ranch: uuid.UUID) -> int | None:
         response = await tenant_api.get(url, headers=owner.headers(ranch))
         values = {kpi["key"]: kpi["values"] for kpi in response.json()["kpis"]}
-        herd: int = values["animals_in_system"][-1]["value"]
+        herd: int | None = values["animals_in_system"][-1]["value"]
         return herd
 
     assert await last_herd(ranch_pair.ranch_a) == 1
-    assert await last_herd(ranch_pair.ranch_b) == 0
+    assert await last_herd(ranch_pair.ranch_b) is None
     outsider = await tenant_api.get(url, headers=ranch_pair.member_b.headers(ranch_pair.ranch_a))
     assert outsider.status_code == 403
 

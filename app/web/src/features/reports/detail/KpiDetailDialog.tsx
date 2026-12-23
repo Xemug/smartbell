@@ -41,9 +41,10 @@ export function KpiDetailDialog({
   ...unit
 }: KpiDetailDialogProps) {
   const { t } = useTranslation();
-  const [list, setList] = useState<{ open: boolean; range: string | null }>({
+  const [list, setList] = useState<{ open: boolean; range: string | null; opened: number }>({
     open: false,
     range: null,
+    opened: 0,
   });
   // With nobody behind the number there is no list to open.
   const measured = isMeasured(kpi) && kpi.value ? kpi : null;
@@ -63,15 +64,15 @@ export function KpiDetailDialog({
           <RangeTable
             report={report}
             kpi={measured}
-            onPick={(range) => setList({ open: true, range })}
+            onPick={(range) => setList({ open: true, range, opened: list.opened + 1 })}
             className="shrink-0 self-start lg:w-64"
           />
         )}
       </div>
       {measured && (
         <MeasureDialog
-          // A new list for each range, opened on it.
-          key={list.range}
+          // A new list each time, on the range tapped: inside, another may have been picked.
+          key={list.opened}
           open={list.open}
           onOpenChange={(next) => setList({ ...list, open: next })}
           report={report}

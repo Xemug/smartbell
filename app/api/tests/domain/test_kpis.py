@@ -531,3 +531,12 @@ def test_gauge_edges_in_the_toggles_second_unit() -> None:
     assert alt_edges(KpiKey.AGE_AT_FIRST_CALVING) == (2.2, 2.1, 2.0)
     assert alt_edges(KpiKey.DAYS_TO_FIRST_SERVICE) is None
     assert alt_edges(KpiKey.HEATS) is None
+
+
+def test_a_trend_is_empty_until_there_is_a_herd() -> None:
+    late = cow("L", "2026-03-15", lactations=1, last_calving="2026-01-01")
+    series = basic_series((late,), WINDOWS, SETTINGS, P)
+    herd = [kpis[KpiKey.ANIMALS_IN_SYSTEM].value for kpis in series.kpis]
+    assert herd == [None, None, 1, 1, 1]
+    heats = [(kpis[KpiKey.HEATS].value, kpis[KpiKey.HEATS].expected) for kpis in series.kpis]
+    assert heats == [(None, None)] * 2 + [(0, 0)] * 3

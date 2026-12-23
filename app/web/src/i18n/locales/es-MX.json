@@ -2023,6 +2023,8 @@
       "change": "Cambio en el periodo",
       "chart": "{{name}} en el periodo. {{summary}}",
       "gauge": "{{value}}: {{band}}. Escala de Malo a Excelente, con límites en {{limits}}",
+      "shortLast_one": "El último cuenta solo {{count}} día.",
+      "shortLast_other": "El último cuenta solo {{count}} días.",
       "noTrend": "Sin datos en este periodo para dibujar la tendencia.",
       "trendNotSaved": "La tendencia no está guardada en este teléfono. Ábrela con señal.",
       "trendError": "No pudimos cargar la tendencia.",

@@ -27,7 +27,7 @@ export const reportKeys = {
   basic: (filters: ReportFilters, today: string) =>
     ['reports', 'basic', filters, filters.start ? null : today, SHAPE] as const,
   series: (period: BasicReport['period'], category: BasicReport['category']) =>
-    ['reports', 'series', period, category] as const,
+    ['reports', 'series', period, category, SHAPE] as const,
 };
 
 /**

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import { DataAsOf } from '../../../offline/DataAsOf';
 import { isRefused } from '../../../offline/errors';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
@@ -11,7 +12,7 @@ import { KpiChange } from '../overview/KpiChange';
 import { changeOf, formatNumber, formatValue, KPI_NUMBER } from '../overview/kpis';
 import { useBasicSeries } from './api';
 import { Gauge } from './Gauge';
-import { trendPoints } from './trend';
+import { shortLastPoint, trendPoints } from './trend';
 import { TrendChart } from './TrendChart';
 
 /** The KPIs that count one thing against another: the chart draws both. */
@@ -66,7 +67,11 @@ export function KpiDetail({ report, kpi, alternate = false, onAlternateChange }:
           )}
           <span className="flex flex-wrap items-center gap-x-2">
             <span className="type-body-sm">{t('reports.detail.change')}</span>
-            <KpiChange kpi={kpi} />
+            {kpi.value === null ? (
+              <span className="type-body-sm text-secondary-text">{t('reports.noData')}</span>
+            ) : (
+              <KpiChange kpi={kpi} />
+            )}
           </span>
         </div>
         <Trend report={report} kpi={kpi} unit={unit} alternate={alternate} names={names} />
@@ -106,16 +111,18 @@ function Trend({
   const box = 'flex h-56 flex-col items-center justify-center gap-3 rounded-moon-i-sm border p-4';
   if (series) {
     const points = trendPoints(series, kpi.key, alternate, i18n.language);
-    // Two zeros in every point are a flat line, not a trend, but they are the answer: only a KPI
-    // never measured in the period has none.
+    // Zeros are an answer and get their line; only a KPI never measured in the period has none.
     if (points.every((point) => point.value === null)) {
       return <p className={box}>{t('reports.detail.noTrend')}</p>;
     }
+    const short = shortLastPoint(series);
     return (
       <div>
+        <DataAsOf at={query.dataUpdatedAt} failed={query.isError} />
         <TrendChart points={points} unit={unit} names={names} />
         <p className="type-body-sm text-secondary-text">
           {t(`reports.detail.step.${series.step}`)}
+          {short !== null && ` ${t('reports.detail.shortLast', { count: short })}`}
         </p>
       </div>
     );

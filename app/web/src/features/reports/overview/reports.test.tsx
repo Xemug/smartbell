@@ -9,7 +9,7 @@ import i18n from '../../../i18n';
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
 import type { BasicSeries } from '../detail/api';
 import { pinPosition } from '../detail/gaugePosition';
-import { trendPoints } from '../detail/trend';
+import { shortLastPoint, trendPoints } from '../detail/trend';
 import { ReportsPage } from '../ReportsPage';
 import { reportKeys, type BasicReport, type Kpi, type KpiKey } from './api';
 import { readFilters } from './filters';
@@ -466,6 +466,14 @@ describe('the animals behind an average', () => {
     const ones = screen.getByRole('dialog', { name: 'Servicios por concepción' });
     expect(table(ones, 'Servicios por concepción')).toHaveLength(2);
     expect(within(ones).getByRole('button', { name: '1' })).toHaveAttribute('aria-pressed', 'true');
+    // Another range picked inside the list doesn't stay for the next time.
+    await userEvent.click(within(ones).getByRole('button', { name: '3' }));
+    await userEvent.click(within(ones).getByRole('button', { name: 'Cerrar' }));
+    await userEvent.click(within(detail).getByRole('button', { name: '1' }));
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: '1' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('opens one range on a phone as the list alone, saying which it is', async () => {
@@ -543,8 +551,6 @@ describe('the detail of a KPI', () => {
       expect(detail).toHaveTextContent(i18n.t(`reports.detail.tips.${key}`));
       await userEvent.click(within(detail).getByRole('button', { name: 'Cerrar' }));
     }
-    // One answer holds every KPI's trend.
-    expect(trends).toHaveLength(1);
   });
 
   it('shows the calving interval on its gauge, in days or months, and coaches by band', async () => {
@@ -592,6 +598,21 @@ describe('the detail of a KPI', () => {
     // Saved with the first one: no signal needed.
     const saved = await openDetail('Desechadas');
     expect(within(saved).getByRole('figure')).toBeInTheDocument();
+  });
+
+  it('dates a saved trend whose refresh got no answer, and hides a refused one', async () => {
+    const { client } = renderPage({ desktop: true });
+    const detail = await openDetail('Desechadas');
+    await within(detail).findByRole('figure');
+    expect(within(detail).queryByText(/^Datos de las/)).not.toBeInTheDocument();
+    answerSeries = () => Response.json({ detail: 'boom' }, { status: 503 });
+    await act(() => client.refetchQueries({ queryKey: ['reports', 'series'] }));
+    expect(await within(detail).findByText(/^Datos de las/)).toBeInTheDocument();
+    expect(within(detail).getByRole('figure')).toBeInTheDocument();
+    answerSeries = () => Response.json({ detail: 'permission_denied' }, { status: 403 });
+    await act(() => client.refetchQueries({ queryKey: ['reports', 'series'] }));
+    expect(await within(detail).findByText('No pudimos cargar la tendencia.')).toBeInTheDocument();
+    expect(within(detail).queryByRole('figure')).not.toBeInTheDocument();
   });
 
   it('says a trend never opened is not on the phone', async () => {
@@ -696,6 +717,18 @@ describe('rules', () => {
     expect(pinPosition(days, 457.5)).toBe(12.5);
     expect(pinPosition(days, 435)).toBe(50);
     expect(pinPosition(days, 300)).toBe(100);
+  });
+
+  it('says how many days a cut last point counts', () => {
+    const cut = (step: BasicSeries['step'], start: string, end: string) =>
+      shortLastPoint({ ...seriesFor(new URLSearchParams()), step, points: [{ start, end }] });
+    expect(cut('WEEK', '2026-12-22', '2026-12-23')).toBe(2);
+    expect(cut('WEEK', '2026-12-15', '2026-12-21')).toBeNull();
+    expect(cut('DAY', '2026-12-22', '2026-12-22')).toBeNull();
+    expect(cut('MONTH', '2026-02-01', '2026-02-28')).toBeNull();
+    expect(cut('MONTH', '2026-12-01', '2026-12-23')).toBe(23);
+    expect(cut('QUARTER', '2026-10-01', '2026-11-30')).toBe(61);
+    expect(cut('QUARTER', '2026-10-01', '2026-12-31')).toBeNull();
   });
 
   it('names a trend by day, or by month when each point is one', () => {

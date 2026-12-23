@@ -1,3 +1,5 @@
+import { differenceInCalendarDays, isLastDayOfMonth } from 'date-fns';
+
 import type { components } from '../../../api/schema';
 import { fromIso } from '../../../ui/dates';
 import type { KpiKey } from '../overview/api';
@@ -17,6 +19,20 @@ function pointLabel(iso: string, step: components['schemas']['Step'], language: 
     language,
     byMonth ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' },
   );
+}
+
+/** The days of the last point when it is cut short (the week or month isn't over), or null. It
+ * counts less than the others, so a count there can look like a fall. */
+export function shortLastPoint({ step, points }: BasicSeries): number | null {
+  const last = points.at(-1);
+  if (!last || step === 'DAY') return null;
+  const end = fromIso(last.end);
+  const days = differenceInCalendarDays(end, fromIso(last.start)) + 1;
+  const whole =
+    step === 'WEEK'
+      ? days === 7
+      : isLastDayOfMonth(end) && (step === 'MONTH' || end.getMonth() % 3 === 2);
+  return whole ? null : days;
 }
 
 /** One KPI's points, in the unit on show. */

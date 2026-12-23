@@ -2023,6 +2023,8 @@
       "change": "Change in the period",
       "chart": "{{name}} over the period. {{summary}}",
       "gauge": "{{value}}: {{band}}. Scale from Poor to Excellent, with limits at {{limits}}",
+      "shortLast_one": "The last one counts only {{count}} day.",
+      "shortLast_other": "The last one counts only {{count}} days.",
       "noTrend": "No data in this period to draw the trend.",
       "trendNotSaved": "The trend isn't saved on this phone. Open it with a signal.",
       "trendError": "We couldn't load the trend.",

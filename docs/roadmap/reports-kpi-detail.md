@@ -39,7 +39,7 @@ Decided while building (assumed by the builder, 2026-12-23):
 
 - The linked R frames are the overview, not the details. The details follow the web popovers they open (W `1129:42798`, `1138:43008`, `1148:43596`, `1148:42886`) and M `2361:176082`.
 - The detail is a window over the report at both widths, as those frames draw it. The category's colour is a band along its top, not a filled title bar, which the shared `Modal` doesn't have.
-- The trend runs along the report's period and each point counts its own stretch alone: days up to 14 days, weeks up to 14 weeks, months up to two years, then quarters. A stretch with nothing to measure has no dot. One answer holds every KPI's trend, so opening one detail saves them all for when there is no signal.
+- The trend runs along the report's period and each point counts its own stretch alone: days up to 14 days, weeks up to 14 weeks, months up to two years, then quarters. A stretch with nothing to measure, or before the ranch had animals, has no dot. When the last point is cut short, the chart says how many days it counts. One answer holds every KPI's trend, so opening one detail saves them all for when there is no signal.
 - Only KPIs with a scale have a gauge. A plain count (heats, calvings, culls, days open, DEL) has no Malo or Excelente to show. Heats, diagnoses, services and calvings show their "done of expected" bar instead (W `1148:43596`).
 - Services per conception: above 1.8 is Malo, up to 1.8 Aceptable, up to 1.7 Bueno, up to 1.6 Excelente. It is `kpi-engine`'s rule for ticks (the three nearest the good end are the edges), and the frame draws 2.0 as Malo.
 - The gauge's bands are equally wide and its ends are open: a value past the end stays at the tip.
