@@ -1,49 +1,94 @@
 ---
 id: offline-queue-hardening-multi-tab-discard-stuck-writes-chip-
-title: Offline queue hardening: multi-tab, discard stuck writes, chip counts, parallel resume
+title: "Offline queue hardening: multi-tab, discard stuck writes, chip counts, parallel resume"
 summary: "From #81 review: two tabs overwriting the persisted queue (use a lock/BroadcastChannel), a way to discard a stuck/refused write with confirmation, chip shows pending + refused counts, and send in order per animal but parallel across animals on resume."
+verifiedAt: 2026-12-23
 ---
 
-# Offline queue hardening: multi-tab, discard stuck writes, chip counts, parallel resume
+# Offline queue hardening: multi-tab, discard stuck writes, chip counts
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+Three gaps from the #81 review remain in the offline queue:
+
+1. **Two tabs lose writes.** Each tab has its own query client. The persister in
+   `app/web/src/offline/persist.ts` writes the whole store under one IndexedDB key
+   (`smartbell-query-cache`). Tab B's save replaces tab A's, so a write queued only in tab A is gone
+   after a reload. This happens on desktop, where a técnico or owner often has two tabs open.
+2. **A pending write can't be removed.** The chip's panel (`PendingWritesChip.tsx`) lists pending
+   writes with no action. A write that never goes out, for example because the server keeps answering
+   5xx, sits there forever and holds back every write behind it in its scope (#94). Refused writes can
+   be discarded, but with one tap and no confirmation.
+3. **The chip hides one of the counts.** With both pending and refused writes, it shows only
+   "N sin registrar" (the refused count). The pending count disappears until the refusals are cleared.
+
+The fourth item on the card, sending in order per animal but in parallel across animals, shipped in
+#94 (mutation `scope` per record). It is not part of this card.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+Offline capture is the barn's lifeline (docs/spikes/offline.md). These are the last known ways the
+queue loses or traps a write without the user being able to act. Start this card after
+`offline-queue-survives-an-involuntary-sign-out`, because both edit `persist.ts` and the queue.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/web/src/offline/persist.ts`: `indexedDbPersister` and `persistClient`.
+- `app/web/src/offline/OfflineQueryProvider.tsx`: where the single-tab guard mounts.
+- `app/web/src/offline/PendingWritesChip.tsx`: the chip label and the panel's pending and refused
+  lists.
+- `app/web/src/offline/usePendingWrites.ts`: it must also expose a way to remove a pending mutation.
+- `app/web/src/ui/ConfirmDialog.tsx`: reused for the confirmation.
+- `app/web/src/i18n/locales/es-MX.json` and `en.json`: the `offline.*` keys (`chipPending`,
+  `chipRefused`, `chipUnstored`, `discard`…).
+- `app/web/src/offline/README.md`.
+- Tests: `app/web/src/offline/queue.test.tsx` and `reading.test.tsx`, plus a new
+  `app/web/src/offline/tabs.test.tsx`.
+
+Client only. No API change and no migration.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+1. **One tab owns the queue.** Use the Web Locks API (`navigator.locks.request('smartbell-queue', …)`),
+   with a `BroadcastChannel('smartbell')` as the fallback signal. The tab holding the lock persists and
+   sends. A second tab shows a full-screen notice: "Smartbell está abierta en otra pestaña" with a
+   button "Usar aquí". The button takes over: the old tab saves, releases the lock and shows the same
+   notice, and the new tab restores from IndexedDB and resumes. Where Web Locks is missing, keep
+   today's behaviour.
+   - **Assumed (planner, 2026-12-23):** take-over, like WhatsApp Web, rather than merging two tabs'
+     queues. It is simpler, and it can't send a write twice or lose one.
+2. **Discard a pending write, with confirmation.** In the panel, each pending write gets "Descartar".
+   It opens a `ConfirmDialog`: "Este registro no se enviará. ¿Descartarlo?" Confirming removes that
+   mutation from the cache, which also frees its scope, and saves at once. Refused writes get the same
+   confirmation before `refusedWrites.discard`.
+   - **Assumed:** any pending write can be discarded, not only one marked stuck. There is no "stuck"
+     state to detect reliably, and the user knows best.
+3. **The chip shows both counts.** Show "N pendientes · M sin registrar" when both exist, keep the
+   red tone when any is refused, and keep `chipUnstored` taking priority as today.
+
+**Out of scope:** automatic retry limits or expiry, and a server-side outbox.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S–M. The lock or take-over is the only new mechanism. The rest is small panel and chip changes with
+tests.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [ ] With two tabs open, only one sends and persists. The other shows "Smartbell está abierta en otra
+      pestaña". Pressing "Usar aquí" moves the queue over, and no write is lost or sent twice. Tested
+      with a mocked `navigator.locks`.
+- [ ] A pending write can be discarded from the panel after confirming. It is gone from the cache and
+      IndexedDB, and the next write in its scope goes out. Test.
+- [ ] Discarding a refused write asks for confirmation first.
+- [ ] With pending and refused writes both present, the chip shows both counts.
+- [ ] The two-tab notice, the discard confirmation and the chip with both counts look right on a phone
+      and on desktop. (human)
+- [ ] The README is updated, and CI is green.
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- `grep -n "KEY = \|persistClient" app/web/src/offline/persist.ts`: still one key for the whole store.
+- `grep -n "chipRefused\|pending.map" app/web/src/offline/PendingWritesChip.tsx`: the chip still shows
+  one count, and pending items still have no action.
+- Check that `offline-queue-survives-an-involuntary-sign-out` has merged before starting.
