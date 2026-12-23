@@ -2,6 +2,7 @@
 id: backup-restore-drill-and-access-review
 title: Backup restore drill and access review
 summary: Restore a production backup into a scratch database to prove it works, write down how, and list every account and key that can reach farmers' data or our infra so the founder can remove the ones nobody needs.
+verifiedAt: 2026-12-23
 ---
 
 # Backup restore drill and access review
