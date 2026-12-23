@@ -23,7 +23,7 @@ import { SnackbarProvider } from '../ui/SnackbarProvider';
 import { OfflineQueryProvider } from './OfflineQueryProvider';
 import { setQueueOwner } from './owner';
 import { PendingWritesChip } from './PendingWritesChip';
-import { createQueryClient } from './persist';
+import { createQueryClient, readTiming } from './persist';
 import { retryTiming } from './queue';
 import { refusedWrites, type RefusedWrite } from './refused';
 import { useGuardedSignOut } from './useGuardedSignOut';
@@ -437,6 +437,7 @@ describe("someone else's sign-in, with records held on the device", () => {
     signal(true);
     act(() => backend.set('beto@example.com'));
     expect(await question()).toHaveTextContent('guarda 1 registro sin enviar de otra cuenta');
+    expect(screen.getByRole('button', { name: 'Continuar y borrarlo' })).toBeInTheDocument();
   });
 
   it.each([
@@ -566,6 +567,38 @@ describe("someone else's sign-in, with records held on the device", () => {
     expect(await storedWrites()).toBe(3);
   });
 
+  it('opens without asking when reading the stored queue never ends, and leaves it alone', async () => {
+    await anasRecordsHeld();
+    localStorage.clear();
+    refusedWrites.reset();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const hung = vi
+      .spyOn(IDBObjectStore.prototype, 'get')
+      .mockImplementation(() => ({}) as IDBRequest);
+    const { limit } = readTiming;
+    readTiming.limit = 200;
+    try {
+      openApp(new FakeBackend('beto@example.com'));
+      await settle();
+      expect(screen.getByText('loading')).toBeInTheDocument();
+      expect(await screen.findByText('Hola beto@example.com')).toBeInTheDocument();
+      // His own are sent, and nothing he does is stored over hers.
+      act(() => submit(40));
+      await waitFor(() => expect(sent).toEqual([{ liters: 40, as: 'beto@example.com' }]));
+      await settle();
+    } finally {
+      readTiming.limit = limit;
+      hung.mockRestore();
+      logged.mockRestore();
+    }
+    expect(await storedWrites()).toBe(3);
+    closeApp();
+
+    // Once it can be read again, the next launch asks.
+    openApp(new FakeBackend('beto@example.com'));
+    expect(await question()).toHaveTextContent('guarda 3 registros');
+  });
+
   it('asks again after a reload, having deleted nothing', async () => {
     await anasRecordsHeld();
     openApp(new FakeBackend('beto@example.com'));
@@ -598,7 +631,7 @@ describe("someone else's sign-in, with records held on the device", () => {
 describe('the same question, on the real pages', () => {
   const at = (router: ReturnType<typeof openRoutes>) => router.state.location.pathname;
 
-  it('a log-in goes on to the page asked for, or back to the Home and its notice', async () => {
+  it("a log-in goes on to its own home, not the previous person's page, or back to the Home", async () => {
     await anasRecordsHeld();
     const backend = new FakeBackend();
     const router = openRoutes(backend, '/vacas');
@@ -606,7 +639,7 @@ describe('the same question, on the real pages', () => {
     await screen.findByRole('button', { name: 'Ingresar' });
     act(() => backend.set('beto@example.com'));
     await question();
-    expect(at(router)).toBe('/entrar');
+    expect(at(router)).toBe('/bienvenida');
     await goBack();
     expect(await screen.findByText(NOTICE)).toBeInTheDocument();
     await waitFor(() => expect(at(router)).toBe('/bienvenida'));
@@ -614,17 +647,26 @@ describe('the same question, on the real pages', () => {
     act(() => backend.set('beto@example.com'));
     await goOn();
     expect(await screen.findByText('Hola beto@example.com')).toBeInTheDocument();
-    expect(at(router)).toBe('/vacas');
+    expect(at(router)).toBe('/');
   });
 
   it('an app that opens signed in asks before any page, and going back ends at the Home', async () => {
     await anasRecordsHeld();
-    const router = openRoutes(new FakeBackend('beto@example.com'), '/vacas');
+    const visited: string[] = [];
+    const backend = new FakeBackend('beto@example.com');
+    const router = openRoutes(backend, '/vacas');
     await question();
     expect(screen.queryByText(/Hola/)).toBeNull();
     await goBack();
     expect(await screen.findByText(NOTICE)).toBeInTheDocument();
     expect(at(router)).toBe('/bienvenida');
+
+    act(() => backend.set('beto@example.com'));
+    await question();
+    router.subscribe(({ location }) => visited.push(location.pathname));
+    await goOn();
+    expect(await screen.findByText('Hola beto@example.com')).toBeInTheDocument();
+    expect(visited).toEqual(['/']);
   });
 
   it('a sign-up goes on to the first-cow step', async () => {

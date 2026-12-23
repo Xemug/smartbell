@@ -29,7 +29,7 @@ export function OthersRecordsDialog({ onLeft }: { onLeft?: () => void }) {
       title={t('auth.othersRecords.title')}
       description={t('auth.othersRecords.body', { count: state.count })}
       cancelLabel={t('auth.othersRecords.back')}
-      confirmLabel={t('auth.othersRecords.confirm')}
+      confirmLabel={t('auth.othersRecords.confirm', { count: state.count })}
       onConfirm={deleteOthersRecords}
     />
   );

@@ -17,6 +17,7 @@ import { claimQueue } from '../../offline/connectivity';
 import { getQueueOwner, setQueueOwner } from '../../offline/owner';
 import { refusedWrites } from '../../offline/refused';
 import { useOthersRecords } from '../../offline/usePendingWrites';
+import { within } from '../../offline/within';
 import { AuthContext, type AuthApi, type AuthState, type SignUpData } from './useAuth';
 
 // The API's refusals: the account can't be opened, so the Firebase sign-in is undone.
@@ -26,19 +27,6 @@ const accountRefusals = new Set(['email_in_use', 'email_required']);
 const REOPEN_EVERY = 60_000;
 /** With an account kept on the device, how long the API may take before the app opens with it. */
 const SESSION_WAIT = 8000;
-
-/** Rejects if `work` takes longer than `ms`. */
-async function within<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('timeout')), ms);
-  });
-  try {
-    return await Promise.race([work, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 export function AuthProvider({
   backend,

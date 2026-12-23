@@ -78,8 +78,9 @@ or the app being killed.
     (`othersRecords` in `AuthProvider`, `OthersRecordsDialog`), saying how many records there are, not
     whose. Until they answer nothing is sent, shown or deleted, and a reload asks again. "Regresar"
     signs them out and keeps the records; "Continuar y borrarlos" opens the account and deletes both,
-    unsent and unseen (`claimQueue`). To know what is held, no account opens until the stored queue
-    has been read; if it can't be, only what is in memory and the refused list count.
+    unsent and unseen (`claimQueue`). It opens at home (or the first-cow step, or a pending
+    invitation), never on the page that was open: that one may be the previous person's. To know what is held, no account opens until the stored queue
+    has been read; if it can't be, or takes over 3 s, only what is in memory and the refused list count.
 - **One tab runs the app** (`tabs.ts`), because each has its own cache and would overwrite the other's
   queue. It holds the Web Lock `smartbell-queue`; another tab shows "Smartbell está abierta en otra
   pestaña", and "Usar aquí" moves the app to it. The old tab waits up to 3 s for the writes on their
@@ -91,7 +92,7 @@ or the app being killed.
   take it.
 - **Requests time out after 20 s**; only network errors and timeouts are retried.
 - **If the device can't store the queue**, the user is told to keep the app open (`storage.ts`),
-  and a store that can't be read is never overwritten or deleted that session.
+  and a store that can't be read (it fails, or takes over 3 s) is never overwritten or deleted that session.
 - **Never rename a kind's `key`**, and bump `BUSTER` only when the stored shapes can no longer be
   read: either loses the writes waiting on devices.
 
