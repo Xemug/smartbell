@@ -1,9 +1,7 @@
 import {
   dehydrate,
-  hydrate,
   onlineManager,
   QueryClientProvider,
-  type DehydratedState,
   type QueryClient,
 } from '@tanstack/react-query';
 import {
@@ -14,18 +12,22 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { claimQueue, sendsEnded, watchConnectivity } from './connectivity';
 import { OtherTabNotice } from './OtherTabNotice';
-import { createQueryClient, indexedDbPersister, persistOptions, pendingWrites } from './persist';
-import { isQueued, type QueuedVariables } from './queue';
+import {
+  createQueryClient,
+  indexedDbPersister,
+  pendingWrites,
+  persistOptions,
+  type StoredWrite,
+} from './persist';
+import type { QueuedVariables } from './queue';
 import { canLockTabs, tabTiming, useTabPlace } from './tabs';
-
-type Writes = DehydratedState['mutations'];
 
 /**
  * One run of the app in this tab: its cache, and the store it is kept in. `carried` are the writes
- * of the run before that only this tab has; they join the queue once the stored one is read.
+ * of the run before that only this tab has; they join the queue when the stored one is read.
  */
-function openSession(client: QueryClient, carried: Writes = []) {
-  const persister = indexedDbPersister();
+function openSession(client: QueryClient, carried: StoredWrite[] = []) {
+  const persister = indexedDbPersister(undefined, carried);
   let restored = () => {};
   return {
     client,
@@ -42,7 +44,7 @@ function openSession(client: QueryClient, carried: Writes = []) {
 type Session = ReturnType<typeof openSession>;
 
 /** The queued writes the device does not hold: this tab has the only copy. */
-function unstored({ client, persister, carried }: Session): Writes {
+function unstored({ client, persister, carried }: Session): StoredWrite[] {
   const writes = pendingWrites(client).filter(
     ({ state }) => !persister.holds((state.variables as QueuedVariables).id),
   );
@@ -50,21 +52,7 @@ function unstored({ client, persister, carried }: Session): Writes {
     shouldDehydrateQuery: () => false,
     shouldDehydrateMutation: (mutation) => writes.some((write) => write === mutation),
   });
-  // Paused, so that they are sent when the queue resumes.
-  const paused = mutations.map((write) => ({
-    ...write,
-    state: { ...write.state, isPaused: true },
-  }));
-  return [...carried, ...paused];
-}
-
-function bringBack(session: Session) {
-  const { client, carried } = session;
-  session.carried = [];
-  const mutations = carried.filter(
-    ({ state }) => !isQueued(client, state.variables as QueuedVariables),
-  );
-  hydrate(client, { queries: [], mutations });
+  return [...carried, ...mutations];
 }
 
 /**
@@ -147,7 +135,8 @@ function StoredClient({ session, children }: { session: Session; children: React
       client={client}
       persistOptions={options}
       onSuccess={() => {
-        bringBack(session);
+        // In the queue by now.
+        session.carried = [];
         restored();
         claimQueue(client);
         // Changes are stored only from here on: this stores the ones made while it was reading,

@@ -43,9 +43,12 @@ const SAVE_EVERY = 2000;
  *   overwrites the writes it holds, so a later launch can still send them.
  * - When another tab takes the app over (tabs.ts), `flush` stores what waits and `close` ends it:
  *   the store is the other tab's from then on.
+ * - `carried` are writes only this tab has, from before another took over: they are restored among
+ *   the stored ones, in the order all were made.
  */
 export function indexedDbPersister(
   store: UseStore = createStore('smartbell', 'offline'),
+  carried: StoredWrite[] = [],
 ): Persister & {
   flush: () => Promise<void>;
   close: () => void;
@@ -135,11 +138,12 @@ export function indexedDbPersister(
         console.error('offline queue: could not read the stored cache', error);
         unreadable = true;
         deviceStorage.failed();
-        return undefined;
       }
       // Closed while reading: these writes are the other tab's to send.
-      if (!client || closed) return undefined;
-      held = idsIn(client);
+      if (closed) return undefined;
+      if (client) held = idsIn(client);
+      if (carried.length) client = withCarried(client, carried);
+      if (!client) return undefined;
       for (const mutation of client.clientState.mutations) {
         mutation.state.isPaused = true;
         const kind = kindFor(mutation.mutationKey);
@@ -158,6 +162,22 @@ export function indexedDbPersister(
       savedWrites = null;
       if (unreadable || closed) return;
       await del(KEY, store);
+    },
+  };
+}
+
+export type StoredWrite = PersistedClient['clientState']['mutations'][number];
+
+function withCarried(client: PersistedClient | undefined, carried: StoredWrite[]): PersistedClient {
+  const { queries, mutations } = client?.clientState ?? { queries: [], mutations: [] };
+  return {
+    timestamp: Date.now(),
+    buster: BUSTER,
+    clientState: {
+      queries,
+      mutations: [...mutations, ...carried].sort(
+        (a, b) => a.state.submittedAt - b.state.submittedAt,
+      ),
     },
   };
 }

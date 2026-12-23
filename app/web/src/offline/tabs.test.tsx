@@ -299,11 +299,16 @@ describe('two tabs', () => {
     signal(true);
     await waitFor(() => expect(sent).toEqual([10]));
 
+    // A correction made meanwhile goes after what it corrects.
+    signal(false);
+    act(() => second.submit(30));
+    await waitFor(async () => expect(await stored()).toEqual([30]));
     frozen = [];
     tabTiming.force = 5000;
     await takeOver(first);
     await runs(first);
-    await waitFor(() => expect(sent).toEqual([10, 20]));
+    signal(true);
+    await waitFor(() => expect(sent).toEqual([10, 20, 30]));
     await waitFor(async () => expect(await stored()).toEqual([]));
   });
 
