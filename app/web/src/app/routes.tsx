@@ -64,7 +64,7 @@ export const shellRoute: RouteObject = {
     { path: `${HEIFER_GROUPS_PATH}/:key`, element: <HeiferGroupPage /> },
     { path: `${GROUPS_PATH}/:id`, element: <GroupDetailPage /> },
     { path: HISTORY_PATH, element: <HistoryPage /> },
-    // Reportes holds the milk KPI until `dashboard` builds its board; the KPI opens the milk section.
+    // The milk KPI, which opens the milk section, and the herd's report.
     { path: '/reportes', element: <ReportsPage /> },
     { path: MILK_PATH, element: <MilkPage /> },
     { path: TANK_LOG_PATH, element: <TankLogPage /> },

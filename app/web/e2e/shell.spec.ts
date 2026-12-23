@@ -30,7 +30,7 @@ async function expectBuiltTabs(page: Page) {
   await expect(page.getByRole('heading', { name: 'Vacas' })).toBeVisible();
   await nav(page).getByRole('link', { name: 'Grupos' }).click();
   await expect(page).toHaveURL(/\/grupos$/);
-  // Reportes holds the milk KPI until the dashboard lands; the KPI opens the milk section.
+  // Reportes has the milk KPI above the herd's report; the KPI opens the milk section.
   await nav(page).getByRole('link', { name: 'Reportes' }).click();
   await expect(page).toHaveURL(/\/reportes$/);
   await page.getByRole('button', { name: /Producción de leche/ }).click();

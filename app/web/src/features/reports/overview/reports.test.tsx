@@ -1,0 +1,573 @@
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ActiveRanchContext, type Permission } from '../../../app/useActiveRanch';
+import i18n from '../../../i18n';
+import { SnackbarProvider } from '../../../ui/SnackbarProvider';
+import { ReportsPage } from '../ReportsPage';
+import { reportKeys, type BasicReport, type Kpi, type KpiKey } from './api';
+import { readFilters } from './filters';
+import { changeOf, formatValue, GROUPS, HERD_KPIS } from './kpis';
+
+const KPI: Omit<Kpi, 'key'> = {
+  value: 0,
+  unit: 'COUNT',
+  expected: null,
+  alt_value: null,
+  alt_unit: null,
+  band: null,
+  previous: 0,
+  previous_expected: null,
+  delta_pct: null,
+  better: null,
+  reason: null,
+  animal_ids: [],
+  distribution: [],
+};
+
+type Measured = [animal: string, value: number, on: string | null][];
+const bucket = (label: string, measures: Measured = []) => ({
+  label,
+  count: measures.length,
+  animal_ids: measures.map(([id]) => id),
+  measures: measures.map(([animal_id, value, on]) => ({ animal_id, value, on })),
+});
+const animal = (control: string, fields: Partial<BasicReport['animals'][number]> = {}) => ({
+  id: `a-${control}`,
+  control_id: control,
+  breed: 'HOLSTEIN' as const,
+  repro_state: 'GESTANTE' as const,
+  lactation_state: 'LACTANDO' as const,
+  group_id: null,
+  removed: false,
+  ...fields,
+});
+
+// Every key of the engine: a new one fails the typecheck here until the overview places it.
+const values: Record<KpiKey, Partial<Kpi>> = {
+  animals_in_system: { value: 20, previous: 20 },
+  heats: { value: 4, expected: 5, previous: 2, delta_pct: 100 },
+  heat_detection_efficiency: {
+    value: 65.4,
+    unit: 'PERCENT',
+    band: 'BUENO',
+    previous: 50,
+    delta_pct: 30.8,
+    better: 'HIGHER',
+  },
+  heats_45_60_dim: { value: 2, previous: 0 },
+  pregnancy_checks: { value: 3, expected: 2 },
+  services_performed: { value: 2, expected: 4 },
+  first_service_conception_rate: { value: 40, unit: 'PERCENT', band: 'MALO', better: 'HIGHER' },
+  services_per_conception: {
+    value: 1.75,
+    unit: 'RATIO',
+    distribution: [
+      // 0001 conceived twice in the period: two rows, one cow.
+      bucket('1', [
+        ['a-0001', 1, '2026-12-02'],
+        ['a-0001', 1, '2025-11-02'],
+      ]),
+      bucket('2'),
+      bucket('3', [
+        ['a-0002', 3, '2026-12-09'],
+        ['a-0003', 3, '2026-12-10'],
+      ]),
+    ],
+  },
+  calvings: { value: 1, expected: 6 },
+  calving_interval: {
+    value: 467,
+    unit: 'DAYS',
+    alt_value: 15.34,
+    alt_unit: 'MONTHS',
+    band: 'MALO',
+    previous: 440,
+    delta_pct: 6.1,
+    better: 'LOWER',
+  },
+  age_at_first_calving: { value: 27.6, unit: 'MONTHS', alt_value: 2.3, alt_unit: 'YEARS' },
+  days_to_first_service: { value: 75, unit: 'DAYS', band: 'BUENO' },
+  sick: { value: 7, expected: 8 },
+  culled_total: { value: 9 },
+  culled_repro: { value: null, previous: null, reason: 'sin_datos' },
+  lactation_distribution: {
+    value: 3,
+    distribution: [
+      { label: '1', count: 2, animal_ids: [], measures: [] },
+      { label: '2', count: 1, animal_ids: [], measures: [] },
+    ],
+  },
+  dim: {
+    value: 187,
+    unit: 'DAYS',
+    distribution: [
+      bucket('0-45', [['a-0002', 20, null]]),
+      bucket('45-60'),
+      bucket('150+', [['a-0001', 354, null]]),
+    ],
+  },
+  days_open: { value: 91, unit: 'DAYS', previous: 100, delta_pct: -9, better: 'LOWER' },
+};
+
+function reportFor(query: URLSearchParams): BasicReport {
+  return {
+    period: {
+      start: query.get('start') ?? '2026-12-01',
+      end: query.get('end') ?? '2026-12-22',
+    },
+    previous_period: { start: '2026-11-09', end: '2026-11-30' },
+    category: (query.get('category') ?? 'VACA') as BasicReport['category'],
+    category_counts: { VACA: 20, VAQUILLA: 8 },
+    kpis: Object.entries(values).map(([key, fields]) => ({
+      ...KPI,
+      ...fields,
+      key: key as KpiKey,
+    })),
+    animals: [
+      animal('0001'),
+      animal('0002', { repro_state: 'RECIEN_PARIDA' }),
+      animal('0003', { removed: true }),
+    ],
+  };
+}
+
+let reads: URLSearchParams[];
+let exports: URLSearchParams[];
+let answer: (query: URLSearchParams) => Response | Promise<Response>;
+let answerExport: () => Response;
+
+const ALL: Permission[] = ['REPORTS_VIEW', 'REPORTS_EXPORT'];
+
+function renderPage({ path = '/reportes', permissions = ALL, desktop = false } = {}) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: desktop, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+  );
+  const ranch = { id: 'ranch-1', name: 'Rancho San José' };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <SnackbarProvider>
+        <ActiveRanchContext.Provider
+          value={{
+            ranches: [ranch],
+            activeRanch: ranch,
+            setActiveRanch: vi.fn(),
+            can: (permission) => permissions.includes(permission),
+            unreadCount: 0,
+            userName: 'Ana',
+          }}
+        >
+          <MemoryRouter initialEntries={[path]}>
+            <ReportsPage />
+          </MemoryRouter>
+        </ActiveRanchContext.Provider>
+      </SnackbarProvider>
+    </QueryClientProvider>,
+  );
+  return { ...view, client };
+}
+
+const card = (name: string) => screen.getByRole('group', { name });
+const lastRead = () => Object.fromEntries(reads.at(-1) ?? []);
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 22, 12));
+  reads = [];
+  exports = [];
+  answer = (query) => Response.json(reportFor(query));
+  answerExport = () =>
+    new Response('file', {
+      headers: { 'Content-Disposition': 'attachment; filename="reporte-san-jose.xlsx"' },
+    });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === '/api/reports/basic') {
+        reads.push(url.searchParams);
+        return answer(url.searchParams);
+      }
+      if (url.pathname === '/api/reports/basic/export') {
+        exports.push(url.searchParams);
+        return answerExport();
+      }
+      return Response.json({ detail: 'not_found' }, { status: 404 });
+    }),
+  );
+});
+
+afterEach(() => {
+  onlineManager.setOnline(true);
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('Básicos', () => {
+  it('places every KPI of the engine once', () => {
+    const placed = [...GROUPS.flatMap((group) => [group.pair, ...group.kpis]), 'dim', ...HERD_KPIS];
+    expect([...placed].sort()).toEqual(Object.keys(values).sort());
+  });
+
+  it('shows every KPI on web, for this month and cows by default', async () => {
+    renderPage({ desktop: true });
+    const heat = await screen.findByRole('region', { name: 'Celo' });
+    expect(lastRead()).toEqual({ category: 'VACA' });
+    expect(within(heat).getByText('004')).toBeVisible();
+    expect(within(heat).getByText('005')).toBeVisible();
+    expect(heat).toHaveTextContent('+100%');
+    expect(screen.getByRole('region', { name: 'Preñez' })).toHaveTextContent(
+      '003Diagnósticos002Esperados',
+    );
+    expect(screen.getByRole('region', { name: 'Partos' })).toHaveTextContent(
+      '001Confirmados006Esperados',
+    );
+    expect(card('Eficiencia detección de celo')).toHaveTextContent('65.4%');
+    expect(card('Eficiencia detección de celo')).toHaveTextContent('+30.8% mejoró');
+    expect(card('Eficiencia detección de celo')).toHaveTextContent('Bueno');
+    expect(card('Celo a 45-60 días postparto')).toHaveTextContent('2Antes: 0');
+    expect(card('Servicios realizados')).toHaveTextContent('2 /4');
+    expect(within(card('Tasa de concepción primer servicio')).getByText('40%')).toBeVisible();
+    expect(card('Servicios por concepción')).toHaveTextContent('1.8');
+    // Longer between calvings is worse, though the number went up.
+    expect(card('Tiempo entre partos')).toHaveTextContent('+6.1% empeoró');
+    expect(card('Edad primer parto')).toHaveTextContent('27.6');
+    expect(within(card('Días entre parto y primer servicio')).getByText('75')).toBeVisible();
+    const sick = screen.getByRole('region', { name: 'Enfermas' });
+    expect(sick).toHaveTextContent('007Tratadas008En espera');
+    expect(within(card('Desechadas')).getByText('9')).toBeVisible();
+    expect(card('Desechadas por problemas reproductivos')).toHaveTextContent('Sin datos');
+    expect(screen.getByRole('button', { name: /^DEL/ })).toHaveTextContent('187');
+    expect(within(card('Días abiertos')).getByText('91')).toBeVisible();
+    expect(within(card('Vacas en sistema')).getByText('20')).toBeVisible();
+    expect(
+      within(card('Animales con partos registrados')).getByRole('listitem', {
+        name: '1 partos: 2 animales',
+      }),
+    ).toBeInTheDocument();
+    // Fewer days open is better: the fall reads as one, and as an improvement.
+    expect(card('Días abiertos')).toHaveTextContent('−9% mejoró');
+    expect(screen.getByRole('heading', { name: 'Hato al 22/12/2026' })).toBeInTheDocument();
+    expect(screen.getByText(/09\/11\/2026 – 30\/11\/2026/)).toBeInTheDocument();
+  });
+
+  it("opens a category's KPIs on a phone", async () => {
+    renderPage();
+    const calvings = await screen.findByRole('button', { name: /^Partos/ });
+    expect(calvings).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('group', { name: 'Tiempo entre partos' })).not.toBeInTheDocument();
+    await userEvent.click(calvings);
+    expect(calvings).toHaveAttribute('aria-expanded', 'true');
+    expect(card('Tiempo entre partos')).toBeVisible();
+  });
+
+  it('shows every KPI on a phone once the four categories are open', async () => {
+    renderPage();
+    for (const name of [/^Celo/, /^Preñez/, /^Partos/, /^Enfermas/]) {
+      const category = await screen.findByRole('button', { name });
+      expect(category).toHaveTextContent(/\d{3}.*\d{3}/);
+      await userEvent.click(category);
+    }
+    for (const key of [...GROUPS.flatMap((group) => group.kpis), ...HERD_KPIS]) {
+      expect(card(i18n.t(`reports.kpis.${key}`))).toBeVisible();
+    }
+  });
+
+  it('keeps the period when the category changes, there and back', async () => {
+    renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31' });
+    const october = { start: '2026-10-01', end: '2026-10-31' };
+    await screen.findByRole('button', { name: /^Celo/ });
+    // Bulls have no report: nothing in it is about them.
+    expect(screen.queryByRole('button', { name: /^Toros/ })).not.toBeInTheDocument();
+    const heifers = screen.getByRole('button', { name: /^Vaquillas/ });
+    await userEvent.click(heifers);
+    await waitFor(() => expect(lastRead()).toEqual({ ...october, category: 'VAQUILLA' }));
+    expect(heifers).toHaveAttribute('aria-pressed', 'true');
+    const cows = screen.getByRole('button', { name: /^Vacas/ });
+    expect(cows).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(cows);
+    await waitFor(() => expect(lastRead()).toEqual({ ...october, category: 'VACA' }));
+    expect(cows).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('switches the calving interval to months', async () => {
+    renderPage({ desktop: true });
+    await screen.findByRole('region', { name: 'Partos' });
+    const interval = card('Tiempo entre partos');
+    expect(interval).toHaveTextContent('467');
+    await userEvent.click(within(interval).getByRole('switch', { name: /ver en meses/ }));
+    expect(interval).toHaveTextContent('15.3');
+    expect(interval).not.toHaveTextContent('467');
+  });
+
+  it('asks again for another category, and never shows the old KPIs as the new ones', async () => {
+    renderPage({ desktop: true });
+    await screen.findByRole('region', { name: 'Celo' });
+    let release = () => {};
+    answer = (query) =>
+      new Promise((resolve) => {
+        release = () => resolve(Response.json(reportFor(query)));
+      });
+    await userEvent.click(screen.getByRole('button', { name: /^Vaquillas/ }));
+    await waitFor(() => expect(lastRead()).toEqual({ category: 'VAQUILLA' }));
+    expect(screen.queryByRole('region', { name: 'Celo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Descargar mi reporte' })).toBeDisabled();
+    // The counters are the ranch's, whichever is chosen.
+    expect(screen.getByRole('button', { name: /^Vaquillas/ })).toHaveTextContent('008');
+    release();
+    expect(await screen.findByRole('region', { name: 'Celo' })).toBeInTheDocument();
+    expect(card('Vaquillas en sistema')).toBeInTheDocument();
+  });
+
+  it('asks again for another period, and for this month when it is cleared', async () => {
+    renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31' });
+    await screen.findByRole('button', { name: /^Celo/ });
+    expect(lastRead()).toEqual({ start: '2026-10-01', end: '2026-10-31', category: 'VACA' });
+    const field = screen.getByRole('button', { name: /Periodo del reporte/ });
+    await userEvent.click(field);
+    await userEvent.click(screen.getByRole('button', { name: /\b5 de octubre/ }));
+    await userEvent.click(screen.getByRole('button', { name: /\b9 de octubre/ }));
+    await waitFor(() =>
+      expect(lastRead()).toEqual({ start: '2026-10-05', end: '2026-10-09', category: 'VACA' }),
+    );
+    await userEvent.click(field);
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar' }));
+    await waitFor(() => expect(lastRead()).toEqual({ category: 'VACA' }));
+    // The field then names the month the server answered with.
+    await waitFor(() => expect(field).toHaveTextContent('01/12/2026 – 22/12/2026'));
+  });
+
+  it('drops the counters with the period they were counted in', async () => {
+    renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31' });
+    const heifers = await screen.findByRole('button', { name: /^Vaquillas/ });
+    await waitFor(() => expect(heifers).toHaveTextContent('008'));
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: /Periodo del reporte/ }));
+    await userEvent.click(screen.getByRole('button', { name: /\b5 de octubre/ }));
+    await userEvent.click(screen.getByRole('button', { name: /\b9 de octubre/ }));
+    expect(await screen.findByText(/no está guardado en este teléfono/)).toBeInTheDocument();
+    expect(heifers).not.toHaveTextContent('008');
+  });
+
+  it('keeps the report with its age when a refresh gets no answer, and drops it when refused', async () => {
+    const { client } = renderPage({ desktop: true });
+    await screen.findByRole('region', { name: 'Celo' });
+    answer = () => Response.json({ detail: 'boom' }, { status: 503 });
+    await act(() => client.refetchQueries({ queryKey: reportKeys.all }));
+    expect(await screen.findByText(/^Datos de las/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Celo' })).toBeInTheDocument();
+    answer = () => Response.json({ detail: 'permission_denied' }, { status: 403 });
+    await act(() => client.refetchQueries({ queryKey: reportKeys.all }));
+    expect(await screen.findByText(/No tienes permiso para ver los reportes/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Vaquillas/ })).not.toHaveTextContent('008');
+    expect(screen.queryByRole('region', { name: 'Celo' })).not.toBeInTheDocument();
+  });
+
+  it('says why a period is refused', async () => {
+    answer = () =>
+      Response.json({ detail: [{ type: 'range_too_long', msg: 'x', loc: [] }] }, { status: 422 });
+    renderPage({ path: '/reportes?inicio=2020-01-01&fin=2026-01-01' });
+    expect(await screen.findByText('Elige un periodo de 7 años o menos.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+  });
+
+  it('offers a retry when the report fails to load', async () => {
+    answer = () => Response.json({ detail: 'boom' }, { status: 500 });
+    renderPage();
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    answer = (query) => Response.json(reportFor(query));
+    await userEvent.click(retry);
+    expect(await screen.findByRole('button', { name: /^Celo/ })).toBeInTheDocument();
+  });
+
+  it('says there is no signal instead of loading forever', async () => {
+    onlineManager.setOnline(false);
+    renderPage();
+    expect(await screen.findByText(/no está guardado en este teléfono/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Descargar mi reporte' })).toBeDisabled();
+  });
+});
+
+describe('the animals behind an average', () => {
+  const table = (dialog: HTMLElement, name: string) => {
+    const rows = within(within(dialog).getByRole('table', { name })).getAllByRole('row');
+    return rows.slice(1).map((row) => row.textContent);
+  };
+
+  it('lists services per conception, fewest first, and narrows to one number', async () => {
+    renderPage({ desktop: true });
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Ver más: Servicios por concepción' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Servicios por concepción' });
+    expect(table(dialog, 'Rangos')).toEqual(['11', '–2', '23', '3Todas']);
+    expect(within(dialog).queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+    expect(table(dialog, 'Servicios por concepción')).toEqual([
+      '0001HolsteinPreñada102/12/2026General',
+      '0001HolsteinPreñada102/11/2025General',
+      '0002HolsteinRecién parida309/12/2026General',
+      '0003HolsteinBaja310/12/2026—',
+    ]);
+    await userEvent.click(within(dialog).getByRole('button', { name: '3' }));
+    expect(table(dialog, 'Servicios por concepción')).toHaveLength(2);
+    expect(within(dialog).getByRole('link', { name: '0002' })).toHaveAttribute(
+      'href',
+      '/vacas/a-0002',
+    );
+  });
+
+  it("opens today's DEL by range, whatever the report shows", async () => {
+    renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31&animales=vaquillas' });
+    const tile = await screen.findByRole('button', { name: /^DEL/ });
+    expect(reads.map((read) => Object.fromEntries(read))).toContainEqual({ category: 'VACA' });
+    expect(tile).toHaveTextContent('al 22/12/2026');
+    await userEvent.click(tile);
+    const dialog = screen.getByRole('dialog', { name: 'DEL: rangos por días' });
+    expect(table(dialog, 'DEL: rangos por días')).toEqual([
+      '0002HolsteinRecién parida20General',
+      '0001HolsteinPreñada354General',
+    ]);
+    // The dropdown says what each number is: cows in that range of days.
+    const picker = within(dialog).getByRole('combobox', { name: 'Días en leche' });
+    expect(picker).toHaveTextContent('Todos los rangos: 2 vacas');
+    await userEvent.click(picker);
+    expect(screen.getByRole('option', { name: '45-60 días: 0 vacas' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await userEvent.click(screen.getByRole('option', { name: '150+ días: 1 vaca' }));
+    expect(table(dialog, 'DEL: rangos por días')).toEqual(['0001HolsteinPreñada354General']);
+  });
+
+  it('has no list to open when nothing was measured', async () => {
+    renderPage({ desktop: true });
+    await screen.findByRole('region', { name: 'Partos' });
+    expect(screen.queryByRole('button', { name: /^Ver más: Desechadas/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('Avanzados', () => {
+  it('shows the modules locked, each with its WhatsApp message', async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole('tab', { name: 'Avanzados' }));
+    const panel = screen.getByRole('tabpanel');
+    for (const name of ['Finanzas', 'Genética']) {
+      expect(within(panel).getByRole('heading', { name })).toBeInTheDocument();
+      const link = within(panel).getByRole('link', { name: `Contactar en WhatsApp: ${name}` });
+      const url = new URL(link.getAttribute('href') ?? '');
+      expect(url.host).toBe('wa.me');
+      expect(url.searchParams.get('text')).toContain(`Me interesa la funcionalidad ${name}`);
+    }
+    expect(within(panel).getAllByText('No incluido en tu plan')).toHaveLength(2);
+    expect(within(panel).queryByText('Aretes inteligentes')).not.toBeInTheDocument();
+  });
+});
+
+describe('Descargar mi reporte', () => {
+  let saved: string[];
+  beforeEach(() => {
+    saved = [];
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+  });
+
+  const openModal = async () => {
+    const action = await screen.findByRole('button', { name: 'Descargar mi reporte' });
+    await waitFor(() => expect(action).toBeEnabled());
+    await userEvent.click(action);
+    return screen.getByRole('dialog', { name: '¿En qué formato deseas descargar tu reporte?' });
+  };
+
+  it('is only for members with REPORTS_EXPORT', async () => {
+    renderPage({ permissions: ['REPORTS_VIEW'] });
+    await screen.findByRole('button', { name: /^Celo/ });
+    expect(screen.queryByRole('button', { name: 'Descargar mi reporte' })).not.toBeInTheDocument();
+  });
+
+  it('downloads the period and category on screen, XLS unless PDF is chosen', async () => {
+    renderPage({ path: '/reportes?animales=vaquillas' });
+    let modal = await openModal();
+    await userEvent.click(within(modal).getByRole('button', { name: 'Descargar' }));
+    expect(await screen.findByText('Reporte descargado')).toBeInTheDocument();
+    // The month the server answered with, spelled out.
+    expect(Object.fromEntries(exports[0] ?? [])).toEqual({
+      format: 'xls',
+      start: '2026-12-01',
+      end: '2026-12-22',
+      category: 'VAQUILLA',
+    });
+    expect(saved).toEqual(['reporte-san-jose.xlsx']);
+
+    answerExport = () => new Response('file');
+    modal = await openModal();
+    await userEvent.click(within(modal).getByRole('radio', { name: /PDF/ }));
+    await userEvent.click(within(modal).getByRole('button', { name: 'Descargar' }));
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(exports[1]?.get('format')).toBe('pdf');
+    // A cross-origin API hides the file's name.
+    expect(saved[1]).toBe('reporte-2026-12-01-a-2026-12-22.pdf');
+  });
+
+  it('keeps the modal open and says so when the download fails', async () => {
+    answerExport = () => Response.json({ detail: 'boom' }, { status: 500 });
+    renderPage();
+    const modal = await openModal();
+    await userEvent.click(within(modal).getByRole('button', { name: 'Descargar' }));
+    expect(await within(modal).findByRole('alert')).toHaveTextContent('No pudimos descargar');
+    answerExport = () => Response.json({ detail: 'permission_denied' }, { status: 403 });
+    await userEvent.click(within(modal).getByRole('button', { name: 'Descargar' }));
+    expect(await within(modal).findByText(/Ya no tienes permiso/)).toBeInTheDocument();
+    expect(saved).toEqual([]);
+  });
+});
+
+describe('rules', () => {
+  const kpi = (fields: Partial<Kpi>): Kpi => ({ ...KPI, key: 'dim', ...fields });
+
+  it('reads a change by which way the KPI improves', () => {
+    const down = { value: 8, previous: 10, delta_pct: -20 };
+    expect(changeOf(kpi({ ...down, better: 'LOWER' }))).toMatchObject({ better: true });
+    expect(changeOf(kpi({ ...down, better: 'HIGHER' }))).toMatchObject({ better: false });
+    expect(changeOf(kpi(down))).toMatchObject({ kind: 'delta', better: null });
+    expect(changeOf(kpi({ value: 3, previous: 0 }))).toEqual({ kind: 'fromZero' });
+    expect(changeOf(kpi({ value: 3, previous: 3, delta_pct: 0 }))).toEqual({ kind: 'same' });
+    expect(changeOf(kpi({ value: 3, previous: null }))).toEqual({ kind: 'none' });
+    expect(formatValue(null, 'PERCENT')).toBe('–');
+  });
+
+  it('never rounds a value into the next band', () => {
+    expect(formatValue(74.6, 'PERCENT')).toBe('74.6%');
+    expect(formatValue(90.4, 'DAYS')).toBe('90.4');
+    expect(formatValue(65, 'PERCENT')).toBe('65%');
+  });
+
+  it('keys a chosen period without the day, so it opens tomorrow without signal', () => {
+    const october = { start: '2026-10-01', end: '2026-10-31', category: 'VACA' } as const;
+    expect(reportKeys.basic(october, '2026-12-22')).toEqual(
+      reportKeys.basic(october, '2026-12-23'),
+    );
+    const month = { category: 'VACA' } as const;
+    expect(reportKeys.basic(month, '2026-12-22')).not.toEqual(
+      reportKeys.basic(month, '2026-12-23'),
+    );
+  });
+
+  it('ignores an address with half a period, a wrong day or an unknown category', () => {
+    const read = (text: string) => readFilters(new URLSearchParams(text));
+    expect(read('inicio=2026-10-01')).toEqual({ category: 'VACA' });
+    expect(read('inicio=2026-02-31&fin=2026-03-05')).toEqual({ category: 'VACA' });
+    expect(read('inicio=2026-03-05&fin=2026-03-01&animales=x')).toEqual({ category: 'VACA' });
+    expect(read('animales=vaquillas')).toEqual({ category: 'VAQUILLA' });
+    expect(read('animales=toros')).toEqual({ category: 'VACA' });
+  });
+});

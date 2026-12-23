@@ -193,7 +193,9 @@
     "discardTitle": "Discard changes?",
     "discardBody": "If you go back, everything you entered will be lost.",
     "discardConfirm": "Yes, discard",
-    "keepEditing": "Keep editing"
+    "keepEditing": "Keep editing",
+    "rowsPerPage": "Rows per page",
+    "rowsShown": "{{from}}–{{to}} of {{total}}"
   },
   "validation": {
     "required": "This field is required",
@@ -1864,7 +1866,150 @@
   "reports": {
     "title": "Reports",
     "milk": "Milk production",
-    "milkUnit": "L/day average per cow"
+    "milkUnit": "L/day average per cow",
+    "period": "Report period",
+    "thisMonth": "This month",
+    "comparedWith": "Changes against the previous period: {{start}} – {{end}}",
+    "loading": "Loading the report",
+    "noData": "No data",
+    "herd": "Herd on {{day}}",
+    "unitToggle": "{{label}}: show in {{unit}}",
+    "lactations": "Animals by number of calvings",
+    "lactationBucket": "{{label}} calvings: {{animals}} animals",
+    "categories": {
+      "label": "Animal type",
+      "VACA": "Cows",
+      "VAQUILLA": "Heifers"
+    },
+    "tabs": {
+      "label": "Report type",
+      "basic": "Basic",
+      "advanced": "Advanced"
+    },
+    "groups": {
+      "heat": {
+        "name": "Heat",
+        "done": "Confirmed",
+        "expected": "Expected"
+      },
+      "pregnancy": {
+        "name": "Pregnancy",
+        "done": "Diagnoses",
+        "expected": "Expected"
+      },
+      "calving": {
+        "name": "Calvings",
+        "done": "Confirmed",
+        "expected": "Expected"
+      },
+      "sick": {
+        "name": "Sick",
+        "done": "Treated",
+        "expected": "Waiting"
+      }
+    },
+    "kpis": {
+      "heat_detection_efficiency": "Heat detection efficiency",
+      "heats_45_60_dim": "Heats 45-60 days after calving",
+      "services_performed": "Services performed",
+      "first_service_conception_rate": "First-service conception rate",
+      "services_per_conception": "Services per conception",
+      "calving_interval": "Calving interval",
+      "age_at_first_calving": "Age at first calving",
+      "days_to_first_service": "Days from calving to first service",
+      "culled_total": "Culled",
+      "culled_repro": "Culled for reproductive problems",
+      "dim": "DIM (days in milk)",
+      "days_open": "Days open",
+      "animals_in_system": "Cows in system",
+      "animals_in_system_VAQUILLA": "Heifers in system",
+      "lactation_distribution": "Animals with recorded calvings"
+    },
+    "units": {
+      "DAYS": "days",
+      "MONTHS": "months",
+      "YEARS": "years"
+    },
+    "bands": {
+      "MALO": "Poor",
+      "ACEPTABLE": "Acceptable",
+      "BUENO": "Good",
+      "EXCELENTE": "Excellent"
+    },
+    "change": {
+      "better": "better",
+      "worse": "worse",
+      "same": "No change",
+      "fromZero": "Before: 0",
+      "none": "No comparison"
+    },
+    "advanced": {
+      "locked": "Not in your plan",
+      "finance": {
+        "title": "Finance",
+        "body": "Income, expenses, gross profit and taxes."
+      },
+      "genetics": {
+        "title": "Genetics",
+        "body": "See your herd's family tree."
+      }
+    },
+    "download": {
+      "action": "Download my report",
+      "title": "Which format do you want for your report?",
+      "format": "Format",
+      "formats": {
+        "xls": {
+          "label": "XLS",
+          "description": "Excel spreadsheet"
+        },
+        "pdf": {
+          "label": "PDF",
+          "description": "Document with charts, ready to print"
+        }
+      },
+      "back": "Back",
+      "submit": "Download",
+      "done": "Report downloaded",
+      "denied": "You no longer have permission to download this ranch's reports.",
+      "error": "We couldn't download your report. Try again.",
+      "needsSignal": "You need a signal to download the report."
+    },
+    "errors": {
+      "load": "We couldn't load your report.",
+      "retry": "Retry",
+      "range_too_long": "Choose a period of 7 years or less.",
+      "date_in_future": "The period can't end after today.",
+      "date_out_of_range": "Choose dates from the year 2000 on.",
+      "permission_denied": "You don't have permission to see this ranch's reports."
+    },
+    "dimUnit": "average days in milk on {{day}}",
+    "measures": {
+      "all": "All",
+      "removed": "Removed",
+      "ranges": "Ranges",
+      "count_VACA": "No. of cows",
+      "count_VAQUILLA": "No. of heifers",
+      "dim": {
+        "title": "DIM: ranges by days",
+        "value": "DIM",
+        "range": "Days in milk",
+        "all_one": "All ranges: {{count}} cow",
+        "all_other": "All ranges: {{count}} cows",
+        "option_one": "{{range}} days: {{count}} cow",
+        "option_other": "{{range}} days: {{count}} cows"
+      },
+      "services_per_conception": {
+        "title": "Services per conception",
+        "value": "Services"
+      },
+      "days_to_first_service": {
+        "title": "Days from calving to first service",
+        "value": "Days"
+      },
+      "on": "Date"
+    },
+    "notSaved": "Not saved on this phone"
   },
   "tasks": {
     "title": "Tasks",

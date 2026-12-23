@@ -41,8 +41,8 @@ function renderShell({ desktop, path = '/', media, supportConfig = defaultConfig
     if (pathname === '/api/support/config') return Response.json(supportConfig);
     if (pathname === '/api/support/fake-door-taps') return new Response(null, { status: 204 });
     if (pathname === '/api/groups') return Response.json([]);
-    // The milk KPI on Reportes and the milk section: this suite only checks the navigation.
-    if (pathname.startsWith('/api/milk')) return Response.json({}, { status: 404 });
+    // Reportes and the milk section: this suite only checks the navigation.
+    if (/^\/api\/(milk|reports)/.test(pathname)) return Response.json({}, { status: 404 });
     if (pathname === '/api/animals')
       return Response.json({ items: [], total: 0, page: 1, page_size: 10 });
     if (pathname === '/api/tasks') return Response.json({ items: [], next_cursor: null });
@@ -128,6 +128,7 @@ describe('AppShell', () => {
       'Mis ranchos',
       'Mensajes recibidos',
       'Administrar usuarios',
+      'English',
       'Soporte',
       'Cerrar sesión',
     ]);
@@ -230,6 +231,19 @@ describe('AppShell', () => {
     expect(lift()).toBe('4rem');
     cleanup();
     expect(lift()).toBe('');
+  });
+
+  it('switches to the app’s own English from the account menu, and back', async () => {
+    renderShell({ desktop: true });
+    await userEvent.click(screen.getByRole('button', { name: /Menú de cuenta/ }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'English' }));
+    expect(await screen.findByRole('link', { name: 'Reports' })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('en');
+    expect(localStorage.getItem('smartbell.language')).toBe('en');
+    await userEvent.click(screen.getByRole('button', { name: /Account menu/ }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Español' }));
+    expect(await screen.findByRole('link', { name: 'Reportes' })).toBeInTheDocument();
+    expect(localStorage.getItem('smartbell.language')).toBe('es-MX');
   });
 
   it('sends unknown paths home, inside the shell', () => {

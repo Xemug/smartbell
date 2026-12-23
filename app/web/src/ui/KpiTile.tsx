@@ -16,6 +16,8 @@ interface KpiTileProps {
   value?: string;
   /** The split tile's "NN label" rows, drawn beside the coloured caption. */
   rows?: { value: string; label: string }[];
+  /** Says "Ver más" under the rows; the stat tile always does when it opens something. */
+  seeMore?: boolean;
   /** Opens the drill-down; the whole tile becomes the button. */
   onClick?: () => void;
   className?: string;
@@ -54,6 +56,7 @@ export function KpiTile({
   tone = 'primary',
   value,
   rows,
+  seeMore = false,
   onClick,
   className,
 }: KpiTileProps) {
@@ -78,6 +81,9 @@ export function KpiTile({
               <span className="type-body-sm text-secondary-text">{row.label}</span>
             </span>
           ))}
+          {seeMore && onClick && (
+            <span className="type-label-sm text-primary">{t('ui.seeMore')}</span>
+          )}
         </span>
       </Frame>
     );

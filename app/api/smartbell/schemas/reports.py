@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from smartbell.domain.bands import Band, Better, KpiKey
 from smartbell.domain.kpis import Unit
-from smartbell.enums import AnimalKind
+from smartbell.enums import AnimalKind, Breed, LactationState, ReproState
 
 
 class PeriodOut(BaseModel):
@@ -15,10 +15,32 @@ class PeriodOut(BaseModel):
     end: dt.date
 
 
+class MeasureOut(BaseModel):
+    """One animal's own number: her services to conceive, her days to first service, her DEL. `on`
+    is the service it counts, since a cow can have several in a long period."""
+
+    animal_id: uuid.UUID
+    value: float
+    on: dt.date | None
+
+
 class BucketOut(BaseModel):
     label: str
     count: int
     animal_ids: list[uuid.UUID]
+    measures: list[MeasureOut]
+
+
+class ReportAnimalOut(BaseModel):
+    """An animal named in a `distribution`, as she is today (not on the period's last day)."""
+
+    id: uuid.UUID
+    control_id: str
+    breed: Breed
+    repro_state: ReproState | None
+    lactation_state: LactationState | None
+    group_id: uuid.UUID | None
+    removed: bool
 
 
 class KpiOut(BaseModel):
@@ -49,3 +71,4 @@ class BasicReportOut(BaseModel):
     category: AnimalKind
     category_counts: dict[AnimalKind, int]  # Vacas / Vaquillas / Toros on the period's last day.
     kpis: list[KpiOut]
+    animals: list[ReportAnimalOut]

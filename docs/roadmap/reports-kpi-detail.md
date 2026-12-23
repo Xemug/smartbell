@@ -26,7 +26,7 @@ Completes the reports experience.
 ## Approach
 
 Before building, open every linked frame with the Figma MCP (`get_screenshot`; load the figma:figma-design-to-code skill before `get_design_context`). Use only components from `app/web/src/ui` and tokens from the design-system cards; Spanish copy goes in the es-MX i18n catalog. Build the mobile layout (<960px) and the web layout (≥960px) in the same route.
-Per alerts-dashboard-reports.md 1.8–1.9 detail frames and §3.4. Services-per-conception uses a count gauge, not the % gauge (design bug). Calving interval toggle Días/Meses; age at first calving Meses/Años. Coaching copy keyed to band in the es-MX catalog.
+Per alerts-dashboard-reports.md 1.8–1.9 detail frames and §3.4. Services-per-conception uses a count gauge, not the % gauge (design bug). Calving interval toggle Días/Meses; age at first calving Meses/Años. Built already in `reports-overview` (`MeasureDialog.tsx`): the distribution table and cow list of services per conception and days to first service, and the DEL ranges. The founder's 2019 screen (2026-12-22) also gives the services-per-conception gauge its ticks, 2 / 1.8 / 1.7 / 1.6 from Malo to Excelente, which `domain/bands.py` was waiting for. Coaching copy keyed to band in the es-MX catalog.
 
 ## Effort
 

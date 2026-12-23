@@ -57,6 +57,25 @@ async def basic(
     return basic_report(herd, windows, repro_settings(settings), period, category)
 
 
+async def named_animals(
+    session: AsyncSession, ranch_id: uuid.UUID, report: BasicReport
+) -> list[Animal]:
+    """The animals in the report's distributions, so its tables can list them without signal."""
+    ids = {
+        animal_id
+        for kpi in report.kpis
+        for bucket in kpi.current.distribution
+        for animal_id in bucket.animal_ids
+    }
+    if not ids:
+        return []
+    # Filtered here, not with IN: a big herd would pass the driver's limit of parameters.
+    rows = await session.scalars(
+        select(Animal).where(Animal.ranch_id == ranch_id).order_by(Animal.control_id)
+    )
+    return [animal for animal in rows if animal.id in ids]
+
+
 def _dropped(status: AlertStatus, window_end: dt.date, resolved_at: dt.datetime | None) -> bool:
     """Expired before its window was over: a later event moved or cancelled it (or the animal
     left), so nothing was ever missed. An alert the engine expires after its window, unanswered,

@@ -193,7 +193,9 @@
     "discardTitle": "¿Descartar los cambios?",
     "discardBody": "Si regresas, se perderán todos los datos que capturaste.",
     "discardConfirm": "Sí, descartar",
-    "keepEditing": "Seguir editando"
+    "keepEditing": "Seguir editando",
+    "rowsPerPage": "Filas por página",
+    "rowsShown": "{{from}}–{{to}} de {{total}}"
   },
   "validation": {
     "required": "Este campo es obligatorio",
@@ -1864,7 +1866,150 @@
   "reports": {
     "title": "Reportes",
     "milk": "Producción de leche",
-    "milkUnit": "lts/día promedio por vaca"
+    "milkUnit": "lts/día promedio por vaca",
+    "period": "Periodo del reporte",
+    "thisMonth": "Este mes",
+    "comparedWith": "Cambios contra el periodo anterior: {{start}} – {{end}}",
+    "loading": "Cargando el reporte",
+    "noData": "Sin datos",
+    "herd": "Hato al {{day}}",
+    "unitToggle": "{{label}}: ver en {{unit}}",
+    "lactations": "Animales por número de partos",
+    "lactationBucket": "{{label}} partos: {{animals}} animales",
+    "categories": {
+      "label": "Tipo de animal",
+      "VACA": "Vacas",
+      "VAQUILLA": "Vaquillas"
+    },
+    "tabs": {
+      "label": "Tipo de reporte",
+      "basic": "Básicos",
+      "advanced": "Avanzados"
+    },
+    "groups": {
+      "heat": {
+        "name": "Celo",
+        "done": "Confirmados",
+        "expected": "Esperados"
+      },
+      "pregnancy": {
+        "name": "Preñez",
+        "done": "Diagnósticos",
+        "expected": "Esperados"
+      },
+      "calving": {
+        "name": "Partos",
+        "done": "Confirmados",
+        "expected": "Esperados"
+      },
+      "sick": {
+        "name": "Enfermas",
+        "done": "Tratadas",
+        "expected": "En espera"
+      }
+    },
+    "kpis": {
+      "heat_detection_efficiency": "Eficiencia detección de celo",
+      "heats_45_60_dim": "Celo a 45-60 días postparto",
+      "services_performed": "Servicios realizados",
+      "first_service_conception_rate": "Tasa de concepción primer servicio",
+      "services_per_conception": "Servicios por concepción",
+      "calving_interval": "Tiempo entre partos",
+      "age_at_first_calving": "Edad primer parto",
+      "days_to_first_service": "Días entre parto y primer servicio",
+      "culled_total": "Desechadas",
+      "culled_repro": "Desechadas por problemas reproductivos",
+      "dim": "DEL (días en leche)",
+      "days_open": "Días abiertos",
+      "animals_in_system": "Vacas en sistema",
+      "animals_in_system_VAQUILLA": "Vaquillas en sistema",
+      "lactation_distribution": "Animales con partos registrados"
+    },
+    "units": {
+      "DAYS": "días",
+      "MONTHS": "meses",
+      "YEARS": "años"
+    },
+    "bands": {
+      "MALO": "Malo",
+      "ACEPTABLE": "Aceptable",
+      "BUENO": "Bueno",
+      "EXCELENTE": "Excelente"
+    },
+    "change": {
+      "better": "mejoró",
+      "worse": "empeoró",
+      "same": "Sin cambio",
+      "fromZero": "Antes: 0",
+      "none": "Sin comparación"
+    },
+    "advanced": {
+      "locked": "No incluido en tu plan",
+      "finance": {
+        "title": "Finanzas",
+        "body": "Ingresos, egresos, utilidad bruta e impuestos."
+      },
+      "genetics": {
+        "title": "Genética",
+        "body": "Consulta el árbol genealógico de tu hato."
+      }
+    },
+    "download": {
+      "action": "Descargar mi reporte",
+      "title": "¿En qué formato deseas descargar tu reporte?",
+      "format": "Formato",
+      "formats": {
+        "xls": {
+          "label": "XLS",
+          "description": "Hoja de cálculo para Excel"
+        },
+        "pdf": {
+          "label": "PDF",
+          "description": "Documento con gráficas, listo para imprimir"
+        }
+      },
+      "back": "Regresar",
+      "submit": "Descargar",
+      "done": "Reporte descargado",
+      "denied": "Ya no tienes permiso para descargar los reportes de este rancho.",
+      "error": "No pudimos descargar tu reporte. Inténtalo de nuevo.",
+      "needsSignal": "Necesitas señal para descargar el reporte."
+    },
+    "errors": {
+      "load": "No pudimos cargar tu reporte.",
+      "retry": "Reintentar",
+      "range_too_long": "Elige un periodo de 7 años o menos.",
+      "date_in_future": "El periodo no puede terminar después de hoy.",
+      "date_out_of_range": "Elige fechas a partir del año 2000.",
+      "permission_denied": "No tienes permiso para ver los reportes de este rancho."
+    },
+    "dimUnit": "días en leche en promedio, al {{day}}",
+    "measures": {
+      "all": "Todas",
+      "removed": "Baja",
+      "ranges": "Rangos",
+      "count_VACA": "No. de vacas",
+      "count_VAQUILLA": "No. de vaquillas",
+      "dim": {
+        "title": "DEL: rangos por días",
+        "value": "DEL",
+        "range": "Días en leche",
+        "all_one": "Todos los rangos: {{count}} vaca",
+        "all_other": "Todos los rangos: {{count}} vacas",
+        "option_one": "{{range}} días: {{count}} vaca",
+        "option_other": "{{range}} días: {{count}} vacas"
+      },
+      "services_per_conception": {
+        "title": "Servicios por concepción",
+        "value": "Servicios"
+      },
+      "days_to_first_service": {
+        "title": "Días entre parto y primer servicio",
+        "value": "Días"
+      },
+      "on": "Fecha"
+    },
+    "notSaved": "No guardado en este teléfono"
   },
   "tasks": {
     "title": "Tareas",

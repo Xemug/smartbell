@@ -41,7 +41,7 @@ DIM_RANGES = (
     ("120-150", 120),
     ("150+", 150),
 )
-FIRST_SERVICE_BINS = (("<70", 0), ("70-75", 70), ("75-80", 75), ("80-90", 80), (">90", 90))
+FIRST_SERVICE_BINS = (("<70", 0), ("70-75", 70), ("75-80", 75), ("80-90", 80), (">90", 91))
 SERVICE_COUNT_BINS = (*((str(n), n) for n in range(1, 9)), (">8", 9))
 LACTATION_BINS = (*((str(n), n) for n in range(1, 9)), ("9+", 9))
 
@@ -103,10 +103,20 @@ class AlertWindow:
 
 
 @dataclass(frozen=True)
+class Measure:
+    """One animal's own number behind an average, for the table that lists who it is made of."""
+
+    animal_id: uuid.UUID
+    value: float
+    on: dt.date | None = None  # The service it counts, when it is one: a cow can have several.
+
+
+@dataclass(frozen=True)
 class Bucket:
     label: str
     count: int
     animal_ids: tuple[uuid.UUID, ...]
+    measures: tuple[Measure, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -306,15 +316,16 @@ def _pct(part: int, whole: int) -> float | None:
     return round(100 * part / whole, 1) if whole else None
 
 
-def _buckets(
-    rows: Iterable[tuple[uuid.UUID, float]], bins: Sequence[tuple[str, int]]
-) -> tuple[Bucket, ...]:
-    grouped: dict[str, list[uuid.UUID]] = {label: [] for label, _ in bins}
-    for animal_id, value in rows:
-        label = next((label for label, low in reversed(bins) if value >= low), None)
+def _buckets(measures: Iterable[Measure], bins: Sequence[tuple[str, int]]) -> tuple[Bucket, ...]:
+    grouped: dict[str, list[Measure]] = {label: [] for label, _ in bins}
+    for measure in measures:
+        label = next((label for label, low in reversed(bins) if measure.value >= low), None)
         if label is not None:
-            grouped[label].append(animal_id)
-    return tuple(Bucket(label, len(ids), tuple(ids)) for label, ids in grouped.items())
+            grouped[label].append(measure)
+    return tuple(
+        Bucket(label, len(group), tuple(m.animal_id for m in group), tuple(group))
+        for label, group in grouped.items()
+    )
 
 
 def _to(days: float | None, per: float) -> float | None:
@@ -423,11 +434,13 @@ class _PeriodView:
             Unit.PERCENT,
             _ids(i for i, _ in firsts),
         )
-        conceptions = [(i, o.service.number) for i, o in settled if o.conceived]
+        conceptions = [
+            Measure(i, o.service.number, o.service.on) for i, o in settled if o.conceived
+        ]
         k[KpiKey.SERVICES_PER_CONCEPTION] = Kpi(
-            _avg([n for _, n in conceptions]),
+            _avg([m.value for m in conceptions]),
             Unit.RATIO,
-            _ids(i for i, _ in conceptions),
+            _ids(m.animal_id for m in conceptions),
             distribution=_buckets(conceptions, SERVICE_COUNT_BINS),
         )
 
@@ -460,15 +473,15 @@ class _PeriodView:
             age, Unit.MONTHS, _ids(i for i, _ in ages), alt_value=_to(age, 12), alt_unit=Unit.YEARS
         )
         to_first = [
-            (a.id, s.days_from_calving)
+            Measure(a.id, s.days_from_calving, s.on)
             for a, h in self.herd
             for s in h.services
             if s.number == 1 and s.days_from_calving is not None and self._in(s.on)
         ]
         k[KpiKey.DAYS_TO_FIRST_SERVICE] = Kpi(
-            _avg([d for _, d in to_first]),
+            _avg([m.value for m in to_first]),
             Unit.DAYS,
-            _ids(i for i, _ in to_first),
+            _ids(m.animal_id for m in to_first),
             distribution=_buckets(to_first, FIRST_SERVICE_BINS),
         )
 
@@ -489,22 +502,22 @@ class _PeriodView:
             k[KpiKey.CULLED_REPRO] = Kpi(len(repro), Unit.COUNT, repro)
 
         # The herd on the last day
-        lactations = [(a.id, e.lactation_number) for a, e in end_rows if e.lactation_number]
+        lactations = [Measure(a.id, e.lactation_number) for a, e in end_rows if e.lactation_number]
         k[KpiKey.LACTATION_DISTRIBUTION] = Kpi(
             len(lactations),
             Unit.COUNT,
-            tuple(i for i, _ in lactations),
+            tuple(m.animal_id for m in lactations),
             distribution=_buckets(lactations, LACTATION_BINS),
         )
         milking = [
-            (a.id, e.dim)
+            Measure(a.id, e.dim)
             for a, e in end_rows
             if e.lactation_state is LactationState.LACTANDO and e.dim is not None
         ]
         k[KpiKey.DIM] = Kpi(
-            _avg([d for _, d in milking]),
+            _avg([m.value for m in milking]),
             Unit.DAYS,
-            tuple(i for i, _ in milking),
+            tuple(m.animal_id for m in milking),
             distribution=_buckets(milking, DIM_RANGES),
         )
         open_days = [(a.id, e.days_open) for a, e in end_rows if e.days_open is not None]

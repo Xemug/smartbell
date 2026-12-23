@@ -18,6 +18,8 @@ First screen after onboarding; ties alerts and registry together.
 
 **Note (from `milk-screens`, 2026-12-20):** `/reportes` currently shows only the milk production KPI (`features/reports/ReportsPage.tsx`), which opens the milk section at `/leche`. This card replaces that page with the board and keeps the milk KPI linking to `/leche`. Litres per cow are the sum of all three destinations; "leche vendida" is TANQUE only (planner, 2026-12-20).
 
+**Note (from `reports-overview`, 2026-12-22):** `/reportes` now also holds the Básicos / Avanzados report (`features/reports/overview/ReportOverview.tsx`) under the milk KPI. Give the board and the report each their place there; don't drop the report with the old page.
+
 ## What it touches
 
 `app/api/smartbell/api/dashboard.py` (one aggregate endpoint), `app/web/src/features/dashboard/*`.
