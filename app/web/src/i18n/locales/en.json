@@ -193,7 +193,9 @@
     "discardTitle": "Discard changes?",
     "discardBody": "If you go back, everything you entered will be lost.",
     "discardConfirm": "Yes, discard",
-    "keepEditing": "Keep editing"
+    "keepEditing": "Keep editing",
+    "rowsPerPage": "Rows per page",
+    "rowsShown": "{{from}}–{{to}} of {{total}}"
   },
   "validation": {
     "required": "This field is required",
@@ -1990,7 +1992,12 @@
       "count_VAQUILLA": "No. of heifers",
       "dim": {
         "title": "DIM: ranges by days",
-        "value": "DIM"
+        "value": "DIM",
+        "range": "Days in milk",
+        "all_one": "All ranges: {{count}} cow",
+        "all_other": "All ranges: {{count}} cows",
+        "option_one": "{{range}} days: {{count}} cow",
+        "option_other": "{{range}} days: {{count}} cows"
       },
       "services_per_conception": {
         "title": "Services per conception",

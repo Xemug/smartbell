@@ -62,6 +62,26 @@ describe('DataTable', () => {
     expect(ids()).toEqual(['21', '22', '23']);
   });
 
+  it('lets the reader choose the rows per page, and starts over at page 1', async () => {
+    render(table({ pageSizes: [10, 25] }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ir a la página 2' }));
+    expect(screen.getByText('11–20 de 23')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Filas por página' }));
+    await userEvent.click(screen.getByRole('option', { name: '25' }));
+    expect(ids()).toHaveLength(23);
+    expect(ids()[0]).toBe('01');
+    expect(screen.getByText('1–23 de 23')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('shows new rows from the top of a scrolled table', () => {
+    const { rerender } = render(table({ fill: true }));
+    const scroller = screen.getByRole('table').parentElement as HTMLElement;
+    scroller.scrollTop = 200;
+    rerender(table({ fill: true, rows: rows.slice(5) }));
+    expect(scroller.scrollTop).toBe(0);
+  });
+
   it('hides the pager when everything fits', () => {
     render(table({ rows: rows.slice(0, 10) }));
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();

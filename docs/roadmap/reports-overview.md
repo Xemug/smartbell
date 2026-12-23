@@ -39,6 +39,7 @@ Founder's review of the PR (2026-12-22):
 
 - Tapping "Servicios por concepción" or "Días entre parto y primer servicio" opens how many animals fall in each range and which ones, best first, so the most fertile cows and heifers stand out. The range colours follow the KPI's band; services use the founder's 2019 table (1 green, 2 light green, 3-4 amber, 5 or more red).
 - DEL moves to the top, right of the milk KPI, and opens the cows by range (0-45 … 150+) with breed, state, DEL and group. It is always today's, for cows, whatever the filters say (assumed: "which cows are where" is a question about now); the download keeps the period's.
+- The three lists open in a window that keeps one size whatever the range, with rows per page (10, 25, 50, 100), pages when needed, and rows that scroll under a fixed header. DEL picks its range from a dropdown that says "0-45 días: 2 vacas", because the bare second number on the chips wasn't clear.
 - In those lists the state and group are today's, and an animal that has left says "Baja". A cow with two services in the period has two rows and counts once.
 - No Toros: every KPI is about heats, pregnancies and calvings.
 - A period can be up to seven years long.

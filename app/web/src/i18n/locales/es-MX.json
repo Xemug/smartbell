@@ -193,7 +193,9 @@
     "discardTitle": "¿Descartar los cambios?",
     "discardBody": "Si regresas, se perderán todos los datos que capturaste.",
     "discardConfirm": "Sí, descartar",
-    "keepEditing": "Seguir editando"
+    "keepEditing": "Seguir editando",
+    "rowsPerPage": "Filas por página",
+    "rowsShown": "{{from}}–{{to}} de {{total}}"
   },
   "validation": {
     "required": "Este campo es obligatorio",
@@ -1990,7 +1992,12 @@
       "count_VAQUILLA": "No. de vaquillas",
       "dim": {
         "title": "DEL: rangos por días",
-        "value": "DEL"
+        "value": "DEL",
+        "range": "Días en leche",
+        "all_one": "Todos los rangos: {{count}} vaca",
+        "all_other": "Todos los rangos: {{count}} vacas",
+        "option_one": "{{range}} días: {{count}} vaca",
+        "option_other": "{{range}} días: {{count}} vacas"
       },
       "services_per_conception": {
         "title": "Servicios por concepción",

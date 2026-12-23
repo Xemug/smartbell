@@ -432,7 +432,15 @@ describe('the animals behind an average', () => {
       '0002HolsteinRecién parida20General',
       '0001HolsteinPreñada354General',
     ]);
-    await userEvent.click(within(dialog).getByRole('button', { name: '150+ 001' }));
+    // The dropdown says what each number is: cows in that range of days.
+    const picker = within(dialog).getByRole('combobox', { name: 'Días en leche' });
+    expect(picker).toHaveTextContent('Todos los rangos: 2 vacas');
+    await userEvent.click(picker);
+    expect(screen.getByRole('option', { name: '45-60 días: 0 vacas' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await userEvent.click(screen.getByRole('option', { name: '150+ días: 1 vaca' }));
     expect(table(dialog, 'DEL: rangos por días')).toEqual(['0001HolsteinPreñada354General']);
   });
 

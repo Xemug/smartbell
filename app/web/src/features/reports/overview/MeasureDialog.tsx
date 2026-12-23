@@ -3,17 +3,18 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import type { components } from '../../../api/schema';
-import { Chip } from '../../../ui/Chip';
+import { useIsDesktop } from '../../../app/useIsDesktop';
 import { cx, focusRing } from '../../../ui/cx';
 import { DataTable, type DataTableColumn, type DataTableSort } from '../../../ui/DataTable';
 import { toDisplay } from '../../../ui/dates';
 import { iconCow, iconHeifer } from '../../../ui/icons/glyphs';
 import { Icon } from '../../../ui/icons/Icon';
 import { Modal } from '../../../ui/Modal';
+import { Select } from '../../../ui/Select';
 import { ANIMALS_PATH } from '../../animals/list/AnimalListPage';
 import { useGroups } from '../../animals/list/api';
 import type { BasicReport, Kpi } from './api';
-import { formatNumber, padCount, type MeasuredKpi } from './kpis';
+import { formatNumber, type MeasuredKpi } from './kpis';
 
 type Band = components['schemas']['Band'];
 
@@ -25,10 +26,10 @@ interface Row {
 }
 
 const bandStripes: Record<Band, string> = {
-  EXCELENTE: 'border-l-success',
-  BUENO: 'border-l-alternate',
-  ACEPTABLE: 'border-l-warning',
-  MALO: 'border-l-error',
+  EXCELENTE: 'bg-success',
+  BUENO: 'bg-alternate',
+  ACEPTABLE: 'bg-warning',
+  MALO: 'bg-error',
 };
 
 /** The colour of each range. Days follow the card's own scale; services, the founder's table. */
@@ -42,6 +43,10 @@ const BANDS: Partial<Record<MeasuredKpi, Record<string, Band>>> = {
   },
   services_per_conception: { '1': 'EXCELENTE', '2': 'BUENO', '3': 'ACEPTABLE', '4': 'ACEPTABLE' },
 };
+
+const PAGE_SIZES = [10, 25, 50, 100];
+/** The dropdown's "every range": its options need a value, and null isn't one. */
+const ALL = 'all';
 
 const animalCount = (measures: { animal_id: string }[]) =>
   new Set(measures.map((measure) => measure.animal_id)).size;
@@ -60,9 +65,12 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
   const [sort, setSort] = useState<DataTableSort | null>({ column: 'value', direction: 'asc' });
   const list = useRef<HTMLDivElement>(null);
   const groups = useGroups();
+  const desktop = useIsDesktop();
 
   const heifers = report.category === 'VAQUILLA';
   const dim = kpi.key === 'dim';
+  // On a phone the ranges' own table takes most of the window, so the two scroll as one.
+  const fill = dim || desktop;
   const everyone = kpi.distribution.flatMap((bucket) => bucket.measures);
   const rows = useMemo(() => {
     const animals = new Map(report.animals.map((animal) => [animal.id, animal]));
@@ -100,6 +108,7 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
     {
       key: 'id',
       header: t(`animals.columns.id.${heifers ? 'vaquillas' : 'vacas'}`),
+      width: dim ? 'w-[35%] md:w-[20%]' : 'w-[15%]',
       sortValue: (row) => row.animal.control_id,
       cell: (row) => (
         <Link
@@ -122,6 +131,7 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
       key: 'raza',
       header: t('animals.columns.raza'),
       hideOnMobile: true,
+      width: dim ? 'w-[20%]' : 'w-[15%]',
       sortValue: (row) => t(`animals.values.raza.${row.animal.breed}`),
     },
     {
@@ -129,12 +139,14 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
       header: t('animals.columns.estado'),
       // A phone has room for three columns: DEL needs the state, the others the service's date.
       hideOnMobile: !dim,
+      width: dim ? 'w-[37%] md:w-[22%]' : 'w-[17%]',
       sortValue: stateOf,
     },
     {
       key: 'value',
       header: t(`reports.measures.${kpi.key}.value`),
       align: 'right',
+      width: dim ? 'w-[28%] md:w-[13%]' : 'w-[17%]',
       sortValue: (row) => row.value,
       cell: (row) => formatNumber(row.value, 0),
     },
@@ -144,6 +156,7 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
           {
             key: 'on',
             header: t('reports.measures.on'),
+            width: 'w-[16%]',
             sortValue: (row: Row) => row.on,
             cell: (row: Row) => (row.on ? toDisplay(row.on) : dash),
           },
@@ -177,31 +190,34 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
           ? t('reports.herd', { day: toDisplay(report.period.end) })
           : `${toDisplay(report.period.start)} – ${toDisplay(report.period.end)}`
       }
-      className="lg:!max-w-5xl"
+      // One size whatever the range, so picking another one moves nothing.
+      className="h-[min(52rem,calc(100dvh-2rem))] lg:!max-w-6xl"
     >
-      <div className={cx('flex flex-col gap-4', !dim && 'lg:flex-row lg:items-start')}>
+      <div
+        className={cx(
+          'flex min-h-0 flex-1 flex-col gap-4',
+          !dim && 'overflow-y-auto lg:flex-row lg:overflow-visible',
+        )}
+      >
         {dim ? (
-          <div
-            role="group"
-            aria-label={t('reports.measures.ranges')}
-            className="flex flex-wrap gap-2"
-          >
-            {[everyoneOption, ...options].map(({ label, count }) => (
-              <Chip
-                key={label}
-                selected={range === label}
-                onClick={() => pick(label)}
-                className="!border-neutral-2 aria-pressed:!border-primary"
-              >
-                {label ?? t('reports.measures.all')}
-                <span>{padCount(count)}</span>
-              </Chip>
-            ))}
-          </div>
+          <Select
+            label={t('reports.measures.dim.range')}
+            className="shrink-0 md:w-80"
+            value={range ?? ALL}
+            onChange={(value) => pick(value === ALL ? null : value)}
+            options={[
+              { value: ALL, label: t('reports.measures.dim.all', { count: everyoneOption.count }) },
+              ...options.map(({ label, count }) => ({
+                value: label ?? ALL,
+                label: t('reports.measures.dim.option', { range: label, count }),
+                disabled: count === 0,
+              })),
+            ]}
+          />
         ) : (
           <table
             aria-label={t('reports.measures.ranges')}
-            className="w-full shrink-0 bg-neutral-1 text-center lg:w-72"
+            className="w-full shrink-0 self-start bg-neutral-1 text-center lg:w-72"
           >
             <thead className="bg-primary-text text-button-text">
               <tr>
@@ -219,13 +235,18 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
                 return (
                   <tr
                     key={label}
-                    className={cx(
-                      'h-10 border-b border-l-8 type-body-md',
-                      band ? bandStripes[band] : 'border-l-transparent',
-                      range === label && 'bg-primary-10',
-                    )}
+                    className={cx('h-10 border-b type-body-md', range === label && 'bg-primary-10')}
                   >
-                    <td>{count || '–'}</td>
+                    <td className="relative">
+                      {/* Not a border: a table draws half of it outside, past the header. */}
+                      {band && (
+                        <span
+                          aria-hidden
+                          className={cx('absolute inset-y-0 left-0 w-2', bandStripes[band])}
+                        />
+                      )}
+                      {count || '–'}
+                    </td>
                     <td>
                       {count > 0 ? (
                         <button
@@ -249,13 +270,15 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
             </tbody>
           </table>
         )}
-        <div ref={list} className="min-w-0 flex-1">
+        <div ref={list} className={cx('flex min-w-0 flex-col', fill && 'min-h-0 flex-1')}>
           <DataTable
             label={t(`reports.measures.${kpi.key}.title`)}
             columns={columns}
             rows={rows}
             getRowId={(row) => row.id}
             getRowLabel={(row) => row.animal.control_id}
+            fill={fill}
+            pageSizes={PAGE_SIZES}
             sort={sort}
             onSortChange={setSort}
             empty={

@@ -8,6 +8,7 @@ import { IconButton } from './IconButton';
 import { iconArrowDown, iconArrowUp, type Glyph } from './icons/glyphs';
 import { Icon } from './icons/Icon';
 import { Pagination } from './Pagination';
+import { Select } from './Select';
 import { sortRows } from './sortRows';
 import { Spinner } from './Spinner';
 
@@ -23,6 +24,8 @@ export interface DataTableColumn<Row> {
   /** Web only, as in Header Table vs Header Table_Mobile. */
   hideOnMobile?: boolean;
   align?: 'left' | 'right';
+  /** Its share of a `fill` table, as a class, so the columns don't move with the rows. */
+  width?: string;
 }
 
 export interface DataTableRowAction<Row> {
@@ -67,6 +70,13 @@ interface DataTableProps<Row> {
    * this on a list that adds or removes rows in place, so deleting one keeps the reader's page.
    */
   keepPage?: boolean;
+  /** Lets the reader choose how many rows a page has, from these. Not for a server's pages. */
+  pageSizes?: number[];
+  /**
+   * Takes its container's height, whatever the rows: they scroll under the header, and the pager
+   * stays at the bottom. The container is a flex column with a height.
+   */
+  fill?: boolean;
   /** Replaces the default "no animals with this filter" alert. */
   empty?: ReactNode;
   /** A fetch is running: empty `rows` then mean nothing, so nothing is judged from them. */
@@ -98,6 +108,8 @@ export function DataTable<Row>({
   page: pageProp,
   onPageChange,
   keepPage = false,
+  pageSizes,
+  fill = false,
   empty,
   loading = false,
   className,
@@ -106,23 +118,27 @@ export function DataTable<Row>({
   const serverSide = total !== undefined;
   const [ownSort, setOwnSort] = useState<DataTableSort | null>(null);
   const [ownPage, setOwnPage] = useState(1);
+  const [pageSize, setPageSize] = useState(pageSizes?.[0] ?? PAGE_SIZE);
   const [ownSelected, setOwnSelected] = useState<string[]>([]);
   const sort = sortProp === undefined ? ownSort : sortProp;
   const selected = selectedProp ?? ownSelected;
   const selectable = onSelectionChange !== undefined || selectedProp !== undefined;
 
   const count = total ?? rows.length;
-  const pageCount = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(count / pageSize));
   // A shorter list must not strand the reader on a page that no longer exists.
   const page = Math.min(pageProp ?? ownPage, pageCount);
 
   const visible = useMemo(() => {
     if (serverSide) return rows;
-    const start = (page - 1) * PAGE_SIZE;
-    return sortRows(rows, columns, sort).slice(start, start + PAGE_SIZE);
-  }, [serverSide, rows, columns, sort, page]);
+    const start = (page - 1) * pageSize;
+    return sortRows(rows, columns, sort).slice(start, start + pageSize);
+  }, [serverSide, rows, columns, sort, page, pageSize]);
 
+  const scroller = useRef<HTMLDivElement>(null);
   const setPage = (next: number) => {
+    // Another page starts at its first row.
+    if (scroller.current) scroller.current.scrollTop = 0;
     setOwnPage(next);
     onPageChange?.(next);
   };
@@ -153,7 +169,8 @@ export function DataTable<Row>({
       const ids = new Set(known.split('\n'));
       const kept = selected.filter((id) => ids.has(id));
       if (kept.length !== selected.length) setSelected(kept);
-      // New results open on their first page.
+      // New results open on their first page, from the top.
+      if (!firstRun && !keepPage && scroller.current) scroller.current.scrollTop = 0;
       if (!firstRun && !keepPage && askedPage !== 1) {
         setPage(1);
         return;
@@ -182,11 +199,21 @@ export function DataTable<Row>({
   const colSpan = columns.length + (selectable ? 1 : 0) + (rowActions?.length ? 1 : 0);
 
   return (
-    <div className={cx('flex flex-col gap-4', className)}>
+    <div className={cx('flex flex-col gap-4', fill && 'min-h-0 flex-1', className)}>
       {/* A narrow screen scrolls the table, not the page. */}
-      <div className="overflow-x-auto rounded-moon-i-xs">
-        <table aria-label={label} aria-busy={loading || undefined} className="w-full bg-neutral-1">
-          <thead className="bg-primary-text text-button-text">
+      <div
+        ref={scroller}
+        className={cx(
+          'overflow-x-auto rounded-moon-i-xs',
+          fill && 'min-h-0 flex-1 overflow-y-auto',
+        )}
+      >
+        <table
+          aria-label={label}
+          aria-busy={loading || undefined}
+          className={cx('w-full bg-neutral-1', fill && 'table-fixed md:min-w-[42rem]')}
+        >
+          <thead className={cx('bg-primary-text text-button-text', fill && 'sticky top-0 z-10')}>
             <tr>
               {selectable && (
                 <th scope="col" className="w-10 pl-3">
@@ -213,6 +240,7 @@ export function DataTable<Row>({
                     className={cx(
                       'h-10 whitespace-nowrap px-2 md:px-3 type-label-md',
                       align,
+                      fill && column.width,
                       onMobile(column.hideOnMobile),
                     )}
                   >
@@ -315,13 +343,41 @@ export function DataTable<Row>({
           </tbody>
         </table>
       </div>
-      {pageCount > 1 && (
-        <Pagination
-          page={page}
-          pageCount={pageCount}
-          onPageChange={setPage}
-          className="justify-center"
-        />
+      {pageSizes ? (
+        // Always there, so the table above it keeps its height.
+        <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex items-center gap-2 type-body-sm">
+            <span aria-hidden>{t('ui.rowsPerPage')}</span>
+            <Select
+              aria-label={t('ui.rowsPerPage')}
+              size="sm"
+              className="w-20"
+              value={String(pageSize)}
+              onChange={(size) => {
+                setPageSize(Number(size));
+                setPage(1);
+              }}
+              options={pageSizes.map((size) => ({ value: String(size), label: String(size) }))}
+            />
+            <span className="text-secondary-text">
+              {t('ui.rowsShown', {
+                from: count === 0 ? 0 : (page - 1) * pageSize + 1,
+                to: Math.min(page * pageSize, count),
+                total: count,
+              })}
+            </span>
+          </div>
+          {pageCount > 1 && <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />}
+        </div>
+      ) : (
+        pageCount > 1 && (
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            onPageChange={setPage}
+            className="justify-center"
+          />
+        )
       )}
     </div>
   );
