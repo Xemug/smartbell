@@ -91,7 +91,7 @@ tests.
 - [x] With pending and refused writes both present, the chip shows both counts.
 - [ ] The two-tab notice, the discard confirmation and the chip with both counts look right on a phone
       and on desktop. (human)
-- [ ] The README is updated, and CI is green.
+- [x] The README is updated, and CI is green.
 
 ## Verify
 
