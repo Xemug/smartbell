@@ -392,8 +392,15 @@ async def test_an_existing_dam_must_be_a_female_of_this_ranch(
     assert field_error(elsewhere) == (["body", "dam_id"], "parent_not_found")
 
 
-async def test_a_dead_dam_is_removed_when_her_heifer_is_registered(
-    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+@pytest.mark.parametrize(
+    ("dam_status", "reason"), [("MUERTA_DESECHO", "MUERTE"), ("VENDIDA_RASTRO", "VENTA_RASTRO")]
+)
+async def test_a_culled_dam_is_removed_when_her_heifer_is_registered(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    owner: Account,
+    dam_status: str,
+    reason: str,
 ) -> None:
     dam = await created(tenant_api, owner, **cow("Madre"))
 
@@ -403,17 +410,19 @@ async def test_a_dead_dam_is_removed_when_her_heifer_is_registered(
         control_id="Hija",
         birth_date="2026-03-01",
         dam_id=dam["id"],
-        dam_status="MUERTA_DESECHO",
+        dam_status=dam_status,
     )
 
     row = await tenant_db.get(Animal, uuid.UUID(dam["id"]))
     assert row is not None
     assert row.status.value == "REMOVED" and row.removed_reason is not None
-    assert row.removed_reason.value == "MUERTE"
+    assert row.removed_reason.value == reason
     removal = await tenant_db.scalar(
         select(Event).where(Event.animal_id == row.id, Event.type == EventType.REMOVAL)
     )
     assert removal is not None
+    # No dialog asked, so nothing is stored about reproductive problems.
+    assert removal.payload == {"type": "REMOVAL", "reason": reason}
 
 
 async def test_a_live_dam_stays_active(tenant_api: AsyncClient, owner: Account) -> None:
@@ -466,6 +475,42 @@ async def test_other_reasons_keep_the_row_and_events_as_removed(
     assert sorted(types) == [EventType.ALTA, EventType.REMOVAL]
     again = await remove(tenant_api, owner, body["id"], "MUERTE")
     assert again.status_code == 409
+
+
+@pytest.mark.parametrize("reason", ["VENTA_RASTRO", "MUERTE"])
+@pytest.mark.parametrize("answer", [{"repro_cull": True}, {"repro_cull": False}, {}])
+async def test_a_cull_stores_its_reproductive_answer(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    owner: Account,
+    reason: str,
+    answer: dict[str, bool],
+) -> None:
+    body = await created(tenant_api, owner, **cow("1"))
+
+    response = await remove(tenant_api, owner, body["id"], reason, **answer)
+
+    assert response.status_code == 200, response.text
+    payload = await tenant_db.scalar(
+        select(Event.payload).where(
+            Event.animal_id == uuid.UUID(body["id"]), Event.type == EventType.REMOVAL
+        )
+    )
+    assert payload == {"type": "REMOVAL", "reason": reason} | answer
+
+
+@pytest.mark.parametrize("reason", ["VENTA_OTRO_RANCHO", "ERROR_REGISTRO"])
+@pytest.mark.parametrize("repro_cull", [True, False])
+async def test_only_a_cull_takes_a_reproductive_answer(
+    tenant_api: AsyncClient, owner: Account, reason: str, repro_cull: bool
+) -> None:
+    body = await created(tenant_api, owner, **cow("1"))
+
+    response = await remove(tenant_api, owner, body["id"], reason, repro_cull=repro_cull)
+
+    assert response.status_code == 422
+    kept = await tenant_api.get(f"/api/animals/{body['id']}", headers=owner.headers())
+    assert kept.json()["status"] == "ACTIVE"
 
 
 async def test_a_removal_date_cannot_be_in_the_future(

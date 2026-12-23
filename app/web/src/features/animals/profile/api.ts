@@ -4,7 +4,7 @@ import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
 import { animalKeys, ApiError } from '../list/api';
 import { useHerdAnimal } from '../list/herd';
-import type { RemovalReason } from '../list/listState';
+import type { Removal } from '../reproCull';
 
 export type AnimalDetail = components['schemas']['AnimalDetail'];
 export type AnimalEvent = components['schemas']['EventOut'];
@@ -153,10 +153,10 @@ export function useEditEvent(animalId: string) {
 export function useRemoveAnimal(animalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (reason: RemovalReason): Promise<boolean> => {
+    mutationFn: async (removal: Removal): Promise<boolean> => {
       const { error, response } = await api.POST('/api/animals/{animal_id}/removal', {
         params: { path: { animal_id: animalId } },
-        body: { reason },
+        body: removal,
       });
       if (!response.ok) fail(error, response);
       return response.status === 204;
