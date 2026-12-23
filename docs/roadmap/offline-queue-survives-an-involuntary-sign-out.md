@@ -111,7 +111,7 @@ login screen, and tests. The queue already has the owner check.
 - [ ] The sign-in screen shows "Tienes N registros sin enviar…" only when held writes or refused
       entries exist, without any name or email. (human)
 - [x] The README and the `useGuardedSignOut` comment describe the new behaviour.
-- [ ] CI green (lint, types, unit, e2e).
+- [x] CI green (lint, types, unit, e2e).
 
 ## Verify
 
