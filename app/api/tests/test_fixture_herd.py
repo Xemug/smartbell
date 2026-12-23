@@ -1,9 +1,12 @@
 import datetime as dt
 import uuid
 
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from smartbell.domain.bands import KpiKey
+from smartbell.domain.kpis import Period
 from smartbell.enums import (
     AnimalKind,
     AnimalStatus,
@@ -27,7 +30,7 @@ from smartbell.models import (
 )
 from smartbell.security import TokenClaims
 from smartbell.seed.fixture_herd import OWNER_EMAIL, seed_fixture_herd
-from smartbell.services import accounts
+from smartbell.services import accounts, reports
 from smartbell.services.animals import AnimalFilters, list_animals
 from smartbell.services.ranches import create_ranch, list_ranches
 
@@ -201,6 +204,22 @@ async def test_calves_match_their_dams_calvings(session: AsyncSession) -> None:
         calving = calvings[str(calf.id)]
         assert calving.animal_id == calf.dam_id
         assert calving.occurred_on == calf.birth_date
+
+
+async def test_the_report_has_a_calving_interval_and_a_first_calving_age(
+    session: AsyncSession,
+) -> None:
+    await seed_fixture_herd(session, TODAY)
+    ranch_id = (await session.scalars(select(Ranch.id))).one()
+    period = Period(TODAY - dt.timedelta(days=365 * 5), TODAY)
+
+    report = await reports.basic(session, ranch_id, period, AnimalKind.VACA)
+
+    kpis = {kpi.key: kpi.current for kpi in report.kpis}
+    # Nine cows calved twice: 390, 385, 372, 401, 436, 395, 418, 452 and 380 days apart.
+    assert kpis[KpiKey.CALVING_INTERVAL].value == pytest.approx(403.2, abs=0.1)
+    assert len(kpis[KpiKey.CALVING_INTERVAL].animal_ids) == 9
+    assert kpis[KpiKey.AGE_AT_FIRST_CALVING].value is not None
 
 
 async def test_abortions_follow_a_positive_check(session: AsyncSession) -> None:
