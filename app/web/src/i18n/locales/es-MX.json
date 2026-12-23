@@ -1692,6 +1692,7 @@
       "title": "Smartbell está abierta en otra pestaña",
       "body": "Para no perder registros, Smartbell funciona en una sola pestaña a la vez.",
       "unsaved": "La otra pestaña tiene registros que no se pudieron guardar en este dispositivo. Déjala abierta hasta que se envíen.",
+      "holding": "Esta pestaña tiene registros que no se pudieron guardar en este dispositivo. No la cierres: elige «Usar aquí» para enviarlos.",
       "use": "Usar aquí"
     },
     "empty": "No hay registros sin enviar.",

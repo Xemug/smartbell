@@ -528,6 +528,26 @@ describe('discarding', () => {
     stop();
   });
 
+  it('ends there if the server then refuses the send that was on its way', async () => {
+    const client = createQueryClient();
+    renderApp(client);
+    let release = () => {};
+    hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    answers = [{ status: 409, detail: 'animal_removed' }];
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(events()).toHaveLength(1));
+    await userEvent.click(await screen.findByRole('button', { name: '1 pendiente' }));
+    await userEvent.click(screen.getByRole('button', { name: discard }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(refusedWrites.list()).toEqual([]);
+    expect(screen.queryByText(/No se pudo registrar/)).toBeNull();
+    expect(calls).toEqual({ sent: 0, queued: 0, refused: 0 });
+  });
+
   it('shows both counts in the chip while there are pending and refused writes', async () => {
     renderApp(createQueryClient());
     const refusal = { kind: 'recordEvent', code: 'deleted', detail: null, at: '' };

@@ -7,7 +7,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  *
  * Taking over: the new tab says so on the channel and queues for the lock; the old one sends what is
  * on its way, stores the rest and lets go. One that doesn't answer (the system froze it) has the lock
- * taken by force: its writes were stored as they were made.
+ * taken by force: its writes were stored as they were made. Any the device could not store stay in
+ * its memory, and it says so, until the app comes back to it.
  */
 const LOCK = 'smartbell-queue';
 const CHANNEL = 'smartbell';

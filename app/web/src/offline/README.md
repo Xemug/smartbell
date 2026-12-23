@@ -79,8 +79,8 @@ or the app being killed.
   queue. It holds the Web Lock `smartbell-queue`; another tab shows "Smartbell está abierta en otra
   pestaña", and "Usar aquí" moves the app to it. The old tab waits up to 3 s for the writes on their
   way, stores the rest and lets go; one cut off is sent again with the same ids. A tab that doesn't
-  answer in 8 s has the lock taken from it, and one with writes the device could not store keeps the
-  app. Without Web Locks (old browsers, plain `http`), every tab runs it.
+  answer in 8 s has the lock taken from it. One with writes the device could not store keeps the app;
+  if it is taken by force, it holds them in memory, says so, and sends them when the app is back there. Without Web Locks (old browsers, plain `http`), every tab runs it.
 - **Any write on the chip's list can be discarded**, once confirmed: it leaves the cache and the store,
   and the ones behind it in its scope go out. If a send was already on its way, the server may still
   take it.

@@ -65,6 +65,7 @@ Client only. No API change and no migration.
      state to detect reliably, and the user knows best.
    - **Built (2026-12-23):** a tab that doesn't answer in 8 s (frozen by the system) has the lock taken
      by force, and a tab whose writes the device could not store refuses to hand over and says why.
+     A tab that is both keeps those writes in memory, warns, and sends them when the app is back there.
      If the other tab was closed, the notice stays until "Usar aquí" is pressed.
    - **Built:** the confirmation's title names the record. A discarded write whose send is already on
      its way may still reach the server; it is not sent again.

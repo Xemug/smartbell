@@ -1692,6 +1692,7 @@
       "title": "Smartbell is open in another tab",
       "body": "So that no record is lost, Smartbell runs in one tab at a time.",
       "unsaved": "The other tab has records that couldn't be saved on this device. Keep it open until they are sent.",
+      "holding": "This tab has records that couldn't be saved on this device. Don't close it: choose “Use here” to send them.",
       "use": "Use here"
     },
     "empty": "No unsent records.",

@@ -46,7 +46,12 @@ const SAVE_EVERY = 2000;
  */
 export function indexedDbPersister(
   store: UseStore = createStore('smartbell', 'offline'),
-): Persister & { flush: () => Promise<void>; close: () => void } {
+): Persister & {
+  flush: () => Promise<void>;
+  close: () => void;
+  /** Whether the store holds this write, by its id. */
+  holds: (id: string) => boolean;
+} {
   let unreadable = false;
   let closed = false;
   let waiting: PersistedClient | null = null;
@@ -54,6 +59,9 @@ export function indexedDbPersister(
   let savedAt = -Infinity;
   /** The queued writes in the last save that worked. */
   let savedWrites: string | null = null;
+
+  /** The ids of the queued writes the store holds. */
+  let held = new Set<string>();
 
   let saves = 0;
 
@@ -67,6 +75,7 @@ export function indexedDbPersister(
     const whole = { ...client.clientState, queries: client.clientState.queries.map(asRead) };
     try {
       await set(KEY, { ...client, clientState: whole }, store);
+      held = idsIn(client);
       deviceStorage.ok();
       return;
     } catch (error) {
@@ -76,6 +85,7 @@ export function indexedDbPersister(
     if (run !== saves) return;
     try {
       await set(KEY, { ...client, clientState: { ...whole, queries: [] } }, store);
+      held = idsIn(client);
       deviceStorage.ok();
     } catch (error) {
       console.error('offline queue: could not store the queued writes', error);
@@ -97,6 +107,7 @@ export function indexedDbPersister(
 
   return {
     flush,
+    holds: (id) => held.has(id),
     close: () => {
       closed = true;
       // A save that failed must not be tried again without the screens.
@@ -128,6 +139,7 @@ export function indexedDbPersister(
       }
       // Closed while reading: these writes are the other tab's to send.
       if (!client || closed) return undefined;
+      held = idsIn(client);
       for (const mutation of client.clientState.mutations) {
         mutation.state.isPaused = true;
         const kind = kindFor(mutation.mutationKey);
@@ -149,6 +161,9 @@ export function indexedDbPersister(
     },
   };
 }
+
+const idsIn = (client: PersistedClient) =>
+  new Set(client.clientState.mutations.map(({ state }) => (state.variables as QueuedVariables).id));
 
 const writesIn = (client: PersistedClient) =>
   JSON.stringify(
