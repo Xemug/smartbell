@@ -253,6 +253,13 @@
     "placeholders": {
       "email": "name@email.com"
     },
+    "othersRecords": {
+      "title": "There are unsent records from another account",
+      "body_one": "This phone holds 1 unsent record from another account. If you continue, it is deleted and can't be recovered. To keep it, go back and sign in with the account that made it.",
+      "body_other": "This phone holds {{count}} unsent records from another account. If you continue, they are deleted and can't be recovered. To keep them, go back and sign in with the account that made them.",
+      "back": "Go back",
+      "confirm": "Continue and delete"
+    },
     "login": {
       "unsent_one": "You have 1 unsent record. Sign in with the same account to send it.",
       "unsent_other": "You have {{count}} unsent records. Sign in with the same account to send them.",

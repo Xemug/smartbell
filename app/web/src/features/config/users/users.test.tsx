@@ -150,6 +150,7 @@ function authFor(role: Role, permissions: Permission[], userId = 'u-owner'): Aut
     changePassword: vi.fn(async () => {}),
     refreshIdentity: vi.fn(async () => {}),
     signOut: noop,
+    deleteOthersRecords: vi.fn(),
     retry: vi.fn(),
   };
 }

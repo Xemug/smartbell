@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { activeRanchKey } from '../../../app/useActiveRanch';
 import { AuthLayout } from '../../auth/AuthLayout';
+import { OthersRecordsDialog } from '../../auth/OthersRecordsDialog';
 import { useAuth } from '../../auth/useAuth';
 import { Banner } from '../../../ui/Banner';
 import { Button } from '../../../ui/Button';
@@ -69,13 +70,15 @@ export function InvitationPage() {
   });
   const signedOut = state.status === 'signedOut';
   const signedIn = state.status === 'signedIn';
+  const asking = state.status === 'othersRecords';
   const open = preview.data?.status === 'pending';
   useEffect(() => {
     // Remembered only to bring a signed-out invitee back after signing up or in; once they are
     // here signed in it has done its job, so a later sign-in in this tab goes where it normally would.
-    if (signedOut && open) rememberInvitation(token);
+    // Going back from the question about someone else's records signs them out and leaves this page.
+    if ((signedOut || asking) && open) rememberInvitation(token);
     if (signedIn) forgetInvitation();
-  }, [signedOut, signedIn, open, token]);
+  }, [signedOut, asking, signedIn, open, token]);
 
   const errorText = (code: string) =>
     t(`users.invite.errors.${code}`, {
@@ -84,7 +87,7 @@ export function InvitationPage() {
     });
 
   let body;
-  if (preview.isPending || state.status === 'loading') {
+  if (preview.isPending || state.status === 'loading' || asking) {
     body = (
       <div className="flex flex-col items-center gap-2 p-8" role="status">
         <Spinner size={32} />
@@ -221,5 +224,10 @@ export function InvitationPage() {
       </>
     );
   }
-  return <AuthLayout title={t('users.invite.title')}>{body}</AuthLayout>;
+  return (
+    <AuthLayout title={t('users.invite.title')}>
+      {body}
+      {asking && <OthersRecordsDialog onLeft={() => navigate('/bienvenida', { replace: true })} />}
+    </AuthLayout>
+  );
 }

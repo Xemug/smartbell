@@ -139,8 +139,7 @@ function StoredClient({ session, children }: { session: Session; children: React
         session.carried = [];
         restored();
         claimQueue(client);
-        // Changes are stored only from here on: this stores the ones made while it was reading,
-        // another person's writes just dropped and any made meanwhile.
+        // Changes are stored only from here on: this stores the ones made while it was reading.
         void persistQueryClientSave({ ...options, queryClient: client });
       }}
       onError={() => {

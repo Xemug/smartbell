@@ -54,6 +54,7 @@ function authFor(ranches = [ranchA, ranchB]): AuthApi {
     sendVerificationEmail: noop,
     refreshIdentity: noop,
     signOut: noop,
+    deleteOthersRecords: vi.fn(),
     retry: vi.fn(),
     refreshAccount: noop,
     setUser: vi.fn(),

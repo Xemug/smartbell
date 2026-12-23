@@ -253,6 +253,13 @@
     "placeholders": {
       "email": "nombre@correo.com"
     },
+    "othersRecords": {
+      "title": "Hay registros sin enviar de otra cuenta",
+      "body_one": "Este teléfono guarda 1 registro sin enviar de otra cuenta. Si continúas, se borra y no se puede recuperar. Para conservarlo, regresa y entra con la cuenta que lo hizo.",
+      "body_other": "Este teléfono guarda {{count}} registros sin enviar de otra cuenta. Si continúas, se borran y no se pueden recuperar. Para conservarlos, regresa y entra con la cuenta que los hizo.",
+      "back": "Regresar",
+      "confirm": "Continuar y borrarlos"
+    },
     "login": {
       "unsent_one": "Tienes 1 registro sin enviar. Entra con la misma cuenta para enviarlo.",
       "unsent_other": "Tienes {{count}} registros sin enviar. Entra con la misma cuenta para enviarlos.",

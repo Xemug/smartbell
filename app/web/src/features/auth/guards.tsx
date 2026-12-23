@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { invitationPath, pendingInvitation } from '../config/users/invitationLink';
+import { OthersRecordsDialog } from './OthersRecordsDialog';
 import { SplashScreen } from './SplashScreen';
 import { useAuth } from './useAuth';
 import { useGuardedSignOut } from '../../offline/useGuardedSignOut';
@@ -27,11 +28,22 @@ function SessionError() {
   );
 }
 
+/** Over the splash: the account isn't open yet. */
+function OthersRecords({ onLeft }: { onLeft?: () => void }) {
+  return (
+    <>
+      <SplashScreen />
+      <OthersRecordsDialog onLeft={onLeft} />
+    </>
+  );
+}
+
 /** The app itself: signed-out visitors go to the V4 Home, keeping where they were headed. */
 export function RequireAuth() {
   const { state } = useAuth();
   const location = useLocation();
   if (state.status === 'loading') return <SplashScreen />;
+  if (state.status === 'othersRecords') return <OthersRecords />;
   if (state.status === 'sessionError') return <SessionError />;
   if (state.status === 'signedOut') {
     // An email link's ranch outlives the sign-in, even if the return path is lost on the way.
@@ -56,7 +68,15 @@ function safeReturnPath(state: unknown): string {
 export function GuestOnly() {
   const { state } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   if (state.status === 'loading') return <SplashScreen />;
+  if (state.status === 'othersRecords')
+    return (
+      <OthersRecords
+        // Not back to the form: the Home says the records are still here.
+        onLeft={() => navigate('/bienvenida', { replace: true, state: location.state })}
+      />
+    );
   if (state.status === 'signedIn') {
     // Someone who came from an invite link goes back to it to accept, new account or not.
     const invitation = pendingInvitation();

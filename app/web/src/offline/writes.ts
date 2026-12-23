@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import { recordEventWrite } from '../features/events/recordEventWrite';
 import { milkCowLogsWrite, milkHerdLogWrite } from './milkWrites';
+import { madeByAnother } from './owner';
 import { writeOptions, type AnyWriteKind, type QueuedVariables } from './queue';
 
 /** Every kind of write that may be queued offline, by mutation key. Add new ones here. */
@@ -33,6 +34,6 @@ export function dropOthersWrites(client: QueryClient, userId: string) {
   for (const mutation of cache.getAll()) {
     if (!kindFor(mutation.options.mutationKey)) continue;
     const vars = mutation.state.variables as QueuedVariables | undefined;
-    if (vars?.userId && vars.userId !== userId) cache.remove(mutation);
+    if (vars && madeByAnother(vars, userId)) cache.remove(mutation);
   }
 }
