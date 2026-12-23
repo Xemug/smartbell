@@ -101,7 +101,7 @@ screens that read the sign-in state.
 - [x] It also covers a sign-up and an invitation link, and each still ends where it does today. Test.
 - [x] The question shows no name, email or record details.
 - [ ] The question is easy to read and understand on a phone and on desktop. (human)
-- [ ] The README describes the new rule, and CI is green.
+- [x] The README describes the new rule, and CI is green.
 
 ## Verify
 
