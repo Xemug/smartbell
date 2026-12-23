@@ -13,7 +13,8 @@ import {
   type SessionProfile,
   type SessionResult,
 } from './session';
-import { setQueueOwner } from '../../offline/queue';
+import { claimQueue } from '../../offline/connectivity';
+import { setQueueOwner } from '../../offline/owner';
 import { refusedWrites } from '../../offline/refused';
 import { AuthContext, type AuthApi, type AuthState, type SignUpData } from './useAuth';
 
@@ -52,6 +53,9 @@ export function AuthProvider({
   const pendingProfile = useRef<SessionProfile>();
   const pendingError = useRef<string>();
   const generation = useRef(0);
+
+  // The user asked to sign out, and was warned of what that loses (useGuardedSignOut).
+  const deliberate = useRef(false);
 
   // Opened with the kept account: the real one is read as soon as there is signal.
   const openedOffline = useRef(false);
@@ -125,6 +129,8 @@ export function AuthProvider({
     const again = setInterval(reopen, REOPEN_EVERY);
     setTokenGetter(() => auth.getToken());
     const unsubscribe = auth.onChange((signedIn) => {
+      const chosen = deliberate.current;
+      deliberate.current = false;
       if (signedIn) {
         void sync();
         return;
@@ -132,12 +138,17 @@ export function AuthProvider({
       generation.current++;
       // Whatever a failed sign-up left behind must not be sent with the next person's account.
       pendingProfile.current = undefined;
-      // The cache and the offline queue: one person's unsent records must not go out with the
-      // next person's account.
-      // Writes still retrying are held, then dropped if someone else signs in (src/offline).
+      // Unsent records are held while no one is signed in, and never go out with the next person's
+      // account. A sign-out nobody chose (a revoked session, a refused account) keeps them on the
+      // device for their maker; only the screens go.
       setQueueOwner(null);
-      queryClient.clear();
-      refusedWrites.clear();
+      if (chosen) {
+        queryClient.clear();
+        refusedWrites.clear();
+      } else {
+        queryClient.getQueryCache().clear();
+        refusedWrites.hold();
+      }
       keptAccount.clear();
       openedOffline.current = false;
       setState({ status: 'signedOut', error: pendingError.current });
@@ -158,9 +169,12 @@ export function AuthProvider({
     if (account) keptAccount.write(auth.uid(), account);
   }, [account, auth]);
 
-  // Queued writes go out only with the account that made them.
+  // Queued writes go out only with the account that made them: theirs now, anyone else's never.
   const ownerId = state.status === 'signedIn' ? state.account.user.id : null;
-  useEffect(() => setQueueOwner(ownerId), [ownerId]);
+  useEffect(() => {
+    setQueueOwner(ownerId);
+    if (ownerId) claimQueue(queryClient);
+  }, [ownerId, queryClient]);
 
   const api = useMemo<AuthApi>(
     () => ({
@@ -187,7 +201,15 @@ export function AuthProvider({
       },
       sendVerificationEmail: () => auth.sendEmailVerification(),
       refreshIdentity: () => auth.refreshIdentity(),
-      signOut: () => auth.signOut(),
+      signOut: async () => {
+        deliberate.current = true;
+        try {
+          await auth.signOut();
+        } catch (error) {
+          deliberate.current = false;
+          throw error;
+        }
+      },
       retry: () => void sync(),
       refreshAccount: async () => {
         const run = generation.current;

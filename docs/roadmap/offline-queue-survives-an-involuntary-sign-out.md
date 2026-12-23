@@ -37,7 +37,7 @@ touch the queue.
 - `app/web/src/offline/README.md`: the "Sign-out drops the queue and the cache" bullet.
 - `app/web/src/features/auth/LoginPage.tsx`: the notice (see Approach).
 - `app/web/src/i18n` locale files: the notice text (es, plus en if the project keeps both).
-- Tests: `app/web/src/features/auth/auth.test.tsx`, `app/web/src/offline/queue.test.tsx`.
+- Tests: `app/web/src/offline/signOut.test.tsx` (the real provider with the real store).
 
 Client only. No API change and no migration.
 
@@ -50,8 +50,10 @@ Client only. No API change and no migration.
    - **Involuntary:** drop the cached screens only (`queryClient.getQueryCache().clear()`), and keep
      the mutation cache and the refused list. `setQueueOwner(null)` already holds the writes, and
      `keptAccount.clear()` stays. `pendingProfile` is still cleared.
-   - A failed sign-up's own `auth.signOut()` (the `accountRefusals` path) counts as deliberate, because
-     nothing was queued by that user.
+   - A refused account's own `auth.signOut()` (the `accountRefusals` path) counts as involuntary:
+     writes held for an earlier user may still be on the device, or the user may have queued some
+     offline on the kept account. The refused account never becomes the queue owner, so nothing is
+     sent with it or shown to it. (Amended, planner, 2026-12-23. It said "deliberate".)
 2. **Persist while signed out.** The persister already saves at once when the screens are emptied
    (`emptied` in `persist.ts`), so the held writes stay in IndexedDB across a reload. A test must
    prove it.
@@ -62,6 +64,9 @@ Client only. No API change and no migration.
    Drop them in the same pass from the mutation cache, so they don't linger in storage. Drop refused
    entries whose `userId` differs, and also entries with no `userId` (stored by an older build).
    The new user never sees either.
+   As built: an entry with no `userId` goes at the involuntary sign-out itself. If the app opens
+   already signed in, it can only be that user's (the older build cleared the list at every
+   sign-out), so it is kept and marked as theirs. Otherwise the update would delete it.
 5. **Notice on the sign-in screen.** If the device holds writes or refused entries from a previous
    user after an involuntary sign-out, `LoginPage` shows one line above the form: "Tienes N registros
    sin enviar. Entra con la misma cuenta para enviarlos." No name or email is shown; the device may be
@@ -72,6 +77,10 @@ Client only. No API change and no migration.
 - A different user signing in on the same device silently discards the previous user's unsent writes.
   Alternatives would be to warn or block, but a shared phone in a barn is normal and the second
   person must be able to work.
+- A held write waits for someone to sign in instead of retrying on a timer, so it goes out as soon as
+  its maker is back, not up to a minute later. The owner is in `app/web/src/offline/owner.ts`.
+- A write dropped by a deliberate sign-out stays dropped. Before, one caught between two sends still went
+  out if the same user signed back in, though they had been told it was lost.
 - Held writes have no time limit. They wait until someone signs in.
 - A 401 from the API is not a sign-out. It stays retryable (`errors.ts` RETRYABLE), so nothing changes
   there.
@@ -86,17 +95,17 @@ login screen, and tests. The queue already has the owner check.
 
 ## Acceptance
 
-- [ ] An involuntary sign-out (the backend's `onChange(false)` without `api.signOut`) keeps the queued
+- [x] An involuntary sign-out (the backend's `onChange(false)` without `api.signOut`) keeps the queued
       writes in the mutation cache and in IndexedDB, and keeps the refused list. The cached screens are
       cleared. Unit test.
-- [ ] The deliberate sign-out still drops everything, as today. The existing test still passes.
-- [ ] After an involuntary sign-out and a reload, signing in as the same user sends the held writes in
+- [x] The deliberate sign-out still drops everything, as today. The existing test still passes.
+- [x] After an involuntary sign-out and a reload, signing in as the same user sends the held writes in
       order, and the refused list reappears. Test.
-- [ ] Signing in as a different user sends none of them, removes them from the cache and storage, and
+- [x] Signing in as a different user sends none of them, removes them from the cache and storage, and
       shows none of the previous user's refused entries. Test.
 - [ ] The sign-in screen shows "Tienes N registros sin enviar…" only when held writes or refused
       entries exist, without any name or email. (human)
-- [ ] The README and the `useGuardedSignOut` comment describe the new behaviour.
+- [x] The README and the `useGuardedSignOut` comment describe the new behaviour.
 - [ ] CI green (lint, types, unit, e2e).
 
 ## Verify

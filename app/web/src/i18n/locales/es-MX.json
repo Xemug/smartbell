@@ -254,6 +254,8 @@
       "email": "nombre@correo.com"
     },
     "login": {
+      "unsent_one": "Tienes 1 registro sin enviar. Entra con la misma cuenta para enviarlo.",
+      "unsent_other": "Tienes {{count}} registros sin enviar. Entra con la misma cuenta para enviarlos.",
       "title": "Iniciar sesión",
       "submit": "Ingresar",
       "forgot": "¿Olvidaste tu contraseña?",

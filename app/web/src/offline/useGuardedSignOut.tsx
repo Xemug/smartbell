@@ -6,9 +6,10 @@ import { useRefusedWrites } from './refused';
 import { usePendingWrites } from './usePendingWrites';
 
 /**
- * Signing out drops what the device still holds for this account: the writes not yet sent and the
- * refused list (src/features/auth/AuthProvider.tsx). `request` signs out at once when there is
- * nothing to lose, and otherwise asks first; render `dialog` next to the trigger.
+ * Signing out on purpose drops what the device still holds for this account: the writes not yet sent
+ * and the refused list (src/features/auth/AuthProvider.tsx). So `request` signs out at once when there
+ * is nothing to lose, and otherwise asks first; render `dialog` next to the trigger. A sign-out the
+ * user didn't choose (a revoked session) can't ask, so it keeps both for the same account.
  */
 export function useGuardedSignOut(signOut: () => void) {
   const { t } = useTranslation();

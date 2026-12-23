@@ -25,7 +25,7 @@ export class WriteRefused extends Error {
   }
 }
 
-/** Made by someone who has signed out since: never sent with another person's account. */
+/** Taken off the queue by a sign-out, or made by someone else than who is signed in now: never sent. */
 export class WriteDropped extends Error {
   constructor() {
     super('write_dropped');

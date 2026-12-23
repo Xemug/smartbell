@@ -43,8 +43,9 @@ or the app being killed.
 | `useQueuedWrite.ts`        | The hook a form uses: `submit(input)`, and three outcomes: `onSent`, `onQueued`, `onRefused`.           |
 | `errors.ts`                | Reads a failed answer: retryable (no answer, 401, 408, 429, 5xx) or refused (any other 4xx). `newId()`. |
 | `persist.ts`               | The app's `QueryClient` and the IndexedDB persister (`maxAge` 7 days, buster `v1`).                     |
-| `connectivity.ts`          | Start-up online state, resume on returning to the foreground.                                           |
-| `refused.ts`               | The refused list, in `localStorage` until discarded or signed out.                                      |
+| `owner.ts`                 | Who is signed in, so whose writes may go out.                                                           |
+| `connectivity.ts`          | Start-up online state, resume on returning to the foreground, `claimQueue` on sign-in.                  |
+| `refused.ts`               | The refused list, in `localStorage` until discarded, or its maker signs out.                            |
 | `PendingWritesChip.tsx`    | The header's "N pendientes" / "N sin registrar" chip and its list.                                      |
 | `OfflineQueryProvider.tsx` | `PersistQueryClientProvider`, resuming restored writes once they are back.                              |
 
@@ -64,9 +65,14 @@ or the app being killed.
   stays open). After the form let go, it goes on the refused list with its reason.
 - **A write that can't go out at once is queued**: the form closes with "Guardado sin conexión",
   and the success snackbar (naming the animal) comes when it is sent.
-- **Sign-out drops the queue and the cache**, so one person's records never go out with the next
-  person's account. Each write also carries its maker's user id: a write still retrying or
-  restored is held while no one is signed in and dropped if someone else signs in.
+- **One person's records never go out with another's account.** Each write, and each refused one,
+  carries its maker's user id. The cached screens go on every sign-out; the rest depends:
+  - **A sign-out the user chose** (`signOut` of `useAuth`) drops the queue and the refused list.
+    `useGuardedSignOut` asks first.
+  - **Any other** (a revoked session, a refused account) can't ask, so it keeps both, reloads
+    included, with no time limit. `LoginPage` says how many there are, not whose.
+  - **The same user signs back in:** their writes are sent, in order, and the refused list shows again.
+  - **Someone else signs in:** both are deleted, unsent and unseen (`claimQueue`).
 - **Requests time out after 20 s**; only network errors and timeouts are retried.
 - **If the device can't store the queue**, the user is told to keep the app open (`storage.ts`),
   and a store that can't be read is never overwritten or deleted that session.
