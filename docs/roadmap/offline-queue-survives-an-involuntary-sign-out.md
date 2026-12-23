@@ -54,6 +54,11 @@ Client only. No API change and no migration.
      writes held for an earlier user may still be on the device, or the user may have queued some
      offline on the kept account. The refused account never becomes the queue owner, so nothing is
      sent with it or shown to it. (Amended, planner, 2026-12-23. It said "deliberate".)
+   - Signing out from the session-error screen also keeps both, and doesn't ask. No account is open
+     there, so the records may be someone else's: a second person who couldn't get in must not delete
+     them. (Assumed, found in review, 2026-12-23.)
+   - A send that can't get a token (revoked session, or no signal to renew it) is retried. It used to
+     end the write as refused, which lost it just when the revoked session was found.
 2. **Persist while signed out.** The persister already saves at once when the screens are emptied
    (`emptied` in `persist.ts`), so the held writes stay in IndexedDB across a reload. A test must
    prove it.

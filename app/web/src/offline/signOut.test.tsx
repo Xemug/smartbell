@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setActiveRanchId } from '../api/client';
 import { AuthProvider } from '../features/auth/AuthProvider';
-import type { AuthBackend } from '../features/auth/backend';
+import { AuthError, type AuthBackend } from '../features/auth/backend';
 import { LoginPage } from '../features/auth/LoginPage';
 import { useAuth } from '../features/auth/useAuth';
 import { SnackbarProvider } from '../ui/SnackbarProvider';
@@ -21,6 +21,7 @@ import { PendingWritesChip } from './PendingWritesChip';
 import { createQueryClient } from './persist';
 import { retryTiming } from './queue';
 import { refusedWrites, type RefusedWrite } from './refused';
+import { useGuardedSignOut } from './useGuardedSignOut';
 import { useQueuedWrite } from './useQueuedWrite';
 
 /** The identity provider. `set(null)` is a sign-out nobody chose: a revoked session. */
@@ -52,9 +53,11 @@ class FakeBackend implements AuthBackend {
 let sent: { liters: unknown; as: string | null }[];
 /** Emails the API refuses to open an account for. */
 let refusedAccounts: string[];
-/** The API answers 503 to every write. */
+/** The API answers 503 to everything. */
 let failing: boolean;
-let submit: (liters: number) => void;
+/** The API refuses every write. */
+let refusing: boolean;
+let submit: (liters: number, date?: string) => void;
 let open: QueryClient | null = null;
 
 function Screens() {
@@ -62,8 +65,18 @@ function Screens() {
   // Changes are stored only once what the device holds has been read.
   const restoring = useIsRestoring();
   const write = useQueuedWrite('milkHerdLog');
-  submit = (liters) => void write.submit({ date: '2026-12-20', total_liters: liters });
+  const guarded = useGuardedSignOut(() => void signOut());
+  submit = (liters, date = '2026-12-20') => void write.submit({ date, total_liters: liters });
   if (state.status === 'signedOut') return <LoginPage />;
+  if (state.status === 'sessionError')
+    return (
+      <>
+        <button type="button" onClick={guarded.request}>
+          Salir sin entrar
+        </button>
+        {guarded.dialog}
+      </>
+    );
   if (state.status !== 'signedIn') return <p>{state.status}</p>;
   return (
     <>
@@ -136,6 +149,7 @@ beforeEach(() => {
   sent = [];
   refusedAccounts = [];
   failing = false;
+  refusing = false;
   retryTiming.base = 5;
   localStorage.clear();
   refusedWrites.reset();
@@ -145,6 +159,7 @@ beforeEach(() => {
     vi.fn(async (request: Request) => {
       const as = request.headers.get('Authorization')?.replace('Bearer ', '') ?? null;
       if (request.url.endsWith('/api/auth/session')) {
+        if (failing) return Response.json({ detail: 'down' }, { status: 503 });
         if (as && refusedAccounts.includes(as))
           return Response.json({ detail: 'email_in_use' }, { status: 409 });
         return Response.json({ user: { id: as }, ranches: [], created: false });
@@ -152,6 +167,7 @@ beforeEach(() => {
       const body = JSON.parse(await request.text()) as { total_liters?: unknown };
       sent.push({ liters: body.total_liters, as });
       if (failing) return Response.json({ detail: 'down' }, { status: 503 });
+      if (refusing) return Response.json({ detail: 'deleted' }, { status: 409 });
       return Response.json({ logs: [], warnings: [] });
     }),
   );
@@ -224,6 +240,77 @@ describe('a sign-out the user did not choose', () => {
     expect(sent).toEqual([]);
   });
 
+  it('keeps a record the server refused', async () => {
+    const backend = new FakeBackend('ana@example.com');
+    openApp(backend);
+    await screen.findByText('Hola ana@example.com');
+    signal(false);
+    act(() => submit(10));
+    refusing = true;
+    signal(true);
+    await waitFor(() => expect(refusedWrites.list()).toHaveLength(1));
+    act(() => backend.set(null));
+    expect(await screen.findByText(/^Tienes 1 registro sin enviar/)).toBeInTheDocument();
+    expect(refusedWrites.list()).toMatchObject([{ userId: 'ana@example.com', code: 'deleted' }]);
+  });
+
+  it('keeps them after an earlier sign-out that was chosen', async () => {
+    const backend = new FakeBackend('ana@example.com');
+    openApp(backend);
+    await screen.findByText('Hola ana@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Salir' }));
+    await screen.findByRole('button', { name: 'Ingresar' });
+    act(() => backend.set('ana@example.com'));
+    await screen.findByText('Hola ana@example.com');
+    signal(false);
+    act(() => submit(10));
+    act(() => backend.set(null));
+    expect(await screen.findByText(/^Tienes 1 registro sin enviar/)).toBeInTheDocument();
+  });
+
+  // The app opens signed in, so the session is there before the stored writes have been read.
+  it.each([
+    ['sends them', 'ana@example.com', 3],
+    ["deletes someone else's", 'beto@example.com', 0],
+  ])('%s when they are read from the device after the sign-in', async (_, who, count) => {
+    const backend = new FakeBackend('ana@example.com');
+    await anaWithRecords(backend);
+    act(() => backend.set(null));
+    await screen.findByText(NOTICE);
+    closeApp();
+    onlineManager.setOnline(true);
+    const client = openApp(new FakeBackend(who));
+    await screen.findByText(`Hola ${who}`);
+    await waitFor(() => expect(sent).toHaveLength(count));
+    await waitFor(async () => expect(await storedWrites()).toBe(0));
+    expect(client.getMutationCache().findAll({ status: 'pending' })).toEqual([]);
+    expect(refusedWrites.list()).toHaveLength(count ? 1 : 0);
+  });
+
+  it('keeps every write when sending them is what finds the session revoked', async () => {
+    const backend = new FakeBackend('ana@example.com');
+    const client = openApp(backend);
+    await screen.findByText('Hola ana@example.com');
+    signal(false);
+    // Three days: three scopes, so all are sent at the same time.
+    act(() => ['18', '19', '20'].forEach((day) => submit(10, `2026-12-${day}`)));
+    // Firebase signs the user out, then rejects each call that asked for the token.
+    const getToken = backend.getToken;
+    backend.getToken = async () => {
+      if (backend.user) backend.set(null);
+      throw new AuthError('auth/user-token-expired');
+    };
+    signal(true);
+    expect(await screen.findByText(/^Tienes 3 registros sin enviar/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(refusedWrites.list()).toEqual([]);
+    expect(queuedWrites(client)).toBe(3);
+
+    backend.getToken = getToken;
+    act(() => backend.set('ana@example.com'));
+    await waitFor(() => expect(sent).toHaveLength(3));
+  });
+
   it('keeps them when the account that signs in is refused', async () => {
     const backend = new FakeBackend('ana@example.com');
     const client = await anaWithRecords(backend);
@@ -241,10 +328,42 @@ describe('a sign-out the user did not choose', () => {
     await waitFor(() => expect(sent).toHaveLength(3));
   });
 
+  it('keeps them when someone who never got in signs out', async () => {
+    const backend = new FakeBackend('ana@example.com');
+    const client = await anaWithRecords(backend);
+    act(() => backend.set(null));
+    signal(true);
+    failing = true;
+    act(() => backend.set('beto@example.com'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Salir sin entrar' }));
+    // Nothing of his to lose, so he isn't asked about Ana's records.
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(await screen.findByText(NOTICE)).toBeInTheDocument();
+    expect(queuedWrites(client)).toBe(3);
+    expect(refusedWrites.list()).toHaveLength(1);
+  });
+
   it('says nothing on the sign-in screen when there is nothing held', async () => {
     openApp(new FakeBackend());
     expect(await screen.findByRole('button', { name: 'Ingresar' })).toBeInTheDocument();
     expect(screen.queryByText(/sin enviar/)).toBeNull();
+  });
+});
+
+describe('a token that cannot be renewed for want of signal', () => {
+  it('leaves the write queued, to be sent when it can be', async () => {
+    const backend = new FakeBackend('ana@example.com');
+    openApp(backend);
+    await screen.findByText('Hola ana@example.com');
+    const getToken = backend.getToken;
+    const noSignal = vi.fn(() => Promise.reject(new AuthError('auth/network-request-failed')));
+    backend.getToken = noSignal;
+    act(() => submit(10));
+    await waitFor(() => expect(noSignal.mock.calls.length).toBeGreaterThan(1));
+    expect(refusedWrites.list()).toEqual([]);
+    expect(screen.getByRole('button', { name: '1 pendiente' })).toBeInTheDocument();
+    backend.getToken = getToken;
+    await waitFor(() => expect(sent).toHaveLength(1));
   });
 });
 

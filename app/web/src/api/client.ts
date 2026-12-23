@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 
-import { REQUEST_TIMEOUT } from '../offline/errors';
+import { NoToken, REQUEST_TIMEOUT } from '../offline/errors';
 import type { paths } from './schema';
 
 // Same-origin by default: the Vite dev server proxies /api to the FastAPI app.
@@ -48,7 +48,12 @@ api.use({
 api.use({
   async onRequest({ request }) {
     if (request.headers.has('Authorization') || !getToken) return request;
-    const token = await getToken();
+    let token: string | null;
+    try {
+      token = await getToken();
+    } catch (error) {
+      throw new NoToken(error);
+    }
     if (token) request.headers.set('Authorization', `Bearer ${token}`);
     return request;
   },

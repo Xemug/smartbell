@@ -14,7 +14,7 @@ import {
   type SessionResult,
 } from './session';
 import { claimQueue } from '../../offline/connectivity';
-import { setQueueOwner } from '../../offline/owner';
+import { getQueueOwner, setQueueOwner } from '../../offline/owner';
 import { refusedWrites } from '../../offline/refused';
 import { AuthContext, type AuthApi, type AuthState, type SignUpData } from './useAuth';
 
@@ -202,7 +202,8 @@ export function AuthProvider({
       sendVerificationEmail: () => auth.sendEmailVerification(),
       refreshIdentity: () => auth.refreshIdentity(),
       signOut: async () => {
-        deliberate.current = true;
+        // On the session-error screen no one is in yet: what the device holds may be another's.
+        deliberate.current = getQueueOwner() !== null;
         try {
           await auth.signOut();
         } catch (error) {

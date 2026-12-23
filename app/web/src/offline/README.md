@@ -69,8 +69,9 @@ or the app being killed.
   carries its maker's user id. The cached screens go on every sign-out; the rest depends:
   - **A sign-out the user chose** (`signOut` of `useAuth`) drops the queue and the refused list.
     `useGuardedSignOut` asks first.
-  - **Any other** (a revoked session, a refused account) can't ask, so it keeps both, reloads
-    included, with no time limit. `LoginPage` says how many there are, not whose.
+  - **Any other** (a revoked session, a refused account, leaving the session-error screen, where no
+    account is open) keeps both without asking, reloads included, with no time limit. `LoginPage`
+    says how many there are, not whose.
   - **The same user signs back in:** their writes are sent, in order, and the refused list shows again.
   - **Someone else signs in:** both are deleted, unsent and unseen (`claimQueue`).
 - **Requests time out after 20 s**; only network errors and timeouts are retried.
