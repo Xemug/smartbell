@@ -12,6 +12,13 @@ const SLICES = [
   { key: 'served', category: 'repro', variable: 'SERVIDA' },
   { key: 'open', category: 'repro', variable: 'ABIERTAS' },
 ] as const;
+// Spelled out: Tailwind drops a class it can't find whole in the source.
+const COLOURS = {
+  pregnant: 'herd-pregnant',
+  served: 'herd-served',
+  open: 'herd-open',
+  sick: 'herd-sick',
+} as const;
 const SIZE = 168;
 
 /**
@@ -21,7 +28,7 @@ const SIZE = 168;
 export function HerdDonut({ board, list }: { board: Dashboard | undefined; list: ListKind }) {
   const { t } = useTranslation();
   const split = board?.distribution;
-  const legend = (key: string, count: number | undefined, to: To) => (
+  const legend = (key: keyof typeof COLOURS, count: number | undefined, to: To) => (
     <li key={key}>
       <Link
         to={to}
@@ -32,7 +39,7 @@ export function HerdDonut({ board, list }: { board: Dashboard | undefined; list:
       >
         <span className="text-primary ramp-kpi">{padCount(count)}</span>{' '}
         <span className="flex items-center gap-2 type-body-md">
-          <span aria-hidden className={`herd-swatch herd-${key} h-3 w-3 rounded-full`} />
+          <span aria-hidden className={cx('herd-swatch h-3 w-3 rounded-full', COLOURS[key])} />
           {t(`dashboard.herd.${key}`)}
         </span>
       </Link>
@@ -59,7 +66,7 @@ export function HerdDonut({ board, list }: { board: Dashboard | undefined; list:
                   data={SLICES.map(({ key }) => ({
                     key,
                     value: split?.[key] ?? 0,
-                    className: `herd-${key}`,
+                    className: COLOURS[key],
                   }))}
                   dataKey="value"
                   innerRadius="72%"

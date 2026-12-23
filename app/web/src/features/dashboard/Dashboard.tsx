@@ -66,8 +66,14 @@ export function Dashboard() {
   const pregnancyLabel = t('dashboard.pregnancy.title');
   const averages = (
     <>
-      <AverageTile kpiKey="days_open" category={category} icon={iconDiscPregnant} tone="error" />
-      <AverageTile kpiKey="dim" category={category} icon={iconDiscDim} />
+      <AverageTile
+        stacked={desktop}
+        kpiKey="days_open"
+        category={category}
+        icon={iconDiscPregnant}
+        tone="error"
+      />
+      <AverageTile stacked={desktop} kpiKey="dim" category={category} icon={iconDiscDim} />
     </>
   );
 
@@ -159,12 +165,14 @@ export function Dashboard() {
               <KpiTile
                 label={sickLabel}
                 icon={iconDiscSick}
+                stacked
                 value={padCount(board?.sick)}
                 onClick={openSick}
               />
               <KpiTile
                 label={pregnancyLabel}
                 icon={iconDiscPregnant}
+                stacked
                 value={padCount(board?.pregnancies.length)}
                 onClick={openPregnancies}
               />

@@ -2062,7 +2062,7 @@
       "on": "Fecha",
       "days_open": {
         "title": "Días abiertos: rangos por días",
-        "value": "Días abiertos",
+        "value": "Días",
         "range": "Días abiertos"
       },
       "allRanges_VACA_one": "Todos los rangos: {{count}} vaca",

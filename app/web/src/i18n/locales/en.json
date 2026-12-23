@@ -2062,7 +2062,7 @@
       "on": "Date",
       "days_open": {
         "title": "Days open: ranges by days",
-        "value": "Days open",
+        "value": "Days",
         "range": "Days open"
       },
       "allRanges_VACA_one": "All ranges: {{count}} cow",

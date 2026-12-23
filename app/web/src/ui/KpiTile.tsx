@@ -18,6 +18,8 @@ interface KpiTileProps {
   rows?: { value: string; label: string }[];
   /** Says "Ver más" under the rows; the stat tile always does when it opens something. */
   seeMore?: boolean;
+  /** Puts the stat tile's disc over its number, where the tile is too narrow for both. */
+  stacked?: boolean;
   /** Opens the drill-down; the whole tile becomes the button. */
   onClick?: () => void;
   className?: string;
@@ -57,6 +59,7 @@ export function KpiTile({
   value,
   rows,
   seeMore = false,
+  stacked = false,
   onClick,
   className,
 }: KpiTileProps) {
@@ -92,8 +95,10 @@ export function KpiTile({
   return (
     <Frame onClick={onClick} className={cx('flex-col', className)}>
       <span className={cx('px-3 py-2 text-center type-label-md', tones[tone])}>{label}</span>
-      <span className="flex items-center justify-center gap-3 p-3">
-        <Icon icon={icon} size={48} />
+      <span
+        className={cx('flex items-center justify-center p-3', stacked ? 'flex-col gap-1' : 'gap-3')}
+      >
+        <Icon icon={icon} size={48} className="shrink-0" />
         <span className="ramp-kpi">{value}</span>
       </span>
       {onClick && (

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useIsDesktop } from '../../app/useIsDesktop';
 import { DataTable, type DataTableColumn, type DataTableSort } from '../../ui/DataTable';
 import { DateRangeField, type IsoRange } from '../../ui/DateRangeField';
 import { toDisplay } from '../../ui/dates';
@@ -17,6 +18,7 @@ interface PregnancyDialogProps {
 /** The confirmed pregnancies on their way to calving (M 2512:147176), soonest first. */
 export function PregnancyDialog({ board, open, onOpenChange }: PregnancyDialogProps) {
   const { t } = useTranslation();
+  const desktop = useIsDesktop();
   const [range, setRange] = useState<IsoRange | null>(null);
   const [sort, setSort] = useState<DataTableSort | null>({ column: 'date', direction: 'asc' });
   const context = board.category;
@@ -34,6 +36,14 @@ export function PregnancyDialog({ board, open, onOpenChange }: PregnancyDialogPr
       ? t('dashboard.pregnancy.left', { count: days })
       : t('dashboard.pregnancy.past', { count: -days });
   };
+  const days = (row: Pregnancy) => (
+    <span className="flex flex-col items-start">
+      {daysLeft(row)}
+      {row.due_now && <strong className="type-label-sm">{t('dashboard.pregnancy.dueNow')}</strong>}
+    </span>
+  );
+  const date = (row: Pregnancy) =>
+    row.expected_calving_date ? toDisplay(row.expected_calving_date) : t('animals.none');
   const columns: DataTableColumn<Pregnancy>[] = [
     {
       key: 'id',
@@ -42,32 +52,34 @@ export function PregnancyDialog({ board, open, onOpenChange }: PregnancyDialogPr
       cell: (row) => <AnimalLink animal={row} />,
     },
     {
-      key: 'estado',
-      header: t('animals.columns.estado'),
-      hideOnMobile: true,
-      sortValue: (row) => t(`animals.values.repro.${row.repro_state}`),
-    },
-    {
       key: 'date',
       header: t('dashboard.pregnancy.expected'),
       sortValue: (row) => row.expected_calving_date,
+      // A phone has no room for a third column, and the days left are what the list is for.
       cell: (row) =>
-        row.expected_calving_date ? toDisplay(row.expected_calving_date) : t('animals.none'),
+        desktop || row.days_to_calving === null ? (
+          date(row)
+        ) : (
+          <span className="flex flex-col items-start py-1">
+            {date(row)}
+            {days(row)}
+          </span>
+        ),
     },
-    {
+  ];
+  if (desktop) {
+    columns.splice(1, 0, {
+      key: 'estado',
+      header: t('animals.columns.estado'),
+      sortValue: (row) => t(`animals.values.repro.${row.repro_state}`),
+    });
+    columns.push({
       key: 'days',
       header: t('dashboard.pregnancy.days'),
       sortValue: (row) => row.days_to_calving,
-      cell: (row) => (
-        <span className="flex flex-col items-start">
-          {daysLeft(row)}
-          {row.due_now && (
-            <strong className="type-label-sm">{t('dashboard.pregnancy.dueNow')}</strong>
-          )}
-        </span>
-      ),
-    },
-  ];
+      cell: days,
+    });
+  }
   return (
     <Modal
       open={open}

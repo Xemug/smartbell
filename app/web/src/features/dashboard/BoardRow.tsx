@@ -5,7 +5,7 @@ import type { Glyph } from '../../ui/icons/glyphs';
 import { Icon } from '../../ui/icons/Icon';
 
 const tones = {
-  alert: 'border-r border-heat bg-neutral-1',
+  alert: 'border-r border-error bg-neutral-1',
   dark: 'bg-primary-dark',
   milk: 'bg-secondary',
 } as const;
