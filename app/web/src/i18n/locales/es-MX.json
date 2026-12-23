@@ -254,6 +254,8 @@
       "email": "nombre@correo.com"
     },
     "login": {
+      "unsent_one": "Tienes 1 registro sin enviar. Entra con la misma cuenta para enviarlo.",
+      "unsent_other": "Tienes {{count}} registros sin enviar. Entra con la misma cuenta para enviarlos.",
       "title": "Iniciar sesión",
       "submit": "Ingresar",
       "forgot": "¿Olvidaste tu contraseña?",
@@ -634,6 +636,14 @@
         "ERROR_REGISTRO": "Error de registro"
       },
       "errorRegistroHint": "Se borra el animal con todo su historial.",
+      "reproCull": {
+        "ask": "¿Fue por problemas reproductivos?",
+        "answers": {
+          "SI": "Sí",
+          "NO": "No",
+          "NO_SE": "No sé"
+        }
+      },
       "done_one": "Se dio de baja 1 animal",
       "done_other": "Se dieron de baja {{count}} animales",
       "failed_one": "No pudimos dar de baja a {{ids}}.",
@@ -1687,6 +1697,14 @@
     "refusedHint": "El servidor los rechazó. Revísalos y regístralos de nuevo si hace falta.",
     "discard": "Descartar",
     "discardLabel": "Descartar: {{what}}",
+    "discardBody": "Este registro no se enviará. ¿Descartarlo?",
+    "otherTab": {
+      "title": "Smartbell está abierta en otra pestaña",
+      "body": "Para no perder registros, Smartbell funciona en una sola pestaña a la vez.",
+      "unsaved": "La otra pestaña tiene registros que no se pudieron guardar en este dispositivo. Déjala abierta hasta que se envíen.",
+      "holding": "Esta pestaña tiene registros que no se pudieron guardar en este dispositivo. No la cierres: elige «Usar aquí» para enviarlos.",
+      "use": "Usar aquí"
+    },
     "empty": "No hay registros sin enviar.",
     "profilePending_one": "{{count}} evento pendiente de enviar: {{list}}",
     "profilePending_other": "{{count}} eventos pendientes de enviar: {{list}}",

@@ -7,9 +7,10 @@ import i18n from '../i18n';
 import { iconClock } from '../ui/icons/glyphs';
 import { notify } from '../ui/useSnackbar';
 import { newId, WriteDropped } from './errors';
+import { getQueueOwner } from './owner';
 import {
   afterSend,
-  getQueueOwner,
+  isQueued,
   refusalReason,
   refuse,
   watchQueued,
@@ -81,6 +82,8 @@ export function useQueuedWrite<K extends WriteKey>(
     },
     onError: (error) => {
       const waited = release(vars.id);
+      // Discarded mid-send: the user is done with it.
+      if (!isQueued(client, vars)) return;
       if (!waited || !mounted.current) refuse(kind, vars, error);
       if (!waited || error instanceof WriteDropped) return;
       if (mounted.current)
@@ -103,12 +106,17 @@ export function useQueuedWrite<K extends WriteKey>(
     } as VarsOf<K>;
     attended.current.set(vars.id, own);
     setWaiting(attended.current.size);
-    watchQueued(client, vars.id, () => {
-      const waited = release(vars.id);
-      if (!waited) return;
-      notify({ kind: 'success', icon: iconClock, message: i18n.t('offline.savedOffline') });
-      waited.onQueued?.(vars);
-    });
+    watchQueued(
+      client,
+      vars.id,
+      () => {
+        const waited = release(vars.id);
+        if (!waited) return;
+        notify({ kind: 'success', icon: iconClock, message: i18n.t('offline.savedOffline') });
+        waited.onQueued?.(vars);
+      },
+      () => release(vars.id),
+    );
     // Not `useMutation`: its options are the hook's, and each write has its own scope. How it ended
     // is told by the callbacks above.
     client

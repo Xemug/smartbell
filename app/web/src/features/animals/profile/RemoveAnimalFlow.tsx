@@ -9,6 +9,8 @@ import { RadioGroup } from '../../../ui/RadioGroup';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { ApiError } from '../list/api';
 import type { RemovalReason } from '../list/listState';
+import { asksReproCull, toRemoval, type ReproCullAnswer } from '../reproCull';
+import { ReproCullQuestion } from '../ReproCullQuestion';
 import { useRemoveAnimal, type AnimalDetail } from './api';
 
 const REASONS: RemovalReason[] = ['VENTA_OTRO_RANCHO', 'VENTA_RASTRO', 'MUERTE', 'ERROR_REGISTRO'];
@@ -31,12 +33,14 @@ export function RemoveAnimalFlow({ animal, open, onClose, onDeleted }: RemoveAni
   const remove = useRemoveAnimal(animal.id);
   const [step, setStep] = useState<Step>('reason');
   const [reason, setReason] = useState<RemovalReason | ''>('');
+  const [reproCull, setReproCull] = useState<ReproCullAnswer>('');
   const [deleted, setDeleted] = useState(false);
 
   useEffect(() => {
     if (open) {
       setStep('reason');
       setReason('');
+      setReproCull('');
       setDeleted(false);
     }
   }, [open]);
@@ -49,9 +53,10 @@ export function RemoveAnimalFlow({ animal, open, onClose, onDeleted }: RemoveAni
     if (deleted) onDeleted();
   };
 
+  const removal = toRemoval(reason, reproCull);
   const submit = () => {
-    if (!reason) return;
-    remove.mutate(reason, {
+    if (!removal) return;
+    remove.mutate(removal, {
       onSuccess: (wasDeleted) => {
         setDeleted(wasDeleted);
         setStep('done');
@@ -73,19 +78,25 @@ export function RemoveAnimalFlow({ animal, open, onClose, onDeleted }: RemoveAni
   if (step === 'reason') {
     title = t('profile.baja.intro', vars);
     body = (
-      <RadioGroup
-        label={t('profile.baja.ask')}
-        options={REASONS.map((value) => ({ value, label: t(`profile.baja.reasons.${value}`) }))}
-        value={reason}
-        onChange={(value) => setReason(value as RemovalReason)}
-      />
+      <>
+        <RadioGroup
+          label={t('profile.baja.ask')}
+          options={REASONS.map((value) => ({ value, label: t(`profile.baja.reasons.${value}`) }))}
+          value={reason}
+          onChange={(value) => {
+            setReason(value as RemovalReason);
+            setReproCull('');
+          }}
+        />
+        {asksReproCull(reason) && <ReproCullQuestion value={reproCull} onChange={setReproCull} />}
+      </>
     );
     footer = (
       <>
         <Button variant="outline" onClick={close}>
           {t('ui.back')}
         </Button>
-        <Button variant="danger" disabled={!reason} onClick={() => setStep('confirm')}>
+        <Button variant="danger" disabled={!removal} onClick={() => setStep('confirm')}>
           {t('profile.baja.submit')}
         </Button>
       </>

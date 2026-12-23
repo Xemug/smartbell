@@ -33,7 +33,7 @@ import { SnackbarProvider } from '../ui/SnackbarProvider';
 import { cacheRanch } from './cacheRanch';
 import { OfflineRefresh } from './OfflineRefresh';
 import { createQueryClient, indexedDbPersister, persistOptions } from './persist';
-import { setQueueOwner } from './queue';
+import { setQueueOwner } from './owner';
 import { PROFILE_LIMIT, profilesToKeep, refreshOfflineData } from './refresh';
 import { refreshTiming } from './refreshTiming';
 

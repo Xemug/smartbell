@@ -8,7 +8,7 @@ import datetime as dt
 import re
 import uuid
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -17,8 +17,10 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    model_validator,
 )
 
+from smartbell.domain.kpis import CULLING_REASONS
 from smartbell.domain.repro import Window
 from smartbell.enums import (
     AnimalKind,
@@ -158,8 +160,14 @@ class AnimalRemoval(_Strict):
 
     reason: RemovalReason
     removed_on: dt.date | None = None  # Defaults to the ranch's today.
-    # Culled for reproductive problems; feeds the report KPI. Unset: not asked.
+    # Culled for reproductive problems; feeds the report KPI. Unset: not asked, or "No sé".
     repro_cull: bool | None = None
+
+    @model_validator(mode="after")
+    def _repro_cull_only_for_culls(self) -> Self:
+        if self.repro_cull is not None and self.reason not in CULLING_REASONS:
+            raise ValueError("repro_cull applies only to VENTA_RASTRO and MUERTE")
+        return self
 
 
 class AnimalOut(BaseModel):

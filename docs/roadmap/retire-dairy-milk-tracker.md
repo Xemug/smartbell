@@ -2,7 +2,7 @@
 id: retire-dairy-milk-tracker
 title: Retire dairy-milk-tracker
 summary: The repo holds only the new app. The unshipped dairy-milk-tracker prototype folder (about 40k tracked files, mostly a committed node_modules) is deleted. The FlutterFlow app's milk feature is replaced by other cards, not by this one.
-verifiedAt: 2026-12-20
+verifiedAt: 2026-12-23
 ---
 
 # Retire dairy-milk-tracker

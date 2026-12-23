@@ -8,6 +8,7 @@ import {
 import i18n from '../i18n';
 import { notify } from '../ui/useSnackbar';
 import { WriteDropped, WriteRefused, WriteRetryable } from './errors';
+import { isAnothers, signedInOwner } from './owner';
 import { refusedWrites } from './refused';
 
 /**
@@ -27,22 +28,22 @@ export interface QueuedVariables {
   userId: string | null;
 }
 
-let owner: string | null = null;
-
-/** The AuthProvider says who is signed in (null: no one, or not known yet). */
-export function setQueueOwner(userId: string | null) {
-  owner = userId;
+/**
+ * Before every send: a write is only ever sent with its own maker's account. It waits here while no
+ * one is signed in, so it goes out as soon as its maker is back. One a sign-out took off the queue
+ * stays off: its maker was told it is lost, and may have recorded it again.
+ */
+async function checkOwner(client: QueryClient, vars: QueuedVariables) {
+  if (vars.userId && (await signedInOwner()) !== vars.userId) throw new WriteDropped();
+  if (!isQueued(client, vars)) throw new WriteDropped();
 }
 
-export function getQueueOwner(): string | null {
-  return owner;
-}
-
-/** Before every send: a write is only ever sent with its own maker's account. */
-function checkOwner(vars: QueuedVariables) {
-  if (!vars.userId) return;
-  if (owner === null) throw new WriteRetryable(null);
-  if (owner !== vars.userId) throw new WriteDropped();
+/** False once it was discarded, or taken off by a sign-out or by another tab. */
+export function isQueued(client: QueryClient, vars: QueuedVariables): boolean {
+  return client
+    .getMutationCache()
+    .getAll()
+    .some(({ state }) => (state.variables as Partial<QueuedVariables> | undefined)?.id === vars.id);
 }
 
 export interface SentContext<V, R> {
@@ -99,10 +100,12 @@ export function refusalReason(error: unknown): string {
 
 /** A write the user had left was refused: it goes on the list to review, never retried. */
 export function refuse(kind: AnyWriteKind, vars: QueuedVariables, error: unknown) {
-  if (error instanceof WriteDropped) return;
+  // Its maker is gone and someone else is signed in: not theirs to see.
+  if (error instanceof WriteDropped || isAnothers(vars)) return;
   const label = kind.describe(vars);
   refusedWrites.add({
     id: vars.id,
+    userId: vars.userId,
     kind: kind.key,
     label,
     code: error instanceof WriteRefused ? error.code : 'unknown',
@@ -131,8 +134,8 @@ export function writeOptions(kind: AnyWriteKind): MutationOptions<unknown, Error
     mutationKey: [kind.key],
     // Waits for the signal; the app's other mutations fail at once without it (persist.ts).
     networkMode: 'online',
-    mutationFn: (vars) => {
-      checkOwner(vars);
+    mutationFn: async (vars, { client }) => {
+      await checkOwner(client, vars);
       return kind.send(vars);
     },
     retry: shouldRetry,
@@ -140,7 +143,9 @@ export function writeOptions(kind: AnyWriteKind): MutationOptions<unknown, Error
     // Not awaited: the next write in its scope goes out now, not once the screens are refreshed.
     onSuccess: (result, vars, _context, { client }) =>
       void afterSend(() => kind.onSent({ client, vars, result, queued: true })),
-    onError: (error, vars) => refuse(kind, vars, error),
+    onError: (error, vars, _onMutate, { client }) => {
+      if (isQueued(client, vars)) refuse(kind, vars, error);
+    },
   };
 }
 
@@ -180,9 +185,15 @@ function heldUp(client: QueryClient, mutation: Mutation): boolean {
 /**
  * Calls `onQueued` once if the write couldn't go out at once: paused because the app is offline,
  * failed with a retryable error, or behind a write that is. Behind one still being sent, it just
- * waits. Stops listening when it ends either way.
+ * waits. Stops listening when it ends either way. `onGone` is called if it is taken off the queue
+ * first (discarded): it may then never end.
  */
-export function watchQueued(client: QueryClient, id: string, onQueued: () => void): () => void {
+export function watchQueued(
+  client: QueryClient,
+  id: string,
+  onQueued: () => void,
+  onGone: () => void,
+): () => void {
   let own: Mutation | undefined;
   const check = () => {
     if (!own || !heldUp(client, own)) return;
@@ -190,7 +201,10 @@ export function watchQueued(client: QueryClient, id: string, onQueued: () => voi
     onQueued();
   };
   const stopWrites = client.getMutationCache().subscribe((event) => {
-    if (event.type === 'removed' && event.mutation === own) return stop();
+    if (event.type === 'removed' && event.mutation === own) {
+      stop();
+      return onGone();
+    }
     if (event.type !== 'updated') return;
     const vars = event.mutation.state.variables as Partial<QueuedVariables> | undefined;
     if (vars?.id === id) {

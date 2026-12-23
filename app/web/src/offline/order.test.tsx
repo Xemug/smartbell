@@ -19,7 +19,8 @@ import { setActiveRanchId } from '../api/client';
 import { SnackbarProvider } from '../ui/SnackbarProvider';
 import { PendingWritesChip } from './PendingWritesChip';
 import { createQueryClient, indexedDbPersister, persistOptions } from './persist';
-import { retryTiming, setQueueOwner } from './queue';
+import { setQueueOwner } from './owner';
+import { retryTiming } from './queue';
 import { refusedWrites } from './refused';
 import { useQueuedWrite } from './useQueuedWrite';
 
