@@ -2,9 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { NeedsSignal } from '../../offline/NeedsSignal';
 import { NotOnDevice } from '../../offline/NotOnDevice';
-import { SignalButton } from '../../offline/SignalButton';
 import { useOnline } from '../../offline/useOnline';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
@@ -188,17 +186,14 @@ export function CowProduction({
               }
             />
           </div>
-          {/* Safe to queue (`write` sends one destination), but kept to the signal until queued writes
-              to the same log replay in order. */}
-          <SignalButton
+          <Button
             type="submit"
             disabled={!liters || tooMuch || !date}
             loading={save.isPending}
             fullWidth
           >
             {t('milk.cowProfile.submit')}
-          </SignalButton>
-          <NeedsSignal />
+          </Button>
         </form>
       )}
 
@@ -231,7 +226,6 @@ export function CowProduction({
                   {
                     label: t('milk.log.edit'),
                     icon: iconPencil,
-                    disabledReason: online ? undefined : t('offline.needsSignal'),
                     onClick: (log) => {
                       setDraft(String(Number(log.liters)));
                       setEditing(log);
@@ -240,6 +234,7 @@ export function CowProduction({
                   {
                     label: t('milk.log.delete'),
                     icon: iconTrash,
+                    // Deletes are not queued.
                     disabledReason: online ? undefined : t('offline.needsSignal'),
                     onClick: setDeleting,
                   },
@@ -266,7 +261,7 @@ export function CowProduction({
             <Button variant="outline" onClick={() => setEditing(null)} disabled={save.isPending}>
               {t('milk.log.cancel')}
             </Button>
-            <SignalButton
+            <Button
               onClick={() =>
                 editing && write(editing.date, editing.destination, draft, () => setEditing(null))
               }
@@ -274,7 +269,7 @@ export function CowProduction({
               loading={save.isPending}
             >
               {t('milk.log.save')}
-            </SignalButton>
+            </Button>
           </>
         }
       >

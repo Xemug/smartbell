@@ -70,6 +70,8 @@ export const recordEventWrite = defineWrite<RecordEventInput, RecordEventVars, R
       bodies: list,
     };
   },
+  // Each event is checked against what she already has, so hers go in the order they were made.
+  scope: ({ animalId }) => animalId,
   async send({ animalId, ranchId, bodies }) {
     let saved = 0;
     let loss: RecordEventOutcome['loss'] = null;

@@ -77,8 +77,9 @@ export function CowsTab({ today }: { today: string }) {
       destination: destinationFor(cow, today),
       liters: values[cow.id] ?? '0',
     }));
+    // Added to her day, not in place of it: litres queued from her profile aren't in `logs` yet.
     save.submit(
-      { entries, replace_day: true },
+      { entries, replace_day: false },
       {
         onSent: (result) => {
           const first = filled[0];
@@ -191,7 +192,8 @@ function CowCard({
   );
 }
 
-/** Today's saved cows, each editable: a re-post replaces her day (the API's rule). */
+/** Today's saved cows, each editable: only the destination corrected is sent, so her others stay as
+ * they are, even if `logs` is out of date (no signal, or another device). */
 function LoggedToday({
   logs,
   byId,
@@ -211,17 +213,14 @@ function LoggedToday({
 
   const saveEdit = () => {
     if (!editing || !draft) return;
-    // Her other destinations that day go along unchanged, since a post replaces her whole day.
-    const entries = logs
-      .filter((log) => log.animal_id === editing.animal_id)
-      .map((log) => ({
-        animal_id: log.animal_id,
-        destination: log.destination,
-        liters: log.destination === editing.destination ? draft : log.liters,
-      }));
+    const { animal_id, destination } = editing;
     const name = cowName(byId.get(editing.animal_id));
     save.submit(
-      { date: editing.date, entries, replace_day: true },
+      {
+        date: editing.date,
+        entries: [{ animal_id, destination, liters: draft }],
+        replace_day: false,
+      },
       {
         onSent: (result) => {
           snackbar.show({ message: t('milk.cows.savedOne', { id: name }), icon: iconCow });
