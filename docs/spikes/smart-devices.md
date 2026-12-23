@@ -66,7 +66,7 @@ How to read the API column:
 
 | # | Product | Measures | API | MX | Fit |
 |---|---|---|---|---|---|
-| 19 | **Allflex** RS420, AWR250, AWR300 | The number of an electronic ear tag | **None needed.** They send the number over Bluetooth or USB. RS420: Bluetooth serial and USB keyboard mode ([manual](https://www.manualslib.com/manual/1267431/Allflex-Rs420.html)). AWR300: also Bluetooth keyboard mode, per [a spec summary](https://prod-liv.mt.gov/_docs/Animal-Health/import/ImportDocs2024/Common-RFID-Reader-Options.pdf) | **Yes** for RS420 and AWR250 ([Allflex México](https://www.allflex.global/mx/identificacion-de-animales/identificacion-electronica/)) | Any herd with electronic tags |
+| 19 | **Allflex** RS420, AWR250, AWR300 | The number of an electronic ear tag | **None needed.** They send the number over Bluetooth or USB. RS420: Bluetooth serial and USB keyboard mode ([manual](https://www.manualslib.com/manual/1267431/Allflex-Rs420.html)). AWR300: Bluetooth keyboard mode reported in a search summary, but its source page is gone, so unverified | **Yes** for RS420 and AWR250 ([Allflex México](https://www.allflex.global/mx/identificacion-de-animales/identificacion-electronica/)) | Any herd with electronic tags |
 | 20 | **Tru-Test** XRS2i / SRS2i | Same | **None needed**; Bluetooth to a scale or app. Keyboard mode unverified | Not confirmed. US price about $1,440–$2,700 ([example](https://www.cattlescales.com/products/tru-test-xrs2i-stick-reader)) | Same |
 
 ---
@@ -214,5 +214,5 @@ The existing backlog idea `milk-meter-and-parlour-software-integrations-for-per-
 - Nothing was tested against a live API. Cowmed's docs show OAuth 2 and scopes, but not how credentials are issued.
 - The Nedap details come from pages archived in 2025. The API may have moved, changed or closed.
 - Cowmed's Mexican presence comes from Cowmed's own site. The number of ranches using it in Mexico is unknown.
-- Reader modes come from manuals and spec sheets, not from a device.
+- Reader modes come from manuals and search summaries, not from a device. Confirm that a reader has **Bluetooth keyboard mode** before buying one for card 7.
 - The list isn't exhaustive. Left out for lack of usable evidence: Dairymaster MooMonitor, mOOvement, Smart Paddock, HerdDogg, Vence and Gallagher eShepherd.
