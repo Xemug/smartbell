@@ -1,7 +1,7 @@
 ---
 id: mark-a-removal-as-a-reproductive-cull
 title: Mark a removal as a reproductive cull
-summary: "Add a 'por problemas reproductivos' checkbox to the Baja flow for VENTA_RASTRO/MUERTE that sets RemovalPayload.repro_cull (added by kpi-engine), so the 'Desechadas por problemas reproductivos' KPI has data."
+summary: "Ask '¿Fue por problemas reproductivos?' (Sí, No, No sé) in the Baja flow for VENTA_RASTRO/MUERTE that sets RemovalPayload.repro_cull (added by kpi-engine), so the 'Desechadas por problemas reproductivos' KPI has data."
 verifiedAt: 2026-12-23
 ---
 
@@ -47,7 +47,7 @@ S. One conditional field in two existing dialogs, copy, one server validator and
 - [x] A calf registered with dam status MUERTA_DESECHO or VENDIDA_RASTRO still saves, and the legacy import still imports removals (no server requirement).
 - [x] `POST /animals/{id}/removal` with `repro_cull` and reason VENTA_OTRO_RANCHO or ERROR_REGISTRO answers 422.
 - [x] After a Sí cull, `GET /api/reports/basic` for that period shows `culled_repro` = 1 instead of "sin_datos".
-- [ ] Web and API tests cover the above, and CI is green.
+- [x] Web and API tests cover the above, and CI is green.
 - [ ] Founder checks the question copy and the three answers in the Baja on a phone. (human)
 
 ## Verify
