@@ -2,6 +2,7 @@
 id: security-hardening-prove-ranch-isolation-on-every-route-rate
 title: "Security hardening: prove ranch isolation on every route, rate limits, dependency alerts, security headers"
 summary: Make it impossible for one ranch to read or change another's data without a test failing, slow down bots on sign-in, invitations and exports, get alerts for vulnerable packages, and send browser security headers.
+verifiedAt: 2026-12-23
 ---
 
 # Security hardening: prove ranch isolation on every route, rate limits, dependency alerts, security headers
