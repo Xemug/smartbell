@@ -2,6 +2,7 @@
 id: mark-a-removal-as-a-reproductive-cull
 title: Mark a removal as a reproductive cull
 summary: "Add a 'por problemas reproductivos' checkbox to the Baja flow for VENTA_RASTRO/MUERTE that sets RemovalPayload.repro_cull (added by kpi-engine), so the 'Desechadas por problemas reproductivos' KPI has data."
+verifiedAt: 2026-12-23
 ---
 
 # Mark a removal as a reproductive cull
