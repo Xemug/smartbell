@@ -229,6 +229,29 @@ def calving_window(service_date: dt.date, settings: ReproSettings) -> Window:
     return Window.around(center, settings.heat_window_days)
 
 
+def first_expected_heat(
+    last_calving: dt.date | None, birth_date: dt.date, settings: ReproSettings
+) -> Window:
+    """§3.3 and §3.10: one cycle after her last calving, or, for a heifer that never calved, from
+    the age her heat alerts start."""
+    if last_calving is not None:
+        center = last_calving + dt.timedelta(days=settings.heat_cycle_days)
+        return Window.around(center, settings.heat_window_days)
+    alerts_from = add_months(birth_date, settings.heifer_heat_alert_from_months)
+    return Window.around(alerts_from, settings.heat_window_days).shifted(
+        (settings.heat_window_days - 1) // 2
+    )
+
+
+def is_first_cycle(projection: Projection, birth_date: dt.date, settings: ReproSettings) -> bool:
+    """Whether the heat she is due is still her first expected one, not a later cycle. A heat seen
+    a few days after calving moves the window without making it another cycle, hence the half."""
+    if projection.next_heat is None:
+        return False
+    first = first_expected_heat(projection.last_calving_date, birth_date, settings)
+    return 2 * (projection.next_heat.start - first.start).days < settings.heat_cycle_days
+
+
 def heifer_birth_date_editable(birth_date: dt.date, today: dt.date) -> bool:
     """§3.11."""
     return today <= add_months(birth_date, HEIFER_EDITABLE_UNTIL_MONTHS)
@@ -596,9 +619,7 @@ class _Fold:
             center = self.heat_anchor + dt.timedelta(days=settings.heat_cycle_days)
             window = Window.around(center, settings.heat_window_days)
         elif heifer:
-            window = Window.around(alerts_from, settings.heat_window_days).shifted(
-                (settings.heat_window_days - 1) // 2
-            )
+            window = first_expected_heat(None, self.animal.birth_date, settings)
         else:
             return None
         while window.end < today or (heifer and window.start < alerts_from):
