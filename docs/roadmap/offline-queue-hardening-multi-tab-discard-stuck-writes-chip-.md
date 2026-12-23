@@ -63,8 +63,18 @@ Client only. No API change and no migration.
    confirmation before `refusedWrites.discard`.
    - **Assumed:** any pending write can be discarded, not only one marked stuck. There is no "stuck"
      state to detect reliably, and the user knows best.
+   - **Built (2026-12-23):** a tab that doesn't answer in 8 s (frozen by the system) has the lock taken
+     by force, and a tab whose writes the device could not store refuses to hand over and says why.
+     A tab that is both keeps those writes in memory, warns, and sends them when the app is back there.
+     If the other tab was closed, the notice stays until "Usar aquí" is pressed.
+   - **Built:** the confirmation's title names the record. A discarded write whose send is already on
+     its way may still reach the server; it is not sent again.
+   - `queue.test.tsx` had one test that discarded a refused write in one tap; it now confirms too.
 3. **The chip shows both counts.** Show "N pendientes · M sin registrar" when both exist, keep the
    red tone when any is refused, and keep `chipUnstored` taking priority as today.
+   - **Assumed (planner, 2026-12-23):** below 480 px, when both counts show, the chip is compact so
+     the ranch's name stays readable: the clock with N and the alert with M, no words. The full
+     words stay in its aria-label and the panel, and it stays red. A single count keeps its words.
 
 **Out of scope:** automatic retry limits or expiry, and a server-side outbox.
 
@@ -75,16 +85,16 @@ tests.
 
 ## Acceptance
 
-- [ ] With two tabs open, only one sends and persists. The other shows "Smartbell está abierta en otra
+- [x] With two tabs open, only one sends and persists. The other shows "Smartbell está abierta en otra
       pestaña". Pressing "Usar aquí" moves the queue over, and no write is lost or sent twice. Tested
       with a mocked `navigator.locks`.
-- [ ] A pending write can be discarded from the panel after confirming. It is gone from the cache and
+- [x] A pending write can be discarded from the panel after confirming. It is gone from the cache and
       IndexedDB, and the next write in its scope goes out. Test.
-- [ ] Discarding a refused write asks for confirmation first.
-- [ ] With pending and refused writes both present, the chip shows both counts.
-- [ ] The two-tab notice, the discard confirmation and the chip with both counts look right on a phone
+- [x] Discarding a refused write asks for confirmation first.
+- [x] With pending and refused writes both present, the chip shows both counts.
+- [x] The two-tab notice, the discard confirmation and the chip with both counts look right on a phone
       and on desktop. (human)
-- [ ] The README is updated, and CI is green.
+- [x] The README is updated, and CI is green.
 
 ## Verify
 

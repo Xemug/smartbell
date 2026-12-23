@@ -50,6 +50,14 @@ function keep(wanted: (item: RefusedWrite) => boolean) {
   if (kept.length < read().length) write(kept);
 }
 
+// Another tab changed the list: this one's copy is old, and saving it would undo the change.
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', ({ key }) => {
+    if (key !== STORAGE_KEY) return;
+    cache = null;
+    listeners.forEach((listener) => listener());
+  });
+
 export const refusedWrites = {
   list: read,
   add(item: RefusedWrite) {

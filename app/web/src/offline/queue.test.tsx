@@ -4,8 +4,9 @@ import { onlineManager, QueryClientProvider, type QueryClient } from '@tanstack/
 import {
   persistQueryClientRestore,
   persistQueryClientSave,
+  persistQueryClientSubscribe,
 } from '@tanstack/react-query-persist-client';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, type UseStore } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -173,6 +174,8 @@ describe('a write made offline', () => {
     await userEvent.click(await screen.findByRole('button', { name: '1 sin registrar' }));
     expect(await screen.findAllByText('el animal ya fue dado de baja')).not.toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Descartar: Celo · Vaca 00001' }));
+    expect(refusedWrites.list()).toHaveLength(1);
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
     expect(refusedWrites.list()).toEqual([]);
     // Kept across a reload until discarded.
     expect(localStorage.getItem('smartbell.refusedWrites')).toBeNull();
@@ -474,6 +477,93 @@ describe('review fixes', () => {
     vi.restoreAllMocks();
     expect(restored?.clientState.mutations).toHaveLength(1);
     expect(restored?.clientState.queries).toEqual([]);
+  });
+});
+
+describe('discarding', () => {
+  const discard = 'Descartar: Celo · Vaca 00001';
+  const firstDiscard = () => screen.getAllByRole('button', { name: discard })[0] as HTMLElement;
+
+  it('takes a stuck write off the queue and the device, and sends the one behind it', async () => {
+    const store = createStore('test-discard', 'offline');
+    const persister = indexedDbPersister(store);
+    const client = createQueryClient();
+    const stop = persistQueryClientSubscribe({
+      ...persistOptions(persister),
+      queryClient: client,
+    });
+    renderApp(client);
+    // The server keeps failing: the first write waits a minute, and holds back the second.
+    retryTiming.base = 60_000;
+    answers = [503];
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('1 pendiente');
+    await waitFor(() => expect(events()).toHaveLength(1));
+    const stuck = events()[0]?.body.id;
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await userEvent.click(await screen.findByRole('button', { name: '2 pendientes' }));
+
+    // Changing one's mind keeps it.
+    await userEvent.click(firstDiscard());
+    const dialog = await screen.findByRole('alertdialog', { name: discard });
+    expect(dialog).toHaveTextContent('Este registro no se enviará. ¿Descartarlo?');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(client.getMutationCache().getAll()).toHaveLength(2);
+
+    let release = () => {};
+    hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    await userEvent.click(firstDiscard());
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+    await waitFor(() => expect(events()).toHaveLength(2));
+    expect(events()[1]?.body.id).not.toBe(stuck);
+    expect(client.getMutationCache().getAll()).toHaveLength(1);
+    await waitFor(async () =>
+      expect((await persister.restoreClient())?.clientState.mutations).toHaveLength(1),
+    );
+    release();
+    expect(await screen.findByText('Vaca 00001: celo registrado')).toBeInTheDocument();
+    expect(events().filter((s) => s.body.id === stuck)).toHaveLength(1);
+    stop();
+  });
+
+  it('ends there if the server then refuses the send that was on its way', async () => {
+    const client = createQueryClient();
+    renderApp(client);
+    let release = () => {};
+    hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    answers = [{ status: 409, detail: 'animal_removed' }];
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(events()).toHaveLength(1));
+    await userEvent.click(await screen.findByRole('button', { name: '1 pendiente' }));
+    await userEvent.click(screen.getByRole('button', { name: discard }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(refusedWrites.list()).toEqual([]);
+    expect(screen.queryByText(/No se pudo registrar/)).toBeNull();
+    expect(calls).toEqual({ sent: 0, queued: 0, refused: 0 });
+  });
+
+  it('shows both counts in the chip while there are pending and refused writes', async () => {
+    renderApp(createQueryClient());
+    const refusal = { kind: 'recordEvent', code: 'deleted', detail: null, at: '' };
+    act(() => refusedWrites.add({ ...refusal, id: 'r-1', label: 'Celo · Vaca 00002' }));
+    onlineManager.setOnline(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    // Its name keeps the words where only the icons and numbers show (under 480 px).
+    const chip = await screen.findByRole('button', { name: '1 pendiente · 1 sin registrar' });
+    expect(chip).toHaveClass('bg-error');
+    await userEvent.click(chip);
+    await userEvent.click(screen.getByRole('button', { name: discard }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+    // The other list is left alone, and the panel stays open on it.
+    expect(refusedWrites.list()).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Registros sin enviar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: discard })).toBeNull();
   });
 });
 
