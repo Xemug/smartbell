@@ -56,4 +56,4 @@ M.
 - [x] Each Básico KPI has a detail screen with chart, gauge and copy.
 - [x] Distribution rows open the matching cow list.
 - [ ] Matches R 1-123396 and R 1-123548 (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
