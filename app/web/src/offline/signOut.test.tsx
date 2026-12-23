@@ -13,6 +13,7 @@ import { setActiveRanchId } from '../api/client';
 import { AuthProvider } from '../features/auth/AuthProvider';
 import { AuthError, type AuthBackend } from '../features/auth/backend';
 import { LoginPage } from '../features/auth/LoginPage';
+import { WelcomePage } from '../features/auth/WelcomePage';
 import { useAuth } from '../features/auth/useAuth';
 import { SnackbarProvider } from '../ui/SnackbarProvider';
 import { OfflineQueryProvider } from './OfflineQueryProvider';
@@ -59,6 +60,8 @@ let failing: boolean;
 let refusing: boolean;
 let submit: (liters: number, date?: string) => void;
 let open: QueryClient | null = null;
+/** Which screen a signed-out user sees. */
+let welcome: boolean;
 
 function Screens() {
   const { state, signOut } = useAuth();
@@ -67,7 +70,7 @@ function Screens() {
   const write = useQueuedWrite('milkHerdLog');
   const guarded = useGuardedSignOut(() => void signOut());
   submit = (liters, date = '2026-12-20') => void write.submit({ date, total_liters: liters });
-  if (state.status === 'signedOut') return <LoginPage />;
+  if (state.status === 'signedOut') return welcome ? <WelcomePage /> : <LoginPage />;
   if (state.status === 'sessionError')
     return (
       <>
@@ -150,6 +153,7 @@ beforeEach(() => {
   refusedAccounts = [];
   failing = false;
   refusing = false;
+  welcome = false;
   retryTiming.base = 5;
   localStorage.clear();
   refusedWrites.reset();
@@ -341,6 +345,21 @@ describe('a sign-out the user did not choose', () => {
     expect(await screen.findByText(NOTICE)).toBeInTheDocument();
     expect(queuedWrites(client)).toBe(3);
     expect(refusedWrites.list()).toHaveLength(1);
+  });
+
+  it('says so on the welcome screen, where the user lands, and only then', async () => {
+    welcome = true;
+    const backend = new FakeBackend();
+    openApp(backend);
+    expect(await screen.findByRole('link', { name: 'Iniciar Sesión' })).toBeInTheDocument();
+    expect(screen.queryByText(/sin enviar/)).toBeNull();
+    closeApp();
+
+    const ana = new FakeBackend('ana@example.com');
+    await anaWithRecords(ana);
+    act(() => ana.set(null));
+    expect(await screen.findByText(NOTICE)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('ana@example.com');
   });
 
   it('says nothing on the sign-in screen when there is nothing held', async () => {

@@ -76,6 +76,8 @@ Client only. No API change and no migration.
    user after an involuntary sign-out, `LoginPage` shows one line above the form: "Tienes N registros
    sin enviar. Entra con la misma cuenta para enviarlos." No name or email is shown; the device may be
    shared.
+   `WelcomePage` (`/bienvenida`) shows it too: that is where an involuntary sign-out lands. Sign-up
+   doesn't, because a new account is a different person. (Planner, 2026-12-23.)
 6. Update the README bullet and the `useGuardedSignOut` comment.
 
 **Assumed (planner, 2026-12-23), founder may overturn:**
@@ -108,7 +110,7 @@ login screen, and tests. The queue already has the owner check.
       order, and the refused list reappears. Test.
 - [x] Signing in as a different user sends none of them, removes them from the cache and storage, and
       shows none of the previous user's refused entries. Test.
-- [ ] The sign-in screen shows "Tienes N registros sin enviar…" only when held writes or refused
+- [ ] The welcome and sign-in screens show "Tienes N registros sin enviar…" only when held writes or refused
       entries exist, without any name or email. (human)
 - [x] The README and the `useGuardedSignOut` comment describe the new behaviour.
 - [x] CI green (lint, types, unit, e2e).

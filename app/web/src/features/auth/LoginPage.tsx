@@ -5,9 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
 
-import { useRefusedWrites } from '../../offline/refused';
-import { usePendingWrites } from '../../offline/usePendingWrites';
-import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { FormField } from '../../ui/FormField';
@@ -15,6 +12,7 @@ import { TextField } from '../../ui/TextField';
 import { AuthLayout } from './AuthLayout';
 import { authErrorKey } from './errors';
 import { FormError } from './FormError';
+import { HeldRecordsNotice } from './HeldRecordsNotice';
 import { SocialButtons } from './SocialButtons';
 import { SwitchLink } from './SwitchLink';
 import { useAuth } from './useAuth';
@@ -34,8 +32,6 @@ export function LoginPage() {
     resolver: zodResolver(schema),
     defaultValues: { email: '', password: '' },
   });
-  // Left by a sign-out nobody chose. The phone may be shared, so it doesn't say whose they are.
-  const unsent = usePendingWrites().length + useRefusedWrites().length;
   const sessionError =
     state.status === 'signedOut' && state.error ? authErrorKey(state.error) : null;
 
@@ -50,7 +46,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout title={t('auth.login.title')}>
-      {unsent > 0 && <Banner tone="info">{t('auth.login.unsent', { count: unsent })}</Banner>}
+      <HeldRecordsNotice />
       <SocialButtons onError={setError} />
       <FormError messageKey={error ?? sessionError} />
       <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
