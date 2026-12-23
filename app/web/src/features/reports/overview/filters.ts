@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router-dom';
 import { fromIso } from '../../../ui/dates';
 import type { IsoRange } from '../../../ui/DateRangeField';
 
-export const CATEGORIES = ['VACA', 'VAQUILLA', 'TORO'] as const;
+/** No Toros: every KPI here is about heats, pregnancies and calvings (founder, 2026-12-22). */
+export const CATEGORIES = ['VACA', 'VAQUILLA'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export interface ReportFilters {
@@ -14,7 +15,7 @@ export interface ReportFilters {
   category: Category;
 }
 
-const SLUGS: Record<Category, string> = { VACA: 'vacas', VAQUILLA: 'vaquillas', TORO: 'toros' };
+const SLUGS: Record<Category, string> = { VACA: 'vacas', VAQUILLA: 'vaquillas' };
 
 const isDay = (text: string | null): text is string =>
   text !== null && /^\d{4}-\d{2}-\d{2}$/.test(text) && isValid(fromIso(text));

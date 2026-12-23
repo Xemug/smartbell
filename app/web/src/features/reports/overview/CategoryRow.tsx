@@ -50,7 +50,7 @@ export function CategoryRow({ group, report }: { group: KpiGroup; report: BasicR
   );
   const cards = group.kpis.map((key) => {
     const kpi = findKpi(report, key);
-    return kpi && <KpiCard key={key} kpi={kpi} stripe={group.stripe} category={context} />;
+    return kpi && <KpiCard key={key} kpi={kpi} stripe={group.stripe} report={report} />;
   });
   const box = 'flex overflow-hidden rounded-moon-i-sm bg-neutral-1 text-left shadow-moon-sm';
 

@@ -96,6 +96,19 @@ async def test_month_report_from_recorded_events(tenant_api: AsyncClient, owner:
     per = by_key["services_per_conception"]
     assert per["value"] == 2.0  # Conceived on her 2nd service, settled on March 30.
     assert next(b for b in per["distribution"] if b["label"] == "2")["animal_ids"] == [cow]
+    second = next(b for b in per["distribution"] if b["label"] == "2")
+    assert second["measures"] == [{"animal_id": cow, "value": 2.0, "on": "2026-03-12"}]
+    assert body["animals"] == [
+        {
+            "id": cow,
+            "control_id": "0001",
+            "breed": "HOLSTEIN",
+            "repro_state": "GESTANTE",
+            "lactation_state": "LACTANDO",
+            "group_id": None,
+            "removed": False,
+        }
+    ]
     rate = by_key["first_service_conception_rate"]
     assert (rate["value"], rate["previous"]) == (0.0, None)  # Her 1st failed on Mar 12.
     assert rate["band"] == "MALO"
@@ -152,7 +165,7 @@ async def test_only_culls_never_asked_report_no_data(
         ({"start": "2026-04-01"}, "start", "date_in_future"),
         ({"start": "2026-03-10", "end": "2026-03-01"}, "start", "start_after_end"),
         ({"start": "1999-12-31"}, "start", "date_out_of_range"),
-        ({"start": "2023-01-01"}, "start", "range_too_long"),
+        ({"start": "2019-03-01"}, "start", "range_too_long"),
         ({"category": "NOVILLO"}, "category", "category_invalid"),
     ],
 )
@@ -163,6 +176,29 @@ async def test_refusals(
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["query", field]
     assert response.json()["detail"][0]["type"] == code
+
+
+async def test_seven_years_in_one_report(tenant_api: AsyncClient, owner: Account) -> None:
+    body = await report(tenant_api, owner, start="2019-04-01", end="2026-03-31")
+    assert body["period"] == {"start": "2019-04-01", "end": "2026-03-31"}
+
+
+async def test_a_removed_animal_is_still_named(tenant_api: AsyncClient, owner: Account) -> None:
+    bull = await add(tenant_api, owner, BULL_BODY)
+    cow = await add(
+        tenant_api,
+        owner,
+        {"control_id": "0001", "birth_date": "2021-01-01", "last_calving_date": "2026-01-01",
+         "lactation_number": 1},
+    )  # fmt: skip
+    served = {"type": "HEAT", "outcome": "INSEMINATED", "clean": True, "bull_id": bull,
+              "method": "IA"}  # fmt: skip
+    await event(tenant_api, owner, cow, "2026-03-05", served)
+    await tenant_api.post(
+        f"/api/animals/{cow}/removal", headers=owner.headers(), json={"reason": "MUERTE"}
+    )
+    body = await report(tenant_api, owner)
+    assert [(a["control_id"], a["removed"]) for a in body["animals"]] == [("0001", True)]
 
 
 async def test_another_ranchs_herd_is_not_counted(

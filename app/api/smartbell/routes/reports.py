@@ -16,11 +16,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
 from smartbell.domain.kpis import BasicReport, Period
-from smartbell.enums import AnimalKind, HistoryKey
-from smartbell.models import Ranch
+from smartbell.enums import AnimalKind, AnimalStatus, HistoryKey
+from smartbell.models import Animal, Ranch
 from smartbell.routes.animals import Today
 from smartbell.schemas.history import HistoryRefs
-from smartbell.schemas.reports import BasicReportOut, BucketOut, KpiOut, PeriodOut
+from smartbell.schemas.reports import (
+    BasicReportOut,
+    BucketOut,
+    KpiOut,
+    MeasureOut,
+    PeriodOut,
+    ReportAnimalOut,
+)
 from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
 from smartbell.services import history, report_export, reports
@@ -35,7 +42,7 @@ Exporter = Annotated[RanchContext, Depends(require(Permission.REPORTS_EXPORT))]
 # The report's animal-type counters: Vacas, Vaquillas, Toros.
 CATEGORIES = (AnimalKind.VACA, AnimalKind.VAQUILLA, AnimalKind.TORO)
 MIN_START = dt.date(2000, 1, 1)
-MAX_RANGE_DAYS = 366 * 2
+MAX_RANGE_DAYS = 366 * 7  # Seven years (founder, 2026-12-22).
 
 
 def _invalid(field: str, code: str, msg: str) -> HTTPException:
@@ -70,7 +77,8 @@ async def basic(
     end: dt.date | None = None,
     category: AnimalKind = AnimalKind.VACA,
 ) -> BasicReportOut:
-    return report_out(await _load(session, ctx, today, start, end, category))
+    report = await _load(session, ctx, today, start, end, category)
+    return report_out(report, await reports.named_animals(session, ctx.ranch_id, report))
 
 
 @router.get(
@@ -132,7 +140,7 @@ async def _load(
     return await reports.basic(session, ctx.ranch_id, _period(start, end, today), category)
 
 
-def report_out(report: BasicReport) -> BasicReportOut:
+def report_out(report: BasicReport, animals: list[Animal]) -> BasicReportOut:
     return BasicReportOut(
         period=PeriodOut(start=report.period.start, end=report.period.end),
         previous_period=PeriodOut(
@@ -156,10 +164,30 @@ def report_out(report: BasicReport) -> BasicReportOut:
                 reason=kpi.current.reason,
                 animal_ids=list(kpi.current.animal_ids),
                 distribution=[
-                    BucketOut(label=b.label, count=b.count, animal_ids=list(b.animal_ids))
+                    BucketOut(
+                        label=b.label,
+                        count=b.count,
+                        animal_ids=list(b.animal_ids),
+                        measures=[
+                            MeasureOut(animal_id=m.animal_id, value=m.value, on=m.on)
+                            for m in b.measures
+                        ],
+                    )
                     for b in kpi.current.distribution
                 ],
             )
             for kpi in report.kpis
+        ],
+        animals=[
+            ReportAnimalOut(
+                id=animal.id,
+                control_id=animal.control_id,
+                breed=animal.breed,
+                repro_state=animal.repro_state,
+                lactation_state=animal.lactation_state,
+                group_id=animal.group_id,
+                removed=animal.status is AnimalStatus.REMOVED,
+            )
+            for animal in animals
         ],
     )

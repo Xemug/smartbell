@@ -10,7 +10,7 @@ import { Button } from '../../../ui/Button';
 import { Chip } from '../../../ui/Chip';
 import { DateRangeField } from '../../../ui/DateRangeField';
 import { toDisplay, todayIso } from '../../../ui/dates';
-import { iconBull, iconCow, iconHeifer } from '../../../ui/icons/glyphs';
+import { iconCow, iconHeifer } from '../../../ui/icons/glyphs';
 import { Spinner } from '../../../ui/Spinner';
 import { Tabs } from '../../../ui/Tabs';
 import { ApiError } from '../../animals/list/api';
@@ -22,7 +22,7 @@ import { CATEGORIES, useReportFilters } from './filters';
 import { KpiCard } from './KpiCard';
 import { findKpi, GROUPS, HERD_KPIS, padCount } from './kpis';
 
-const categoryIcons = { VACA: iconCow, VAQUILLA: iconHeifer, TORO: iconBull } as const;
+const categoryIcons = { VACA: iconCow, VAQUILLA: iconHeifer } as const;
 
 /** What the user can act on; anything else is "could not load", with a retry. */
 const EXPLAINED = ['range_too_long', 'date_in_future', 'date_out_of_range', 'permission_denied'];
@@ -149,18 +149,11 @@ function BasicKpis({ report }: { report: BasicReport }) {
         <h2 id="reports-herd" className="text-primary ramp-card-title">
           {t('reports.herd', { day: toDisplay(report.period.end) })}
         </h2>
-        <div className="grid gap-3 lg:grid-cols-4">
+        <div className="grid gap-3 lg:grid-cols-3">
           {HERD_KPIS.map((key) => {
             const kpi = findKpi(report, key);
             return (
-              kpi && (
-                <KpiCard
-                  key={key}
-                  kpi={kpi}
-                  stripe="border-l-tertiary"
-                  category={report.category}
-                />
-              )
+              kpi && <KpiCard key={key} kpi={kpi} stripe="border-l-tertiary" report={report} />
             );
           })}
         </div>

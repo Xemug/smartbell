@@ -1877,8 +1877,7 @@
     "categories": {
       "label": "Tipo de animal",
       "VACA": "Vacas",
-      "VAQUILLA": "Vaquillas",
-      "TORO": "Toros"
+      "VAQUILLA": "Vaquillas"
     },
     "tabs": {
       "label": "Tipo de reporte",
@@ -1903,9 +1902,7 @@
       },
       "sick": {
         "name": "Enfermas",
-        "name_TORO": "Enfermos",
         "done": "Tratadas",
-        "done_TORO": "Tratados",
         "expected": "En espera"
       }
     },
@@ -1919,14 +1916,11 @@
       "age_at_first_calving": "Edad primer parto",
       "days_to_first_service": "Días entre parto y primer servicio",
       "culled_total": "Desechadas",
-      "culled_total_TORO": "Desechados",
       "culled_repro": "Desechadas por problemas reproductivos",
-      "culled_repro_TORO": "Desechados por problemas reproductivos",
       "dim": "DEL (días en leche)",
       "days_open": "Días abiertos",
       "animals_in_system": "Vacas en sistema",
       "animals_in_system_VAQUILLA": "Vaquillas en sistema",
-      "animals_in_system_TORO": "Toros en sistema",
       "lactation_distribution": "Animales con partos registrados"
     },
     "units": {
@@ -1952,10 +1946,6 @@
       "finance": {
         "title": "Finanzas",
         "body": "Ingresos, egresos, utilidad bruta e impuestos."
-      },
-      "tags": {
-        "title": "Aretes inteligentes",
-        "body": "Inventario total, asignados, por asignar y con fallas."
       },
       "genetics": {
         "title": "Genética",
@@ -1986,11 +1976,33 @@
     "errors": {
       "load": "No pudimos cargar tu reporte.",
       "retry": "Reintentar",
-      "range_too_long": "Elige un periodo de 2 años o menos.",
+      "range_too_long": "Elige un periodo de 7 años o menos.",
       "date_in_future": "El periodo no puede terminar después de hoy.",
       "date_out_of_range": "Elige fechas a partir del año 2000.",
       "permission_denied": "No tienes permiso para ver los reportes de este rancho."
-    }
+    },
+    "dimUnit": "días en leche en promedio, al {{day}}",
+    "measures": {
+      "all": "Todas",
+      "removed": "Baja",
+      "ranges": "Rangos",
+      "count_VACA": "No. de vacas",
+      "count_VAQUILLA": "No. de vaquillas",
+      "dim": {
+        "title": "DEL: rangos por días",
+        "value": "DEL"
+      },
+      "services_per_conception": {
+        "title": "Servicios por concepción",
+        "value": "Servicios"
+      },
+      "days_to_first_service": {
+        "title": "Días entre parto y primer servicio",
+        "value": "Días"
+      },
+      "on": "Fecha"
+    },
+    "notSaved": "No guardado en este teléfono"
   },
   "tasks": {
     "title": "Tareas",

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import {
+  iconGlobe,
   iconHelpCircle,
   iconHistory,
   iconLogOut,
@@ -23,6 +24,7 @@ import { ADMIN_SUPPORT_PATH, useIsAdmin } from '../features/admin/useIsAdmin';
 import { HISTORY_PATH } from '../features/history/api';
 import { useOptionalAuth } from '../features/auth/useAuth';
 import { useGuardedSignOut } from '../offline/useGuardedSignOut';
+import { setLanguage } from '../i18n';
 import { useSupportLinks } from './support';
 import { cx } from '../ui/cx';
 import { DELETION_REQUESTS_PATH } from '../features/tasks/taskList';
@@ -35,7 +37,9 @@ const configItems: { key: string; path: string; icon: Glyph }[] = [
 ];
 
 export function AvatarMenu({ showCount = false }: { showCount?: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Named in its own language, so whoever needs it can read it.
+  const other = i18n.language === 'en' ? 'es-MX' : 'en';
   const navigate = useNavigate();
   const auth = useOptionalAuth();
   const { unreadCount, can } = useActiveRanch();
@@ -81,6 +85,10 @@ export function AvatarMenu({ showCount = false }: { showCount?: boolean }) {
                 {t('admin.title')}
               </Menu.Item>
             )}
+            <Menu.Item className={menuItem} lang={other} onSelect={() => setLanguage(other)}>
+              <Icon icon={iconGlobe} size={20} />
+              {other === 'en' ? 'English' : 'Español'}
+            </Menu.Item>
             <Menu.Item asChild className={menuItem}>
               <a href={links.support} target="_blank" rel="noopener noreferrer">
                 <Icon icon={iconMessage} size={20} />

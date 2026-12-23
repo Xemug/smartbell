@@ -17,12 +17,15 @@ function fail(error: unknown, response: Response): never {
   return failWithCode(error, response);
 }
 
+// Reports are kept on the device. Bump when the page needs a field that older saved ones lack.
+const SHAPE = 2;
+
 export const reportKeys = {
   all: ['reports'] as const,
   // Without a period the server answers with this month so far, so that one is another report each
   // day. A chosen period is not: saved yesterday, it still opens today without signal.
   basic: (filters: ReportFilters, today: string) =>
-    ['reports', 'basic', filters, filters.start ? null : today] as const,
+    ['reports', 'basic', filters, filters.start ? null : today, SHAPE] as const,
 };
 
 /**

@@ -28,6 +28,24 @@ const KPI: Omit<Kpi, 'key'> = {
   distribution: [],
 };
 
+type Measured = [animal: string, value: number, on: string | null][];
+const bucket = (label: string, measures: Measured = []) => ({
+  label,
+  count: measures.length,
+  animal_ids: measures.map(([id]) => id),
+  measures: measures.map(([animal_id, value, on]) => ({ animal_id, value, on })),
+});
+const animal = (control: string, fields: Partial<BasicReport['animals'][number]> = {}) => ({
+  id: `a-${control}`,
+  control_id: control,
+  breed: 'HOLSTEIN' as const,
+  repro_state: 'GESTANTE' as const,
+  lactation_state: 'LACTANDO' as const,
+  group_id: null,
+  removed: false,
+  ...fields,
+});
+
 // Every key of the engine: a new one fails the typecheck here until the overview places it.
 const values: Record<KpiKey, Partial<Kpi>> = {
   animals_in_system: { value: 20, previous: 20 },
@@ -44,7 +62,22 @@ const values: Record<KpiKey, Partial<Kpi>> = {
   pregnancy_checks: { value: 3, expected: 2 },
   services_performed: { value: 2, expected: 4 },
   first_service_conception_rate: { value: 40, unit: 'PERCENT', band: 'MALO', better: 'HIGHER' },
-  services_per_conception: { value: 1.75, unit: 'RATIO' },
+  services_per_conception: {
+    value: 1.75,
+    unit: 'RATIO',
+    distribution: [
+      // 0001 conceived twice in the period: two rows, one cow.
+      bucket('1', [
+        ['a-0001', 1, '2026-12-02'],
+        ['a-0001', 1, '2025-11-02'],
+      ]),
+      bucket('2'),
+      bucket('3', [
+        ['a-0002', 3, '2026-12-09'],
+        ['a-0003', 3, '2026-12-10'],
+      ]),
+    ],
+  },
   calvings: { value: 1, expected: 6 },
   calving_interval: {
     value: 467,
@@ -64,11 +97,19 @@ const values: Record<KpiKey, Partial<Kpi>> = {
   lactation_distribution: {
     value: 3,
     distribution: [
-      { label: '1', count: 2, animal_ids: [] },
-      { label: '2', count: 1, animal_ids: [] },
+      { label: '1', count: 2, animal_ids: [], measures: [] },
+      { label: '2', count: 1, animal_ids: [], measures: [] },
     ],
   },
-  dim: { value: 187, unit: 'DAYS' },
+  dim: {
+    value: 187,
+    unit: 'DAYS',
+    distribution: [
+      bucket('0-45', [['a-0002', 20, null]]),
+      bucket('45-60'),
+      bucket('150+', [['a-0001', 354, null]]),
+    ],
+  },
   days_open: { value: 91, unit: 'DAYS', previous: 100, delta_pct: -9, better: 'LOWER' },
 };
 
@@ -86,6 +127,11 @@ function reportFor(query: URLSearchParams): BasicReport {
       ...fields,
       key: key as KpiKey,
     })),
+    animals: [
+      animal('0001'),
+      animal('0002', { repro_state: 'RECIEN_PARIDA' }),
+      animal('0003', { removed: true }),
+    ],
   };
 }
 
@@ -164,7 +210,7 @@ afterEach(() => {
 
 describe('Básicos', () => {
   it('places every KPI of the engine once', () => {
-    const placed = [...GROUPS.flatMap((group) => [group.pair, ...group.kpis]), ...HERD_KPIS];
+    const placed = [...GROUPS.flatMap((group) => [group.pair, ...group.kpis]), 'dim', ...HERD_KPIS];
     expect([...placed].sort()).toEqual(Object.keys(values).sort());
   });
 
@@ -196,7 +242,7 @@ describe('Básicos', () => {
     expect(sick).toHaveTextContent('007Tratadas008En espera');
     expect(within(card('Desechadas')).getByText('9')).toBeVisible();
     expect(card('Desechadas por problemas reproductivos')).toHaveTextContent('Sin datos');
-    expect(within(card('DEL (días en leche)')).getByText('187')).toBeVisible();
+    expect(screen.getByRole('button', { name: /^DEL/ })).toHaveTextContent('187');
     expect(within(card('Días abiertos')).getByText('91')).toBeVisible();
     expect(within(card('Vacas en sistema')).getByText('20')).toBeVisible();
     expect(
@@ -236,10 +282,12 @@ describe('Básicos', () => {
     renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31' });
     const october = { start: '2026-10-01', end: '2026-10-31' };
     await screen.findByRole('button', { name: /^Celo/ });
-    const bulls = screen.getByRole('button', { name: /^Toros/ });
-    await userEvent.click(bulls);
-    await waitFor(() => expect(lastRead()).toEqual({ ...october, category: 'TORO' }));
-    expect(bulls).toHaveAttribute('aria-pressed', 'true');
+    // Bulls have no report: nothing in it is about them.
+    expect(screen.queryByRole('button', { name: /^Toros/ })).not.toBeInTheDocument();
+    const heifers = screen.getByRole('button', { name: /^Vaquillas/ });
+    await userEvent.click(heifers);
+    await waitFor(() => expect(lastRead()).toEqual({ ...october, category: 'VAQUILLA' }));
+    expect(heifers).toHaveAttribute('aria-pressed', 'true');
     const cows = screen.getByRole('button', { name: /^Vacas/ });
     expect(cows).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(cows);
@@ -265,15 +313,15 @@ describe('Básicos', () => {
       new Promise((resolve) => {
         release = () => resolve(Response.json(reportFor(query)));
       });
-    await userEvent.click(screen.getByRole('button', { name: /^Toros/ }));
-    await waitFor(() => expect(lastRead()).toEqual({ category: 'TORO' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Vaquillas/ }));
+    await waitFor(() => expect(lastRead()).toEqual({ category: 'VAQUILLA' }));
     expect(screen.queryByRole('region', { name: 'Celo' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Descargar mi reporte' })).toBeDisabled();
     // The counters are the ranch's, whichever is chosen.
     expect(screen.getByRole('button', { name: /^Vaquillas/ })).toHaveTextContent('008');
     release();
-    expect(await screen.findByRole('region', { name: 'Enfermos' })).toBeInTheDocument();
-    expect(card('Desechados')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Celo' })).toBeInTheDocument();
+    expect(card('Vaquillas en sistema')).toBeInTheDocument();
   });
 
   it('asks again for another period, and for this month when it is cleared', async () => {
@@ -324,7 +372,7 @@ describe('Básicos', () => {
     answer = () =>
       Response.json({ detail: [{ type: 'range_too_long', msg: 'x', loc: [] }] }, { status: 422 });
     renderPage({ path: '/reportes?inicio=2020-01-01&fin=2026-01-01' });
-    expect(await screen.findByText('Elige un periodo de 2 años o menos.')).toBeInTheDocument();
+    expect(await screen.findByText('Elige un periodo de 7 años o menos.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
   });
 
@@ -345,16 +393,70 @@ describe('Básicos', () => {
   });
 });
 
+describe('the animals behind an average', () => {
+  const table = (dialog: HTMLElement, name: string) => {
+    const rows = within(within(dialog).getByRole('table', { name })).getAllByRole('row');
+    return rows.slice(1).map((row) => row.textContent);
+  };
+
+  it('lists services per conception, fewest first, and narrows to one number', async () => {
+    renderPage({ desktop: true });
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Ver más: Servicios por concepción' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Servicios por concepción' });
+    expect(table(dialog, 'Rangos')).toEqual(['11', '–2', '23', '3Todas']);
+    expect(within(dialog).queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+    expect(table(dialog, 'Servicios por concepción')).toEqual([
+      '0001HolsteinPreñada102/12/2026General',
+      '0001HolsteinPreñada102/11/2025General',
+      '0002HolsteinRecién parida309/12/2026General',
+      '0003HolsteinBaja310/12/2026—',
+    ]);
+    await userEvent.click(within(dialog).getByRole('button', { name: '3' }));
+    expect(table(dialog, 'Servicios por concepción')).toHaveLength(2);
+    expect(within(dialog).getByRole('link', { name: '0002' })).toHaveAttribute(
+      'href',
+      '/vacas/a-0002',
+    );
+  });
+
+  it("opens today's DEL by range, whatever the report shows", async () => {
+    renderPage({ path: '/reportes?inicio=2026-10-01&fin=2026-10-31&animales=vaquillas' });
+    const tile = await screen.findByRole('button', { name: /^DEL/ });
+    expect(reads.map((read) => Object.fromEntries(read))).toContainEqual({ category: 'VACA' });
+    expect(tile).toHaveTextContent('al 22/12/2026');
+    await userEvent.click(tile);
+    const dialog = screen.getByRole('dialog', { name: 'DEL: rangos por días' });
+    expect(table(dialog, 'DEL: rangos por días')).toEqual([
+      '0002HolsteinRecién parida20General',
+      '0001HolsteinPreñada354General',
+    ]);
+    await userEvent.click(within(dialog).getByRole('button', { name: '150+ 001' }));
+    expect(table(dialog, 'DEL: rangos por días')).toEqual(['0001HolsteinPreñada354General']);
+  });
+
+  it('has no list to open when nothing was measured', async () => {
+    renderPage({ desktop: true });
+    await screen.findByRole('region', { name: 'Partos' });
+    expect(screen.queryByRole('button', { name: /^Ver más: Desechadas/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('Avanzados', () => {
-  it('shows the three modules locked, with nothing to open', async () => {
+  it('shows the modules locked, each with its WhatsApp message', async () => {
     renderPage();
     await userEvent.click(screen.getByRole('tab', { name: 'Avanzados' }));
     const panel = screen.getByRole('tabpanel');
-    for (const name of ['Finanzas', 'Aretes inteligentes', 'Genética']) {
+    for (const name of ['Finanzas', 'Genética']) {
       expect(within(panel).getByRole('heading', { name })).toBeInTheDocument();
+      const link = within(panel).getByRole('link', { name: `Contactar en WhatsApp: ${name}` });
+      const url = new URL(link.getAttribute('href') ?? '');
+      expect(url.host).toBe('wa.me');
+      expect(url.searchParams.get('text')).toContain(`Me interesa la funcionalidad ${name}`);
     }
-    expect(within(panel).getAllByText('No incluido en tu plan')).toHaveLength(3);
-    expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(panel).getAllByText('No incluido en tu plan')).toHaveLength(2);
+    expect(within(panel).queryByText('Aretes inteligentes')).not.toBeInTheDocument();
   });
 });
 
@@ -457,6 +559,7 @@ describe('rules', () => {
     expect(read('inicio=2026-10-01')).toEqual({ category: 'VACA' });
     expect(read('inicio=2026-02-31&fin=2026-03-05')).toEqual({ category: 'VACA' });
     expect(read('inicio=2026-03-05&fin=2026-03-01&animales=x')).toEqual({ category: 'VACA' });
-    expect(read('animales=toros')).toEqual({ category: 'TORO' });
+    expect(read('animales=vaquillas')).toEqual({ category: 'VAQUILLA' });
+    expect(read('animales=toros')).toEqual({ category: 'VACA' });
   });
 });

@@ -1571,6 +1571,8 @@ export interface components {
       };
       /** Kpis */
       kpis: components['schemas']['KpiOut'][];
+      /** Animals */
+      animals: components['schemas']['ReportAnimalOut'][];
     };
     /**
      * Better
@@ -1637,6 +1639,8 @@ export interface components {
       count: number;
       /** Animal Ids */
       animal_ids: string[];
+      /** Measures */
+      measures: components['schemas']['MeasureOut'][];
     };
     /**
      * BullAvailability
@@ -2786,6 +2790,22 @@ export interface components {
      */
     LossKind: 'EARLY_EMBRYONIC_DEATH' | 'ABORTION' | 'CALVING';
     /**
+     * MeasureOut
+     * @description One animal's own number: her services to conceive, her days to first service, her DEL. `on`
+     *     is the service it counts, since a cow can have several in a long period.
+     */
+    MeasureOut: {
+      /**
+       * Animal Id
+       * Format: uuid
+       */
+      animal_id: string;
+      /** Value */
+      value: number;
+      /** On */
+      on: string | null;
+    };
+    /**
      * MedicalTreatmentKind
      * @enum {string}
      */
@@ -3234,6 +3254,26 @@ export interface components {
      * @enum {string}
      */
     RemovalReason: 'ERROR_REGISTRO' | 'VENTA_RASTRO' | 'VENTA_OTRO_RANCHO' | 'MUERTE';
+    /**
+     * ReportAnimalOut
+     * @description An animal named in a `distribution`, as she is today (not on the period's last day).
+     */
+    ReportAnimalOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Control Id */
+      control_id: string;
+      breed: components['schemas']['Breed'];
+      repro_state: components['schemas']['ReproState'] | null;
+      lactation_state: components['schemas']['LactationState'] | null;
+      /** Group Id */
+      group_id: string | null;
+      /** Removed */
+      removed: boolean;
+    };
     /**
      * ReportFormat
      * @enum {string}

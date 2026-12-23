@@ -1877,8 +1877,7 @@
     "categories": {
       "label": "Animal type",
       "VACA": "Cows",
-      "VAQUILLA": "Heifers",
-      "TORO": "Bulls"
+      "VAQUILLA": "Heifers"
     },
     "tabs": {
       "label": "Report type",
@@ -1922,7 +1921,6 @@
       "days_open": "Days open",
       "animals_in_system": "Cows in system",
       "animals_in_system_VAQUILLA": "Heifers in system",
-      "animals_in_system_TORO": "Bulls in system",
       "lactation_distribution": "Animals with recorded calvings"
     },
     "units": {
@@ -1948,10 +1946,6 @@
       "finance": {
         "title": "Finance",
         "body": "Income, expenses, gross profit and taxes."
-      },
-      "tags": {
-        "title": "Smart ear tags",
-        "body": "Total inventory, assigned, unassigned and faulty."
       },
       "genetics": {
         "title": "Genetics",
@@ -1982,11 +1976,33 @@
     "errors": {
       "load": "We couldn't load your report.",
       "retry": "Retry",
-      "range_too_long": "Choose a period of 2 years or less.",
+      "range_too_long": "Choose a period of 7 years or less.",
       "date_in_future": "The period can't end after today.",
       "date_out_of_range": "Choose dates from the year 2000 on.",
       "permission_denied": "You don't have permission to see this ranch's reports."
-    }
+    },
+    "dimUnit": "average days in milk on {{day}}",
+    "measures": {
+      "all": "All",
+      "removed": "Removed",
+      "ranges": "Ranges",
+      "count_VACA": "No. of cows",
+      "count_VAQUILLA": "No. of heifers",
+      "dim": {
+        "title": "DIM: ranges by days",
+        "value": "DIM"
+      },
+      "services_per_conception": {
+        "title": "Services per conception",
+        "value": "Services"
+      },
+      "days_to_first_service": {
+        "title": "Days from calving to first service",
+        "value": "Days"
+      },
+      "on": "Date"
+    },
+    "notSaved": "Not saved on this phone"
   },
   "tasks": {
     "title": "Tasks",

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { components } from '../../../api/schema';
-import { cx } from '../../../ui/cx';
+import { cx, focusRing } from '../../../ui/cx';
 import {
   iconArrowDown,
   iconArrowUp,
@@ -14,8 +14,9 @@ import {
 } from '../../../ui/icons/glyphs';
 import { Icon } from '../../../ui/icons/Icon';
 import { Toggle } from '../../../ui/Toggle';
-import type { Kpi } from './api';
-import { changeOf, formatNumber, formatValue, KPI_NUMBER } from './kpis';
+import type { BasicReport, Kpi } from './api';
+import { changeOf, formatNumber, formatValue, isMeasured, KPI_NUMBER } from './kpis';
+import { MeasureDialog } from './MeasureDialog';
 
 type Band = components['schemas']['Band'];
 
@@ -60,15 +61,17 @@ interface KpiCardProps {
   kpi: Kpi;
   /** The category's stripe colour. */
   stripe: string;
-  category: string;
-  className?: string;
+  report: BasicReport;
 }
 
 /** One KPI: its value, how it did against the previous period, and its band when it has one. */
-export function KpiCard({ kpi, stripe, category, className }: KpiCardProps) {
+export function KpiCard({ kpi, stripe, report }: KpiCardProps) {
   const { t } = useTranslation();
   const [alternate, setAlternate] = useState(false);
-  const label = t(`reports.kpis.${kpi.key}`, { context: category });
+  const [open, setOpen] = useState(false);
+  // With nobody behind the number there is no list to open.
+  const measured = isMeasured(kpi) && kpi.value !== null ? kpi : null;
+  const label = t(`reports.kpis.${kpi.key}`, { context: report.category });
   const altUnit = kpi.alt_unit;
   const showAlt = alternate && altUnit !== null;
   const unit = showAlt ? altUnit : kpi.unit;
@@ -79,9 +82,9 @@ export function KpiCard({ kpi, stripe, category, className }: KpiCardProps) {
       role="group"
       aria-label={label}
       className={cx(
-        'flex min-w-0 flex-col gap-1 rounded-moon-i-xs border border-l-8 bg-neutral-1 p-3 text-primary-text',
+        'relative flex min-w-0 flex-col gap-1 rounded-moon-i-xs border border-l-8 bg-neutral-1 p-3 text-primary-text',
         stripe,
-        className,
+        measured && 'hover:shadow-moon-md',
       )}
     >
       {/* A long number goes under its label rather than squeeze it. */}
@@ -128,6 +131,23 @@ export function KpiCard({ kpi, stripe, category, className }: KpiCardProps) {
           </span>
         )}
       </div>
+      {measured && (
+        <>
+          {/* Its ::after covers the card, so a tap anywhere on it opens the list. */}
+          <button
+            type="button"
+            aria-label={`${t('ui.seeMore')}: ${label}`}
+            onClick={() => setOpen(true)}
+            className={cx(
+              'self-start rounded-sm type-label-sm text-primary after:absolute after:inset-0',
+              focusRing,
+            )}
+          >
+            {t('ui.seeMore')}
+          </button>
+          <MeasureDialog open={open} onOpenChange={setOpen} report={report} kpi={measured} />
+        </>
+      )}
       {kpi.key === 'lactation_distribution' && Boolean(kpi.value) && (
         <Distribution buckets={kpi.distribution} label={t('reports.lactations')} />
       )}

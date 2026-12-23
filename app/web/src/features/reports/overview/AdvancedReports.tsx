@@ -1,20 +1,24 @@
 import { useTranslation } from 'react-i18next';
 
+import { useSupportLinks } from '../../../app/support';
 import { Card } from '../../../ui/Card';
-import { iconAnimals, iconBell, iconCreditCard, iconLock } from '../../../ui/icons/glyphs';
+import { cx } from '../../../ui/cx';
+import { buttonClass } from '../../../ui/buttonStyles';
+import { iconAnimals, iconCreditCard, iconLock, iconMessage } from '../../../ui/icons/glyphs';
 import { Icon } from '../../../ui/icons/Icon';
 
 const MODULES = [
   { id: 'finance', icon: iconCreditCard },
-  { id: 'tags', icon: iconBell },
   { id: 'genetics', icon: iconAnimals },
 ] as const;
 
-/** Avanzados: paid modules that aren't built, so each tile is locked and opens nothing. */
+/** Avanzados: paid modules that aren't built, so each tile is locked and asks on WhatsApp.
+ * Smart devices come back once we know which ones have an API (founder, 2026-12-22). */
 export function AdvancedReports() {
   const { t } = useTranslation();
+  const links = useSupportLinks();
   return (
-    <ul className="grid gap-4 lg:grid-cols-3">
+    <ul className="grid gap-4 lg:grid-cols-2">
       {MODULES.map(({ id, icon }) => (
         <li key={id}>
           <Card className="h-full">
@@ -27,6 +31,19 @@ export function AdvancedReports() {
               <Icon icon={iconLock} size={16} />
               {t('reports.advanced.locked')}
             </p>
+            <a
+              href={links.feature(t(`reports.advanced.${id}.title`))}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${t('fakeDoor.cta')}: ${t(`reports.advanced.${id}.title`)}`}
+              className={cx(
+                buttonClass('success'),
+                'h-control-md gap-2 self-start px-4 type-label-md',
+              )}
+            >
+              <Icon icon={iconMessage} size={20} />
+              {t('fakeDoor.cta')}
+            </a>
           </Card>
         </li>
       ))}
