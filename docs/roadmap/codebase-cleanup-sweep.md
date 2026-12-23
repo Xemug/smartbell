@@ -2,6 +2,7 @@
 id: codebase-cleanup-sweep
 title: Codebase cleanup sweep
 summary: "One pass across api and web for dead code, duplicated logic and stale leftovers, after retire-dairy-milk-tracker removes the old prototype. Behaviour does not change."
+verifiedAt: 2026-12-23
 ---
 
 # Codebase cleanup sweep
