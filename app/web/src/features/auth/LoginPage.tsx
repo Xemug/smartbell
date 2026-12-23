@@ -12,6 +12,7 @@ import { TextField } from '../../ui/TextField';
 import { AuthLayout } from './AuthLayout';
 import { authErrorKey } from './errors';
 import { FormError } from './FormError';
+import { HeldRecordsNotice } from './HeldRecordsNotice';
 import { SocialButtons } from './SocialButtons';
 import { SwitchLink } from './SwitchLink';
 import { useAuth } from './useAuth';
@@ -45,6 +46,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout title={t('auth.login.title')}>
+      <HeldRecordsNotice />
       <SocialButtons onError={setError} />
       <FormError messageKey={error ?? sessionError} />
       <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">

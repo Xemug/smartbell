@@ -1,9 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
+import { isAnothers } from './owner';
+
 /** A queued write the server refused after the user had left its form. Kept until discarded. */
 export interface RefusedWrite {
   /** The write's client id. */
   id: string;
+  /** Who made it: it is theirs to review. Missing in one stored by an older build. */
+  userId?: string | null;
   kind: string;
   /** What it was, already in words: "Celo · Vaca 00001". */
   label: string;
@@ -41,17 +45,34 @@ function write(next: RefusedWrite[]) {
   listeners.forEach((listener) => listener());
 }
 
+function keep(wanted: (item: RefusedWrite) => boolean) {
+  const kept = read().filter(wanted);
+  if (kept.length < read().length) write(kept);
+}
+
 export const refusedWrites = {
   list: read,
   add(item: RefusedWrite) {
+    if (isAnothers(item)) return;
     write([...read().filter((other) => other.id !== item.id), item]);
   },
   discard(id: string) {
     write(read().filter((item) => item.id !== id));
   },
-  /** On sign-out: the next person must not see them. */
+  /** On a sign-out the user chose. */
   clear() {
     write([]);
+  },
+  /** On one they didn't: kept for whoever made them. One that doesn't say who could be shown to
+   * the next person, so it goes. */
+  hold() {
+    keep((item) => !!item.userId);
+  },
+  /** `userId` signed in: another's go. One that doesn't say whose is theirs, or `hold` would have
+   * dropped it. */
+  claim(userId: string) {
+    keep((item) => !item.userId || item.userId === userId);
+    if (read().some((item) => !item.userId)) write(read().map((item) => ({ ...item, userId })));
   },
   subscribe(listener: () => void) {
     listeners.add(listener);

@@ -25,11 +25,22 @@ export class WriteRefused extends Error {
   }
 }
 
-/** Made by someone who has signed out since: never sent with another person's account. */
+/** Taken off the queue by a sign-out, or made by someone else than who is signed in now: never sent. */
 export class WriteDropped extends Error {
   constructor() {
     super('write_dropped');
     this.name = 'WriteDropped';
+  }
+}
+
+/**
+ * The identity provider gave no token to send a request with: no signal to renew it, or the session
+ * was revoked (it then signs the user out). The server never saw the request, so it is no answer.
+ */
+export class NoToken extends Error {
+  constructor(cause: unknown) {
+    super('no_token', { cause });
+    this.name = 'NoToken';
   }
 }
 
@@ -79,6 +90,7 @@ export function isRefused(query: { isError: boolean; error: unknown }): boolean 
 function isNetworkError(error: unknown): boolean {
   return (
     error instanceof TypeError ||
+    error instanceof NoToken ||
     (error instanceof DOMException &&
       (error.name === 'AbortError' || error.name === 'TimeoutError'))
   );
@@ -88,8 +100,8 @@ function isNetworkError(error: unknown): boolean {
 export const REQUEST_TIMEOUT = 20_000;
 
 /**
- * Runs one request with a time limit. A fetch that rejects (no signal, DNS, a dropped socket) or
- * times out is retryable: the client ids make sending it again safe. Anything else thrown is a
+ * Runs one request with a time limit. A fetch that rejects (no signal, DNS, a dropped socket), times
+ * out or has no token to go with is retryable: the client ids make sending it again safe. Anything else thrown is a
  * bug, not the network, and is left to end the write.
  */
 export async function attempt<T>(send: (signal: AbortSignal) => Promise<T>): Promise<T> {

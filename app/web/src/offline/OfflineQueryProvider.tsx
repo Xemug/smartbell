@@ -1,8 +1,11 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import {
+  persistQueryClientSave,
+  PersistQueryClientProvider,
+} from '@tanstack/react-query-persist-client';
 import { useEffect, useMemo, type ReactNode } from 'react';
 
-import { resumeQueuedWrites, watchConnectivity } from './connectivity';
+import { claimQueue, watchConnectivity } from './connectivity';
 import { indexedDbPersister, persistOptions } from './persist';
 
 /**
@@ -27,7 +30,12 @@ export function OfflineQueryProvider({
     <PersistQueryClientProvider
       client={client}
       persistOptions={options}
-      onSuccess={() => resumeQueuedWrites(client)}
+      onSuccess={() => {
+        claimQueue(client);
+        // Changes are stored only from here on: this stores the ones made while it was reading,
+        // another person's writes just dropped and any made meanwhile.
+        void persistQueryClientSave({ ...options, queryClient: client });
+      }}
       onError={() => console.error('offline queue: the stored cache could not be restored')}
     >
       {children}

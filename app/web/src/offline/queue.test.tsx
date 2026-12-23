@@ -16,7 +16,8 @@ import { failure, WriteRefused, WriteRetryable } from './errors';
 import { milkCowLogsWrite, milkHerdLogWrite } from './milkWrites';
 import { PendingWritesChip } from './PendingWritesChip';
 import { createQueryClient, indexedDbPersister, persistOptions } from './persist';
-import { retryTiming, setQueueOwner } from './queue';
+import { setQueueOwner } from './owner';
+import { retryTiming } from './queue';
 import { refusedWrites } from './refused';
 import { deviceStorage } from './storage';
 import { useGuardedSignOut } from './useGuardedSignOut';
@@ -351,7 +352,8 @@ describe('review fixes', () => {
     expect(calls.sent).toBe(1);
     expect(refusedWrites.list()).toEqual([]);
 
-    // Queued: the changes not saved go on the list with the reason.
+    // Queued: the changes not saved go on the list with the reason, for whoever made them.
+    setQueueOwner('u-ana');
     onlineManager.setOnline(false);
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await screen.findByText('Guardado sin conexión; se enviará al recuperar la señal');
@@ -359,7 +361,11 @@ describe('review fixes', () => {
     act(() => onlineManager.setOnline(true));
     await waitFor(() =>
       expect(refusedWrites.list()).toMatchObject([
-        { label: 'Celo · Vaca 00001: cambios de dieta o potrero', code: 'animal_removed' },
+        {
+          userId: 'u-ana',
+          label: 'Celo · Vaca 00001: cambios de dieta o potrero',
+          code: 'animal_removed',
+        },
       ]),
     );
     await wait(30);
@@ -570,6 +576,7 @@ describe('signing out', () => {
   });
 
   it('warns before losing unsent and refused records, and staying keeps them', async () => {
+    setQueueOwner('u-ana');
     const onSignOut = vi.fn();
     const client = createQueryClient();
     renderWithSignOut(client, onSignOut);

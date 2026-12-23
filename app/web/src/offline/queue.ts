@@ -8,6 +8,7 @@ import {
 import i18n from '../i18n';
 import { notify } from '../ui/useSnackbar';
 import { WriteDropped, WriteRefused, WriteRetryable } from './errors';
+import { isAnothers, signedInOwner } from './owner';
 import { refusedWrites } from './refused';
 
 /**
@@ -27,22 +28,18 @@ export interface QueuedVariables {
   userId: string | null;
 }
 
-let owner: string | null = null;
-
-/** The AuthProvider says who is signed in (null: no one, or not known yet). */
-export function setQueueOwner(userId: string | null) {
-  owner = userId;
-}
-
-export function getQueueOwner(): string | null {
-  return owner;
-}
-
-/** Before every send: a write is only ever sent with its own maker's account. */
-function checkOwner(vars: QueuedVariables) {
-  if (!vars.userId) return;
-  if (owner === null) throw new WriteRetryable(null);
-  if (owner !== vars.userId) throw new WriteDropped();
+/**
+ * Before every send: a write is only ever sent with its own maker's account. It waits here while no
+ * one is signed in, so it goes out as soon as its maker is back. One a sign-out took off the queue
+ * stays off: its maker was told it is lost, and may have recorded it again.
+ */
+async function checkOwner(client: QueryClient, vars: QueuedVariables) {
+  if (vars.userId && (await signedInOwner()) !== vars.userId) throw new WriteDropped();
+  const queued = client
+    .getMutationCache()
+    .getAll()
+    .some(({ state }) => (state.variables as Partial<QueuedVariables> | undefined)?.id === vars.id);
+  if (!queued) throw new WriteDropped();
 }
 
 export interface SentContext<V, R> {
@@ -99,10 +96,12 @@ export function refusalReason(error: unknown): string {
 
 /** A write the user had left was refused: it goes on the list to review, never retried. */
 export function refuse(kind: AnyWriteKind, vars: QueuedVariables, error: unknown) {
-  if (error instanceof WriteDropped) return;
+  // Its maker is gone and someone else is signed in: not theirs to see.
+  if (error instanceof WriteDropped || isAnothers(vars)) return;
   const label = kind.describe(vars);
   refusedWrites.add({
     id: vars.id,
+    userId: vars.userId,
     kind: kind.key,
     label,
     code: error instanceof WriteRefused ? error.code : 'unknown',
@@ -131,8 +130,8 @@ export function writeOptions(kind: AnyWriteKind): MutationOptions<unknown, Error
     mutationKey: [kind.key],
     // Waits for the signal; the app's other mutations fail at once without it (persist.ts).
     networkMode: 'online',
-    mutationFn: (vars) => {
-      checkOwner(vars);
+    mutationFn: async (vars, { client }) => {
+      await checkOwner(client, vars);
       return kind.send(vars);
     },
     retry: shouldRetry,

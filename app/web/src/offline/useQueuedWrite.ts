@@ -7,9 +7,9 @@ import i18n from '../i18n';
 import { iconClock } from '../ui/icons/glyphs';
 import { notify } from '../ui/useSnackbar';
 import { newId, WriteDropped } from './errors';
+import { getQueueOwner } from './owner';
 import {
   afterSend,
-  getQueueOwner,
   refusalReason,
   refuse,
   watchQueued,
