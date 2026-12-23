@@ -975,6 +975,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/reports/basic/series': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Series */
+    get: operations['getBasicSeries'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/reports/basic/export': {
     parameters: {
       query?: never;
@@ -1573,6 +1590,16 @@ export interface components {
       kpis: components['schemas']['KpiOut'][];
       /** Animals */
       animals: components['schemas']['ReportAnimalOut'][];
+    };
+    /** BasicSeriesOut */
+    BasicSeriesOut: {
+      period: components['schemas']['PeriodOut'];
+      category: components['schemas']['AnimalKind'];
+      step: components['schemas']['Step'];
+      /** Points */
+      points: components['schemas']['PeriodOut'][];
+      /** Kpis */
+      kpis: components['schemas']['KpiSeriesOut'][];
     };
     /**
      * Better
@@ -2728,6 +2755,7 @@ export interface components {
       alt_value: number | null;
       alt_unit: components['schemas']['Unit'] | null;
       band: components['schemas']['Band'] | null;
+      scale: components['schemas']['ScaleOut'] | null;
       /** Previous */
       previous: number | null;
       /** Previous Expected */
@@ -2741,6 +2769,12 @@ export interface components {
       animal_ids: string[];
       /** Distribution */
       distribution: components['schemas']['BucketOut'][];
+    };
+    /** KpiSeriesOut */
+    KpiSeriesOut: {
+      key: components['schemas']['KpiKey'];
+      /** Values */
+      values: components['schemas']['SeriesPointOut'][];
     };
     /**
      * LactationState
@@ -3296,6 +3330,29 @@ export interface components {
       permissions: components['schemas']['Permission'][];
     };
     /**
+     * ScaleOut
+     * @description A gauge's three edges between Malo, Aceptable, Bueno and Excelente, in that order, in `unit`
+     *     and in `alt_unit`. Descending when lower is better.
+     */
+    ScaleOut: {
+      /** Edges */
+      edges: [number, number, number];
+      /** Alt Edges */
+      alt_edges: [number, number, number] | null;
+    };
+    /**
+     * SeriesPointOut
+     * @description A KPI in one point of the trend. `value` is None when that stretch had nothing to measure.
+     */
+    SeriesPointOut: {
+      /** Value */
+      value: number | null;
+      /** Alt Value */
+      alt_value: number | null;
+      /** Expected */
+      expected: number | null;
+    };
+    /**
      * ServiceMethod
      * @enum {string}
      */
@@ -3323,6 +3380,12 @@ export interface components {
      * @enum {string}
      */
     Sex: 'MACHO' | 'HEMBRA';
+    /**
+     * Step
+     * @description How long each point of a trend is.
+     * @enum {string}
+     */
+    Step: 'DAY' | 'WEEK' | 'MONTH' | 'QUARTER';
     /** SupportConfigIn */
     SupportConfigIn: {
       /** Whatsapp Number */
@@ -6089,6 +6152,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['BasicReportOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getBasicSeries: {
+    parameters: {
+      query?: {
+        start?: string | null;
+        end?: string | null;
+        category?: components['schemas']['AnimalKind'];
+      };
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BasicSeriesOut'];
         };
       };
       /** @description Validation Error */

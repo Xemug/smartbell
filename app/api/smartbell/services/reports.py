@@ -1,5 +1,6 @@
 """Loads a ranch's herd for the report KPIs (`domain.kpis`), which do the counting."""
 
+import asyncio
 import datetime as dt
 import uuid
 from collections import defaultdict
@@ -7,7 +8,16 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from smartbell.domain.kpis import AlertWindow, BasicReport, HerdAnimal, Period, basic_report
+from smartbell.domain.kpis import (
+    AlertWindow,
+    BasicReport,
+    BasicSeries,
+    HerdAnimal,
+    Period,
+    basic_report,
+    basic_series,
+)
+from smartbell.domain.repro import ReproSettings
 from smartbell.enums import AlertKind, AlertStatus, AnimalKind, BullAvailability, EventType
 from smartbell.models import Alert, Animal, Event, RanchSettings
 from smartbell.services.animals import RANCH_TIMEZONE
@@ -20,6 +30,21 @@ EXPECTED_KINDS = (AlertKind.HEAT, AlertKind.PREGNANCY_CHECK, AlertKind.CALVING)
 async def basic(
     session: AsyncSession, ranch_id: uuid.UUID, period: Period, category: AnimalKind
 ) -> BasicReport:
+    herd, windows, settings = await _load(session, ranch_id)
+    return basic_report(herd, windows, settings, period, category)
+
+
+async def series(
+    session: AsyncSession, ranch_id: uuid.UUID, period: Period, category: AnimalKind
+) -> BasicSeries:
+    herd, windows, settings = await _load(session, ranch_id)
+    # Up to 30 periods of counting: off the event loop, so other requests go on.
+    return await asyncio.to_thread(basic_series, herd, windows, settings, period, category)
+
+
+async def _load(
+    session: AsyncSession, ranch_id: uuid.UUID
+) -> tuple[list[HerdAnimal], list[AlertWindow], ReproSettings]:
     settings = await session.get_one(RanchSettings, ranch_id)
     # A semen-only bull isn't an animal of the ranch; removed animals stay for past periods.
     animals = (
@@ -54,7 +79,7 @@ async def basic(
         )
         for animal in animals
     ]
-    return basic_report(herd, windows, repro_settings(settings), period, category)
+    return herd, windows, repro_settings(settings)
 
 
 async def named_animals(

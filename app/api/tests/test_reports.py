@@ -1,6 +1,7 @@
 """GET /api/reports/basic: the KPI engine over real rows (its formulas are in domain/test_kpis)."""
 
 import datetime as dt
+import uuid
 from typing import Any
 
 import pytest
@@ -112,6 +113,9 @@ async def test_month_report_from_recorded_events(tenant_api: AsyncClient, owner:
     rate = by_key["first_service_conception_rate"]
     assert (rate["value"], rate["previous"]) == (0.0, None)  # Her 1st failed on Mar 12.
     assert rate["band"] == "MALO"
+    assert rate["scale"] == {"edges": [50.0, 55.0, 65.0], "alt_edges": None}
+    assert by_key["calving_interval"]["scale"]["alt_edges"] == [14.8, 14.3, 13.8]
+    assert by_key["heats"]["scale"] is None
     dim = by_key["dim"]
     assert (dim["value"], dim["unit"]) == (89.0, "DAYS")
     assert by_key["culled_repro"]["value"] == 0
@@ -120,6 +124,16 @@ async def test_month_report_from_recorded_events(tenant_api: AsyncClient, owner:
     assert february["days_to_first_service"]["value"] == 50.0
     assert february["days_to_first_service"]["band"] == "EXCELENTE"
     assert february["first_service_conception_rate"]["value"] is None  # Settled in March.
+
+    response = await tenant_api.get("/api/reports/basic/series", headers=owner.headers())
+    assert response.status_code == 200, response.text
+    trend = response.json()
+    assert (trend["period"], trend["step"]) == (body["period"], "WEEK")
+    assert trend["points"][1] == {"start": "2026-03-08", "end": "2026-03-14"}
+    values = {kpi["key"]: kpi["values"] for kpi in trend["kpis"]}
+    assert set(values) == set(by_key)
+    assert values["services_performed"][1] == {"value": 1, "alt_value": None, "expected": 1}
+    assert [v["value"] for v in values["services_per_conception"]] == [None] * 4 + [2.0]
 
     heifers = await report(tenant_api, owner, category="VAQUILLA")
     assert kpis(heifers)["animals_in_system"]["value"] == 0
@@ -169,10 +183,16 @@ async def test_only_culls_never_asked_report_no_data(
         ({"category": "NOVILLO"}, "category", "category_invalid"),
     ],
 )
+@pytest.mark.parametrize("path", ["/api/reports/basic", "/api/reports/basic/series"])
 async def test_refusals(
-    tenant_api: AsyncClient, owner: Account, params: dict[str, str], field: str, code: str
+    tenant_api: AsyncClient,
+    owner: Account,
+    path: str,
+    params: dict[str, str],
+    field: str,
+    code: str,
 ) -> None:
-    response = await tenant_api.get("/api/reports/basic", headers=owner.headers(), params=params)
+    response = await tenant_api.get(path, headers=owner.headers(), params=params)
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["query", field]
     assert response.json()["detail"][0]["type"] == code
@@ -199,6 +219,24 @@ async def test_a_removed_animal_is_still_named(tenant_api: AsyncClient, owner: A
     )
     body = await report(tenant_api, owner)
     assert [(a["control_id"], a["removed"]) for a in body["animals"]] == [("0001", True)]
+
+
+async def test_another_ranchs_trend_is_not_shown(
+    tenant_api: AsyncClient, ranch_pair: RanchPair
+) -> None:
+    owner, url = ranch_pair.owner, "/api/reports/basic/series"
+    await add(tenant_api, owner, {"control_id": "0001", "birth_date": "2021-01-01"})
+
+    async def last_herd(ranch: uuid.UUID) -> int:
+        response = await tenant_api.get(url, headers=owner.headers(ranch))
+        values = {kpi["key"]: kpi["values"] for kpi in response.json()["kpis"]}
+        herd: int = values["animals_in_system"][-1]["value"]
+        return herd
+
+    assert await last_herd(ranch_pair.ranch_a) == 1
+    assert await last_herd(ranch_pair.ranch_b) == 0
+    outsider = await tenant_api.get(url, headers=ranch_pair.member_b.headers(ranch_pair.ranch_a))
+    assert outsider.status_code == 403
 
 
 async def test_another_ranchs_herd_is_not_counted(

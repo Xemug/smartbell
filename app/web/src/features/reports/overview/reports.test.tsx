@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActiveRanchContext, type Permission } from '../../../app/useActiveRanch';
 import i18n from '../../../i18n';
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
+import type { BasicSeries } from '../detail/api';
+import { pinPosition } from '../detail/gaugePosition';
+import { trendPoints } from '../detail/trend';
 import { ReportsPage } from '../ReportsPage';
 import { reportKeys, type BasicReport, type Kpi, type KpiKey } from './api';
 import { readFilters } from './filters';
@@ -19,6 +22,7 @@ const KPI: Omit<Kpi, 'key'> = {
   alt_value: null,
   alt_unit: null,
   band: null,
+  scale: null,
   previous: 0,
   previous_expected: null,
   delta_pct: null,
@@ -85,6 +89,7 @@ const values: Record<KpiKey, Partial<Kpi>> = {
     alt_value: 15.34,
     alt_unit: 'MONTHS',
     band: 'MALO',
+    scale: { edges: [450, 435, 420], alt_edges: [14.8, 14.3, 13.8] },
     previous: 440,
     delta_pct: 6.1,
     better: 'LOWER',
@@ -135,6 +140,29 @@ function reportFor(query: URLSearchParams): BasicReport {
   };
 }
 
+/** Two weeks of trend with every KPI's own value, but no calving interval in the second. */
+function seriesFor(query: URLSearchParams): BasicSeries {
+  return {
+    period: { start: query.get('start') ?? '', end: query.get('end') ?? '' },
+    category: 'VACA',
+    step: 'WEEK',
+    points: [
+      { start: '2026-12-01', end: '2026-12-07' },
+      { start: '2026-12-08', end: '2026-12-14' },
+    ],
+    kpis: Object.entries(values).map(([key, { value = 0, alt_value = null, expected = null }]) => {
+      const point = { value, alt_value, expected };
+      const none = { value: null, alt_value: null, expected: null };
+      return {
+        key: key as KpiKey,
+        values: [point, key === 'calving_interval' ? none : point],
+      };
+    }),
+  };
+}
+
+let trends: URLSearchParams[];
+let answerSeries: (query: URLSearchParams) => Response;
 let reads: URLSearchParams[];
 let exports: URLSearchParams[];
 let answer: (query: URLSearchParams) => Response | Promise<Response>;
@@ -179,6 +207,8 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 22, 12));
   reads = [];
+  trends = [];
+  answerSeries = (query) => Response.json(seriesFor(query));
   exports = [];
   answer = (query) => Response.json(reportFor(query));
   answerExport = () =>
@@ -192,6 +222,10 @@ beforeEach(() => {
       if (url.pathname === '/api/reports/basic') {
         reads.push(url.searchParams);
         return answer(url.searchParams);
+      }
+      if (url.pathname === '/api/reports/basic/series') {
+        trends.push(url.searchParams);
+        return answerSeries(url.searchParams);
       }
       if (url.pathname === '/api/reports/basic/export') {
         exports.push(url.searchParams);
@@ -404,7 +438,12 @@ describe('the animals behind an average', () => {
     await userEvent.click(
       await screen.findByRole('button', { name: 'Ver más: Servicios por concepción' }),
     );
+    // The detail's ranges open the list, all of them or one.
+    const detail = screen.getByRole('dialog', { name: 'Servicios por concepción' });
+    expect(table(detail, 'Rangos')).toEqual(['11', '–2', '23', '3Todas']);
+    await userEvent.click(within(detail).getByRole('button', { name: 'Todas' }));
     const dialog = screen.getByRole('dialog', { name: 'Servicios por concepción' });
+    expect(dialog).not.toBe(detail);
     expect(table(dialog, 'Rangos')).toEqual(['11', '–2', '23', '3Todas']);
     expect(within(dialog).queryByRole('button', { name: '2' })).not.toBeInTheDocument();
     expect(table(dialog, 'Servicios por concepción')).toEqual([
@@ -419,6 +458,27 @@ describe('the animals behind an average', () => {
       'href',
       '/vacas/a-0002',
     );
+    // Closing it comes back to the detail, where another range opens its own list.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    const back = screen.getByRole('dialog', { name: 'Servicios por concepción' });
+    expect(back).toBe(detail);
+    await userEvent.click(within(back).getByRole('button', { name: '1' }));
+    const ones = screen.getByRole('dialog', { name: 'Servicios por concepción' });
+    expect(table(ones, 'Servicios por concepción')).toHaveLength(2);
+    expect(within(ones).getByRole('button', { name: '1' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('opens one range on a phone as the list alone, saying which it is', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Preñez/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Ver más: Servicios por concepción' }),
+    );
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '3' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Servicios: 3 · 01/12/2026 – 22/12/2026');
+    expect(within(dialog).queryByRole('table', { name: 'Rangos' })).not.toBeInTheDocument();
+    expect(within(dialog).getAllByRole('link')).toHaveLength(2);
   });
 
   it("opens today's DEL by range, whatever the report shows", async () => {
@@ -442,12 +502,105 @@ describe('the animals behind an average', () => {
     );
     await userEvent.click(screen.getByRole('option', { name: '150+ días: 1 vaca' }));
     expect(table(dialog, 'DEL: rangos por días')).toEqual(['0001HolsteinPreñada354General']);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Ver tendencia' }));
+    const trend = screen.getByRole('dialog', { name: 'DEL (días en leche)' });
+    expect(await within(trend).findByRole('figure')).toHaveAccessibleName(/1 dic: 187; 8 dic: 187/);
+    // Today's report, not the October one behind it.
+    expect(Object.fromEntries(trends.at(-1) ?? [])).toEqual({
+      start: '2026-12-01',
+      end: '2026-12-22',
+      category: 'VACA',
+    });
   });
 
   it('has no list to open when nothing was measured', async () => {
     renderPage({ desktop: true });
-    await screen.findByRole('region', { name: 'Partos' });
-    expect(screen.queryByRole('button', { name: /^Ver más: Desechadas/ })).not.toBeInTheDocument();
+    const name = 'Ver más: Desechadas por problemas reproductivos';
+    await userEvent.click(await screen.findByRole('button', { name }));
+    const detail = screen.getByRole('dialog');
+    expect(within(detail).queryByRole('table')).not.toBeInTheDocument();
+  });
+});
+
+describe('the detail of a KPI', () => {
+  const openDetail = async (name: string) => {
+    await userEvent.click(await screen.findByRole('button', { name: `Ver más: ${name}` }));
+    return screen.getByRole('dialog');
+  };
+
+  it.each([true, false])('gives every KPI a chart and its copy (web: %s)', async (desktop) => {
+    renderPage({ desktop });
+    await screen.findByText(/^Cambios contra/);
+    if (!desktop) {
+      for (const name of [/^Celo/, /^Preñez/, /^Partos/, /^Enfermas/])
+        await userEvent.click(screen.getByRole('button', { name }));
+    }
+    for (const key of [...GROUPS.flatMap((g) => [g.pair, ...g.kpis]), ...HERD_KPIS]) {
+      const detail = await openDetail(i18n.t(`reports.kpis.${key}`));
+      // Culls whose cause nobody recorded have nothing to draw, and say so.
+      if (key === 'culled_repro') await within(detail).findByText(/^Sin datos en este periodo/);
+      else expect(await within(detail).findByRole('figure')).toBeInTheDocument();
+      expect(detail).toHaveTextContent(i18n.t(`reports.detail.tips.${key}`));
+      await userEvent.click(within(detail).getByRole('button', { name: 'Cerrar' }));
+    }
+    // One answer holds every KPI's trend.
+    expect(trends).toHaveLength(1);
+  });
+
+  it('shows the calving interval on its gauge, in days or months, and coaches by band', async () => {
+    renderPage({ desktop: true });
+    const detail = await openDetail('Tiempo entre partos');
+    expect(detail).toHaveTextContent('+6.1% empeoró');
+    expect(
+      within(detail).getByRole('img', { name: /^467: Malo\..* 450, 435, 420$/ }),
+    ).toBeVisible();
+    expect(detail).toHaveTextContent('¡hay que mejorar!');
+    expect(detail).toHaveTextContent('Este número empeoró 6.1% contra el periodo anterior.');
+    expect(await within(detail).findByRole('figure')).toHaveAccessibleName(/1 dic: 467; 8 dic: –/);
+    await userEvent.click(within(detail).getByRole('switch', { name: /ver en meses/ }));
+    expect(
+      within(detail).getByRole('img', { name: /^15\.3: Malo\..* 14\.8, 14\.3, 13\.8$/ }),
+    ).toBeVisible();
+    expect(within(detail).getByRole('figure')).toHaveAccessibleName(/1 dic: 15\.3/);
+    // The card behind reads in the same unit.
+    await userEvent.click(within(detail).getByRole('button', { name: 'Cerrar' }));
+    expect(card('Tiempo entre partos')).toHaveTextContent('15.3');
+  });
+
+  it('draws the services against the confirmed heats, with no gauge', async () => {
+    renderPage({ desktop: true });
+    const detail = await openDetail('Servicios realizados');
+    expect(detail).toHaveTextContent('4 Celos confirmados');
+    expect(detail).toHaveTextContent('2 Servicios realizados');
+    const bar = within(detail).getByRole('progressbar', { name: 'Servicios realizados' });
+    expect(bar).toHaveAttribute('aria-valuemax', '4');
+    expect(within(detail).queryByRole('img', { name: /Escala de Malo/ })).not.toBeInTheDocument();
+    expect(await within(detail).findByRole('figure')).toHaveAccessibleName(/1 dic: 2 \/ 4/);
+  });
+
+  it('says why there is no trend, and keeps the rest', async () => {
+    answerSeries = () => Response.json({ detail: 'boom' }, { status: 500 });
+    renderPage({ desktop: true });
+    const detail = await openDetail('Desechadas por problemas reproductivos');
+    const retry = await within(detail).findByRole('button', { name: 'Reintentar' });
+    expect(detail).toHaveTextContent('No pudimos cargar la tendencia.');
+    answerSeries = (query) => Response.json(seriesFor(query));
+    await userEvent.click(retry);
+    expect(await within(detail).findByText(/^Sin datos en este periodo/)).toBeInTheDocument();
+    await userEvent.click(within(detail).getByRole('button', { name: 'Cerrar' }));
+    onlineManager.setOnline(false);
+    // Saved with the first one: no signal needed.
+    const saved = await openDetail('Desechadas');
+    expect(within(saved).getByRole('figure')).toBeInTheDocument();
+  });
+
+  it('says a trend never opened is not on the phone', async () => {
+    renderPage({ desktop: true });
+    await screen.findByRole('region', { name: 'Celo' });
+    onlineManager.setOnline(false);
+    const detail = await openDetail('Días abiertos');
+    expect(detail).toHaveTextContent('La tendencia no está guardada en este teléfono.');
+    expect(detail).toHaveTextContent('91');
   });
 });
 
@@ -532,6 +685,27 @@ describe('Descargar mi reporte', () => {
 });
 
 describe('rules', () => {
+  it('puts the pin in the band the value has, whichever way is better', () => {
+    const percent = [45, 60, 75] as const;
+    expect(pinPosition(percent, 45)).toBe(25);
+    expect(pinPosition(percent, 67.5)).toBe(62.5);
+    expect(pinPosition(percent, 4)).toBe(0);
+    expect(pinPosition(percent, 140)).toBe(100);
+    const days = [450, 435, 420] as const;
+    expect(pinPosition(days, 467)).toBe(0);
+    expect(pinPosition(days, 457.5)).toBe(12.5);
+    expect(pinPosition(days, 435)).toBe(50);
+    expect(pinPosition(days, 300)).toBe(100);
+  });
+
+  it('names a trend by day, or by month when each point is one', () => {
+    const series = seriesFor(new URLSearchParams());
+    const labels = (step: BasicSeries['step']) =>
+      trendPoints({ ...series, step }, 'dim', false, 'es-MX').map((point) => point.label);
+    expect(labels('WEEK')).toEqual(['1 dic', '8 dic']);
+    expect(labels('MONTH')[0]).toMatch(/^dic.* 26$/);
+  });
+
   const kpi = (fields: Partial<Kpi>): Kpi => ({ ...KPI, key: 'dim', ...fields });
 
   it('reads a change by which way the KPI improves', () => {

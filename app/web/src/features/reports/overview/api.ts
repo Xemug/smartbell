@@ -12,13 +12,13 @@ export type KpiKey = components['schemas']['KpiKey'];
 export type ReportFormat = components['schemas']['ReportFormat'];
 
 /** A 5xx is always `http_5xx`, whatever its body says: the offline rules read it as "no answer". */
-function fail(error: unknown, response: Response): never {
+export function fail(error: unknown, response: Response): never {
   if (response.status >= 500) throw new ApiError(`http_${response.status}`);
   return failWithCode(error, response);
 }
 
 // Reports are kept on the device. Bump when the page needs a field that older saved ones lack.
-const SHAPE = 2;
+const SHAPE = 3;
 
 export const reportKeys = {
   all: ['reports'] as const,
@@ -26,6 +26,8 @@ export const reportKeys = {
   // day. A chosen period is not: saved yesterday, it still opens today without signal.
   basic: (filters: ReportFilters, today: string) =>
     ['reports', 'basic', filters, filters.start ? null : today, SHAPE] as const,
+  series: (period: BasicReport['period'], category: BasicReport['category']) =>
+    ['reports', 'series', period, category] as const,
 };
 
 /**

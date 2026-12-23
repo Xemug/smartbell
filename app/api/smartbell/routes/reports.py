@@ -1,6 +1,7 @@
 """Reports of the active ranch (`X-Ranch-Id`), docs/roadmap/kpi-engine.md.
 
     GET /reports/basic           every Básico KPI for a period and an animal category
+    GET /reports/basic/series    the same KPIs along the period, for their trend charts
     GET /reports/basic/export    the same report as a file (`format=pdf|xls`)
 
 Reading takes REPORTS_VIEW, which every role has; downloading takes REPORTS_EXPORT, which Técnicos
@@ -15,18 +16,23 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
-from smartbell.domain.kpis import BasicReport, Period
+from smartbell.domain.bands import SCALES, KpiKey
+from smartbell.domain.kpis import BasicReport, Period, alt_edges
 from smartbell.enums import AnimalKind, AnimalStatus, HistoryKey
 from smartbell.models import Animal, Ranch
 from smartbell.routes.animals import Today
 from smartbell.schemas.history import HistoryRefs
 from smartbell.schemas.reports import (
     BasicReportOut,
+    BasicSeriesOut,
     BucketOut,
     KpiOut,
+    KpiSeriesOut,
     MeasureOut,
     PeriodOut,
     ReportAnimalOut,
+    ScaleOut,
+    SeriesPointOut,
 )
 from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
@@ -79,6 +85,39 @@ async def basic(
 ) -> BasicReportOut:
     report = await _load(session, ctx, today, start, end, category)
     return report_out(report, await reports.named_animals(session, ctx.ranch_id, report))
+
+
+@router.get("/basic/series", response_model=BasicSeriesOut, operation_id="getBasicSeries")
+async def series(
+    ctx: Reader,
+    session: Session,
+    today: Today,
+    start: dt.date | None = None,
+    end: dt.date | None = None,
+    category: AnimalKind = AnimalKind.VACA,
+) -> BasicSeriesOut:
+    period = _query(start, end, today, category)
+    trend = await reports.series(session, ctx.ranch_id, period, category)
+    return BasicSeriesOut(
+        period=PeriodOut(start=period.start, end=period.end),
+        category=category,
+        step=trend.step,
+        points=[PeriodOut(start=point.start, end=point.end) for point in trend.points],
+        kpis=[
+            KpiSeriesOut(
+                key=key,
+                values=[
+                    SeriesPointOut(
+                        value=kpis[key].value,
+                        alt_value=kpis[key].alt_value,
+                        expected=kpis[key].expected,
+                    )
+                    for kpis in trend.kpis
+                ],
+            )
+            for key in KpiKey
+        ],
+    )
 
 
 @router.get(
@@ -135,9 +174,22 @@ async def _load(
     end: dt.date | None,
     category: AnimalKind,
 ) -> BasicReport:
+    return await reports.basic(session, ctx.ranch_id, _query(start, end, today, category), category)
+
+
+def _query(
+    start: dt.date | None, end: dt.date | None, today: dt.date, category: AnimalKind
+) -> Period:
     if category not in CATEGORIES:
         raise _invalid("category", "category_invalid", "Categoría no válida")
-    return await reports.basic(session, ctx.ranch_id, _period(start, end, today), category)
+    return _period(start, end, today)
+
+
+def _scale(key: KpiKey) -> ScaleOut | None:
+    scale = SCALES.get(key)
+    if scale is None:
+        return None
+    return ScaleOut(edges=scale.edges, alt_edges=alt_edges(key))
 
 
 def report_out(report: BasicReport, animals: list[Animal]) -> BasicReportOut:
@@ -157,6 +209,7 @@ def report_out(report: BasicReport, animals: list[Animal]) -> BasicReportOut:
                 alt_value=kpi.current.alt_value,
                 alt_unit=kpi.current.alt_unit,
                 band=kpi.band,
+                scale=_scale(kpi.key),
                 previous=kpi.previous.value,
                 previous_expected=kpi.previous.expected,
                 delta_pct=kpi.delta_pct,

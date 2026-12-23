@@ -1923,7 +1923,11 @@
       "days_open": "Días abiertos",
       "animals_in_system": "Vacas en sistema",
       "animals_in_system_VAQUILLA": "Vaquillas en sistema",
-      "lactation_distribution": "Animales con partos registrados"
+      "lactation_distribution": "Animales con partos registrados",
+      "heats": "Celos",
+      "pregnancy_checks": "Diagnósticos de preñez",
+      "calvings": "Partos",
+      "sick": "Enfermas"
     },
     "units": {
       "DAYS": "días",
@@ -2007,9 +2011,89 @@
         "title": "Días entre parto y primer servicio",
         "value": "Días"
       },
-      "on": "Fecha"
+      "on": "Fecha",
+      "lactation_distribution": {
+        "title": "Animales por número de partos",
+        "value": "Partos"
+      }
     },
-    "notSaved": "No guardado en este teléfono"
+    "notSaved": "No guardado en este teléfono",
+    "detail": {
+      "seeTrend": "Ver tendencia",
+      "change": "Cambio en el periodo",
+      "chart": "{{name}} en el periodo. {{summary}}",
+      "gauge": "{{value}}: {{band}}. Escala de Malo a Excelente, con límites en {{limits}}",
+      "noTrend": "Sin datos en este periodo para dibujar la tendencia.",
+      "trendNotSaved": "La tendencia no está guardada en este teléfono. Ábrela con señal.",
+      "trendError": "No pudimos cargar la tendencia.",
+      "trendLoading": "Cargando la tendencia",
+      "step": {
+        "DAY": "Cada punto es un día.",
+        "WEEK": "Cada punto es una semana.",
+        "MONTH": "Cada punto es un mes.",
+        "QUARTER": "Cada punto es un trimestre."
+      },
+      "pairs": {
+        "heats": {
+          "done": "Celos confirmados",
+          "expected": "Celos esperados"
+        },
+        "pregnancy_checks": {
+          "done": "Diagnósticos hechos",
+          "expected": "Diagnósticos esperados"
+        },
+        "services_performed": {
+          "done": "Servicios realizados",
+          "expected": "Celos confirmados"
+        },
+        "calvings": {
+          "done": "Partos confirmados",
+          "expected": "Partos esperados"
+        },
+        "sick": {
+          "done": "Tratadas",
+          "expected": "En espera"
+        }
+      },
+      "headline": {
+        "MALO": "Ah jijo, güero, ¡hay que mejorar!",
+        "ACEPTABLE": "Híjole, güero, ¡hay que mejorar!",
+        "BUENO": "¡Eaah! ¡Ahí la llevas!",
+        "EXCELENTE": "¡Felicidades! ¡Vas muy bien!",
+        "NONE": "Güero, ¡recuerda!"
+      },
+      "trend": {
+        "better": "Tu rancho mejoró {{percent}}% contra el periodo anterior. ¡Ánimo!",
+        "worse": "Este número empeoró {{percent}}% contra el periodo anterior."
+      },
+      "advice": {
+        "MALO": "Revisa este número con tu veterinario y sigue sus recomendaciones.",
+        "ACEPTABLE": "Estás cerca de Bueno: sigue las recomendaciones de tu veterinario.",
+        "BUENO": "Te falta poco para Excelente: no bajes la guardia.",
+        "EXCELENTE": "Sigue haciendo lo mismo para mantenerlo.",
+        "NONE": "Registra cada evento el mismo día para que tu reporte sea exacto."
+      },
+      "tips": {
+        "heats": "Revisa el celo de tu hato todos los días.",
+        "heat_detection_efficiency": "Asegúrate de revisar a diario el celo de tu hato: cada celo que no se ve retrasa la preñez.",
+        "heats_45_60_dim": "Un celo entre los 45 y 60 días después del parto es buena señal: el animal ya está ciclando.",
+        "pregnancy_checks": "Haz a tiempo los diagnósticos pendientes: así sabes pronto cuáles hay que volver a servir.",
+        "services_performed": "Es importante que insemines o montes siempre a los animales en celo que ya pasaron su periodo de espera.",
+        "first_service_conception_rate": "Está siempre pendiente del celo y del momento en que se presenta: servir a tiempo ayuda a que quede en el primer servicio.",
+        "services_per_conception": "Menos servicios por preñez es menos gasto. Abre los rangos para ver cuáles necesitan más servicios.",
+        "calvings": "Ten a la vista los partos que vienen y regístralos en cuanto nazca la cría.",
+        "calving_interval": "Recuerda que un día menos entre partos es siempre una ganancia.",
+        "age_at_first_calving": "Una vaquilla que pare más joven, con buen desarrollo, empieza antes a producir.",
+        "days_to_first_service": "Está pendiente del celo en cuanto termine el periodo de espera después del parto.",
+        "sick": "Da seguimiento a cada tratamiento hasta registrar la recuperación.",
+        "culled_total": "Registra el motivo de cada baja: te dice dónde se pierden animales.",
+        "culled_repro": "Al dar de baja, indica si fue por problemas reproductivos para poder medirlo.",
+        "dim": "Un DEL promedio que sube suele decir que las preñeces se están retrasando.",
+        "days_open": "Cada día abierto cuenta: detectar el celo a tiempo los reduce.",
+        "animals_in_system": "Mantén al día las altas y las bajas: todo el reporte se calcula con ellas.",
+        "lactation_distribution": "Abre cada número de partos para ver qué animales son."
+      }
+    }
   },
   "tasks": {
     "title": "Tareas",
