@@ -31,8 +31,8 @@ Built here:
   dates from 1 March to 13 December 2027, at 360 px (Playwright `mobile` project) and 1280 px
   (`desktop`);
 - `test.fixme` entries for heat via its automatic task (`tasks-home`), the milk log
-  (`milk-screens`), the General dashboard (`dashboard`) and the store builds
-  (`mobile-store-release`);
+  (`milk-screens`), the General dashboard (`dashboard`; now a real step, built with that card) and
+  the store builds (`mobile-store-release`);
 - the API's test-only clock and the CI `e2e` job.
 
 ## What it touches

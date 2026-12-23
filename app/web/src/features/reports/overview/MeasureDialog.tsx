@@ -12,7 +12,7 @@ import { Icon } from '../../../ui/icons/Icon';
 import { Modal } from '../../../ui/Modal';
 import { Select } from '../../../ui/Select';
 import { ANIMALS_PATH } from '../../animals/list/AnimalListPage';
-import { useGroups } from '../../animals/list/api';
+import { useGroupName } from '../../animals/list/useGroupName';
 import type { BasicReport, Kpi } from './api';
 import { formatNumber, type MeasuredKpi } from './kpis';
 
@@ -64,13 +64,14 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
   const [range, setRange] = useState<string | null>(null);
   const [sort, setSort] = useState<DataTableSort | null>({ column: 'value', direction: 'asc' });
   const list = useRef<HTMLDivElement>(null);
-  const groups = useGroups();
+  const groupName = useGroupName();
   const desktop = useIsDesktop();
 
   const heifers = report.category === 'VAQUILLA';
-  const dim = kpi.key === 'dim';
+  // Days counted to the period's end, by range; the others count services, each with its date.
+  const dayRanges = kpi.key === 'dim' || kpi.key === 'days_open';
   // On a phone the ranges' own table takes most of the window, so the two scroll as one.
-  const fill = dim || desktop;
+  const fill = dayRanges || desktop;
   const everyone = kpi.distribution.flatMap((bucket) => bucket.measures);
   const rows = useMemo(() => {
     const animals = new Map(report.animals.map((animal) => [animal.id, animal]));
@@ -95,20 +96,13 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
         : animal.lactation_state
           ? t(`animals.lactation.${animal.lactation_state}`)
           : dash;
-  const groupOf = ({ animal }: Row) => {
-    if (animal.removed) return dash;
-    // No group is the General potrero (domain-model §7).
-    if (!animal.group_id) return t('animals.values.grupo.GENERAL');
-    const group = groups.data?.find((g) => g.id === animal.group_id);
-    if (!group) return dash;
-    return group.preset ? t(`animals.values.grupo.${group.preset}`) : group.name;
-  };
+  const groupOf = ({ animal }: Row) => (animal.removed ? dash : groupName(animal.group_id));
 
   const columns: DataTableColumn<Row>[] = [
     {
       key: 'id',
       header: t(`animals.columns.id.${heifers ? 'vaquillas' : 'vacas'}`),
-      width: dim ? 'w-[35%] md:w-[20%]' : 'w-[15%]',
+      width: dayRanges ? 'w-[35%] md:w-[20%]' : 'w-[15%]',
       sortValue: (row) => row.animal.control_id,
       cell: (row) => (
         <Link
@@ -131,26 +125,26 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
       key: 'raza',
       header: t('animals.columns.raza'),
       hideOnMobile: true,
-      width: dim ? 'w-[20%]' : 'w-[15%]',
+      width: dayRanges ? 'w-[20%]' : 'w-[15%]',
       sortValue: (row) => t(`animals.values.raza.${row.animal.breed}`),
     },
     {
       key: 'estado',
       header: t('animals.columns.estado'),
       // A phone has room for three columns: DEL needs the state, the others the service's date.
-      hideOnMobile: !dim,
-      width: dim ? 'w-[37%] md:w-[22%]' : 'w-[17%]',
+      hideOnMobile: !dayRanges,
+      width: dayRanges ? 'w-[37%] md:w-[22%]' : 'w-[17%]',
       sortValue: stateOf,
     },
     {
       key: 'value',
       header: t(`reports.measures.${kpi.key}.value`),
       align: 'right',
-      width: dim ? 'w-[28%] md:w-[13%]' : 'w-[17%]',
+      width: dayRanges ? 'w-[28%] md:w-[13%]' : 'w-[17%]',
       sortValue: (row) => row.value,
       cell: (row) => formatNumber(row.value, 0),
     },
-    ...(dim
+    ...(dayRanges
       ? []
       : [
           {
@@ -186,7 +180,7 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
       onOpenChange={onOpenChange}
       title={t(`reports.measures.${kpi.key}.title`)}
       description={
-        dim
+        dayRanges
           ? t('reports.herd', { day: toDisplay(report.period.end) })
           : `${toDisplay(report.period.start)} – ${toDisplay(report.period.end)}`
       }
@@ -196,20 +190,30 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
       <div
         className={cx(
           'flex min-h-0 flex-1 flex-col gap-4',
-          !dim && 'overflow-y-auto lg:flex-row lg:overflow-visible',
+          !dayRanges && 'overflow-y-auto lg:flex-row lg:overflow-visible',
         )}
       >
-        {dim ? (
+        {dayRanges ? (
           <Select
-            label={t('reports.measures.dim.range')}
+            label={t(`reports.measures.${kpi.key}.range`)}
             className="shrink-0 md:w-80"
             value={range ?? ALL}
             onChange={(value) => pick(value === ALL ? null : value)}
             options={[
-              { value: ALL, label: t('reports.measures.dim.all', { count: everyoneOption.count }) },
+              {
+                value: ALL,
+                label: t('reports.measures.allRanges', {
+                  count: everyoneOption.count,
+                  context: report.category,
+                }),
+              },
               ...options.map(({ label, count }) => ({
                 value: label ?? ALL,
-                label: t('reports.measures.dim.option', { range: label, count }),
+                label: t('reports.measures.range', {
+                  range: label,
+                  count,
+                  context: report.category,
+                }),
                 disabled: count === 0,
               })),
             ]}

@@ -51,6 +51,8 @@ interface DataTableProps<Row> {
   /** Names a row for the selection and action buttons. */
   getRowLabel?: (row: Row) => string;
   rowActions?: DataTableRowAction<Row>[];
+  /** Tints a row that needs attention. Say why in a cell too: colour alone doesn't. */
+  isHighlighted?: (row: Row) => boolean;
   /** Selected ids. Passing `onSelectionChange` turns the checkboxes on. */
   selected?: string[];
   onSelectionChange?: (ids: string[]) => void;
@@ -100,6 +102,7 @@ export function DataTable<Row>({
   getRowId,
   getRowLabel = getRowId,
   rowActions,
+  isHighlighted,
   selected: selectedProp,
   onSelectionChange,
   total,
@@ -292,7 +295,13 @@ export function DataTable<Row>({
                 const name = getRowLabel(row);
                 const isSelected = selected.includes(id);
                 return (
-                  <tr key={id} className={cx('h-12 border-b', isSelected && 'bg-primary-10')}>
+                  <tr
+                    key={id}
+                    className={cx(
+                      'h-12 border-b',
+                      isSelected ? 'bg-primary-10' : isHighlighted?.(row) && 'bg-warning-10',
+                    )}
+                  >
                     {selectable && (
                       <td className="pl-3">
                         <Checkbox

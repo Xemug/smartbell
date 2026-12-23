@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link, type To } from 'react-router-dom';
 
 import { cx, focusRing } from './cx';
 import type { Glyph } from './icons/glyphs';
@@ -8,11 +9,14 @@ interface SplitIndicatorProps {
   /** Shown beside the count; with an icon it becomes the accessible name instead. */
   label: string;
   icon?: Glyph;
-  count: number;
+  /** Undefined while it isn't known: a dash. */
+  count: number | undefined;
   /** The Figma activated / deactivated pair. */
   active?: boolean;
   /** Makes it a toggle, as on the list filters; without it this is a read-only figure. */
   onClick?: () => void;
+  /** Makes it a link to what is counted, instead of a toggle. */
+  to?: To;
   disabled?: boolean;
   className?: string;
 }
@@ -26,10 +30,11 @@ export function SplitIndicator({
   count,
   active = true,
   onClick,
+  to,
   disabled,
   className,
 }: SplitIndicatorProps) {
-  const shown = String(count).padStart(3, '0');
+  const shown = count === undefined ? '–' : String(count).padStart(3, '0');
   // The name repeats the digits on screen, so voice control can target what it sees.
   const name = `${label}: ${shown}`;
   const body: ReactNode = (
@@ -54,6 +59,12 @@ export function SplitIndicator({
   );
   const box = cx('inline-flex h-control-md overflow-hidden rounded-moon-i-xs', className);
 
+  if (to)
+    return (
+      <Link to={to} aria-label={name} className={cx(box, focusRing)}>
+        {body}
+      </Link>
+    );
   if (!onClick)
     return (
       <div role="group" aria-label={name} className={box}>

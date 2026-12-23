@@ -23,7 +23,7 @@ First screen after onboarding; ties alerts and registry together.
 
 ## What it touches
 
-One aggregate endpoint: a new `app/api/smartbell/routes/dashboard.py` with its service in `app/api/smartbell/services/` (reuse `herd_counts.py` and `projection.py`, don't recount). Web: `app/web/src/features/dashboard/*`, mounted on `/reportes` by `app/web/src/features/reports/ReportsPage.tsx` above the existing `overview/ReportOverview.tsx`.
+One aggregate endpoint: a new `app/api/smartbell/routes/dashboard.py` with its service in `app/api/smartbell/services/` (reuse `projection.py`; `herd_counts.py` leaves out semen-only bulls, so the counters don't use it). Web: `app/web/src/features/dashboard/*`, mounted on `/reportes` by `app/web/src/features/reports/ReportsPage.tsx` above the existing `overview/ReportOverview.tsx`.
 
 **Figma:** [V 3259-9504](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=3259-9504), [V 3633-1096](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=3633-1096)
 **Inventory:** v4-reports.md §1.1, §3; 2019 reference: `legacy-2019-web.md` §1, Founder decisions (files in `docs/design-inventory/`, except `domain-model.md` in `docs/`). Domain rules: `docs/domain-model.md` (§7 overrides earlier sections). Reconciliation: `docs/reconciliation-v4.md`. Screen index: `docs/screen-inventory.md`.
@@ -47,6 +47,20 @@ Per v4-reports.md §1.1 and §3. Formulas in the KPI table there. Expandido/Avan
    - **Abiertas**: ABIERTA + RECIEN_PARIDA.
 
    The slices add up to the total in the centre. **Enfermas** is a legend line with a count, not a slice, because a sick cow already sits in one of the three slices. "Ver más" and each legend line drill into the animal list with that filter.
+
+## Decided while building (assumed by the builder)
+
+The first two were agreed with the planner on 2026-12-22; the rest are the builder's. None comes from the founder, who can overturn any of them when testing.
+
+- **Counters.** Vacas and Vaquillas choose the category of the board *and* of the report below, through the `?animales=` address parameter `reports-overview` already used, so both agree and survive a reload. They replace the report's own Vacas/Vaquillas chips on both layouts. "Ver lista de vacas" (or vaquillas) opens the chosen list. Toros opens the bulls' list directly: bulls have no heats or pregnancies.
+- **Served cows' day-21 return-to-heat watch is in Tareas, not in the heat tile.** The tile counts cows with no service pending (`Projection.next_heat`). A served cow is watched through the alert engine's task.
+- **First or later cycle.** First is the window one cycle after her last calving, or, for a heifer, the one that opens when her heat alerts start. A heat seen a few days after calving moves the window but still counts as the first. A cow registered with no calving date is measured like a heifer, from her birth date.
+- **Preñadas** go by `repro_state` GESTANTE or SECA, not `pregnancy_confirmed_date`: a cow registered as already dry has no such date. With no expected date she is listed last.
+- **Abiertas** are every animal that is neither Preñada nor Con servicio, so the slices always add up. For heifers that includes the VAQUILLA state.
+- **Toros** counts semen-only bulls too, because the list it opens shows them.
+- **Heat and pregnancy lists** open in a dialog, like DEL's. The other tiles open the animal list, whose Estado filter gained "Preñadas y secas" and "Vacías y recién paridas" for the donut.
+- **Días abiertos and DEL** are the report engine's numbers for today, whatever period the report shows. Días abiertos now opens its cows by range, as DEL does. Heifers have neither, so they show a dash.
+- **Expandido / Avanzado** taps are counted under the existing `REPORTES` fake-door feature; the WhatsApp message names the view. No new enum value or migration.
 
 ## Effort
 

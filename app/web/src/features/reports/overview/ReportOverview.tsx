@@ -1,16 +1,13 @@
 import { useTranslation } from 'react-i18next';
 
 import { useActiveRanch } from '../../../app/useActiveRanch';
-import { useIsDesktop } from '../../../app/useIsDesktop';
 import { DataAsOf } from '../../../offline/DataAsOf';
 import { isRefused } from '../../../offline/errors';
 import { NotOnDevice } from '../../../offline/NotOnDevice';
 import { Banner } from '../../../ui/Banner';
 import { Button } from '../../../ui/Button';
-import { Chip } from '../../../ui/Chip';
 import { DateRangeField } from '../../../ui/DateRangeField';
 import { toDisplay, todayIso } from '../../../ui/dates';
-import { iconCow, iconHeifer } from '../../../ui/icons/glyphs';
 import { Spinner } from '../../../ui/Spinner';
 import { Tabs } from '../../../ui/Tabs';
 import { ApiError } from '../../animals/list/api';
@@ -18,26 +15,23 @@ import { AdvancedReports } from './AdvancedReports';
 import { useBasicReport, type BasicReport } from './api';
 import { CategoryRow } from './CategoryRow';
 import { DownloadReport } from './DownloadReport';
-import { CATEGORIES, useReportFilters } from './filters';
+import { useReportFilters } from './filters';
 import { KpiCard } from './KpiCard';
-import { findKpi, GROUPS, HERD_KPIS, padCount } from './kpis';
-
-const categoryIcons = { VACA: iconCow, VAQUILLA: iconHeifer } as const;
+import { findKpi, GROUPS, HERD_KPIS } from './kpis';
 
 /** What the user can act on; anything else is "could not load", with a retry. */
 const EXPLAINED = ['range_too_long', 'date_in_future', 'date_out_of_range', 'permission_denied'];
 
-/** Reportes, Básicos and Avanzados (R 1:129207, W 1091:41926). The ranch filter is the shell's. */
+/** Reportes, Básicos and Avanzados (R 1:129207, W 1091:41926). The ranch filter is the shell's, and
+ * the board's counters above choose cows or heifers. */
 export function ReportOverview() {
   const { t } = useTranslation();
-  const desktop = useIsDesktop();
   const { can } = useActiveRanch();
-  const { filters, advanced, setPeriod, setCategory, setAdvanced } = useReportFilters();
+  const { filters, advanced, setPeriod, setAdvanced } = useReportFilters();
   const today = todayIso();
   const query = useBasicReport(filters, today);
-  // The placeholder is another period's or category's report: good for the counters only.
+  // The placeholder is another category's report.
   const report = query.isPlaceholderData || isRefused(query) ? undefined : query.data;
-  const counts = isRefused(query) ? undefined : query.data?.category_counts;
   const period =
     filters.start && filters.end
       ? { from: filters.start, to: filters.end }
@@ -45,32 +39,15 @@ export function ReportOverview() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <DateRangeField
-          label={t('reports.period')}
-          value={period ?? null}
-          onChange={setPeriod}
-          minDate="2000-01-01"
-          maxDate={today}
-          placeholder={t('reports.thisMonth')}
-          className="lg:w-80"
-        />
-        <div role="group" aria-label={t('reports.categories.label')} className="flex gap-2">
-          {CATEGORIES.map((category) => (
-            <Chip
-              key={category}
-              size={desktop ? 'md' : 'sm'}
-              selected={category === filters.category}
-              onClick={() => setCategory(category)}
-              className="flex-1 justify-center !gap-1 !px-2"
-              icon={categoryIcons[category]}
-            >
-              {t(`reports.categories.${category}`)}
-              {counts && <span>{padCount(counts[category] ?? 0)}</span>}
-            </Chip>
-          ))}
-        </div>
-      </div>
+      <DateRangeField
+        label={t('reports.period')}
+        value={period ?? null}
+        onChange={setPeriod}
+        minDate="2000-01-01"
+        maxDate={today}
+        placeholder={t('reports.thisMonth')}
+        className="lg:w-80"
+      />
       <Tabs
         label={t('reports.tabs.label')}
         value={advanced ? 'advanced' : 'basic'}

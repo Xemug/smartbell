@@ -3,7 +3,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
 import { lacksSiniiga } from './animalFacts';
-import type { ListQuery, ReproState } from './listState';
+import type { ListQuery, ReproGroup, ReproState } from './listState';
 
 type Animal = components['schemas']['AnimalOut'];
 type AnimalPage = components['schemas']['AnimalPage'];
@@ -69,6 +69,12 @@ function sortKey(animal: Animal, name: string): string | number | null {
   return animal[name as 'control_id' | 'birth_date' | 'last_calving_date'] ?? null;
 }
 
+/** The donut slice she is in; none for one that is served, which has a state of her own. */
+function reproGroup({ repro_state: state }: Animal): ReproGroup | null {
+  if (state === 'SERVIDA') return null;
+  return state === 'GESTANTE' || state === 'SECA' ? 'PRENADAS' : 'ABIERTAS';
+}
+
 const compare = (a: string | number, b: string | number) =>
   typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b));
 
@@ -104,6 +110,7 @@ export function localPage(
       inGroup(a) &&
       (!query.breed || a.breed === query.breed) &&
       (!query.repro || a.repro_state === query.repro) &&
+      (!query.repro_group || reproGroup(a) === query.repro_group) &&
       (!query.health || a.is_sick === (query.health === 'ENFERMA')) &&
       (!query.born_from || a.birth_date >= query.born_from) &&
       (!query.born_to || a.birth_date <= query.born_to) &&

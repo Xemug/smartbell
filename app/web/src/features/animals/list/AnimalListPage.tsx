@@ -47,6 +47,7 @@ import { SiniigaChip } from '../SiniigaChip';
 import { ageInMonths, daysInMilk, lacksSiniiga } from './animalFacts';
 import { useAnimalPage, useGroups, useKindCount, useRemoveAnimals, type Animal } from './api';
 import {
+  ANIMALS_PATH,
   categoriesFor,
   LIST_KINDS,
   listQuery,
@@ -60,7 +61,7 @@ import {
 } from './listState';
 import { RemoveAnimalsDialog } from './RemoveAnimalsDialog';
 
-export const ANIMALS_PATH = '/vacas';
+export { ANIMALS_PATH };
 /** The registration form's route, held by `animal-forms`. */
 export const NEW_ANIMAL_PATH = `${ANIMALS_PATH}/nueva`;
 

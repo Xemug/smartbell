@@ -673,6 +673,18 @@ describe('the saved herd answers as the API does', () => {
     });
   });
 
+  it("splits the herd into the dashboard's reproductive groups", () => {
+    // A state that was never recorded counts as open, as on the dashboard.
+    expect(ids({ repro_group: 'PRENADAS' })).toEqual(['00003']);
+    expect(ids({ repro_group: 'ABIERTAS' })).toEqual(['00001', '00002']);
+    const served: Herd = {
+      animals: [row(cow('4', '4', { repro_state: 'SERVIDA' }))],
+      complete: true,
+    };
+    for (const repro_group of ['PRENADAS', 'ABIERTAS'] as const)
+      expect(localPage(served, undefined, { repro_group })?.total).toBe(0);
+  });
+
   it('puts an animal with no group in General, and cannot tell bajas or an unknown preset', () => {
     expect(ids({ group: 'GENERAL' })).toEqual(['00001', '00003']);
     expect(ids({ group: NORTE })).toEqual(['00002']);

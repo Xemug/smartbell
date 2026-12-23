@@ -171,6 +171,11 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   // opens the milk section, in three totals (milk-screens).
   await setToday(page, '2027-12-14');
   await page.goto('/reportes');
+  // The General dashboard counts her, open again after calving, and her calf.
+  const board = page.getByRole('region', { name: 'General', exact: true });
+  await expect(board.getByRole('button', { name: 'Vacas: 001' })).toBeVisible();
+  await expect(board.getByRole('button', { name: 'Vaquillas: 001' })).toBeVisible();
+  await expect(board.getByRole('button', { name: /Seguimiento preñez/ })).toContainText('000');
   await page.getByRole('button', { name: /Producción de leche/ }).click();
   await expect(page).toHaveURL(/\/leche$/);
   await page.getByRole('textbox', { name: 'Tanque' }).fill('380');
@@ -190,6 +195,5 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
 // The rest of the v1 path, waiting on the cards that build it (docs/roadmap/golden-path-e2e.md).
 // Each one joins the walk above, at its day, when its card ships.
 test.describe('the rest of the golden path', () => {
-  test.fixme('the General dashboard counts her and her calf (dashboard)', () => {});
   test.fixme('the same walk runs in the store builds (mobile-store-release)', () => {});
 });

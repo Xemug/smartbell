@@ -570,7 +570,9 @@
         "ABIERTA": "Vacía",
         "SERVIDA": "Servida",
         "GESTANTE": "Preñada",
-        "SECA": "Seca"
+        "SECA": "Seca",
+        "PRENADAS": "Preñadas y secas",
+        "ABIERTAS": "Vacías y recién paridas"
       },
       "salud": {
         "SALUDABLE": "Saludables",
@@ -1863,6 +1865,66 @@
     },
     "back": "Volver a reportes"
   },
+  "dashboard": {
+    "counters": "Animales del rancho",
+    "seeList_VACA": "Ver lista de vacas",
+    "seeList_VAQUILLA": "Ver lista de vaquillas",
+    "loadError": "No pudimos cargar el resumen de tu rancho.",
+    "retry": "Reintentar resumen",
+    "averages": {
+      "days_open": "Días abiertos",
+      "dim": "DEL"
+    },
+    "heat": {
+      "title_VACA": "Vacas a observar celos",
+      "title_VAQUILLA": "Vaquillas a observar celos",
+      "which": "Qué celos ver",
+      "first": "A revisar hoy",
+      "later": "Para seguimiento",
+      "firstHint_VACA": "Hoy pueden entrar en su primer celo desde el último parto.",
+      "firstHint_VAQUILLA": "Hoy pueden entrar en su primer celo.",
+      "laterHint_VACA": "Ya pasó al menos un celo esperado sin servicio registrado y hoy pueden volver a entrar.",
+      "laterHint_VAQUILLA": "Ya pasó al menos un celo esperado sin servicio registrado y hoy pueden volver a entrar.",
+      "window": "Celo esperado",
+      "none_VACA": "No hay vacas en esta lista hoy.",
+      "none_VAQUILLA": "No hay vaquillas en esta lista hoy."
+    },
+    "sick_VACA": "Vacas enfermas",
+    "sick_VAQUILLA": "Vaquillas enfermas",
+    "pregnancy": {
+      "title": "Seguimiento preñez",
+      "count_VACA_one": "{{count}} vaca preñada",
+      "count_VACA_other": "{{count}} vacas preñadas",
+      "count_VAQUILLA_one": "{{count}} vaquilla preñada",
+      "count_VAQUILLA_other": "{{count}} vaquillas preñadas",
+      "between": "Siguientes partos entre",
+      "anyDate": "Cualquier fecha",
+      "expected": "Parto estimado",
+      "days": "Días al parto",
+      "today": "Hoy",
+      "left_one": "Falta {{count}} día",
+      "left_other": "Faltan {{count}} días",
+      "past_one": "Pasó {{count}} día",
+      "past_other": "Pasaron {{count}} días",
+      "dueNow": "Puede parir hoy",
+      "none_VACA": "No hay vacas preñadas.",
+      "none_VAQUILLA": "No hay vaquillas preñadas."
+    },
+    "herd": {
+      "title": "Distribución del hato",
+      "pregnant": "Preñadas",
+      "served": "Con servicio",
+      "open": "Abiertas",
+      "sick": "Enfermas"
+    },
+    "views": {
+      "label": "Vista del resumen",
+      "general": "General",
+      "expanded": "Expandido",
+      "advanced": "Avanzado",
+      "feature": "Reporte {{name}}"
+    }
+  },
   "reports": {
     "title": "Reportes",
     "milk": "Producción de leche",
@@ -1876,11 +1938,6 @@
     "unitToggle": "{{label}}: ver en {{unit}}",
     "lactations": "Animales por número de partos",
     "lactationBucket": "{{label}} partos: {{animals}} animales",
-    "categories": {
-      "label": "Tipo de animal",
-      "VACA": "Vacas",
-      "VAQUILLA": "Vaquillas"
-    },
     "tabs": {
       "label": "Tipo de reporte",
       "basic": "Básicos",
@@ -1983,7 +2040,6 @@
       "date_out_of_range": "Elige fechas a partir del año 2000.",
       "permission_denied": "No tienes permiso para ver los reportes de este rancho."
     },
-    "dimUnit": "días en leche en promedio, al {{day}}",
     "measures": {
       "all": "Todas",
       "removed": "Baja",
@@ -1993,11 +2049,7 @@
       "dim": {
         "title": "DEL: rangos por días",
         "value": "DEL",
-        "range": "Días en leche",
-        "all_one": "Todos los rangos: {{count}} vaca",
-        "all_other": "Todos los rangos: {{count}} vacas",
-        "option_one": "{{range}} días: {{count}} vaca",
-        "option_other": "{{range}} días: {{count}} vacas"
+        "range": "Días en leche"
       },
       "services_per_conception": {
         "title": "Servicios por concepción",
@@ -2007,9 +2059,21 @@
         "title": "Días entre parto y primer servicio",
         "value": "Días"
       },
-      "on": "Fecha"
-    },
-    "notSaved": "No guardado en este teléfono"
+      "on": "Fecha",
+      "days_open": {
+        "title": "Días abiertos: rangos por días",
+        "value": "Días abiertos",
+        "range": "Días abiertos"
+      },
+      "allRanges_VACA_one": "Todos los rangos: {{count}} vaca",
+      "range_VACA_one": "{{range}} días: {{count}} vaca",
+      "allRanges_VACA_other": "Todos los rangos: {{count}} vacas",
+      "range_VACA_other": "{{range}} días: {{count}} vacas",
+      "allRanges_VAQUILLA_one": "Todos los rangos: {{count}} vaquilla",
+      "range_VAQUILLA_one": "{{range}} días: {{count}} vaquilla",
+      "allRanges_VAQUILLA_other": "Todos los rangos: {{count}} vaquillas",
+      "range_VAQUILLA_other": "{{range}} días: {{count}} vaquillas"
+    }
   },
   "tasks": {
     "title": "Tareas",
