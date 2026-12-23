@@ -1,49 +1,72 @@
 ---
 id: security-hardening-prove-ranch-isolation-on-every-route-rate
-title: Security hardening: prove ranch isolation on every route, rate limits, dependency alerts, security headers
-summary: "Make it impossible for one ranch to read or change another's data without a test failing, slow down bots on sign-in, invitations and exports, get alerts for vulnerable packages, and send browser security headers."
+title: "Security hardening: prove ranch isolation on every route, rate limits, dependency alerts, security headers"
+summary: Make it impossible for one ranch to read or change another's data without a test failing, slow down bots on sign-in, invitations and exports, get alerts for vulnerable packages, and send browser security headers.
 ---
 
 # Security hardening: prove ranch isolation on every route, rate limits, dependency alerts, security headers
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+Farmers trust us with their herd, milk and money data. The API scopes every query to the active ranch (`app/api/smartbell/security/ranch.py`), but only part of that is proven:
+
+- `app/api/tests/test_ranch_isolation.py` covers **list** endpoints, and only the ones someone added to `LIST_ENDPOINTS`. Nothing proves that a member of ranch B can't **read, edit or delete a single record of ranch A by its id**, and nothing fails when a new route skips the guard.
+- Only `geocode` has a rate limit (`Limiter` in `app/api/smartbell/routes/geocode.py`, in memory, per user). Invitation preview and accept (`/invitations/{token}`), report export, support taps and the RevenueCat webhook have none.
+- No Dependabot and no vulnerability scan run on the Python (`app/api/uv.lock`) or npm (`app/web/package-lock.json`, `legacy/firebase`) packages.
+- Browser security headers are set on one route only (`routes/users.py`, the media response). The web app on Firebase Hosting sends none.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+This is the card that protects farmers' data before more ranches come on. Each later feature adds routes, so a guard test that every new route must pass stops gaps from building up.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/api/tests/test_ranch_isolation.py` (extend), and a new test that walks `app.routes`.
+- `app/api/smartbell/security/` for a shared rate limiter. Move `Limiter` out of `routes/geocode.py` and reuse it there.
+- `app/api/smartbell/routes/invitations.py`, `reports.py` (export), `support.py`, `webhooks.py`, `auth.py`.
+- `app/api/smartbell/main.py` for API response headers. Narrow CORS `allow_methods` and `allow_headers` to what the web app uses.
+- The Firebase Hosting config of the web app for its headers (find it from `.github/workflows/deploy.yml`).
+- New `.github/dependabot.yml`, plus an audit step in `.github/workflows/ci.yml`.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+1. **Every route is classified, or CI fails.** Add a test that lists every route in `app.routes` and requires it to be in exactly one of three groups:
+   - **public:** health, `GET /invitations/{token}`, the webhook with its own auth;
+   - **user-only:** `/auth/*` and similar, signed in but no ranch;
+   - **ranch-scoped:** depends on the ranch context from `security/ranch.py`.
+
+   A new route that's in none of them fails the test with a message saying where to add it.
+2. **Cross-ranch tests by id.** Use the existing `RanchPair` fixture. For every ranch-scoped route that takes an id in the path (animals, events, groups, milk logs, tasks, alerts, deletion requests, invitations, users), create the record in ranch A, then call it as a member of B with `X-Ranch-Id: B`. Expect a 404, never a 200 or 403. A 403 would tell the caller the record exists. Also cover the case of a user who is **not a member** of the ranch named in `X-Ranch-Id`.
+3. **Rate limits.** Build one shared limiter keyed by user, or by client IP when the user isn't signed in. Apply it to:
+   - the invitation preview and accept: about 10 a minute per IP;
+   - opening a session;
+   - report export;
+   - support and fake-door taps.
+
+   Over the limit, the API answers 429 with a Spanish message from the i18n catalog. In-memory per instance is fine for now. Note in the code that Cloud Run runs several instances, so the limit is per instance.
+4. **Dependency alerts.** Add `dependabot.yml` with a weekly schedule for `pip`/uv in `app/api`, npm in `app/web` and `legacy/firebase`, and `github-actions`. Add a CI audit step (`npm audit --audit-level=high` for web; `pip-audit` or `uv`'s audit for the API) that fails only on high or critical findings. Fix or pin whatever it finds now, and list anything you can't fix in the PR.
+5. **Security headers.**
+   - API: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Strict-Transport-Security` outside dev.
+   - Web (Firebase Hosting): the same three, plus `X-Frame-Options: DENY` (or `frame-ancestors 'none'`) and a Content-Security-Policy that allows only our API, Firebase Auth, RevenueCat, Google Fonts and WhatsApp links.
+
+   Ship the CSP as `Content-Security-Policy-Report-Only` on staging first, and switch it to enforcing in this PR only once staging shows no violations.
+
+**Out of scope:** a WAF or Cloud Armor, penetration testing by a third party, and moving rate limits to a shared store (Redis). If launch traffic needs any of these, open a card.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+M. The route walk and cross-ranch tests are the bulk of it, because there are about 20 route files. Limits, headers and Dependabot are small.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [ ] A test fails if any route in `app.routes` isn't classified as public, user-only or ranch-scoped. A deliberately unguarded test route makes it fail.
+- [ ] For every ranch-scoped route that takes an id, a member of ranch B gets 404 on ranch A's record for read, edit and delete. A non-member naming a ranch gets 403 on every ranch-scoped route.
+- [ ] The listed routes answer 429 past their limit, with a Spanish message, and work again after the window. `geocode` uses the shared limiter.
+- [ ] `.github/dependabot.yml` exists and CI runs a dependency audit that fails on high or critical findings. No high or critical findings remain, or each one left is listed in the PR with a reason.
+- [ ] API responses carry the headers above. The web app on staging sends them, and its CSP enforces with no console violations on sign-in, Tareas, an animal profile, Leche and Reportes.
+- [ ] On staging, sign in, open an animal, record an event and download a report, and nothing is blocked (human).
+- [ ] Tests for the new code pass in CI.
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+`grep -n "class Limiter" app/api/smartbell/routes/geocode.py`, `ls .github/dependabot.yml`, and the docstring of `app/api/tests/test_ranch_isolation.py`. If any has changed, re-ground steps 1 to 4.
