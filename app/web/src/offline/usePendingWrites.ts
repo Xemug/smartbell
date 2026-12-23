@@ -1,5 +1,6 @@
-import { useMutationState } from '@tanstack/react-query';
+import { useMutationState, type QueryClient } from '@tanstack/react-query';
 
+import { resumeQueuedWrites } from './connectivity';
 import type { QueuedVariables } from './queue';
 import { kindFor } from './writes';
 
@@ -15,4 +16,19 @@ export function usePendingWrites(): { id: string; label: string }[] {
       return { id: vars.id, label: kindFor(mutation.options.mutationKey)?.describe(vars) ?? '' };
     },
   });
+}
+
+/**
+ * Takes a write off the queue, for good: the store follows at once, and the writes behind it in its
+ * scope go out. If a send is on its way the server may still take it; it is not sent again.
+ */
+export function discardPendingWrite(client: QueryClient, id: string) {
+  const cache = client.getMutationCache();
+  const found = cache.getAll().filter((mutation) => {
+    if (mutation.state.status !== 'pending' || !kindFor(mutation.options.mutationKey)) return false;
+    return (mutation.state.variables as QueuedVariables).id === id;
+  });
+  if (!found.length) return;
+  found.forEach((mutation) => cache.remove(mutation));
+  resumeQueuedWrites(client);
 }

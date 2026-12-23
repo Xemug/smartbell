@@ -1687,6 +1687,13 @@
     "refusedHint": "El servidor los rechazó. Revísalos y regístralos de nuevo si hace falta.",
     "discard": "Descartar",
     "discardLabel": "Descartar: {{what}}",
+    "discardBody": "Este registro no se enviará. ¿Descartarlo?",
+    "otherTab": {
+      "title": "Smartbell está abierta en otra pestaña",
+      "body": "Para no perder registros, Smartbell funciona en una sola pestaña a la vez.",
+      "unsaved": "La otra pestaña tiene registros que no se pudieron guardar en este dispositivo. Déjala abierta hasta que se envíen.",
+      "use": "Usar aquí"
+    },
     "empty": "No hay registros sin enviar.",
     "profilePending_one": "{{count}} evento pendiente de enviar: {{list}}",
     "profilePending_other": "{{count}} eventos pendientes de enviar: {{list}}",

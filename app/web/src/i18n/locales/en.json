@@ -1687,6 +1687,13 @@
     "refusedHint": "The server refused them. Review them and record them again if needed.",
     "discard": "Discard",
     "discardLabel": "Discard: {{what}}",
+    "discardBody": "This record won't be sent. Discard it?",
+    "otherTab": {
+      "title": "Smartbell is open in another tab",
+      "body": "So that no record is lost, Smartbell runs in one tab at a time.",
+      "unsaved": "The other tab has records that couldn't be saved on this device. Keep it open until they are sent.",
+      "use": "Use here"
+    },
     "empty": "No unsent records.",
     "profilePending_one": "{{count}} event waiting to be sent: {{list}}",
     "profilePending_other": "{{count}} events waiting to be sent: {{list}}",

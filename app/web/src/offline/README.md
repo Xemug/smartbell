@@ -36,18 +36,19 @@ or the app being killed.
 
 ### Pieces
 
-| File                       | What it does                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `queue.ts`                 | `WriteKind` (prepare, scope, send, describe, onSent), the retry rule and the refusal handling.          |
-| `writes.ts`                | The registry of kinds (`recordEvent`, `milkHerdLog`, `milkCowLogs`) and `registerQueuedWrites`.         |
-| `useQueuedWrite.ts`        | The hook a form uses: `submit(input)`, and three outcomes: `onSent`, `onQueued`, `onRefused`.           |
-| `errors.ts`                | Reads a failed answer: retryable (no answer, 401, 408, 429, 5xx) or refused (any other 4xx). `newId()`. |
-| `persist.ts`               | The app's `QueryClient` and the IndexedDB persister (`maxAge` 7 days, buster `v1`).                     |
-| `owner.ts`                 | Who is signed in, so whose writes may go out.                                                           |
-| `connectivity.ts`          | Start-up online state, resume on returning to the foreground, `claimQueue` on sign-in.                  |
-| `refused.ts`               | The refused list, in `localStorage` until discarded, or its maker signs out.                            |
-| `PendingWritesChip.tsx`    | The header's "N pendientes" / "N sin registrar" chip and its list.                                      |
-| `OfflineQueryProvider.tsx` | `PersistQueryClientProvider`, resuming restored writes once they are back.                              |
+| File                            | What it does                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `queue.ts`                      | `WriteKind` (prepare, scope, send, describe, onSent), the retry rule and the refusal handling.          |
+| `writes.ts`                     | The registry of kinds (`recordEvent`, `milkHerdLog`, `milkCowLogs`) and `registerQueuedWrites`.         |
+| `useQueuedWrite.ts`             | The hook a form uses: `submit(input)`, and three outcomes: `onSent`, `onQueued`, `onRefused`.           |
+| `errors.ts`                     | Reads a failed answer: retryable (no answer, 401, 408, 429, 5xx) or refused (any other 4xx). `newId()`. |
+| `persist.ts`                    | The app's `QueryClient` and the IndexedDB persister (`maxAge` 7 days, buster `v1`).                     |
+| `owner.ts`                      | Who is signed in, so whose writes may go out.                                                           |
+| `connectivity.ts`               | Start-up online state, resume on returning to the foreground, `claimQueue` on sign-in.                  |
+| `refused.ts`                    | The refused list, in `localStorage` until discarded, or its maker signs out.                            |
+| `PendingWritesChip.tsx`         | The header's "N pendientes · M sin registrar" chip and its list, where a write can be discarded.        |
+| `tabs.ts`, `OtherTabNotice.tsx` | Which tab runs the app, and what the others show.                                                       |
+| `OfflineQueryProvider.tsx`      | `PersistQueryClientProvider`, resuming restored writes once they are back.                              |
 
 ### Rules
 
@@ -74,6 +75,15 @@ or the app being killed.
     welcome and log-in screens, says how many there are, not whose.
   - **The same user signs back in:** their writes are sent, in order, and the refused list shows again.
   - **Someone else signs in:** both are deleted, unsent and unseen (`claimQueue`).
+- **One tab runs the app** (`tabs.ts`), because each has its own cache and would overwrite the other's
+  queue. It holds the Web Lock `smartbell-queue`; another tab shows "Smartbell está abierta en otra
+  pestaña", and "Usar aquí" moves the app to it. The old tab waits up to 3 s for the writes on their
+  way, stores the rest and lets go; one cut off is sent again with the same ids. A tab that doesn't
+  answer in 8 s has the lock taken from it, and one with writes the device could not store keeps the
+  app. Without Web Locks (old browsers, plain `http`), every tab runs it.
+- **Any write on the chip's list can be discarded**, once confirmed: it leaves the cache and the store,
+  and the ones behind it in its scope go out. If a send was already on its way, the server may still
+  take it.
 - **Requests time out after 20 s**; only network errors and timeouts are retried.
 - **If the device can't store the queue**, the user is told to keep the app open (`storage.ts`),
   and a store that can't be read is never overwritten or deleted that session.

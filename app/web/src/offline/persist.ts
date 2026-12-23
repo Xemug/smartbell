@@ -41,11 +41,14 @@ const SAVE_EVERY = 2000;
  *   and goes out if the app stays open.
  * - A failed restore leaves the store alone for the rest of the session: no save or remove
  *   overwrites the writes it holds, so a later launch can still send them.
+ * - When another tab takes the app over (tabs.ts), `flush` stores what waits and `close` ends it:
+ *   the store is the other tab's from then on.
  */
 export function indexedDbPersister(
   store: UseStore = createStore('smartbell', 'offline'),
-): Persister {
+): Persister & { flush: () => Promise<void>; close: () => void } {
   let unreadable = false;
+  let closed = false;
   let waiting: PersistedClient | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let savedAt = -Infinity;
@@ -79,20 +82,33 @@ export function indexedDbPersister(
       deviceStorage.failed();
     }
   };
-  const saveWaiting = () => {
-    if (waiting && !unreadable) void save(waiting);
+  const flush = async () => {
+    if (waiting && !unreadable && !closed) await save(waiting);
+  };
+  const saveWaiting = () => void flush();
+  const saveIfHidden = () => {
+    // The system may end a hidden app without another word.
+    if (document.visibilityState === 'hidden') saveWaiting();
   };
   if (typeof document !== 'undefined') {
-    // The system may end a hidden app without another word.
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') saveWaiting();
-    });
+    document.addEventListener('visibilitychange', saveIfHidden);
     window.addEventListener('pagehide', saveWaiting);
   }
 
   return {
+    flush,
+    close: () => {
+      closed = true;
+      // A save that failed must not be tried again without the screens.
+      saves++;
+      clearTimeout(timer);
+      waiting = null;
+      if (typeof document === 'undefined') return;
+      document.removeEventListener('visibilitychange', saveIfHidden);
+      window.removeEventListener('pagehide', saveWaiting);
+    },
     persistClient: async (client) => {
-      if (unreadable) return;
+      if (unreadable || closed) return;
       const rest = savedAt + SAVE_EVERY - performance.now();
       // Emptied by a sign-out: that person's screens go now.
       const emptied = client.clientState.queries.length === 0;
@@ -110,7 +126,8 @@ export function indexedDbPersister(
         deviceStorage.failed();
         return undefined;
       }
-      if (!client) return undefined;
+      // Closed while reading: these writes are the other tab's to send.
+      if (!client || closed) return undefined;
       for (const mutation of client.clientState.mutations) {
         mutation.state.isPaused = true;
         const kind = kindFor(mutation.mutationKey);
@@ -127,7 +144,7 @@ export function indexedDbPersister(
       clearTimeout(timer);
       waiting = null;
       savedWrites = null;
-      if (unreadable) return;
+      if (unreadable || closed) return;
       await del(KEY, store);
     },
   };
@@ -173,6 +190,11 @@ export function shouldPersistMutation(mutation: Mutation<unknown, Error, unknown
   return (
     mutation.state.status === 'pending' && isQueuedKey(mutation.options.mutationKey, writeKinds)
   );
+}
+
+/** The queued writes not sent yet. */
+export function pendingWrites(client: QueryClient) {
+  return client.getMutationCache().findAll({ predicate: shouldPersistMutation });
 }
 
 export function persistOptions(
