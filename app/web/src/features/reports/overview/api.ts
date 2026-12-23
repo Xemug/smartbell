@@ -28,19 +28,10 @@ export const reportKeys = {
     ['reports', 'basic', filters, filters.start ? null : today, SHAPE] as const,
 };
 
-/**
- * Every Básico KPI for the filters. While another category of the same period loads, the last answer
- * stays as a placeholder, so the counters don't blink: they are the period's, whichever category is
- * chosen. Its KPIs must not be shown as the new ones.
- */
+/** Every Básico KPI for the filters. */
 export function useBasicReport(filters: ReportFilters, today: string) {
   return useQuery({
     queryKey: reportKeys.basic(filters, today),
-    placeholderData: (last: BasicReport | undefined, lastQuery) => {
-      const before = lastQuery?.queryKey[2];
-      const samePeriod = before?.start === filters.start && before?.end === filters.end;
-      return samePeriod ? last : undefined;
-    },
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/reports/basic', {
         params: {

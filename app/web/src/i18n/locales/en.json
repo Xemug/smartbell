@@ -1866,12 +1866,14 @@
     "back": "Back to reports"
   },
   "dashboard": {
+    "notSaved": "Not saved on this phone",
     "counters": "Animals on the ranch",
     "seeList_VACA": "See the list of cows",
     "seeList_VAQUILLA": "See the list of heifers",
     "loadError": "We couldn't load your ranch's summary.",
     "retry": "Retry summary",
     "averages": {
+      "asOf": "as of {{day}}",
       "days_open": "Days open",
       "dim": "DIM"
     },
@@ -1883,8 +1885,8 @@
       "later": "To follow up",
       "firstHint_VACA": "They may come into their first heat since calving today.",
       "firstHint_VAQUILLA": "They may come into their first heat today.",
-      "laterHint_VACA": "At least one expected heat went by with no service recorded, and they may come into heat again today.",
-      "laterHint_VAQUILLA": "At least one expected heat went by with no service recorded, and they may come into heat again today.",
+      "laterHint_VACA": "Their first expected heat went by, and they may come into heat again today.",
+      "laterHint_VAQUILLA": "Their first expected heat went by, and they may come into heat again today.",
       "window": "Expected heat",
       "none_VACA": "No cows on this list today.",
       "none_VAQUILLA": "No heifers on this list today."

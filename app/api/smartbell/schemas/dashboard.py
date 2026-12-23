@@ -19,15 +19,17 @@ class HeatWatchOut(BaseModel):
 
 
 class HeatOut(BaseModel):
-    """Everyone in heat watch today, split in two. The tile's counts are the lists' lengths."""
+    """Every unserved female due in heat today, split in two: a count is its list's length."""
 
-    first: list[HeatWatchOut]  # "A revisar hoy": her first expected heat since calving.
+    first: list[
+        HeatWatchOut
+    ]  # "A revisar hoy": her first expected heat since calving, or ever for a heifer.
     later: list[HeatWatchOut]  # "Para seguimiento": a second or later cycle.
 
 
 class PregnancyOut(BaseModel):
-    """A confirmed pregnancy, followed toward calving. The dates are None when she was registered
-    pregnant with no date to count from."""
+    """A confirmed pregnancy, followed toward calving. The dates are None when her service has no
+    known date (declared at registration)."""
 
     id: uuid.UUID
     control_id: str

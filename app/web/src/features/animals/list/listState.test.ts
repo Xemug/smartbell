@@ -77,6 +77,8 @@ describe('API query', () => {
     expect(query('repro', 'ABIERTA').repro).toBe('ABIERTA');
     expect(query('repro', 'PRENADAS')).toMatchObject({ repro_group: 'PRENADAS' });
     expect(query('repro', 'PRENADAS').repro).toBeUndefined();
+    expect(query('repro', 'ABIERTAS')).toMatchObject({ repro_group: 'ABIERTAS' });
+    expect(query('repro', 'ABIERTAS').repro).toBeUndefined();
     expect(query('salud', 'ENFERMA').health).toBe('ENFERMA');
     expect(query('bajas', 'MUERTE').removed_reason).toBe('MUERTE');
     expect(query('siniiga', 'SIN_SINIIGA').missing_siniiga).toBe(true);

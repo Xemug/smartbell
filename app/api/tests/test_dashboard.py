@@ -6,17 +6,17 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from smartbell.enums import AnimalKind, ReproState
-from smartbell.models import Animal, Ranch, RanchSettings
+from smartbell.enums import AnimalKind, ReproState, Role
+from smartbell.models import Animal, Membership, Ranch, RanchSettings
 from smartbell.routes.animals import get_today
 from smartbell.schemas.dashboard import DashboardOut
 from smartbell.seed.fixture_herd import seed_fixture_herd
 from smartbell.services import dashboard, herd_counts
 from smartbell.services.animals import AnimalFilters, list_animals, projection_of
-from tests.conftest import Account, RanchPair, sign_up
+from tests.conftest import Account, RanchPair, add_member, sign_up
 
 TODAY = dt.date(2026, 11, 20)
 
@@ -183,6 +183,31 @@ async def test_pregnancies_are_followed_toward_calving(
     assert body["distribution"] == {"total": 6, "pregnant": 5, "served": 1, "open": 0}
 
 
+async def test_a_pregnancy_is_due_on_every_day_of_her_window_and_no_other(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    for served in (279, 280, 286, 287):  # 283 days of gestation, give or take 3.
+        await pregnant(tenant_api, owner, str(served), served)
+    rows = (await board(tenant_api, owner))["pregnancies"]
+    assert {r["control_id"] for r in rows if r["due_now"]} == {"280", "286"}
+
+
+async def test_the_donuts_filters_list_what_it_counts(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    await pregnant(tenant_api, owner, "prenada", 100)
+    await fresh(tenant_api, owner, "abierta-1", 100)
+    await fresh(tenant_api, owner, "abierta-2", 10)
+    split = (await board(tenant_api, owner))["distribution"]
+    for group, count in (("PRENADAS", split["pregnant"]), ("ABIERTAS", split["open"])):
+        listed = await tenant_api.get(
+            "/api/animals", headers=owner.headers(), params={"kind": "VACA", "repro_group": group}
+        )
+        assert listed.status_code == 200, listed.text
+        assert listed.json()["total"] == count
+    assert (split["pregnant"], split["open"]) == (1, 2)
+
+
 @pytest.mark.parametrize("kind", [AnimalKind.VACA, AnimalKind.VAQUILLA])
 async def test_every_tile_matches_the_fixture_herd_and_its_list(
     session: AsyncSession, kind: AnimalKind
@@ -261,6 +286,24 @@ async def test_a_board_shows_only_the_active_ranch(
     assert len(in_a.json()["heat"]["first"]) == 1
     assert in_b.json()["counts"]["VACA"] == 0
     assert in_b.json()["heat"]["first"] == []
+
+
+async def test_the_board_needs_reports_view(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    member = await sign_up(tenant_api, "member")
+    await add_member(tenant_db, member, owner.ranch_id, Role.TECNICO_CAMPO)
+    answers = []
+    for permission in ("ANIMALS_VIEW", "REPORTS_VIEW"):
+        await tenant_db.execute(
+            update(Membership)
+            .where(Membership.user_id == member.user_id)
+            .values(permissions=[permission])
+        )
+        await tenant_db.commit()
+        answer = await tenant_api.get("/api/dashboard", headers=member.headers(owner.ranch_id))
+        answers.append(answer.status_code)
+    assert answers == [403, 200]
 
 
 async def test_bulls_have_no_board(tenant_api: AsyncClient, owner: Account) -> None:

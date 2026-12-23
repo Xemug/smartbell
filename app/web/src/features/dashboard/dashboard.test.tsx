@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActiveRanchContext } from '../../app/useActiveRanch';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
+import { animalKeys } from '../animals/list/api';
 import { ReportsPage } from '../reports/ReportsPage';
 import { dashboardKeys, type Dashboard } from './api';
 
@@ -37,10 +38,11 @@ const COWS: Dashboard = {
   heat: { first: [watch('0001'), watch('0002')], later: [watch('0003')] },
   sick: 3,
   pregnancies: [
+    // Out of order: the list must sort them.
+    pregnancy('0013', null, null),
+    pregnancy('0012', '2027-02-10', 50),
     pregnancy('0010', '2026-12-20', -2),
     pregnancy('0011', '2026-12-23', 1, true),
-    pregnancy('0012', '2027-02-10', 50),
-    pregnancy('0013', null, null),
   ],
   distribution: { total: 20, pregnant: 4, served: 6, open: 10 },
 };
@@ -94,6 +96,8 @@ function report(category: string) {
 }
 
 let board: (category: string) => Response | Promise<Response>;
+let basic: (category: string) => Response;
+let milk: () => Response;
 let taps: unknown[];
 
 function Where() {
@@ -151,6 +155,8 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 22, 12));
   taps = [];
+  basic = (category) => Response.json(report(category));
+  milk = () => Response.json({ detail: 'permission_denied' }, { status: 403 });
   board = (category) => Response.json(category === 'VACA' ? COWS : HEIFERS);
   vi.stubGlobal(
     'fetch',
@@ -158,7 +164,8 @@ beforeEach(() => {
       const url = new URL(request.url);
       const category = url.searchParams.get('category') ?? 'VACA';
       if (url.pathname === '/api/dashboard') return board(category);
-      if (url.pathname === '/api/reports/basic') return Response.json(report(category));
+      if (url.pathname === '/api/reports/basic') return basic(category);
+      if (url.pathname.startsWith('/api/milk')) return milk();
       if (url.pathname === '/api/groups') return Response.json([]);
       if (request.method === 'POST') taps.push(await request.json());
       return Response.json({ detail: 'not_found' }, { status: 404 });
@@ -237,25 +244,31 @@ describe('the heat tile', () => {
 });
 
 describe('Seguimiento preñez', () => {
-  it('lists the days to calving, soonest first, and marks who may calve today', async () => {
-    renderBoard();
-    await press(/^004 Seguimiento preñez/);
-    const dialog = screen.getByRole('dialog', { name: 'Seguimiento preñez' });
-    const listed = rows(dialog);
-    expect(listed.map((row) => within(row).getByRole('link').textContent)).toEqual([
-      '0010',
-      '0011',
-      '0012',
-      '0013',
-    ]);
-    expect(listed[0]).toHaveTextContent('20/12/2026');
-    expect(listed[0]).toHaveTextContent('Pasaron 2 días');
-    expect(listed[1]).toHaveTextContent('Falta 1 día');
-    expect(listed[2]).toHaveTextContent('Faltan 50 días');
-    expect(listed[1]).toHaveTextContent('Puede parir hoy');
-    expect(listed[1]).toHaveClass('bg-warning-10');
-    expect(within(dialog).getAllByText('Puede parir hoy')).toHaveLength(1);
-  });
+  it.each([
+    ['a phone', false],
+    ['the web', true],
+  ])(
+    'lists the days to calving, soonest first, marking who may calve today, on %s',
+    async (_, desktop) => {
+      renderBoard({ desktop });
+      await press(desktop ? /^Seguimiento preñez.*004/ : /^004 Seguimiento preñez/);
+      const dialog = screen.getByRole('dialog', { name: 'Seguimiento preñez' });
+      const listed = rows(dialog);
+      expect(listed.map((row) => within(row).getByRole('link').textContent)).toEqual([
+        '0010',
+        '0011',
+        '0012',
+        '0013',
+      ]);
+      expect(listed[0]).toHaveTextContent('20/12/2026');
+      expect(listed[0]).toHaveTextContent('Pasaron 2 días');
+      expect(listed[1]).toHaveTextContent('Falta 1 día');
+      expect(listed[2]).toHaveTextContent('Faltan 50 días');
+      expect(listed[1]).toHaveTextContent('Puede parir hoy');
+      expect(listed[1]).toHaveClass('bg-warning-10');
+      expect(within(dialog).getAllByText('Puede parir hoy')).toHaveLength(1);
+    },
+  );
 
   it('narrows to the calvings between two days', async () => {
     renderBoard();
@@ -267,6 +280,10 @@ describe('Seguimiento preñez', () => {
     await waitFor(() => expect(rows(dialog)).toHaveLength(1));
     expect(within(dialog).getByRole('link', { name: '0011' })).toBeInTheDocument();
     expect(within(dialog).getByText('1 vaca preñada')).toBeInTheDocument();
+    // Opened again, it is as long as the tile says.
+    await userEvent.keyboard('{Escape}');
+    await press(/^004 Seguimiento preñez/);
+    expect(rows(screen.getByRole('dialog', { name: 'Seguimiento preñez' }))).toHaveLength(4);
   });
 });
 
@@ -275,6 +292,7 @@ describe('the other tiles', () => {
     renderBoard();
     const open = await button(/^Días abiertos/);
     await waitFor(() => expect(open).toHaveTextContent('91'));
+    expect(open).toHaveTextContent('al 22/12/2026');
     await userEvent.click(open);
     const dialog = screen.getByRole('dialog', { name: 'Días abiertos: rangos por días' });
     expect(rows(dialog)).toHaveLength(1);
@@ -286,9 +304,29 @@ describe('the other tiles', () => {
     expect(at()).toBe('/vacas?filtro=salud&valor=ENFERMA');
   });
 
+  it('open the sick list on the web too', async () => {
+    renderBoard({ desktop: true });
+    await press(/^Vacas enfermas.*003/);
+    expect(at()).toBe('/vacas?filtro=salud&valor=ENFERMA');
+  });
+
+  it('are read again when an animal changes', async () => {
+    const client = renderBoard();
+    await button(/^003 Vacas enfermas/);
+    board = () => Response.json({ ...COWS, sick: 4 });
+    await act(() => client.invalidateQueries({ queryKey: animalKeys.all }));
+    expect(await button(/^004 Vacas enfermas/)).toBeInTheDocument();
+  });
+
   it('show a dash for heifers, which have no days in milk', async () => {
     renderBoard({ path: '/reportes?animales=vaquillas' });
     await button(/^000 Vaquillas enfermas/);
+    // Días abiertos and DEL, once their report has answered.
+    const none = await within(general()).findAllByText('Sin datos');
+    expect(none.map((note) => note.parentElement?.textContent)).toEqual([
+      'Días abiertos–Sin datos',
+      'DEL–Sin datos',
+    ]);
     expect(within(general()).queryByRole('button', { name: /^DEL/ })).not.toBeInTheDocument();
   });
 });
@@ -352,6 +390,23 @@ describe('without an answer', () => {
     await refetch();
     expect(await screen.findByRole('button', { name: 'Vacas: –' })).toBeInTheDocument();
     expect(await button(/Vacas enfermas/)).toBeDisabled();
+    expect(within(general()).getByText(/No tienes permiso para ver los reportes/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Reintentar resumen' })).not.toBeInTheDocument();
+  });
+
+  it('says the averages failed, apart from the report of another period', async () => {
+    basic = () => Response.json({ detail: 'boom' }, { status: 500 });
+    renderBoard({ path: '/reportes?vista=avanzados' });
+    await button(/^003 Vacas enfermas/);
+    expect(await within(general()).findAllByText('No pudimos cargar tu reporte.')).toHaveLength(2);
+  });
+
+  it('names the milk row and says why it has no number', async () => {
+    renderBoard();
+    expect(await button(/Producción de leche/)).toHaveTextContent('Producción de leche');
+    expect(
+      await within(general()).findByText('Los litros se ven con el permiso de reportes.'),
+    ).toBeVisible();
   });
 
   it('says there is no signal instead of loading forever', async () => {
@@ -360,5 +415,7 @@ describe('without an answer', () => {
     expect(
       await within(general()).findByText(/no está guardado en este teléfono/),
     ).toBeInTheDocument();
+    // Días abiertos, DEL and milk each say so too.
+    expect(within(general()).getAllByText('No guardado en este teléfono')).toHaveLength(3);
   });
 });

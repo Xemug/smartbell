@@ -30,8 +30,7 @@ export function ReportOverview() {
   const { filters, advanced, setPeriod, setAdvanced } = useReportFilters();
   const today = todayIso();
   const query = useBasicReport(filters, today);
-  // The placeholder is another category's report.
-  const report = query.isPlaceholderData || isRefused(query) ? undefined : query.data;
+  const report = isRefused(query) ? undefined : query.data;
   const period =
     filters.start && filters.end
       ? { from: filters.start, to: filters.end }

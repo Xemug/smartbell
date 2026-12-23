@@ -83,7 +83,11 @@ export function PregnancyDialog({ board, open, onOpenChange }: PregnancyDialogPr
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        // Opened again, the list is as long as the tile's count.
+        if (!next) setRange(null);
+        onOpenChange(next);
+      }}
       title={t('dashboard.pregnancy.title')}
       description={t('dashboard.pregnancy.count', { count: rows.length, context })}
       className="lg:!max-w-3xl"

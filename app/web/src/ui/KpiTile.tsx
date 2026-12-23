@@ -18,6 +18,8 @@ interface KpiTileProps {
   rows?: { value: string; label: string }[];
   /** Says "Ver más" under the rows; the stat tile always does when it opens something. */
   seeMore?: boolean;
+  /** A line under the stat tile's number: its date, or why there is none. */
+  note?: string;
   /** Puts the stat tile's disc over its number, where the tile is too narrow for both. */
   stacked?: boolean;
   /** Opens the drill-down; the whole tile becomes the button. */
@@ -60,6 +62,7 @@ export function KpiTile({
   rows,
   seeMore = false,
   stacked = false,
+  note,
   onClick,
   className,
 }: KpiTileProps) {
@@ -101,6 +104,9 @@ export function KpiTile({
         <Icon icon={icon} size={48} className="shrink-0" />
         <span className="ramp-kpi">{value}</span>
       </span>
+      {note && (
+        <span className="px-3 pb-2 text-center text-secondary-text type-body-sm">{note}</span>
+      )}
       {onClick && (
         <span className="pb-2 text-center type-label-sm text-primary">{t('ui.seeMore')}</span>
       )}

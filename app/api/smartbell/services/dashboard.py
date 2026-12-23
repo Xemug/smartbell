@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from smartbell.domain.repro import PREGNANT_STATES, EventFact, Window, is_first_cycle, project
+from smartbell.domain.repro import PREGNANT_STATES, EventFact, Window, project
 from smartbell.enums import AnimalKind, AnimalStatus, ReproState
 from smartbell.models import Animal, Event, RanchSettings
 from smartbell.schemas.animals import window_out
@@ -72,8 +72,7 @@ async def load(
         projection = project(animal_facts(animal), events[animal.id], settings, today)
         watch = window_out(projection.next_heat)
         if watch is not None and _includes(projection.next_heat, today):
-            first = is_first_cycle(projection, animal.birth_date, settings)
-            (heat.first if first else heat.later).append(
+            (heat.first if projection.is_first_heat else heat.later).append(
                 HeatWatchOut(
                     id=animal.id,
                     control_id=animal.control_id,

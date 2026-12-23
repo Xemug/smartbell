@@ -171,7 +171,7 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   // opens the milk section, in three totals (milk-screens).
   await setToday(page, '2027-12-14');
   await page.goto('/reportes');
-  // The General dashboard counts her, open again after calving, and her calf.
+  // The General dashboard counts her, no longer pregnant, and her calf.
   const board = page.getByRole('region', { name: 'General', exact: true });
   await expect(board.getByRole('button', { name: 'Vacas: 001' })).toBeVisible();
   await expect(board.getByRole('button', { name: 'Vaquillas: 001' })).toBeVisible();

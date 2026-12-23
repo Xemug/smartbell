@@ -25,6 +25,7 @@ import {
 import { Icon } from '../../ui/icons/Icon';
 import { KpiTile } from '../../ui/KpiTile';
 import { SplitIndicator } from '../../ui/SplitIndicator';
+import { ApiError } from '../animals/list/api';
 import { LIST_KINDS, listPath, type ListKind } from '../animals/list/listState';
 import { MILK_PATH } from '../milk/paths';
 import { useReportFilters, type Category } from '../reports/overview/filters';
@@ -52,6 +53,7 @@ export function Dashboard() {
   // The placeholder is the other category's board: good for the counters only.
   const board = query.isPlaceholderData || isRefused(query) ? undefined : query.data;
   const counts = isRefused(query) ? undefined : query.data?.counts;
+  const denied = query.error instanceof ApiError && query.error.code === 'permission_denied';
   const list = LISTS[category];
 
   const [cycle, setCycle] = useState<HeatCycle | null>(null);
@@ -119,6 +121,8 @@ export function Dashboard() {
         <DataAsOf at={query.dataUpdatedAt} failed={query.isError} />
       ) : query.fetchStatus === 'paused' ? (
         <NotOnDevice />
+      ) : denied ? (
+        <Banner tone="error">{t('reports.errors.permission_denied')}</Banner>
       ) : (
         query.isError && (
           <Banner tone="error" title={t('dashboard.loadError')}>
@@ -156,7 +160,7 @@ export function Dashboard() {
               tone="info"
               onClick={openMilk}
               seeMore
-              rows={[milk]}
+              rows={[{ value: milk.value, label: milk.label }]}
             />
           </div>
           <div className="col-span-2 flex flex-col gap-4">
@@ -217,8 +221,12 @@ export function Dashboard() {
             tone="milk"
           >
             <BoardRowButton value={milk.value} onClick={openMilk}>
-              <span className="sr-only">{t('reports.milk')}: </span>
-              {milk.label}
+              {/* The unit names the row; without a number, the row must name itself. */}
+              <span className={cx(milk.known ? 'sr-only' : 'block')}>
+                {t('reports.milk')}
+                <span className="sr-only">: </span>
+              </span>
+              {milk.known ? milk.label : <span className="type-body-sm">{milk.label}</span>}
             </BoardRowButton>
           </BoardRow>
         </>

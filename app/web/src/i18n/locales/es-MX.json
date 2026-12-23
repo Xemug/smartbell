@@ -1866,12 +1866,14 @@
     "back": "Volver a reportes"
   },
   "dashboard": {
+    "notSaved": "No guardado en este teléfono",
     "counters": "Animales del rancho",
     "seeList_VACA": "Ver lista de vacas",
     "seeList_VAQUILLA": "Ver lista de vaquillas",
     "loadError": "No pudimos cargar el resumen de tu rancho.",
     "retry": "Reintentar resumen",
     "averages": {
+      "asOf": "al {{day}}",
       "days_open": "Días abiertos",
       "dim": "DEL"
     },
@@ -1883,8 +1885,8 @@
       "later": "Para seguimiento",
       "firstHint_VACA": "Hoy pueden entrar en su primer celo desde el último parto.",
       "firstHint_VAQUILLA": "Hoy pueden entrar en su primer celo.",
-      "laterHint_VACA": "Ya pasó al menos un celo esperado sin servicio registrado y hoy pueden volver a entrar.",
-      "laterHint_VAQUILLA": "Ya pasó al menos un celo esperado sin servicio registrado y hoy pueden volver a entrar.",
+      "laterHint_VACA": "Ya pasó su primer celo esperado y hoy pueden volver a entrar.",
+      "laterHint_VAQUILLA": "Ya pasó su primer celo esperado y hoy pueden volver a entrar.",
       "window": "Celo esperado",
       "none_VACA": "No hay vacas en esta lista hoy.",
       "none_VAQUILLA": "No hay vaquillas en esta lista hoy."
