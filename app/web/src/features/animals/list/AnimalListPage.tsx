@@ -56,8 +56,8 @@ import {
   variablesFor,
   type ListKind,
   type ListState,
-  type RemovalReason,
 } from './listState';
+import type { Removal } from '../reproCull';
 import { RemoveAnimalsDialog } from './RemoveAnimalsDialog';
 
 export const ANIMALS_PATH = '/vacas';
@@ -344,12 +344,12 @@ export function AnimalListPage() {
       return row ? [row] : [];
     });
 
-  const confirmRemove = (reason: RemovalReason) => {
+  const confirmRemove = (removal: Removal) => {
     if (!toRemove) return;
     const ids = toRemove.map((a) => a.id);
     const names = new Map(toRemove.map((a) => [a.id, a.control_id]));
     remove.mutate(
-      { ids, reason },
+      { ids, removal },
       {
         onSuccess: ({ removed, failed }) => {
           setToRemove(null);

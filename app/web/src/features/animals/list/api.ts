@@ -14,7 +14,8 @@ import { useOnline } from '../../../offline/useOnline';
 import { useUnreachable } from '../../../offline/useUnreachable';
 import { lacksSiniiga } from './animalFacts';
 import { localPage, useHerd } from './herd';
-import { LIST_KINDS, type ListKind, type ListQuery, type RemovalReason } from './listState';
+import type { Removal } from '../reproCull';
+import { LIST_KINDS, type ListKind, type ListQuery } from './listState';
 
 export type Animal = components['schemas']['AnimalOut'];
 export type Group = components['schemas']['GroupOut'];
@@ -146,10 +147,10 @@ export function useRemoveAnimals() {
   return useMutation({
     mutationFn: async ({
       ids,
-      reason,
+      removal,
     }: {
       ids: string[];
-      reason: RemovalReason;
+      removal: Removal;
     }): Promise<RemovalResult> => {
       const result: RemovalResult = { removed: [], failed: [] };
       for (const id of ids) {
@@ -157,7 +158,7 @@ export function useRemoveAnimals() {
         try {
           outcome = await api.POST('/api/animals/{animal_id}/removal', {
             params: { path: { animal_id: id } },
-            body: { reason },
+            body: removal,
           });
         } catch {
           // A dropped connection: keep going, so the result still says what went through.

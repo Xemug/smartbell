@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../../ui/Button';
 import { Modal } from '../../../ui/Modal';
 import { RadioGroup } from '../../../ui/RadioGroup';
+import { asksReproCull, toRemoval, type Removal, type ReproCullAnswer } from '../reproCull';
+import { ReproCullQuestion } from '../ReproCullQuestion';
 import type { Animal } from './api';
 import type { RemovalReason } from './listState';
 
@@ -15,7 +17,7 @@ interface RemoveAnimalsDialogProps {
   noun: string;
   loading: boolean;
   onCancel: () => void;
-  onConfirm: (reason: RemovalReason) => void;
+  onConfirm: (removal: Removal) => void;
   returnFocus?: RefObject<HTMLElement>;
 }
 
@@ -30,10 +32,16 @@ export function RemoveAnimalsDialog({
 }: RemoveAnimalsDialogProps) {
   const { t } = useTranslation();
   const [reason, setReason] = useState<RemovalReason | ''>('');
+  // One answer for every selected animal; "No sé" is the honest one for a mixed batch.
+  const [reproCull, setReproCull] = useState<ReproCullAnswer>('');
   const open = animals !== null;
   useEffect(() => {
-    if (open) setReason('');
+    if (open) {
+      setReason('');
+      setReproCull('');
+    }
   }, [open]);
+  const removal = toRemoval(reason, reproCull);
 
   const count = animals?.length ?? 0;
   const title =
@@ -57,9 +65,9 @@ export function RemoveAnimalsDialog({
           </Button>
           <Button
             variant="danger"
-            disabled={reason === ''}
+            disabled={!removal}
             loading={loading}
-            onClick={() => reason && onConfirm(reason)}
+            onClick={() => removal && onConfirm(removal)}
           >
             {t('animals.remove.confirm')}
           </Button>
@@ -75,8 +83,12 @@ export function RemoveAnimalsDialog({
             value === 'ERROR_REGISTRO' ? t('animals.remove.errorRegistroHint') : undefined,
         }))}
         value={reason}
-        onChange={(value) => setReason(value as RemovalReason)}
+        onChange={(value) => {
+          setReason(value as RemovalReason);
+          setReproCull('');
+        }}
       />
+      {asksReproCull(reason) && <ReproCullQuestion value={reproCull} onChange={setReproCull} />}
     </Modal>
   );
 }

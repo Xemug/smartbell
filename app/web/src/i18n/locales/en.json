@@ -634,6 +634,14 @@
         "ERROR_REGISTRO": "Registration error"
       },
       "errorRegistroHint": "Deletes the animal and all its history.",
+      "reproCull": {
+        "ask": "Was it due to reproductive problems?",
+        "answers": {
+          "SI": "Yes",
+          "NO": "No",
+          "NO_SE": "I don't know"
+        }
+      },
       "done_one": "1 animal removed",
       "done_other": "{{count}} animals removed",
       "failed_one": "We couldn't remove {{ids}}.",

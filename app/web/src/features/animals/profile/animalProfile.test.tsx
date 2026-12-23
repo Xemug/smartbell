@@ -828,6 +828,43 @@ describe('Baja', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/vacas$/));
   });
 
+  it.each([
+    ['Sí', { reason: 'VENTA_RASTRO', repro_cull: true }],
+    ['No', { reason: 'VENTA_RASTRO', repro_cull: false }],
+    ['No sé', { reason: 'VENTA_RASTRO' }],
+  ])('a cull asks about reproductive problems: %s', async (answer, body) => {
+    renderAt(`/vacas/${ID}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'Venta a rastro' }));
+    const submit = screen.getByRole('button', { name: 'Dar de baja' });
+    expect(submit).toBeDisabled();
+    await userEvent.click(screen.getByRole('radio', { name: answer }));
+    await userEvent.click(submit);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sí, dar de baja' }));
+
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual(body));
+  });
+
+  it('asks only for a cull, and again when the reason changes', async () => {
+    renderAt(`/vacas/${ID}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    const pick = async (name: string) =>
+      userEvent.click(await screen.findByRole('radio', { name }));
+    const question = () =>
+      screen.queryByRole('radiogroup', { name: '¿Fue por problemas reproductivos?' });
+
+    await pick('Muerte (registro de desecho)');
+    expect(question()).toBeInTheDocument();
+    await pick('Sí');
+    await pick('Venta a rastro');
+    expect(screen.getByRole('button', { name: 'Dar de baja' })).toBeDisabled();
+    for (const reason of ['Venta a otro rancho', 'Error al registrar']) {
+      await pick(reason);
+      expect(question()).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Dar de baja' })).toBeEnabled();
+    }
+  });
+
   it('keeps the success dialog while her reads 404, until Entendido', async () => {
     renderAt(`/vacas/${ID}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));

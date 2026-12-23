@@ -441,15 +441,46 @@ describe('Vacas tab', () => {
     const confirm = within(dialog).getByRole('button', { name: 'Dar de baja' });
     expect(confirm).toBeDisabled();
     await user.click(within(dialog).getByRole('radio', { name: 'Muerte' }));
+    expect(confirm).toBeDisabled();
+    await user.click(within(dialog).getByRole('radio', { name: 'Sí' }));
     await user.click(confirm);
 
     await waitFor(() =>
       expect(calls.filter((c) => c.method === 'POST').map((c) => [c.path, c.body])).toEqual([
-        ['/api/animals/v-001/removal', { reason: 'MUERTE' }],
-        ['/api/animals/v-002/removal', { reason: 'MUERTE' }],
+        ['/api/animals/v-001/removal', { reason: 'MUERTE', repro_cull: true }],
+        ['/api/animals/v-002/removal', { reason: 'MUERTE', repro_cull: true }],
       ]),
     );
     expect(await screen.findByText('No pudimos dar de baja a V-002.')).toBeInTheDocument();
+  });
+
+  it('asks about reproductive problems only for a cull, and again when the reason changes', async () => {
+    const user = userEvent.setup();
+    renderAt('/vacas');
+    await user.click(await screen.findByRole('checkbox', { name: 'Seleccionar V-001' }));
+    await user.click(screen.getByRole('button', { name: 'Dar de baja' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Dar de baja a V-001' }));
+    const confirm = dialog.getByRole('button', { name: 'Dar de baja' });
+    const question = () =>
+      dialog.queryByRole('radiogroup', { name: '¿Fue por problemas reproductivos?' });
+
+    for (const reason of ['Venta a otro rancho', /^Error de registro/]) {
+      await user.click(dialog.getByRole('radio', { name: reason }));
+      expect(question()).not.toBeInTheDocument();
+      expect(confirm).toBeEnabled();
+    }
+    await user.click(dialog.getByRole('radio', { name: 'Venta a rastro' }));
+    expect(question()).toBeInTheDocument();
+    await user.click(dialog.getByRole('radio', { name: 'No' }));
+    expect(confirm).toBeEnabled();
+    await user.click(dialog.getByRole('radio', { name: 'Muerte' }));
+    expect(confirm).toBeDisabled();
+    await user.click(dialog.getByRole('radio', { name: 'No sé' }));
+    await user.click(confirm);
+
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ reason: 'MUERTE' }),
+    );
   });
 
   it('names an animal selected on another page in the removal dialog', async () => {
