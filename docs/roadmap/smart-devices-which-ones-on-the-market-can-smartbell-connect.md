@@ -39,11 +39,19 @@ S–M of research. Ends in a written finding, not a PR with code.
 
 ## Acceptance
 
-- [ ] `docs/spikes/smart-devices.md` lists at least 15 products across at least 5 device classes, each with its API status and a source link.
-- [ ] A ranked shortlist with the scorecard, plus a data-to-domain mapping for the top picks.
-- [ ] An integration plan with proposed follow-up cards (titles, sizes) and the vendor conversations the founder should start.
+- [x] `docs/spikes/smart-devices.md` lists at least 15 products across at least 5 device classes, each with its API status and a source link.
+- [x] A ranked shortlist with the scorecard, plus a data-to-domain mapping for the top picks.
+- [x] An integration plan with proposed follow-up cards (titles, sizes) and the vendor conversations the founder should start.
 - [ ] The founder reads it and picks the first vendor(s). (human)
 
 ## Verify
 
 - `grep -n "DEVICES_" app/api/smartbell/security/permissions.py`
+
+## Findings (2026-12-22)
+
+Written up in `docs/spikes/smart-devices.md`. Recommendation: **Cowmed** collars first, **Nedap** second, once Cowmed confirms API access and ranches confirm interest.
+
+- **Audit:** the files this spec names exist and the premise holds. The `DEVICES_*` permissions are defined, but there are no device tables or routes.
+- **Assumed:** products with no evidence of Mexican sales are marked "not confirmed" and score lowest on that factor. The follow-up cards are proposed in the finding, not created.
+- **Learned:** `sync_animal` expires HEAT alerts the projection didn't ask for, so device signals need their own table.
