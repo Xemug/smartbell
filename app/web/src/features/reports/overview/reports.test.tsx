@@ -705,6 +705,22 @@ describe('the detail of a KPI', () => {
     expect(within(list).queryByRole('button', { name: 'Ver tendencia' })).not.toBeInTheDocument();
   });
 
+  it('lists the animals behind an average of zero', async () => {
+    answer = (query) => {
+      const report = reportFor(query);
+      const kpis = report.kpis.map((kpi) =>
+        kpi.key === 'days_to_first_service'
+          ? { ...kpi, value: 0, distribution: [bucket('<70', [['a-0002', 0, '2026-12-09']])] }
+          : kpi,
+      );
+      return Response.json({ ...report, kpis });
+    };
+    renderPage({ desktop: true });
+    const detail = await openDetail('Días entre parto y primer servicio');
+    await userEvent.click(within(detail).getByRole('button', { name: '<70' }));
+    expect(screen.getByRole('link', { name: '0002' })).toBeInTheDocument();
+  });
+
   it('has all its copy in both languages', () => {
     const bands = ['MALO', 'ACEPTABLE', 'BUENO', 'EXCELENTE', 'NONE'];
     const keys = [

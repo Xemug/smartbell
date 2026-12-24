@@ -5,7 +5,7 @@ import { cx } from '../../../ui/cx';
 import { toDisplay } from '../../../ui/dates';
 import { Modal } from '../../../ui/Modal';
 import type { BasicReport, Kpi, KpiKey } from '../overview/api';
-import { GROUPS, isMeasured } from '../overview/kpis';
+import { GROUPS, isMeasured, rangeCounts } from '../overview/kpis';
 import { MeasureDialog } from '../overview/MeasureDialog';
 import { RangeTable } from '../overview/RangeTable';
 import { KpiDetail } from './KpiDetail';
@@ -46,8 +46,8 @@ export function KpiDetailDialog({
     range: null,
     opened: 0,
   });
-  // With nobody behind the number there is no list to open.
-  const measured = isMeasured(kpi) && kpi.value ? kpi : null;
+  // With nobody behind the number there is no list to open. An average of zero still has its animals.
+  const measured = isMeasured(kpi) && rangeCounts(kpi).everyone > 0 ? kpi : null;
   return (
     <Modal
       open={open}
