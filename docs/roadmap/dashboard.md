@@ -86,9 +86,9 @@ M.
 - [x] The heat tile shows "A revisar hoy" and "Para seguimiento". The API test has a cow on her first post-calving cycle in the first count and a cow on her second cycle in the second, and the two counts sum to the cows whose expected-heat window includes today.
 - [x] "Seguimiento preñez" counts only cows with a confirmed pregnancy. Its list is sorted by expected calving date, shows days to calving, and highlights cows inside their calving window (API and component tests).
 - [x] At ≥960px the herd donut shows Preñadas / Con servicio / Abiertas, which sum to the centre total, with Enfermas as a legend count. Below 960px the donut is not rendered.
-- [ ] On a phone and on a desktop browser, the heat split, the pregnancy follow-up list and the web donut look right and their counts match the lists they open (human).
+- [x] On a phone and on a desktop browser, the heat split, the pregnancy follow-up list and the web donut look right and their counts match the lists they open (human: tested and approved 2026-12-23).
 - [x] Each tile opens a list whose count equals the tile, in a dialog over the board (milk opens its section).
 - [x] The app opens on the dashboard; the tabs are Inicio, Tareas, Vacas, Grupos, Reportes; Reportes has no board.
 - [x] Back from an animal opened on the board returns to the board with the same list open.
-- [ ] Matches M 1725-93380 and W 1091-41524 (human).
+- [x] Matches M 1725-93380 and W 1091-41524 (human: tested and approved 2026-12-23, with the founder's navigation changes above).
 - [x] Tests for the new code pass in CI.
