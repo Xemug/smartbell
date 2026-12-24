@@ -2007,7 +2007,11 @@
       "days_open": "Days open",
       "animals_in_system": "Cows in system",
       "animals_in_system_VAQUILLA": "Heifers in system",
-      "lactation_distribution": "Animals with recorded calvings"
+      "lactation_distribution": "Animals with recorded calvings",
+      "heats": "Heats",
+      "pregnancy_checks": "Pregnancy diagnoses",
+      "calvings": "Calvings",
+      "sick": "Sick"
     },
     "units": {
       "DAYS": "days",
@@ -2087,6 +2091,10 @@
         "value": "Days"
       },
       "on": "Date",
+      "lactation_distribution": {
+        "title": "Animals by number of calvings",
+        "value": "Calvings"
+      },
       "days_open": {
         "title": "Days open: ranges by days",
         "value": "Days",
@@ -2107,7 +2115,85 @@
       "VAQUILLA": "Heifers"
     },
     "dimUnit": "average days in milk on {{day}}",
-    "notSaved": "Not saved on this phone"
+    "notSaved": "Not saved on this phone",
+    "detail": {
+      "seeTrend": "See trend",
+      "change": "Change in the period",
+      "chart": "{{name}} over the period. {{summary}}",
+      "gauge": "{{value}}: {{band}}. Scale from Poor to Excellent, with limits at {{limits}}",
+      "shortLast_one": "The last one counts only {{count}} day.",
+      "shortLast_other": "The last one counts only {{count}} days.",
+      "noTrend": "No data in this period to draw the trend.",
+      "trendNotSaved": "The trend isn't saved on this phone. Open it with a signal.",
+      "trendError": "We couldn't load the trend.",
+      "trendLoading": "Loading the trend",
+      "step": {
+        "DAY": "Each point is a day.",
+        "WEEK": "Each point is a week.",
+        "MONTH": "Each point is a month.",
+        "QUARTER": "Each point is a quarter."
+      },
+      "pairs": {
+        "heats": {
+          "done": "Confirmed heats",
+          "expected": "Expected heats"
+        },
+        "pregnancy_checks": {
+          "done": "Diagnoses done",
+          "expected": "Expected diagnoses"
+        },
+        "services_performed": {
+          "done": "Services performed",
+          "expected": "Confirmed heats"
+        },
+        "calvings": {
+          "done": "Confirmed calvings",
+          "expected": "Expected calvings"
+        },
+        "sick": {
+          "done": "Treated",
+          "expected": "Waiting"
+        }
+      },
+      "headline": {
+        "MALO": "Uh-oh, this has to improve!",
+        "ACEPTABLE": "Almost there, let's improve!",
+        "BUENO": "You're getting there!",
+        "EXCELENTE": "Congratulations! You're doing great!",
+        "NONE": "Remember!"
+      },
+      "trend": {
+        "better": "Your ranch improved {{percent}}% against the previous period. Keep it up!",
+        "worse": "This number got {{percent}}% worse against the previous period."
+      },
+      "advice": {
+        "MALO": "Go over this number with your vet and follow their recommendations.",
+        "ACEPTABLE": "You're close to Good: follow your vet's recommendations.",
+        "BUENO": "You're close to Excellent: don't let your guard down.",
+        "EXCELENTE": "Keep doing the same to stay there.",
+        "NONE": "Record each event the same day so your report is exact."
+      },
+      "tips": {
+        "heats": "Check your herd for heat every day.",
+        "heat_detection_efficiency": "Check your herd for heat daily: every heat nobody sees delays a pregnancy.",
+        "heats_45_60_dim": "A heat 45 to 60 days after calving is a good sign: the animal is cycling again.",
+        "pregnancy_checks": "Do the pending diagnoses on time, so you know early which ones to serve again.",
+        "services_performed": "Always serve the animals in heat that are past their waiting period.",
+        "first_service_conception_rate": "Watch for heat and when it starts: serving on time helps her conceive on the first service.",
+        "services_per_conception": "Fewer services per pregnancy cost less. Open the ranges to see which ones need more.",
+        "calvings": "Keep an eye on the calvings coming up, and record each one as soon as the calf is born.",
+        "calving_interval": "Remember that one day less between calvings is always a gain.",
+        "age_at_first_calving": "A heifer that calves younger, well grown, starts producing sooner.",
+        "days_to_first_service": "Watch for heat as soon as the waiting period after calving ends.",
+        "sick": "Follow up each treatment until you record the recovery.",
+        "culled_total": "Record the reason for each removal: it tells you where animals are lost.",
+        "culled_repro": "When you remove an animal, say whether it was for reproductive problems, so it can be measured.",
+        "dim": "An average DIM that rises often means pregnancies are coming late.",
+        "days_open": "Every open day counts: catching heat on time cuts them.",
+        "animals_in_system": "Keep additions and removals up to date: the whole report is worked out from them.",
+        "lactation_distribution": "Open each number of calvings to see which animals they are."
+      }
+    }
   },
   "tasks": {
     "title": "Tasks",

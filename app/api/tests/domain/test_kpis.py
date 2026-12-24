@@ -6,6 +6,7 @@ The report period P is March 2026; the previous period Q is the 31 days before i
 
 import datetime as dt
 import uuid
+from itertools import pairwise
 from typing import Any
 
 import pytest
@@ -16,8 +17,11 @@ from smartbell.domain.kpis import (
     BasicReport,
     HerdAnimal,
     Period,
+    Step,
     Unit,
+    alt_edges,
     basic_report,
+    basic_series,
     delta_pct,
 )
 from smartbell.domain.repro import AnimalFacts, EventFact
@@ -284,7 +288,7 @@ def test_pregnancy_row(report: BasicReport) -> None:
     per = report[KpiKey.SERVICES_PER_CONCEPTION]
     # Conceptions settled in P: B on her 1st service, D on her 2nd.
     assert (per.current.value, per.previous.value) == (1.5, None)
-    assert per.band is None  # §3.4 has no real bands for it.
+    assert per.band is Band.EXCELENTE
     counts = {b.label: (b.count, set(b.animal_ids)) for b in per.current.distribution}
     assert counts["1"] == (1, ids(B))
     assert counts["2"] == (1, ids(D))
@@ -475,3 +479,68 @@ def test_a_loss_at_260_days_or_more_counts_as_a_calving() -> None:
     assert report[KpiKey.CALVINGS].current.value == 1
     assert report[KpiKey.CALVING_INTERVAL].current.value == 334.0
     assert report[KpiKey.DIM].current.value == 30.0
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "step", "points", "second"),
+    [
+        ("2026-03-01", "2026-03-01", Step.DAY, 1, None),
+        ("2026-03-01", "2026-03-14", Step.DAY, 14, "2026-03-02"),
+        ("2026-03-01", "2026-03-15", Step.WEEK, 3, "2026-03-08"),
+        ("2026-01-01", "2026-04-08", Step.WEEK, 14, "2026-01-08"),
+        ("2026-01-01", "2026-04-09", Step.MONTH, 4, "2026-02-01"),
+        ("2024-01-01", "2026-01-01", Step.MONTH, 25, "2024-02-01"),
+        ("2025-11-20", "2026-03-31", Step.MONTH, 5, "2025-12-01"),
+        ("2024-01-01", "2026-01-02", Step.QUARTER, 9, "2024-04-01"),
+        # Seven years, starting inside a quarter: the most points a trend has.
+        ("2018-12-31", "2026-01-04", Step.QUARTER, 30, "2019-01-01"),
+    ],
+)
+def test_a_trend_cuts_the_period_whole(
+    start: str, end: str, step: Step, points: int, second: str | None
+) -> None:
+    period = Period(d(start), d(end))
+    found, parts = period.steps()
+    assert (found, len(parts)) == (step, points)
+    assert (parts[0].start, parts[-1].end) == (period.start, period.end)
+    for before, after in pairwise(parts):
+        assert after.start == before.end + dt.timedelta(days=1)
+    if second:
+        assert parts[1].start == d(second)
+
+
+def test_a_trends_points_are_their_own_periods(report: BasicReport) -> None:
+    series = basic_series(HERD, WINDOWS, SETTINGS, P)
+    assert series.step is Step.WEEK
+    assert [point.start.day for point in series.points] == [1, 8, 15, 22, 29]
+    # Services: B on March 12, E on the 15th, C on the 28th.
+    services = [kpis[KpiKey.SERVICES_PERFORMED].value for kpis in series.kpis]
+    assert services == [0, 1, 1, 1, 0]
+    assert sum(n or 0 for n in services) == report[KpiKey.SERVICES_PERFORMED].current.value
+    # A calved on the 5th; no other calving in March had one before it.
+    interval = [kpis[KpiKey.CALVING_INTERVAL].value for kpis in series.kpis]
+    assert interval == [383.0, None, None, None, None]
+    # The herd on each point's last day: F leaves on the 20th.
+    herd = [kpis[KpiKey.ANIMALS_IN_SYSTEM].value for kpis in series.kpis]
+    assert herd == [8, 8, 7, 7, 7]
+    # The last point ends with the period, so it shows the herd the report shows.
+    assert series.kpis[-1][KpiKey.DIM] == report[KpiKey.DIM].current
+    for point, kpis in zip(series.points, series.kpis, strict=True):
+        alone = basic_report(HERD, WINDOWS, SETTINGS, point)
+        assert kpis == {kpi.key: kpi.current for kpi in alone.kpis}
+
+
+def test_gauge_edges_in_the_toggles_second_unit() -> None:
+    assert alt_edges(KpiKey.CALVING_INTERVAL) == (14.8, 14.3, 13.8)
+    assert alt_edges(KpiKey.AGE_AT_FIRST_CALVING) == (2.2, 2.1, 2.0)
+    assert alt_edges(KpiKey.DAYS_TO_FIRST_SERVICE) is None
+    assert alt_edges(KpiKey.HEATS) is None
+
+
+def test_a_trend_is_empty_until_there_is_a_herd() -> None:
+    late = cow("L", "2026-03-15", lactations=1, last_calving="2026-01-01")
+    series = basic_series((late,), WINDOWS, SETTINGS, P)
+    herd = [kpis[KpiKey.ANIMALS_IN_SYSTEM].value for kpis in series.kpis]
+    assert herd == [None, None, 1, 1, 1]
+    heats = [(kpis[KpiKey.HEATS].value, kpis[KpiKey.HEATS].expected) for kpis in series.kpis]
+    assert heats == [(None, None)] * 2 + [(0, 0)] * 3

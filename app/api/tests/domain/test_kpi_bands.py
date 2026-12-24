@@ -40,6 +40,11 @@ M, A, B, E = Band.MALO, Band.ACEPTABLE, Band.BUENO, Band.EXCELENTE
         (KpiKey.DAYS_TO_FIRST_SERVICE, 75, B),
         (KpiKey.DAYS_TO_FIRST_SERVICE, 90, A),
         (KpiKey.DAYS_TO_FIRST_SERVICE, 91, M),
+        # Services per conception: 1.6 / 1.7 / 1.8 (the founder's 2019 screen, which draws 2 red).
+        (KpiKey.SERVICES_PER_CONCEPTION, 1.6, E),
+        (KpiKey.SERVICES_PER_CONCEPTION, 1.7, B),
+        (KpiKey.SERVICES_PER_CONCEPTION, 1.8, A),
+        (KpiKey.SERVICES_PER_CONCEPTION, 2, M),
     ],
 )
 def test_band_edges(key: KpiKey, value: float, band: Band) -> None:
@@ -47,6 +52,5 @@ def test_band_edges(key: KpiKey, value: float, band: Band) -> None:
 
 
 def test_no_band_without_a_scale_or_a_value() -> None:
-    assert band_for(KpiKey.SERVICES_PER_CONCEPTION, 2) is None  # §3.4 §5 q5: no real bands.
     assert band_for(KpiKey.HEATS, 4) is None
     assert band_for(KpiKey.HEAT_DETECTION_EFFICIENCY, None) is None

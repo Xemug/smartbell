@@ -2,8 +2,8 @@
 
 Only the KPIs §3.4 draws a gauge for have a scale. Where §3.4 gives tick marks instead of ranges,
 the three ticks nearest the good end are the band edges (docs/roadmap/kpi-engine.md, Approach).
-Services per conception has no scale: §3.4 shows the first-service gauge pasted in by mistake
-(§5 question 5), so it returns no band until its real ranges are drawn.
+Services per conception reads its ticks from the founder's 2019 screen (W 1148:42886), since §3.4
+shows the first-service gauge pasted in by mistake (§5 question 5).
 """
 
 from dataclasses import dataclass
@@ -86,13 +86,14 @@ SCALES: dict[KpiKey, Scale] = {
     KpiKey.AGE_AT_FIRST_CALVING: Scale(Better.LOWER, (26, 25, 24)),
     # Ticks 90/80/70, lower is better.
     KpiKey.DAYS_TO_FIRST_SERVICE: Scale(Better.LOWER, (90, 80, 70)),
+    # Services, ticks 2/1.8/1.7/1.6, lower is better: that screen draws 2.0 as Malo.
+    KpiKey.SERVICES_PER_CONCEPTION: Scale(Better.LOWER, (1.8, 1.7, 1.6)),
 }
 
 # Direction of improvement, for the delta's arrow. A plain count with no good direction (heats
 # confirmed, calvings, animals in the system) has none.
 BETTER: dict[KpiKey, Better] = {
     **{key: scale.better for key, scale in SCALES.items()},
-    KpiKey.SERVICES_PER_CONCEPTION: Better.LOWER,
     KpiKey.CULLED_TOTAL: Better.LOWER,
     KpiKey.CULLED_REPRO: Better.LOWER,
     KpiKey.DAYS_OPEN: Better.LOWER,

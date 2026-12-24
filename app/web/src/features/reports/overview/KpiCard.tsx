@@ -4,8 +4,6 @@ import { useTranslation } from 'react-i18next';
 import type { components } from '../../../api/schema';
 import { cx, focusRing } from '../../../ui/cx';
 import {
-  iconArrowDown,
-  iconArrowUp,
   iconMarkGreen,
   iconMarkLightGreen,
   iconMarkOrange,
@@ -14,9 +12,10 @@ import {
 } from '../../../ui/icons/glyphs';
 import { Icon } from '../../../ui/icons/Icon';
 import { Toggle } from '../../../ui/Toggle';
+import { KpiDetailDialog } from '../detail/KpiDetailDialog';
 import type { BasicReport, Kpi } from './api';
-import { changeOf, formatNumber, formatValue, isMeasured, KPI_NUMBER } from './kpis';
-import { MeasureDialog } from './MeasureDialog';
+import { KpiChange } from './KpiChange';
+import { formatValue, KPI_NUMBER } from './kpis';
 
 type Band = components['schemas']['Band'];
 
@@ -26,36 +25,6 @@ const bandIcons: Record<Band, Glyph> = {
   BUENO: iconMarkLightGreen,
   EXCELENTE: iconMarkGreen,
 };
-
-/** "↑ 12% Mejoró", against the period just before. The word says what the colour says. */
-export function KpiChange({ kpi }: { kpi: Kpi }) {
-  const { t } = useTranslation();
-  const change = changeOf(kpi);
-  if (change.kind !== 'delta') {
-    return (
-      <span className="type-body-sm text-secondary-text">{t(`reports.change.${change.kind}`)}</span>
-    );
-  }
-  const { percent, better } = change;
-  return (
-    <span className="inline-flex items-center gap-1 type-body-sm text-secondary-text">
-      <Icon
-        icon={percent > 0 ? iconArrowUp : iconArrowDown}
-        size={16}
-        className={cx(
-          'shrink-0',
-          better === true && 'text-success',
-          better === false && 'text-error',
-        )}
-      />
-      <span>
-        {percent > 0 ? '+' : '−'}
-        {formatNumber(Math.abs(percent), 1)}%
-        {better !== null && ` ${t(better ? 'reports.change.better' : 'reports.change.worse')}`}
-      </span>
-    </span>
-  );
-}
 
 interface KpiCardProps {
   kpi: Kpi;
@@ -69,8 +38,6 @@ export function KpiCard({ kpi, stripe, report }: KpiCardProps) {
   const { t } = useTranslation();
   const [alternate, setAlternate] = useState(false);
   const [open, setOpen] = useState(false);
-  // With nobody behind the number there is no list to open.
-  const measured = isMeasured(kpi) && kpi.value !== null ? kpi : null;
   const label = t(`reports.kpis.${kpi.key}`, { context: report.category });
   const altUnit = kpi.alt_unit;
   const showAlt = alternate && altUnit !== null;
@@ -82,9 +49,8 @@ export function KpiCard({ kpi, stripe, report }: KpiCardProps) {
       role="group"
       aria-label={label}
       className={cx(
-        'relative flex min-w-0 flex-col gap-1 rounded-moon-i-xs border border-l-8 bg-neutral-1 p-3 text-primary-text',
+        'relative flex min-w-0 flex-col gap-1 rounded-moon-i-xs border border-l-8 bg-neutral-1 p-3 text-primary-text hover:shadow-moon-md',
         stripe,
-        measured && 'hover:shadow-moon-md',
       )}
     >
       {/* A long number goes under its label rather than squeeze it. */}
@@ -103,7 +69,8 @@ export function KpiCard({ kpi, stripe, report }: KpiCardProps) {
         </span>
       </div>
       {altUnit && (
-        <div className="flex items-center justify-end gap-2 type-body-sm">
+        // Above the button's ::after, or a tap on the switch would open the detail.
+        <div className="relative z-10 flex items-center justify-end gap-2 self-end type-body-sm">
           <span aria-hidden className={cx(alternate && 'text-secondary-text')}>
             {t(`reports.units.${kpi.unit}`)}
           </span>
@@ -131,23 +98,26 @@ export function KpiCard({ kpi, stripe, report }: KpiCardProps) {
           </span>
         )}
       </div>
-      {measured && (
-        <>
-          {/* Its ::after covers the card, so a tap anywhere on it opens the list. */}
-          <button
-            type="button"
-            aria-label={`${t('ui.seeMore')}: ${label}`}
-            onClick={() => setOpen(true)}
-            className={cx(
-              'self-start rounded-sm type-label-sm text-primary after:absolute after:inset-0',
-              focusRing,
-            )}
-          >
-            {t('ui.seeMore')}
-          </button>
-          <MeasureDialog open={open} onOpenChange={setOpen} report={report} kpi={measured} />
-        </>
-      )}
+      {/* Its ::after covers the card, so a tap anywhere on it opens the detail. */}
+      <button
+        type="button"
+        aria-label={`${t('ui.seeMore')}: ${label}`}
+        onClick={() => setOpen(true)}
+        className={cx(
+          'self-start rounded-sm type-label-sm text-primary after:absolute after:inset-0',
+          focusRing,
+        )}
+      >
+        {t('ui.seeMore')}
+      </button>
+      <KpiDetailDialog
+        open={open}
+        onOpenChange={setOpen}
+        report={report}
+        kpi={kpi}
+        alternate={showAlt}
+        onAlternateChange={setAlternate}
+      />
       {kpi.key === 'lactation_distribution' && Boolean(kpi.value) && (
         <Distribution buckets={kpi.distribution} label={t('reports.lactations')} />
       )}

@@ -9,6 +9,7 @@ import {
 import type { BasicReport, Kpi, KpiKey } from './api';
 
 type Unit = components['schemas']['Unit'];
+type Band = components['schemas']['Band'];
 
 export interface KpiGroup {
   id: 'heat' | 'pregnancy' | 'calving' | 'sick';
@@ -62,9 +63,37 @@ export const GROUPS: KpiGroup[] = [
 export const HERD_KPIS: KpiKey[] = ['days_open', 'animals_in_system', 'lactation_distribution'];
 
 /** The averages that open the list of the animals behind them. */
-export type MeasuredKpi = 'dim' | 'days_open' | 'services_per_conception' | 'days_to_first_service';
+export type MeasuredKpi =
+  | 'dim'
+  | 'days_open'
+  | 'services_per_conception'
+  | 'days_to_first_service'
+  | 'lactation_distribution';
 export const isMeasured = (kpi: Kpi): kpi is Kpi & { key: MeasuredKpi } =>
-  ['dim', 'days_open', 'services_per_conception', 'days_to_first_service'].includes(kpi.key);
+  [
+    'dim',
+    'days_open',
+    'services_per_conception',
+    'days_to_first_service',
+    'lactation_distribution',
+  ].includes(kpi.key);
+
+/** The animals in each range, and in all of them: a cow with two services counts once. */
+export function rangeCounts(kpi: Kpi) {
+  const animals = (measures: { animal_id: string }[]) =>
+    new Set(measures.map((measure) => measure.animal_id)).size;
+  return {
+    ranges: kpi.distribution.map(({ label, measures }) => ({ label, count: animals(measures) })),
+    everyone: animals(kpi.distribution.flatMap((bucket) => bucket.measures)),
+  };
+}
+
+export const bandStripes: Record<Band, string> = {
+  EXCELENTE: 'bg-success',
+  BUENO: 'bg-alternate',
+  ACEPTABLE: 'bg-warning',
+  MALO: 'bg-error',
+};
 
 /** The report's numbers. Not `ramp-kpi`: its 48 px on web doesn't fit four cards a row. */
 export const KPI_NUMBER = 'type-headline-lg';

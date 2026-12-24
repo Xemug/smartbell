@@ -11,10 +11,11 @@ import datetime as dt
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from typing import TypedDict
 
-from smartbell.domain.bands import BETTER, Band, Better, KpiKey, band_for
+from smartbell.domain.bands import BETTER, SCALES, Band, Better, KpiKey, band_for
 from smartbell.domain.repro import AnimalFacts, EventFact, ReproSettings, project
 from smartbell.enums import (
     AlertKind,
@@ -55,6 +56,22 @@ class Unit(StrEnum):
     RATIO = "RATIO"
 
 
+# The toggles' second unit (Días → Meses, Meses → Años): how many of the first make one.
+ALT_UNITS: dict[KpiKey, tuple[Unit, float]] = {
+    KpiKey.CALVING_INTERVAL: (Unit.MONTHS, DAYS_PER_MONTH),
+    KpiKey.AGE_AT_FIRST_CALVING: (Unit.YEARS, 12),
+}
+
+
+class Step(StrEnum):
+    """How long each point of a trend is."""
+
+    DAY = "DAY"
+    WEEK = "WEEK"
+    MONTH = "MONTH"
+    QUARTER = "QUARTER"
+
+
 @dataclass(frozen=True)
 class Period:
     """Both ends included."""
@@ -77,6 +94,34 @@ class Period:
         """The same number of days, ending the day before this one starts."""
         end = self.start - dt.timedelta(days=1)
         return Period(end - dt.timedelta(days=self.days - 1), end)
+
+    def steps(self) -> tuple[Step, tuple["Period", ...]]:
+        """The period cut into a trend's points, at most 30 whatever its length. Weeks count from
+        its first day; months and quarters are the calendar's. The first and last can be short."""
+        if self.days <= 14:
+            step = Step.DAY
+        elif self.days <= 7 * 14:
+            step = Step.WEEK
+        elif self.days <= 366 * 2:
+            step = Step.MONTH
+        else:
+            step = Step.QUARTER
+        parts = []
+        start = self.start
+        while start <= self.end:
+            following = _next_step(start, step)
+            parts.append(Period(start, min(following - dt.timedelta(days=1), self.end)))
+            start = following
+        return step, tuple(parts)
+
+
+def _next_step(day: dt.date, step: Step) -> dt.date:
+    if step in (Step.DAY, Step.WEEK):
+        return day + dt.timedelta(days=1 if step is Step.DAY else 7)
+    months = 1 if step is Step.MONTH else 3
+    # The first month after `day`'s own month or quarter, counted from January of its year.
+    month = ((day.month - 1) // months + 1) * months
+    return dt.date(day.year + month // 12, month % 12 + 1, 1)
 
 
 @dataclass(frozen=True)
@@ -332,6 +377,25 @@ def _to(days: float | None, per: float) -> float | None:
     return None if days is None else round(days / per, 1)
 
 
+class _Alternate(TypedDict):
+    alt_value: float | None
+    alt_unit: Unit
+
+
+def _alternate(key: KpiKey, value: float | None) -> _Alternate:
+    unit, per = ALT_UNITS[key]
+    return {"alt_value": _to(value, per), "alt_unit": unit}
+
+
+def alt_edges(key: KpiKey) -> tuple[float, float, float] | None:
+    """The gauge's edges in the toggle's second unit."""
+    if key not in ALT_UNITS or key not in SCALES:
+        return None
+    per = ALT_UNITS[key][1]
+    malo, aceptable, bueno = SCALES[key].edges
+    return round(malo / per, 1), round(aceptable / per, 1), round(bueno / per, 1)
+
+
 class _PeriodView:
     def __init__(
         self,
@@ -460,8 +524,7 @@ class _PeriodView:
             interval,
             Unit.DAYS,
             _ids(i for i, _ in intervals),
-            alt_value=_to(interval, DAYS_PER_MONTH),
-            alt_unit=Unit.MONTHS,
+            **_alternate(KpiKey.CALVING_INTERVAL, interval),
         )
         ages = [
             (a.id, h.first_calving_age[1] / DAYS_PER_MONTH)
@@ -470,7 +533,10 @@ class _PeriodView:
         ]
         age = _avg([m for _, m in ages])
         k[KpiKey.AGE_AT_FIRST_CALVING] = Kpi(
-            age, Unit.MONTHS, _ids(i for i, _ in ages), alt_value=_to(age, 12), alt_unit=Unit.YEARS
+            age,
+            Unit.MONTHS,
+            _ids(i for i, _ in ages),
+            **_alternate(KpiKey.AGE_AT_FIRST_CALVING, age),
         )
         to_first = [
             Measure(a.id, s.days_from_calving, s.on)
@@ -590,4 +656,44 @@ def basic_report(
             kind: counts[kind] for kind in (AnimalKind.VACA, AnimalKind.VAQUILLA, AnimalKind.TORO)
         },
         kpis=kpis,
+    )
+
+
+@dataclass(frozen=True)
+class BasicSeries:
+    """The report's KPIs over time: `kpis[n]` holds each KPI's value in `points[n]` alone."""
+
+    period: Period
+    category: AnimalKind
+    step: Step
+    points: tuple[Period, ...]
+    kpis: tuple[dict[KpiKey, Kpi], ...]
+
+
+def basic_series(
+    animals: Iterable[HerdAnimal],
+    windows: Iterable[AlertWindow],
+    settings: ReproSettings,
+    period: Period,
+    category: AnimalKind = AnimalKind.VACA,
+) -> BasicSeries:
+    """Every Básico KPI for `category` along `period`, each point counted as its own period. A point
+    before the first animal was in the herd has no values: nobody was counting, which isn't zero."""
+    herd = [(a, _history(a, settings)) for a in animals if a.kind is category]
+    windows = list(windows)
+    step, points = period.steps()
+    since = min((animal.in_herd_from for animal, _ in herd), default=None)
+
+    def values(point: Period) -> dict[KpiKey, Kpi]:
+        kpis = _PeriodView(herd, windows, settings, point).compute()
+        if since is not None and since <= point.end:
+            return kpis
+        return {key: replace(kpi, value=None, expected=None) for key, kpi in kpis.items()}
+
+    return BasicSeries(
+        period=period,
+        category=category,
+        step=step,
+        points=points,
+        kpis=tuple(values(point) for point in points),
     )

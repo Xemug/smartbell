@@ -6,7 +6,7 @@ import uuid
 from pydantic import BaseModel
 
 from smartbell.domain.bands import Band, Better, KpiKey
-from smartbell.domain.kpis import Unit
+from smartbell.domain.kpis import Step, Unit
 from smartbell.enums import AnimalKind, Breed, LactationState, ReproState
 
 
@@ -43,6 +43,14 @@ class ReportAnimalOut(BaseModel):
     removed: bool
 
 
+class ScaleOut(BaseModel):
+    """A gauge's three edges between Malo, Aceptable, Bueno and Excelente, in that order, in `unit`
+    and in `alt_unit`. Descending when lower is better."""
+
+    edges: tuple[float, float, float]
+    alt_edges: tuple[float, float, float] | None
+
+
 class KpiOut(BaseModel):
     """One Básico KPI. `expected` is the second number of a pair ("004 Confirmados / 005
     Esperados"); `alt_value` is `value` in `alt_unit`, for the Meses/Días and Meses/Años toggles.
@@ -56,6 +64,7 @@ class KpiOut(BaseModel):
     alt_value: float | None
     alt_unit: Unit | None
     band: Band | None
+    scale: ScaleOut | None
     previous: float | None
     previous_expected: float | None
     delta_pct: float | None
@@ -72,3 +81,24 @@ class BasicReportOut(BaseModel):
     category_counts: dict[AnimalKind, int]  # Vacas / Vaquillas / Toros on the period's last day.
     kpis: list[KpiOut]
     animals: list[ReportAnimalOut]
+
+
+class SeriesPointOut(BaseModel):
+    """A KPI in one point of the trend. `value` is None when that stretch had nothing to measure."""
+
+    value: float | None
+    alt_value: float | None
+    expected: float | None
+
+
+class KpiSeriesOut(BaseModel):
+    key: KpiKey
+    values: list[SeriesPointOut]  # One per `points`, in order.
+
+
+class BasicSeriesOut(BaseModel):
+    period: PeriodOut
+    category: AnimalKind
+    step: Step
+    points: list[PeriodOut]
+    kpis: list[KpiSeriesOut]

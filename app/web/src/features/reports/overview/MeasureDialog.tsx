@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import type { components } from '../../../api/schema';
 import { useBackHere } from '../../../app/backTo';
 import { useIsDesktop } from '../../../app/useIsDesktop';
+import { Button } from '../../../ui/Button';
 import { cx, focusRing } from '../../../ui/cx';
 import { DataTable, type DataTableColumn, type DataTableSort } from '../../../ui/DataTable';
 import { toDisplay } from '../../../ui/dates';
@@ -14,10 +14,10 @@ import { Modal } from '../../../ui/Modal';
 import { Select } from '../../../ui/Select';
 import { ANIMALS_PATH } from '../../animals/list/AnimalListPage';
 import { useGroupName } from '../../animals/list/useGroupName';
+import { KpiDetail } from '../detail/KpiDetail';
 import type { BasicReport, Kpi } from './api';
-import { formatNumber, type MeasuredKpi } from './kpis';
-
-type Band = components['schemas']['Band'];
+import { formatNumber, rangeCounts, type MeasuredKpi } from './kpis';
+import { RangeTable } from './RangeTable';
 
 interface Row {
   id: string;
@@ -26,45 +26,31 @@ interface Row {
   on: string | null;
 }
 
-const bandStripes: Record<Band, string> = {
-  EXCELENTE: 'bg-success',
-  BUENO: 'bg-alternate',
-  ACEPTABLE: 'bg-warning',
-  MALO: 'bg-error',
-};
-
-/** The colour of each range. Days follow the card's own scale; services, the founder's table. */
-const BANDS: Partial<Record<MeasuredKpi, Record<string, Band>>> = {
-  days_to_first_service: {
-    '<70': 'EXCELENTE',
-    '70-75': 'BUENO',
-    '75-80': 'BUENO',
-    '80-90': 'ACEPTABLE',
-    '>90': 'MALO',
-  },
-  services_per_conception: { '1': 'EXCELENTE', '2': 'BUENO', '3': 'ACEPTABLE', '4': 'ACEPTABLE' },
-};
-
 const PAGE_SIZES = [10, 25, 50, 100];
 /** The dropdown's "every range": its options need a value, and null isn't one. */
 const ALL = 'all';
-
-const animalCount = (measures: { animal_id: string }[]) =>
-  new Set(measures.map((measure) => measure.animal_id)).size;
 
 interface MeasureDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   report: BasicReport;
   kpi: Kpi & { key: MeasuredKpi };
+  /** The range picked in the KPI's detail (null: every one). Left out where it opens by itself. */
+  initialRange?: string | null;
 }
 
 /** The animals behind an average, best first: how many are in each range, and which ones. */
-export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialogProps) {
+export function MeasureDialog({
+  open,
+  onOpenChange,
+  report,
+  kpi,
+  initialRange,
+}: MeasureDialogProps) {
   const { t } = useTranslation();
-  const [range, setRange] = useState<string | null>(null);
+  const [range, setRange] = useState<string | null>(initialRange ?? null);
+  const [trend, setTrend] = useState(false);
   const [sort, setSort] = useState<DataTableSort | null>({ column: 'value', direction: 'asc' });
-  const list = useRef<HTMLDivElement>(null);
   const groupName = useGroupName();
   const desktop = useIsDesktop();
   const backHere = useBackHere();
@@ -72,9 +58,8 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
   const heifers = report.category === 'VAQUILLA';
   // Days counted to the period's end, by range; the others count services, each with its date.
   const dayRanges = kpi.key === 'dim' || kpi.key === 'days_open';
-  // On a phone the ranges' own table takes most of the window, so the two scroll as one.
-  const fill = dayRanges || desktop;
-  const everyone = kpi.distribution.flatMap((bucket) => bucket.measures);
+  // Opened from its detail, the trend is one tap back.
+  const offersTrend = dayRanges && initialRange === undefined;
   const rows = useMemo(() => {
     const animals = new Map(report.animals.map((animal) => [animal.id, animal]));
     return kpi.distribution
@@ -147,7 +132,8 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
       sortValue: (row) => row.value,
       cell: (row) => formatNumber(row.value, 0),
     },
-    ...(dayRanges
+    // Only a service has a date.
+    ...(dayRanges || kpi.key === 'lactation_distribution'
       ? []
       : [
           {
@@ -166,16 +152,8 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
     },
   ];
 
-  const pick = (next: string | null) => {
-    setRange(next);
-    // On a phone the list is under the ranges, off the screen.
-    list.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-  };
-  const options: { label: string | null; count: number }[] = kpi.distribution.map((bucket) => ({
-    label: bucket.label,
-    count: animalCount(bucket.measures),
-  }));
-  const everyoneOption = { label: null, count: animalCount(everyone) };
+  const period = `${toDisplay(report.period.start)} – ${toDisplay(report.period.end)}`;
+  const { ranges, everyone } = rangeCounts(kpi);
 
   return (
     <Modal
@@ -185,106 +163,64 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
       description={
         dayRanges
           ? t('reports.herd', { day: toDisplay(report.period.end) })
-          : `${toDisplay(report.period.start)} – ${toDisplay(report.period.end)}`
+          : `${range === null ? '' : `${t(`reports.measures.${kpi.key}.value`)}: ${range} · `}${period}`
       }
       // One size whatever the range, so picking another one moves nothing.
       className="h-[min(52rem,calc(100dvh-2rem))] lg:!max-w-6xl"
     >
-      <div
-        className={cx(
-          'flex min-h-0 flex-1 flex-col gap-4',
-          !dayRanges && 'overflow-y-auto lg:flex-row lg:overflow-visible',
-        )}
-      >
+      <div className={cx('flex min-h-0 flex-1 flex-col gap-4', !dayRanges && 'lg:flex-row')}>
         {dayRanges ? (
-          <Select
-            label={t(`reports.measures.${kpi.key}.range`)}
-            className="shrink-0 md:w-80"
-            value={range ?? ALL}
-            onChange={(value) => pick(value === ALL ? null : value)}
-            options={[
-              {
-                value: ALL,
-                label: t('reports.measures.allRanges', {
-                  count: everyoneOption.count,
-                  context: report.category,
-                }),
-              },
-              ...options.map(({ label, count }) => ({
-                value: label ?? ALL,
-                label: t('reports.measures.range', {
-                  range: label,
-                  count,
-                  context: report.category,
-                }),
-                disabled: count === 0,
-              })),
-            ]}
-          />
+          <div className="flex shrink-0 flex-wrap items-end justify-between gap-2">
+            <Select
+              label={t(`reports.measures.${kpi.key}.range`)}
+              className="min-w-0 flex-1 basis-60 md:max-w-80"
+              value={range ?? ALL}
+              onChange={(value) => setRange(value === ALL ? null : value)}
+              options={[
+                {
+                  value: ALL,
+                  label: t('reports.measures.allRanges', {
+                    count: everyone,
+                    context: report.category,
+                  }),
+                },
+                ...ranges.map(({ label, count }) => ({
+                  value: label,
+                  label: t('reports.measures.range', {
+                    range: label,
+                    count,
+                    context: report.category,
+                  }),
+                  disabled: count === 0,
+                })),
+              ]}
+            />
+            {offersTrend && (
+              <Button variant="outline" onClick={() => setTrend(true)}>
+                {t('reports.detail.seeTrend')}
+              </Button>
+            )}
+          </div>
         ) : (
-          <table
-            aria-label={t('reports.measures.ranges')}
-            className="w-full shrink-0 self-start bg-neutral-1 text-center lg:w-72"
-          >
-            <thead className="bg-primary-text text-button-text">
-              <tr>
-                <th scope="col" className="h-10 px-2 type-label-md">
-                  {t('reports.measures.count', { context: report.category })}
-                </th>
-                <th scope="col" className="h-10 px-2 type-label-md">
-                  {t(`reports.measures.${kpi.key}.value`)}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...options, everyoneOption].map(({ label, count }) => {
-                const band = label === null ? undefined : (BANDS[kpi.key]?.[label] ?? 'MALO');
-                return (
-                  <tr
-                    key={label}
-                    className={cx('h-10 border-b type-body-md', range === label && 'bg-primary-10')}
-                  >
-                    <td className="relative">
-                      {/* Not a border: a table draws half of it outside, past the header. */}
-                      {band && (
-                        <span
-                          aria-hidden
-                          className={cx('absolute inset-y-0 left-0 w-2', bandStripes[band])}
-                        />
-                      )}
-                      {count || '–'}
-                    </td>
-                    <td>
-                      {count > 0 ? (
-                        <button
-                          type="button"
-                          aria-pressed={range === label}
-                          onClick={() => pick(label)}
-                          className={cx(
-                            'min-h-9 min-w-16 rounded-sm text-primary underline underline-offset-2',
-                            focusRing,
-                          )}
-                        >
-                          {label ?? t('reports.measures.all')}
-                        </button>
-                      ) : (
-                        (label ?? t('reports.measures.all'))
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          // A phone has just left these ranges in the detail, a tap back: the room is for the list.
+          desktop && (
+            <RangeTable
+              report={report}
+              kpi={kpi}
+              selected={range}
+              onPick={setRange}
+              className="w-72 shrink-0 self-start"
+            />
+          )
         )}
-        <div ref={list} className={cx('flex min-w-0 flex-col', fill && 'min-h-0 flex-1')}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <DataTable
             label={t(`reports.measures.${kpi.key}.title`)}
             columns={columns}
             rows={rows}
             getRowId={(row) => row.id}
             getRowLabel={(row) => row.animal.control_id}
-            fill={fill}
+            fill
             pageSizes={PAGE_SIZES}
             sort={sort}
             onSortChange={setSort}
@@ -294,6 +230,17 @@ export function MeasureDialog({ open, onOpenChange, report, kpi }: MeasureDialog
           />
         </div>
       </div>
+      {offersTrend && (
+        <Modal
+          open={trend}
+          onOpenChange={setTrend}
+          title={t(`reports.kpis.${kpi.key}`, { context: report.category })}
+          description={period}
+          className="lg:!max-w-3xl"
+        >
+          <KpiDetail report={report} kpi={kpi} />
+        </Modal>
+      )}
     </Modal>
   );
 }

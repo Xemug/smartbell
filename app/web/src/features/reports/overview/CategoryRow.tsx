@@ -5,8 +5,10 @@ import { useIsDesktop } from '../../../app/useIsDesktop';
 import { cx, focusRing } from '../../../ui/cx';
 import { iconChevronDown, iconChevronRight } from '../../../ui/icons/glyphs';
 import { Icon } from '../../../ui/icons/Icon';
+import { KpiDetailDialog } from '../detail/KpiDetailDialog';
 import type { BasicReport } from './api';
-import { KpiCard, KpiChange } from './KpiCard';
+import { KpiCard } from './KpiCard';
+import { KpiChange } from './KpiChange';
 import { findKpi, KPI_NUMBER, padCount, type KpiGroup } from './kpis';
 
 /** A category: its pair (done / expected), then its KPIs beside it on web. On a phone the card
@@ -15,11 +17,30 @@ export function CategoryRow({ group, report }: { group: KpiGroup; report: BasicR
   const { t } = useTranslation();
   const desktop = useIsDesktop();
   const [open, setOpen] = useState(false);
+  const [detail, setDetail] = useState(false);
   const panel = useId();
   const context = report.category;
   const pair = findKpi(report, group.pair);
   const name = t(`reports.groups.${group.id}.name`, { context });
 
+  // The pair's own detail. On a phone the card opens the category, so its panel holds the button.
+  const seeMore = pair && (
+    <button
+      type="button"
+      aria-label={`${t('ui.seeMore')}: ${t(`reports.kpis.${pair.key}`)}`}
+      onClick={() => setDetail(true)}
+      className={cx(
+        'rounded-sm type-label-sm text-primary',
+        desktop ? 'after:absolute after:inset-0' : 'min-h-9 px-1',
+        focusRing,
+      )}
+    >
+      {desktop ? t('ui.seeMore') : `${t('ui.seeMore')}: ${t(`reports.kpis.${pair.key}`)}`}
+    </button>
+  );
+  const dialog = pair && (
+    <KpiDetailDialog open={detail} onOpenChange={setDetail} report={report} kpi={pair} />
+  );
   const header = (
     <>
       <span
@@ -45,6 +66,7 @@ export function CategoryRow({ group, report }: { group: KpiGroup; report: BasicR
           </span>
         </span>
         {pair && <KpiChange kpi={pair} />}
+        {desktop && seeMore}
       </span>
     </>
   );
@@ -60,8 +82,9 @@ export function CategoryRow({ group, report }: { group: KpiGroup; report: BasicR
         aria-label={name}
         className="grid grid-cols-[minmax(290px,1.3fr)_repeat(3,minmax(0,1fr))] gap-3"
       >
-        <div className={box}>{header}</div>
+        <div className={cx(box, 'relative hover:shadow-moon-md')}>{header}</div>
         {cards}
+        {dialog}
       </section>
     );
   }
@@ -82,7 +105,9 @@ export function CategoryRow({ group, report }: { group: KpiGroup; report: BasicR
         />
       </button>
       <div id={panel} hidden={!open} className="space-y-2 pl-4">
+        {seeMore}
         {cards}
+        {dialog}
       </div>
     </section>
   );
