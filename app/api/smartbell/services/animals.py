@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from smartbell.domain.groups import REFUSAL_MESSAGES, membership_refusal
 from smartbell.domain.repro import (
     EPOCH,
+    PREGNANT_STATES,
     EventFact,
     Projection,
     heifer_birth_date_editable,
@@ -63,6 +64,7 @@ from smartbell.schemas.animals import (
     GroupFilter,
     Health,
     ParentCreate,
+    ReproGroup,
     SortKey,
 )
 from smartbell.schemas.events import AltaPayload, RemovalPayload
@@ -807,6 +809,7 @@ class AnimalFilters:
     group: GroupFilter | None = None
     breed: Breed | None = None
     repro: ReproState | None = None
+    repro_group: ReproGroup | None = None
     health: Health | None = None
     born_from: dt.date | None = None
     born_to: dt.date | None = None
@@ -872,6 +875,11 @@ def _filters(ranch_id: uuid.UUID, filters: AnimalFilters) -> list[ColumnElement[
         conditions.append(Animal.breed == filters.breed)
     if filters.repro is not None:
         conditions.append(Animal.repro_state == filters.repro)
+    if filters.repro_group == "PRENADAS":
+        conditions.append(Animal.repro_state.in_(PREGNANT_STATES))
+    elif filters.repro_group == "ABIERTAS":  # Whatever is neither pregnant nor served.
+        taken = (*PREGNANT_STATES, ReproState.SERVIDA)
+        conditions.append(or_(Animal.repro_state.is_(None), Animal.repro_state.not_in(taken)))
     if filters.health is not None:
         conditions.append(Animal.is_sick.is_(filters.health == "ENFERMA"))
     if filters.born_from is not None:

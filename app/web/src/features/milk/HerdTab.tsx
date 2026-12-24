@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { useBackTo } from '../../app/backTo';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
@@ -79,6 +80,7 @@ function History({ today }: { today: string }) {
 
 function HerdLogCard({ today }: { today: string }) {
   const { t } = useTranslation();
+  const opened = useBackTo();
   const { can } = useActiveRanch();
   const snackbar = useSnackbar();
   const summary = useMilkSummary('week', today);
@@ -162,6 +164,7 @@ function HerdLogCard({ today }: { today: string }) {
       )}
       <Link
         to={TANK_LOG_PATH}
+        state={opened}
         className={cx(buttonClass('outline'), 'h-control-md justify-center px-4 type-label-md')}
       >
         {t('milk.log.open')}

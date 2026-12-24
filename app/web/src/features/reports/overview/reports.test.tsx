@@ -125,7 +125,14 @@ const values: Record<KpiKey, Partial<Kpi>> = {
       bucket('150+', [['a-0001', 354, null]]),
     ],
   },
-  days_open: { value: 91, unit: 'DAYS', previous: 100, delta_pct: -9, better: 'LOWER' },
+  days_open: {
+    value: 91,
+    unit: 'DAYS',
+    previous: 100,
+    delta_pct: -9,
+    better: 'LOWER',
+    distribution: [bucket('60-90'), bucket('90-120', [['a-0002', 91, null]])],
+  },
 };
 
 function reportFor(query: URLSearchParams): BasicReport {
@@ -686,6 +693,16 @@ describe('the detail of a KPI', () => {
     const november = { start: '2026-11-01', end: '2026-11-30' };
     const december = { start: '2026-12-01', end: '2026-12-31' };
     expect(reportKeys.series(november, 'VACA')).not.toEqual(reportKeys.series(december, 'VACA'));
+  });
+
+  it('lists the animals of a range of days open, with the trend one step back', async () => {
+    renderPage({ desktop: true });
+    const detail = await openDetail('Días abiertos');
+    expect(await within(detail).findByRole('figure')).toBeInTheDocument();
+    await userEvent.click(within(detail).getByRole('button', { name: '90-120' }));
+    const list = screen.getByRole('dialog', { name: 'Días abiertos: rangos por días' });
+    expect(within(list).getByRole('link', { name: '0002' })).toBeInTheDocument();
+    expect(within(list).queryByRole('button', { name: 'Ver tendencia' })).not.toBeInTheDocument();
   });
 
   it('has all its copy in both languages', () => {

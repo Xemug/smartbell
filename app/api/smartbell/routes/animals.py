@@ -38,6 +38,7 @@ from smartbell.schemas.animals import (
     GroupFilter,
     Health,
     ProjectionOut,
+    ReproGroup,
     SortKey,
     window_out,
 )
@@ -176,6 +177,10 @@ async def list_animals(
     ] = None,
     breed: Breed | None = None,
     repro: ReproState | None = None,
+    repro_group: Annotated[
+        ReproGroup | None,
+        Query(description="PRENADAS: pregnant or dry. ABIERTAS: neither pregnant nor served"),
+    ] = None,
     health: Health | None = None,
     born_from: Annotated[
         dt.date | None, Query(description="Born on or after this date (the bulls' Edad filter)")
@@ -204,6 +209,7 @@ async def list_animals(
         group=group,
         breed=breed,
         repro=repro,
+        repro_group=repro_group,
         health=health,
         born_from=born_from,
         born_to=born_to,

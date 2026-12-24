@@ -8,11 +8,14 @@ interface SplitIndicatorProps {
   /** Shown beside the count; with an icon it becomes the accessible name instead. */
   label: string;
   icon?: Glyph;
-  count: number;
+  /** Undefined while it isn't known: a dash. */
+  count: number | undefined;
   /** The Figma activated / deactivated pair. */
   active?: boolean;
   /** Makes it a toggle, as on the list filters; without it this is a read-only figure. */
   onClick?: () => void;
+  /** Tapping opens a dialog with what is counted, so it isn't a toggle. */
+  opensDialog?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -26,10 +29,11 @@ export function SplitIndicator({
   count,
   active = true,
   onClick,
+  opensDialog = false,
   disabled,
   className,
 }: SplitIndicatorProps) {
-  const shown = String(count).padStart(3, '0');
+  const shown = count === undefined ? '–' : String(count).padStart(3, '0');
   // The name repeats the digits on screen, so voice control can target what it sees.
   const name = `${label}: ${shown}`;
   const body: ReactNode = (
@@ -65,7 +69,8 @@ export function SplitIndicator({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-pressed={active}
+      aria-pressed={opensDialog ? undefined : active}
+      aria-haspopup={opensDialog ? 'dialog' : undefined}
       aria-label={name}
       className={cx(box, 'disabled:cursor-not-allowed disabled:opacity-50', focusRing)}
     >

@@ -47,6 +47,7 @@ import { SiniigaChip } from '../SiniigaChip';
 import { ageInMonths, daysInMilk, lacksSiniiga } from './animalFacts';
 import { useAnimalPage, useGroups, useKindCount, useRemoveAnimals, type Animal } from './api';
 import {
+  ANIMALS_PATH,
   categoriesFor,
   LIST_KINDS,
   listQuery,
@@ -56,11 +57,11 @@ import {
   variablesFor,
   type ListKind,
   type ListState,
-  type RemovalReason,
 } from './listState';
+import type { Removal } from '../reproCull';
 import { RemoveAnimalsDialog } from './RemoveAnimalsDialog';
 
-export const ANIMALS_PATH = '/vacas';
+export { ANIMALS_PATH };
 /** The registration form's route, held by `animal-forms`. */
 export const NEW_ANIMAL_PATH = `${ANIMALS_PATH}/nueva`;
 
@@ -344,12 +345,12 @@ export function AnimalListPage() {
       return row ? [row] : [];
     });
 
-  const confirmRemove = (reason: RemovalReason) => {
+  const confirmRemove = (removal: Removal) => {
     if (!toRemove) return;
     const ids = toRemove.map((a) => a.id);
     const names = new Map(toRemove.map((a) => [a.id, a.control_id]));
     remove.mutate(
-      { ids, reason },
+      { ids, removal },
       {
         onSuccess: ({ removed, failed }) => {
           setToRemove(null);

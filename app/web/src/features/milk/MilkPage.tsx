@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { useActiveRanch } from '../../app/useActiveRanch';
+import { useBackTo } from '../../app/backTo';
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { todayIso } from '../../ui/dates';
 import { cx, focusRing } from '../../ui/cx';
@@ -24,14 +25,15 @@ export function MilkPage() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get('registro') === 'individual' ? 'individual' : 'global';
   const today = todayIso();
+  const opened = useBackTo();
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
-      {/* Back to Reportes, whose KPI opened this section: as on the animal profile. */}
+      {/* Back to whichever KPI opened this section, Inicio's or Reportes'. */}
       <header className="flex items-center gap-3">
         <Link
-          to={REPORTS_PATH}
-          aria-label={t('milk.back')}
+          to={opened?.backTo ?? REPORTS_PATH}
+          aria-label={t(opened ? 'ui.back' : 'milk.back')}
           className={cx('rounded-full p-1 text-primary', focusRing)}
         >
           <Icon icon={iconArrowLeft} size={28} />
@@ -47,7 +49,9 @@ export function MilkPage() {
         type="lined"
         size={desktop ? 'md' : 'sm'}
         value={tab}
-        onChange={(value) => setParams(value === 'global' ? {} : { registro: value })}
+        onChange={(value) =>
+          setParams(value === 'global' ? {} : { registro: value }, { state: opened })
+        }
         className="[&>[role=tablist]>*]:flex-1"
         items={[
           {

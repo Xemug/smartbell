@@ -361,6 +361,8 @@ def test_herd_at_the_end_of_the_period(report: BasicReport) -> None:
     days_open = report[KpiKey.DAYS_OPEN]
     # (26 + 70 + 120 + 70 + 181 + 28 + 106) / 7
     assert days_open.current.value == 85.9
+    assert sum(b.count for b in days_open.current.distribution) == 7
+    assert days_open.current.distribution[2].count == 2  # The two at 70: "60-90".
 
 
 def test_changing_the_period_moves_values_and_deltas() -> None:

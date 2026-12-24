@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ageRange, listQuery, listStateParams, parseListState } from './listState';
+import { ageRange, listPath, listQuery, listStateParams, parseListState } from './listState';
 
 const TODAY = new Date(2026, 10, 21);
 const parse = (search: string) => parseListState(new URLSearchParams(search));
@@ -51,6 +51,21 @@ describe('list state in the URL', () => {
   });
 });
 
+describe('links to a list', () => {
+  it('open the filter they name', () => {
+    const heifers = listPath('vaquillas', 'repro', 'ABIERTAS');
+    expect(heifers).toEqual({
+      pathname: '/vacas',
+      search: 'tipo=vaquillas&filtro=repro&valor=ABIERTAS',
+    });
+    expect(parse(heifers.search)).toMatchObject({
+      kind: 'vaquillas',
+      filter: { category: 'repro', variable: 'ABIERTAS' },
+    });
+    expect(listPath('vacas')).toEqual({ pathname: '/vacas', search: '' });
+  });
+});
+
 describe('API query', () => {
   it('maps each category onto its parameter', () => {
     const base = { kind: 'vacas', q: '', sort: null, page: 1 } as const;
@@ -60,6 +75,10 @@ describe('API query', () => {
     expect(query('grupo', 'GENERAL').group).toBe('GENERAL');
     expect(query('raza', 'JERSEY').breed).toBe('JERSEY');
     expect(query('repro', 'ABIERTA').repro).toBe('ABIERTA');
+    expect(query('repro', 'PRENADAS')).toMatchObject({ repro_group: 'PRENADAS' });
+    expect(query('repro', 'PRENADAS').repro).toBeUndefined();
+    expect(query('repro', 'ABIERTAS')).toMatchObject({ repro_group: 'ABIERTAS' });
+    expect(query('repro', 'ABIERTAS').repro).toBeUndefined();
     expect(query('salud', 'ENFERMA').health).toBe('ENFERMA');
     expect(query('bajas', 'MUERTE').removed_reason).toBe('MUERTE');
     expect(query('siniiga', 'SIN_SINIIGA').missing_siniiga).toBe(true);

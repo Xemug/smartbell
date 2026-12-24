@@ -3,12 +3,11 @@
     "name": "Smartbell"
   },
   "nav": {
+    "inicio": "Home",
     "tareas": "Tasks",
     "vacas": "Cows",
     "grupos": "Groups",
-    "reportes": "Reports",
-    "usuarios": "Users",
-    "ranchos": "Ranches"
+    "reportes": "Reports"
   },
   "shell": {
     "mainNav": "Main navigation",
@@ -254,6 +253,8 @@
       "email": "name@email.com"
     },
     "login": {
+      "unsent_one": "You have 1 unsent record. Sign in with the same account to send it.",
+      "unsent_other": "You have {{count}} unsent records. Sign in with the same account to send them.",
       "title": "Log in",
       "submit": "Log in",
       "forgot": "Forgot your password?",
@@ -570,7 +571,9 @@
         "ABIERTA": "Open",
         "SERVIDA": "Bred",
         "GESTANTE": "Pregnant",
-        "SECA": "Dry"
+        "SECA": "Dry",
+        "PRENADAS": "Pregnant and dry",
+        "ABIERTAS": "Open and fresh"
       },
       "salud": {
         "SALUDABLE": "Healthy",
@@ -632,6 +635,14 @@
         "ERROR_REGISTRO": "Registration error"
       },
       "errorRegistroHint": "Deletes the animal and all its history.",
+      "reproCull": {
+        "ask": "Was it due to reproductive problems?",
+        "answers": {
+          "SI": "Yes",
+          "NO": "No",
+          "NO_SE": "I don't know"
+        }
+      },
       "done_one": "1 animal removed",
       "done_other": "{{count}} animals removed",
       "failed_one": "We couldn't remove {{ids}}.",
@@ -1685,6 +1696,14 @@
     "refusedHint": "The server refused them. Review them and record them again if needed.",
     "discard": "Discard",
     "discardLabel": "Discard: {{what}}",
+    "discardBody": "This record won't be sent. Discard it?",
+    "otherTab": {
+      "title": "Smartbell is open in another tab",
+      "body": "So that no record is lost, Smartbell runs in one tab at a time.",
+      "unsaved": "The other tab has records that couldn't be saved on this device. Keep it open until they are sent.",
+      "holding": "This tab has records that couldn't be saved on this device. Don't close it: choose “Use here” to send them.",
+      "use": "Use here"
+    },
     "empty": "No unsent records.",
     "profilePending_one": "{{count}} event waiting to be sent: {{list}}",
     "profilePending_other": "{{count}} events waiting to be sent: {{list}}",
@@ -1863,6 +1882,76 @@
     },
     "back": "Back to reports"
   },
+  "dashboard": {
+    "counters": "Animals on the ranch",
+    "seeList_VACA": "See the list of cows",
+    "seeList_VAQUILLA": "See the list of heifers",
+    "loadError": "We couldn't load your ranch's summary.",
+    "retry": "Retry summary",
+    "averages": {
+      "asOf": "as of {{day}}",
+      "days_open": "Days open",
+      "dim": "DIM"
+    },
+    "heat": {
+      "title_VACA": "Cows to watch for heat",
+      "title_VAQUILLA": "Heifers to watch for heat",
+      "which": "Which heats to see",
+      "first": "To check today",
+      "later": "To follow up",
+      "firstHint_VACA": "They may come into their first heat since calving today.",
+      "firstHint_VAQUILLA": "They may come into their first heat today.",
+      "laterHint_VACA": "Their first expected heat went by, and they may come into heat again today.",
+      "laterHint_VAQUILLA": "Their first expected heat went by, and they may come into heat again today.",
+      "window": "Expected heat",
+      "none_VACA": "No cows on this list today.",
+      "none_VAQUILLA": "No heifers on this list today."
+    },
+    "sick_VACA": "Sick cows",
+    "sick_VAQUILLA": "Sick heifers",
+    "pregnancy": {
+      "title": "Pregnancy follow-up",
+      "count_VACA_one": "{{count}} pregnant cow",
+      "count_VACA_other": "{{count}} pregnant cows",
+      "count_VAQUILLA_one": "{{count}} pregnant heifer",
+      "count_VAQUILLA_other": "{{count}} pregnant heifers",
+      "between": "Next calvings between",
+      "anyDate": "Any date",
+      "expected": "Expected calving",
+      "days": "Days to calving",
+      "today": "Today",
+      "left_one": "{{count}} day left",
+      "left_other": "{{count}} days left",
+      "past_one": "{{count}} day past",
+      "past_other": "{{count}} days past",
+      "dueNow": "May calve today",
+      "none_VACA": "No pregnant cows.",
+      "none_VAQUILLA": "No pregnant heifers."
+    },
+    "herd": {
+      "title": "Herd distribution",
+      "pregnant": "Pregnant",
+      "served": "Bred",
+      "open": "Open",
+      "sick": "Sick"
+    },
+    "views": {
+      "label": "Summary view",
+      "general": "General",
+      "expanded": "Expanded",
+      "advanced": "Advanced",
+      "feature": "{{name}} report"
+    },
+    "list": {
+      "count_VACA_one": "{{count}} cow",
+      "count_VACA_other": "{{count}} cows",
+      "count_VAQUILLA_one": "{{count}} heifer",
+      "count_VAQUILLA_other": "{{count}} heifers",
+      "count_TORO_one": "{{count}} bull",
+      "count_TORO_other": "{{count}} bulls",
+      "none": "No animals on this list."
+    }
+  },
   "reports": {
     "title": "Reports",
     "milk": "Milk production",
@@ -1876,11 +1965,6 @@
     "unitToggle": "{{label}}: show in {{unit}}",
     "lactations": "Animals by number of calvings",
     "lactationBucket": "{{label}} calvings: {{animals}} animals",
-    "categories": {
-      "label": "Animal type",
-      "VACA": "Cows",
-      "VAQUILLA": "Heifers"
-    },
     "tabs": {
       "label": "Report type",
       "basic": "Basic",
@@ -1987,7 +2071,6 @@
       "date_out_of_range": "Choose dates from the year 2000 on.",
       "permission_denied": "You don't have permission to see this ranch's reports."
     },
-    "dimUnit": "average days in milk on {{day}}",
     "measures": {
       "all": "All",
       "removed": "Removed",
@@ -1997,11 +2080,7 @@
       "dim": {
         "title": "DIM: ranges by days",
         "value": "DIM",
-        "range": "Days in milk",
-        "all_one": "All ranges: {{count}} cow",
-        "all_other": "All ranges: {{count}} cows",
-        "option_one": "{{range}} days: {{count}} cow",
-        "option_other": "{{range}} days: {{count}} cows"
+        "range": "Days in milk"
       },
       "services_per_conception": {
         "title": "Services per conception",
@@ -2015,8 +2094,27 @@
       "lactation_distribution": {
         "title": "Animals by number of calvings",
         "value": "Calvings"
-      }
+      },
+      "days_open": {
+        "title": "Days open: ranges by days",
+        "value": "Days",
+        "range": "Days open"
+      },
+      "allRanges_VACA_one": "All ranges: {{count}} cow",
+      "range_VACA_one": "{{range}} days: {{count}} cow",
+      "allRanges_VACA_other": "All ranges: {{count}} cows",
+      "range_VACA_other": "{{range}} days: {{count}} cows",
+      "allRanges_VAQUILLA_one": "All ranges: {{count}} heifer",
+      "range_VAQUILLA_one": "{{range}} days: {{count}} heifer",
+      "allRanges_VAQUILLA_other": "All ranges: {{count}} heifers",
+      "range_VAQUILLA_other": "{{range}} days: {{count}} heifers"
     },
+    "categories": {
+      "label": "Animal type",
+      "VACA": "Cows",
+      "VAQUILLA": "Heifers"
+    },
+    "dimUnit": "average days in milk on {{day}}",
     "notSaved": "Not saved on this phone",
     "detail": {
       "seeTrend": "See trend",

@@ -33,7 +33,7 @@ import { SnackbarProvider } from '../ui/SnackbarProvider';
 import { cacheRanch } from './cacheRanch';
 import { OfflineRefresh } from './OfflineRefresh';
 import { createQueryClient, indexedDbPersister, persistOptions } from './persist';
-import { setQueueOwner } from './queue';
+import { setQueueOwner } from './owner';
 import { PROFILE_LIMIT, profilesToKeep, refreshOfflineData } from './refresh';
 import { refreshTiming } from './refreshTiming';
 
@@ -671,6 +671,18 @@ describe('the saved herd answers as the API does', () => {
       total: 1,
       items: [{ control_id: '00001' }],
     });
+  });
+
+  it("splits the herd into the dashboard's reproductive groups", () => {
+    // A state that was never recorded counts as open, as on the dashboard.
+    expect(ids({ repro_group: 'PRENADAS' })).toEqual(['00003']);
+    expect(ids({ repro_group: 'ABIERTAS' })).toEqual(['00001', '00002']);
+    const served: Herd = {
+      animals: [row(cow('4', '4', { repro_state: 'SERVIDA' }))],
+      complete: true,
+    };
+    for (const repro_group of ['PRENADAS', 'ABIERTAS'] as const)
+      expect(localPage(served, undefined, { repro_group })?.total).toBe(0);
   });
 
   it('puts an animal with no group in General, and cannot tell bajas or an unknown preset', () => {

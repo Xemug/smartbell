@@ -5,10 +5,14 @@ import type { DataTableSort } from '../../../ui/DataTable';
 
 export type Breed = components['schemas']['Breed'];
 export type ReproState = components['schemas']['ReproState'];
+/** The herd donut's slices that take in several states. */
+export type ReproGroup = 'PRENADAS' | 'ABIERTAS';
 export type RemovalReason = components['schemas']['RemovalReason'];
 export type GroupPreset = components['schemas']['GroupPreset'];
 export type BullAvailability = components['schemas']['BullAvailability'];
 export type ListQuery = NonNullable<operations['listAnimals']['parameters']['query']>;
+
+export const ANIMALS_PATH = '/vacas';
 
 /** The three lists of the Vacas tab, by the slug they carry in the URL. */
 export const LIST_KINDS = {
@@ -36,8 +40,21 @@ export const GROUP_PRESETS: GroupPreset[] = [
   'RECIEN_PARIDAS',
   'ENFERMAS',
 ];
-const COW_REPRO: ReproState[] = ['ABIERTA', 'RECIEN_PARIDA', 'SERVIDA', 'GESTANTE', 'SECA'];
-const HEIFER_REPRO: ReproState[] = ['VAQUILLA', 'SERVIDA', 'GESTANTE'];
+const REPRO_GROUPS: ReproGroup[] = ['PRENADAS', 'ABIERTAS'];
+const COW_REPRO: (ReproState | ReproGroup)[] = [
+  'ABIERTA',
+  'RECIEN_PARIDA',
+  'SERVIDA',
+  'GESTANTE',
+  'SECA',
+  ...REPRO_GROUPS,
+];
+const HEIFER_REPRO: (ReproState | ReproGroup)[] = [
+  'VAQUILLA',
+  'SERVIDA',
+  'GESTANTE',
+  ...REPRO_GROUPS,
+];
 /** ERROR_REGISTRO deletes the animal, so there is nothing to list under it. */
 export const LISTED_REMOVALS: RemovalReason[] = ['VENTA_OTRO_RANCHO', 'VENTA_RASTRO', 'MUERTE'];
 /** Bull_Age: under one year, then each year up to 9+. */
@@ -181,6 +198,17 @@ export function ageRange(bucket: string, today: Date): Pick<ListQuery, 'born_fro
   };
 }
 
+/** The link to a list, whole or narrowed by one filter. */
+export function listPath(
+  kind: ListKind,
+  category?: Category,
+  variable?: string,
+): { pathname: string; search: string } {
+  const filter = category && variable ? { category, variable } : null;
+  const params = listStateParams({ kind, q: '', filter, sort: null, page: 1 });
+  return { pathname: ANIMALS_PATH, search: params.toString() };
+}
+
 /** The GET /api/animals query for a list state. */
 export function listQuery(state: ListState, today: Date, pageSize = 10): ListQuery {
   const query: ListQuery = { kind: LIST_KINDS[state.kind], page: state.page, page_size: pageSize };
@@ -199,7 +227,9 @@ export function listQuery(state: ListState, today: Date, pageSize = 10): ListQue
       query.breed = filter.variable as Breed;
       break;
     case 'repro':
-      query.repro = filter.variable as ReproState;
+      if ((REPRO_GROUPS as string[]).includes(filter.variable))
+        query.repro_group = filter.variable as ReproGroup;
+      else query.repro = filter.variable as ReproState;
       break;
     case 'salud':
       query.health = filter.variable as 'SALUDABLE' | 'ENFERMA';

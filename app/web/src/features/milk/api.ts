@@ -16,6 +16,8 @@ export type MilkDestination = components['schemas']['MilkDestination'];
 /** The API's error code: `detail` (or its `code`) when given, the first field error's type, or
  * `http_<status>`. */
 export function fail(error: unknown, response: Response): never {
+  // A 5xx is no answer, whatever its body says: saved data stays (offline/errors `noAnswer`).
+  if (response.status >= 500) throw new ApiError(`http_${response.status}`);
   const detail = (error as { detail?: unknown } | undefined)?.detail;
   if (typeof detail === 'string') throw new ApiError(detail);
   if (Array.isArray(detail) && typeof detail[0]?.type === 'string') {

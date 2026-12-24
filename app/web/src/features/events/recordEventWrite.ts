@@ -128,6 +128,7 @@ export const recordEventWrite = defineWrite<RecordEventInput, RecordEventVars, R
     if (queued && result.saved < result.total)
       refusedWrites.add({
         id: `${vars.id}:changes`,
+        userId: vars.userId,
         kind: recordEventWrite.key,
         label: t('offline.changesLabel', { what: recordEventWrite.describe(vars) }),
         code: result.refusal?.code ?? 'unknown',

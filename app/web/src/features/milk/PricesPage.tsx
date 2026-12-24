@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router-dom';
 
+import { useBackTo } from '../../app/backTo';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { DataAsOf } from '../../offline/DataAsOf';
 import { isRefused } from '../../offline/errors';
@@ -43,6 +44,7 @@ export function PricesPage() {
 
 function PriceLog() {
   const { t } = useTranslation();
+  const opened = useBackTo();
   const snackbar = useSnackbar();
   const online = useOnline();
   const prices = useMilkPrices();
@@ -111,6 +113,7 @@ function PriceLog() {
       <header className="flex items-center gap-3">
         <Link
           to={MILK_PATH}
+          state={opened}
           aria-label={t('milk.log.back')}
           className={cx('rounded-full p-1 text-primary', focusRing)}
         >

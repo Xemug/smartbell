@@ -64,11 +64,19 @@ export const HERD_KPIS: KpiKey[] = ['days_open', 'animals_in_system', 'lactation
 
 /** The averages that open the list of the animals behind them. */
 export type MeasuredKpi =
-  'dim' | 'services_per_conception' | 'days_to_first_service' | 'lactation_distribution';
+  | 'dim'
+  | 'days_open'
+  | 'services_per_conception'
+  | 'days_to_first_service'
+  | 'lactation_distribution';
 export const isMeasured = (kpi: Kpi): kpi is Kpi & { key: MeasuredKpi } =>
-  ['dim', 'services_per_conception', 'days_to_first_service', 'lactation_distribution'].includes(
-    kpi.key,
-  );
+  [
+    'dim',
+    'days_open',
+    'services_per_conception',
+    'days_to_first_service',
+    'lactation_distribution',
+  ].includes(kpi.key);
 
 /** The animals in each range, and in all of them: a cow with two services counts once. */
 export function rangeCounts(kpi: Kpi) {

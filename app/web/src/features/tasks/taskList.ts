@@ -7,7 +7,7 @@ import type { EventKind } from '../events/eventTypes';
 type Task = components['schemas']['TaskOut'];
 type TaskKind = components['schemas']['TaskKind'];
 
-export const TASKS_PATH = '/';
+export const TASKS_PATH = '/tareas';
 export const NEW_TASK_PATH = '/tareas/nueva';
 export const TASK_ROUTE = '/tareas/:id';
 export const taskPath = (id: string) => `/tareas/${id}`;
@@ -19,7 +19,7 @@ export const VALUE_PER_COW_MXN = 2100;
 
 // --- Views ---------------------------------------------------------------------------------------
 
-/** What the home lists: today then later days, the past-due tasks, or one picked day. */
+/** What the tasks page lists: today then later days, the past-due tasks, or one picked day. */
 export type TaskView = { type: 'today' } | { type: 'overdue' } | { type: 'day'; day: string };
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;

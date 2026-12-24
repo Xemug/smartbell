@@ -937,6 +937,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/dashboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Dashboard */
+    get: operations['getDashboard'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diet/overview': {
     parameters: {
       query?: never;
@@ -1807,6 +1824,25 @@ export interface components {
      * @enum {string}
      */
     DamStatus: 'VIVA' | 'MUERTA_DESECHO' | 'VENDIDA_OTRO_RANCHO' | 'VENDIDA_RASTRO';
+    /** DashboardOut */
+    DashboardOut: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string;
+      category: components['schemas']['AnimalKind'];
+      /** Counts */
+      counts: {
+        [key: string]: number;
+      };
+      heat: components['schemas']['HeatOut'];
+      /** Sick */
+      sick: number;
+      /** Pregnancies */
+      pregnancies: components['schemas']['PregnancyOut'][];
+      distribution: components['schemas']['DistributionOut'];
+    };
     /** DeletionRequestOut */
     DeletionRequestOut: {
       /**
@@ -1961,6 +1997,20 @@ export interface components {
       liters_source: components['schemas']['LitersSource'];
       /** Buckets */
       buckets: components['schemas']['DietBucket'][];
+    };
+    /**
+     * DistributionOut
+     * @description The category by reproductive state: `pregnant + served + open == total`.
+     */
+    DistributionOut: {
+      /** Total */
+      total: number;
+      /** Pregnant */
+      pregnant: number;
+      /** Served */
+      served: number;
+      /** Open */
+      open: number;
     };
     /**
      * DrugPresentation
@@ -2301,6 +2351,16 @@ export interface components {
       status: string;
     };
     /**
+     * HeatOut
+     * @description Everyone in heat watch today, split in two. The tile's counts are the lists' lengths.
+     */
+    HeatOut: {
+      /** First */
+      first: components['schemas']['HeatWatchOut'][];
+      /** Later */
+      later: components['schemas']['HeatWatchOut'][];
+    };
+    /**
      * HeatOutcome
      * @enum {string}
      */
@@ -2325,6 +2385,22 @@ export interface components {
       bull_id?: string | null;
       method?: components['schemas']['ServiceMethod'] | null;
       treatment?: components['schemas']['Treatment'] | null;
+    };
+    /**
+     * HeatWatchOut
+     * @description An unserved female whose expected-heat window includes today.
+     */
+    HeatWatchOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Control Id */
+      control_id: string;
+      /** Group Id */
+      group_id: string | null;
+      window: components['schemas']['WindowOut'];
     };
     /**
      * HeiferGroup
@@ -3155,6 +3231,28 @@ export interface components {
      * @enum {string}
      */
     PregnancyCheckResult: 'POSITIVE' | 'NEGATIVE';
+    /**
+     * PregnancyOut
+     * @description A confirmed pregnancy, followed toward calving. The dates are None when she was registered
+     *     pregnant with no date to count from.
+     */
+    PregnancyOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Control Id */
+      control_id: string;
+      repro_state: components['schemas']['ReproState'];
+      /** Expected Calving Date */
+      expected_calving_date: string | null;
+      /** Days To Calving */
+      days_to_calving: number | null;
+      calving_window: components['schemas']['WindowOut'] | null;
+      /** Due Now */
+      due_now: boolean;
+    };
     /**
      * ProfileUpdate
      * @description Only the fields sent change. Email is the sign-in identity, so it isn't editable here.
@@ -4421,6 +4519,8 @@ export interface operations {
         group?: string | components['schemas']['GroupPreset'] | null;
         breed?: components['schemas']['Breed'] | null;
         repro?: components['schemas']['ReproState'] | null;
+        /** @description PRENADAS: pregnant or dry. ABIERTAS: neither pregnant nor served */
+        repro_group?: ('PRENADAS' | 'ABIERTAS') | null;
         health?: ('SALUDABLE' | 'ENFERMA') | null;
         /** @description Born on or after this date (the bulls' Edad filter) */
         born_from?: string | null;
@@ -6081,6 +6181,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HerdCounts'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getDashboard: {
+    parameters: {
+      query?: {
+        category?: 'VACA' | 'VAQUILLA';
+      };
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DashboardOut'];
         };
       };
       /** @description Validation Error */

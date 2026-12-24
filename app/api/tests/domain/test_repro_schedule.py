@@ -1,5 +1,9 @@
 """What each event schedules (docs/domain-model.md §4 and §7.5): specs, never writes."""
 
+import datetime as dt
+
+import pytest
+
 from smartbell.domain.repro import (
     AlertSpec,
     Projection,
@@ -11,6 +15,7 @@ from smartbell.domain.repro import (
 )
 from smartbell.enums import AlertKind, DietChangeReason, EventType, HeatOutcome
 from tests.domain.factories import (
+    D0,
     HEIFER,
     SETTINGS,
     aborted,
@@ -231,6 +236,40 @@ def test_heifer_heat_alerts_start_at_13_months_and_end_at_18() -> None:
     assert late.next_heat is None
     assert windows(late, AlertKind.HEAT) == []
     assert windows(in_range, AlertKind.HEAT)
+
+
+@pytest.mark.parametrize("days_before", range(1, 31))
+def test_an_early_heat_does_not_turn_a_heifers_first_expected_one_into_a_later_one(
+    days_before: int,
+) -> None:
+    start = add_months(HEIFER.birth_date, 13)
+    early = heat((start - D0).days - days_before, HeatOutcome.NOT_OBSERVED)
+    projection = project(HEIFER, [alta(lactation_number=0), early], SETTINGS, start)
+    assert projection.next_heat is not None
+    assert projection.is_first_heat
+
+    a_cycle_on = project(
+        HEIFER,
+        [alta(lactation_number=0), early],
+        SETTINGS,
+        projection.next_heat.end + dt.timedelta(days=1),
+    )
+    assert not a_cycle_on.is_first_heat
+
+
+def test_a_heat_in_a_heifers_first_window_makes_the_next_a_later_one() -> None:
+    start = add_months(HEIFER.birth_date, 13)
+    seen = heat((start - D0).days, HeatOutcome.NOT_OBSERVED)
+    projection = project(HEIFER, [alta(lactation_number=0), seen], SETTINGS, start)
+    assert projection.next_heat is not None
+    assert not projection.is_first_heat
+
+
+def test_a_cows_first_heat_is_the_one_a_cycle_after_calving() -> None:
+    assert run(calved(0), today=21).is_first_heat
+    assert run(calved(0), heat(3, HeatOutcome.NOT_OBSERVED), today=24).is_first_heat
+    assert not run(calved(0), today=42).is_first_heat
+    assert not run(calved(0), heat(21, HeatOutcome.NOT_OBSERVED), today=42).is_first_heat
 
 
 def test_the_18_month_cutoff_does_not_reach_a_heifer_whose_service_failed() -> None:

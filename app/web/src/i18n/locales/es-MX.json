@@ -3,12 +3,11 @@
     "name": "Smartbell"
   },
   "nav": {
+    "inicio": "Inicio",
     "tareas": "Tareas",
     "vacas": "Vacas",
     "grupos": "Grupos",
-    "reportes": "Reportes",
-    "usuarios": "Usuarios",
-    "ranchos": "Ranchos"
+    "reportes": "Reportes"
   },
   "shell": {
     "mainNav": "Navegación principal",
@@ -254,6 +253,8 @@
       "email": "nombre@correo.com"
     },
     "login": {
+      "unsent_one": "Tienes 1 registro sin enviar. Entra con la misma cuenta para enviarlo.",
+      "unsent_other": "Tienes {{count}} registros sin enviar. Entra con la misma cuenta para enviarlos.",
       "title": "Iniciar sesión",
       "submit": "Ingresar",
       "forgot": "¿Olvidaste tu contraseña?",
@@ -570,7 +571,9 @@
         "ABIERTA": "Vacía",
         "SERVIDA": "Servida",
         "GESTANTE": "Preñada",
-        "SECA": "Seca"
+        "SECA": "Seca",
+        "PRENADAS": "Preñadas y secas",
+        "ABIERTAS": "Vacías y recién paridas"
       },
       "salud": {
         "SALUDABLE": "Saludables",
@@ -632,6 +635,14 @@
         "ERROR_REGISTRO": "Error de registro"
       },
       "errorRegistroHint": "Se borra el animal con todo su historial.",
+      "reproCull": {
+        "ask": "¿Fue por problemas reproductivos?",
+        "answers": {
+          "SI": "Sí",
+          "NO": "No",
+          "NO_SE": "No sé"
+        }
+      },
       "done_one": "Se dio de baja 1 animal",
       "done_other": "Se dieron de baja {{count}} animales",
       "failed_one": "No pudimos dar de baja a {{ids}}.",
@@ -1685,6 +1696,14 @@
     "refusedHint": "El servidor los rechazó. Revísalos y regístralos de nuevo si hace falta.",
     "discard": "Descartar",
     "discardLabel": "Descartar: {{what}}",
+    "discardBody": "Este registro no se enviará. ¿Descartarlo?",
+    "otherTab": {
+      "title": "Smartbell está abierta en otra pestaña",
+      "body": "Para no perder registros, Smartbell funciona en una sola pestaña a la vez.",
+      "unsaved": "La otra pestaña tiene registros que no se pudieron guardar en este dispositivo. Déjala abierta hasta que se envíen.",
+      "holding": "Esta pestaña tiene registros que no se pudieron guardar en este dispositivo. No la cierres: elige «Usar aquí» para enviarlos.",
+      "use": "Usar aquí"
+    },
     "empty": "No hay registros sin enviar.",
     "profilePending_one": "{{count}} evento pendiente de enviar: {{list}}",
     "profilePending_other": "{{count}} eventos pendientes de enviar: {{list}}",
@@ -1863,6 +1882,76 @@
     },
     "back": "Volver a reportes"
   },
+  "dashboard": {
+    "counters": "Animales del rancho",
+    "seeList_VACA": "Ver lista de vacas",
+    "seeList_VAQUILLA": "Ver lista de vaquillas",
+    "loadError": "No pudimos cargar el resumen de tu rancho.",
+    "retry": "Reintentar resumen",
+    "averages": {
+      "asOf": "al {{day}}",
+      "days_open": "Días abiertos",
+      "dim": "DEL"
+    },
+    "heat": {
+      "title_VACA": "Vacas a observar celos",
+      "title_VAQUILLA": "Vaquillas a observar celos",
+      "which": "Qué celos ver",
+      "first": "A revisar hoy",
+      "later": "Para seguimiento",
+      "firstHint_VACA": "Hoy pueden entrar en su primer celo desde el último parto.",
+      "firstHint_VAQUILLA": "Hoy pueden entrar en su primer celo.",
+      "laterHint_VACA": "Ya pasó su primer celo esperado y hoy pueden volver a entrar.",
+      "laterHint_VAQUILLA": "Ya pasó su primer celo esperado y hoy pueden volver a entrar.",
+      "window": "Celo esperado",
+      "none_VACA": "No hay vacas en esta lista hoy.",
+      "none_VAQUILLA": "No hay vaquillas en esta lista hoy."
+    },
+    "sick_VACA": "Vacas enfermas",
+    "sick_VAQUILLA": "Vaquillas enfermas",
+    "pregnancy": {
+      "title": "Seguimiento preñez",
+      "count_VACA_one": "{{count}} vaca preñada",
+      "count_VACA_other": "{{count}} vacas preñadas",
+      "count_VAQUILLA_one": "{{count}} vaquilla preñada",
+      "count_VAQUILLA_other": "{{count}} vaquillas preñadas",
+      "between": "Siguientes partos entre",
+      "anyDate": "Cualquier fecha",
+      "expected": "Parto estimado",
+      "days": "Días al parto",
+      "today": "Hoy",
+      "left_one": "Falta {{count}} día",
+      "left_other": "Faltan {{count}} días",
+      "past_one": "Pasó {{count}} día",
+      "past_other": "Pasaron {{count}} días",
+      "dueNow": "Puede parir hoy",
+      "none_VACA": "No hay vacas preñadas.",
+      "none_VAQUILLA": "No hay vaquillas preñadas."
+    },
+    "herd": {
+      "title": "Distribución del hato",
+      "pregnant": "Preñadas",
+      "served": "Con servicio",
+      "open": "Abiertas",
+      "sick": "Enfermas"
+    },
+    "views": {
+      "label": "Vista del resumen",
+      "general": "General",
+      "expanded": "Expandido",
+      "advanced": "Avanzado",
+      "feature": "Reporte {{name}}"
+    },
+    "list": {
+      "count_VACA_one": "{{count}} vaca",
+      "count_VACA_other": "{{count}} vacas",
+      "count_VAQUILLA_one": "{{count}} vaquilla",
+      "count_VAQUILLA_other": "{{count}} vaquillas",
+      "count_TORO_one": "{{count}} toro",
+      "count_TORO_other": "{{count}} toros",
+      "none": "No hay animales en esta lista."
+    }
+  },
   "reports": {
     "title": "Reportes",
     "milk": "Producción de leche",
@@ -1876,11 +1965,6 @@
     "unitToggle": "{{label}}: ver en {{unit}}",
     "lactations": "Animales por número de partos",
     "lactationBucket": "{{label}} partos: {{animals}} animales",
-    "categories": {
-      "label": "Tipo de animal",
-      "VACA": "Vacas",
-      "VAQUILLA": "Vaquillas"
-    },
     "tabs": {
       "label": "Tipo de reporte",
       "basic": "Básicos",
@@ -1987,7 +2071,6 @@
       "date_out_of_range": "Elige fechas a partir del año 2000.",
       "permission_denied": "No tienes permiso para ver los reportes de este rancho."
     },
-    "dimUnit": "días en leche en promedio, al {{day}}",
     "measures": {
       "all": "Todas",
       "removed": "Baja",
@@ -1997,11 +2080,7 @@
       "dim": {
         "title": "DEL: rangos por días",
         "value": "DEL",
-        "range": "Días en leche",
-        "all_one": "Todos los rangos: {{count}} vaca",
-        "all_other": "Todos los rangos: {{count}} vacas",
-        "option_one": "{{range}} días: {{count}} vaca",
-        "option_other": "{{range}} días: {{count}} vacas"
+        "range": "Días en leche"
       },
       "services_per_conception": {
         "title": "Servicios por concepción",
@@ -2015,8 +2094,27 @@
       "lactation_distribution": {
         "title": "Animales por número de partos",
         "value": "Partos"
-      }
+      },
+      "days_open": {
+        "title": "Días abiertos: rangos por días",
+        "value": "Días",
+        "range": "Días abiertos"
+      },
+      "allRanges_VACA_one": "Todos los rangos: {{count}} vaca",
+      "range_VACA_one": "{{range}} días: {{count}} vaca",
+      "allRanges_VACA_other": "Todos los rangos: {{count}} vacas",
+      "range_VACA_other": "{{range}} días: {{count}} vacas",
+      "allRanges_VAQUILLA_one": "Todos los rangos: {{count}} vaquilla",
+      "range_VAQUILLA_one": "{{range}} días: {{count}} vaquilla",
+      "allRanges_VAQUILLA_other": "Todos los rangos: {{count}} vaquillas",
+      "range_VAQUILLA_other": "{{range}} días: {{count}} vaquillas"
     },
+    "categories": {
+      "label": "Tipo de animal",
+      "VACA": "Vacas",
+      "VAQUILLA": "Vaquillas"
+    },
+    "dimUnit": "días en leche en promedio, al {{day}}",
     "notSaved": "No guardado en este teléfono",
     "detail": {
       "seeTrend": "Ver tendencia",

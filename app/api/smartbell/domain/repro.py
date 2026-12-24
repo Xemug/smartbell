@@ -189,6 +189,7 @@ class Projection:
     sick_days: int | None
     breeding_unlocked: bool
     next_heat: Window | None
+    is_first_heat: bool  # `next_heat` is her first expected one, not a later cycle.
     pregnancy_check: Window | None
     calving: Window | None
     dry_off_date: dt.date | None
@@ -609,6 +610,25 @@ class _Fold:
                 return None
         return window
 
+    def is_first_heat(self, window: Window) -> bool:
+        """Whether `window`, from `next_heat`, is her first expected heat: since her last calving,
+        or ever for a heifer."""
+        settings = self.settings
+        cycle = settings.heat_cycle_days
+        if self.state is ReproState.VAQUILLA:
+            alerts_from = add_months(self.animal.birth_date, settings.heifer_heat_alert_from_months)
+            if self.heat_anchor is not None and self.heat_anchor >= alerts_from:
+                return False  # A heat since her alerts began: this is the one after it.
+            # Heats before that only set where her first window falls, up to a cycle later.
+            return (window.start - alerts_from).days < max(cycle, 1)
+        if self.last_calving is None:
+            return False
+        first = Window.around(
+            self.last_calving + dt.timedelta(days=cycle), settings.heat_window_days
+        )
+        # A heat soon after calving moves the window without making it another cycle: hence half.
+        return 2 * (window.start - first.start).days < cycle
+
     def pregnancy_check(self) -> Window | None:
         if self.state is not ReproState.SERVIDA or self.open_service is None:
             return None
@@ -720,6 +740,7 @@ class _Fold:
             breeding_unlocked=female
             and (self.has_calved or whole_months(self.animal.birth_date, today) >= unlock),
             next_heat=next_heat,
+            is_first_heat=next_heat is not None and self.is_first_heat(next_heat),
             pregnancy_check=self.pregnancy_check(),
             calving=self.calving(),
             dry_off_date=self.dry_off_date,

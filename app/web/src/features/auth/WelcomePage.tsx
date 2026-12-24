@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { buttonClass } from '../../ui/buttonStyles';
 import { cx } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
+import { HeldRecordsNotice } from './HeldRecordsNotice';
 
 const big = 'h-control-lg w-56 px-5 type-label-lg';
 
@@ -18,6 +19,7 @@ export function WelcomePage() {
       <h1 className="max-w-xs type-heading-lg font-normal">
         <Trans i18nKey="auth.welcome.headline" components={{ b: <strong /> }} />
       </h1>
+      <HeldRecordsNotice className="w-full max-w-md text-left" />
       <div className="flex flex-col items-center gap-6">
         <Link
           to="/entrar"

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useActiveRanch } from '../../../app/useActiveRanch';
+import { useBackTo } from '../../../app/backTo';
 import { useIsDesktop } from '../../../app/useIsDesktop';
 import { DataAsOf } from '../../../offline/DataAsOf';
 import { isRefused } from '../../../offline/errors';
@@ -100,6 +101,8 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
   const [removing, setRemoving] = useState(false);
   const forgetAnimal = useForgetAnimal();
   const launcher = useEventLauncher();
+  const opened = useBackTo();
+  const keep = { replace: true, state: opened };
 
   const animalQuery = useAnimal(id);
   const eventsQuery = useAnimalEvents(id);
@@ -167,7 +170,8 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
   const kind = t(`profile.kinds.${animal.kind}`);
   const showRecords = desktop || records;
   const showSummary = desktop || !records;
-  const backHref = records && !desktop ? profileHref : listOf(animal);
+  const toProfile = records && !desktop;
+  const backHref = toProfile ? profileHref : (opened?.backTo ?? listOf(animal));
   const active = animal.status === 'ACTIVE';
 
   const banners = profileBanners(animal, today).map((banner) => {
@@ -188,7 +192,10 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
       <header className="flex items-center gap-3">
         <Link
           to={backHref}
-          aria-label={records && !desktop ? t('profile.records.toProfile') : t('profile.back')}
+          state={toProfile ? opened : undefined}
+          aria-label={t(
+            toProfile ? 'profile.records.toProfile' : opened ? 'ui.back' : 'profile.back',
+          )}
           className={cx('rounded-full p-1 text-primary', focusRing)}
         >
           <Icon icon={iconArrowLeft} size={28} />
@@ -276,9 +283,9 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
                 milkFailed={milkQuery.isError}
                 milkMissing={milkQuery.isPaused && !milkQuery.data}
                 tab={tab}
-                onTabChange={(next) => setParams(filterParams(filter, next), { replace: true })}
+                onTabChange={(next) => setParams(filterParams(filter, next), keep)}
                 filter={filter}
-                onFilterChange={(next) => setParams(filterParams(next, tab), { replace: true })}
+                onFilterChange={(next) => setParams(filterParams(next, tab), keep)}
                 onRecordDiet={
                   active && can('EVENTS_RECORD') && !semenOnly(animal)
                     ? () => void launcher.openEvent(animal.id, 'DIET_CHANGE')
@@ -295,7 +302,7 @@ export function AnimalProfilePage({ records = false }: { records?: boolean }) {
         open={removing}
         onClose={() => setRemoving(false)}
         onDeleted={() => {
-          navigate(listOf(animal), { replace: true });
+          navigate(opened?.backTo ?? listOf(animal), { replace: true });
           forgetAnimal(animal.id);
         }}
       />

@@ -18,7 +18,7 @@ export function fail(error: unknown, response: Response): never {
 }
 
 // Reports are kept on the device. Bump when the page needs a field that older saved ones lack.
-const SHAPE = 3;
+const SHAPE = 4;
 
 export const reportKeys = {
   all: ['reports'] as const,
