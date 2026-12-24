@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { useBackTo } from '../../app/backTo';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
@@ -39,6 +40,7 @@ type Editing = { mode: 'add'; date: string } | { mode: 'edit'; date: string };
  * the last days, each one editable and deletable, and a log for another day added from here. */
 export function TankLogPage() {
   const { t } = useTranslation();
+  const opened = useBackTo();
   const { can } = useActiveRanch();
   const snackbar = useSnackbar();
   const today = todayIso();
@@ -98,6 +100,7 @@ export function TankLogPage() {
       <header className="flex items-center gap-3">
         <Link
           to={MILK_PATH}
+          state={opened}
           aria-label={t('milk.log.back')}
           className={cx('rounded-full p-1 text-primary', focusRing)}
         >

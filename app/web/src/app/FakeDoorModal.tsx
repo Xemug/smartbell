@@ -4,12 +4,11 @@ import { Modal } from '../ui/Modal';
 import { cx, focusRing } from '../ui/cx';
 import { iconMessage } from '../ui/icons/glyphs';
 import { Icon } from '../ui/icons/Icon';
-import type { NavId } from './navigation';
 import { useSupportLinks } from './support';
 
 interface FakeDoorModalProps {
-  /** The tab that was tapped; null keeps the modal closed. */
-  feature: NavId | null;
+  /** The name of what was tapped, for the WhatsApp message; null keeps the modal closed. */
+  feature: string | null;
   onClose: () => void;
 }
 
@@ -27,7 +26,7 @@ export function FakeDoorModal({ feature, onClose }: FakeDoorModalProps) {
     >
       {/* Dark text: white on the kit's green, as drawn, fails contrast. */}
       <a
-        href={feature ? links.feature(t(`nav.${feature}`)) : undefined}
+        href={feature ? links.feature(feature) : undefined}
         target="_blank"
         rel="noopener noreferrer"
         className={cx(

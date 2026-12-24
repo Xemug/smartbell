@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { useBackTo } from '../../app/backTo';
 import { isRefused } from '../../offline/errors';
 import { cx, focusRing } from '../../ui/cx';
 import { toDisplay } from '../../ui/dates';
@@ -14,6 +15,7 @@ import { priceOn, useMilkPrices } from './prices';
  * Render it only for FINANCES. */
 export function PriceSummary({ today }: { today: string }) {
   const { t } = useTranslation();
+  const opened = useBackTo();
   const prices = useMilkPrices();
   // A refused read (a permission lost) hides what was read before.
   const data = isRefused(prices) ? undefined : prices.data;
@@ -29,6 +31,7 @@ export function PriceSummary({ today }: { today: string }) {
   return (
     <Link
       to={PRICES_PATH}
+      state={opened}
       className={cx(
         'flex items-center gap-3 rounded-moon-i-sm bg-neutral-1 p-4 text-primary-text shadow-moon-sm',
         focusRing,

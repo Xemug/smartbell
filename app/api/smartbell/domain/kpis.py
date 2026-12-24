@@ -520,9 +520,12 @@ class _PeriodView:
             tuple(m.animal_id for m in milking),
             distribution=_buckets(milking, DIM_RANGES),
         )
-        open_days = [(a.id, e.days_open) for a, e in end_rows if e.days_open is not None]
+        open_days = [Measure(a.id, e.days_open) for a, e in end_rows if e.days_open is not None]
         k[KpiKey.DAYS_OPEN] = Kpi(
-            _avg([d for _, d in open_days]), Unit.DAYS, tuple(i for i, _ in open_days)
+            _avg([m.value for m in open_days]),
+            Unit.DAYS,
+            tuple(m.animal_id for m in open_days),
+            distribution=_buckets(open_days, DIM_RANGES),
         )
         return k
 

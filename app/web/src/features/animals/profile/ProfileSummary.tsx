@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { useBackTo } from '../../../app/backTo';
 import { SignalButton } from '../../../offline/SignalButton';
 import { Button } from '../../../ui/Button';
 import { cx, focusRing } from '../../../ui/cx';
@@ -171,6 +172,7 @@ export function ProfileSummary({
   parents,
 }: ProfileSummaryProps & { parents: { dam?: string; sire?: string } }) {
   const { t } = useTranslation();
+  const opened = useBackTo();
   const dash = t('animals.none');
   const weight = currentWeight(animal, events);
   const kg = (value: number | null | undefined) =>
@@ -342,6 +344,7 @@ export function ProfileSummary({
           {registrosHref && (
             <Link
               to={registrosHref}
+              state={opened}
               className={cx(
                 'flex h-control-lg items-center justify-center gap-2 rounded-moon-i-xs bg-primary px-5 text-button-text type-label-lg hover:bg-primary-dark',
                 focusRing,

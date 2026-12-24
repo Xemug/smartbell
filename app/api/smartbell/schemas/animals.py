@@ -260,6 +260,8 @@ class AnimalPage(BaseModel):
 
 
 Health = Literal["SALUDABLE", "ENFERMA"]
+# The herd donut's slices that span several states; its third is `repro=SERVIDA`.
+ReproGroup = Literal["PRENADAS", "ABIERTAS"]
 SortKey = Literal[
     "control_id",
     "-control_id",

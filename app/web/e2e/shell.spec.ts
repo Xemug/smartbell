@@ -10,18 +10,14 @@ test.beforeEach(async ({ page }) => {
 });
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegación principal' });
 
-async function expectFakeDoor(page: Page, tab: string) {
-  await nav(page).getByRole('button', { name: tab }).click();
+const TABS = ['Inicio', 'Tareas', 'Vacas', 'Grupos', 'Reportes'];
+
+/** The board's unbuilt views ask on WhatsApp. */
+async function openFakeDoor(page: Page) {
+  await page.getByRole('button', { name: 'Expandido' }).click();
   const dialog = page.getByRole('dialog', { name: 'Funcionalidad en construcción' });
   await expect(dialog).toBeVisible();
-  const href = await dialog
-    .getByRole('link', { name: 'Contactar en WhatsApp' })
-    .getAttribute('href');
-  expect(new URL(href ?? '').searchParams.get('text')).toBe(
-    `Me interesa la funcionalidad ${tab}, quisiera conocer más acerca de la misma`,
-  );
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  return dialog;
 }
 
 async function expectBuiltTabs(page: Page) {
@@ -40,7 +36,10 @@ async function expectBuiltTabs(page: Page) {
     'page',
   );
   await nav(page).getByRole('link', { name: 'Tareas' }).click();
+  await expect(page).toHaveURL(/\/tareas$/);
+  await nav(page).getByRole('link', { name: 'Inicio' }).click();
   await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('region', { name: 'General', exact: true })).toBeVisible();
 }
 
 test.describe('at 360px', () => {
@@ -48,15 +47,15 @@ test.describe('at 360px', () => {
 
   test('the bottom bar has the five tabs and each one works', async ({ page }) => {
     await page.goto('/');
-    await expect(nav(page).locator('a, button')).toHaveText([
-      'Tareas',
-      'Vacas',
-      'Grupos',
-      'Reportes',
-      'Ranchos',
-    ]);
+    await expect(nav(page).locator('a, button')).toHaveText(TABS);
     await expectBuiltTabs(page);
-    await expectFakeDoor(page, 'Ranchos');
+    const dialog = await openFakeDoor(page);
+    const href = await dialog
+      .getByRole('link', { name: 'Contactar en WhatsApp' })
+      .getAttribute('href');
+    expect(new URL(href ?? '').searchParams.get('text')).toBe(
+      'Me interesa la funcionalidad Reporte Expandido, quisiera conocer más acerca de la misma',
+    );
   });
 
   test('Soporte in the avatar menu opens WhatsApp with the message', async ({ page }) => {
@@ -83,20 +82,10 @@ test.describe('at 360px', () => {
 test.describe('at 1280px', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('the web nav has the six items and each one works', async ({ page }) => {
+  test('the web nav has the same five tabs and each one works', async ({ page }) => {
     await page.goto('/');
-    await expect(nav(page).locator('a, button')).toHaveText([
-      'Tareas',
-      'Vacas',
-      'Grupos',
-      'Reportes',
-      'Usuarios',
-      'Ranchos',
-    ]);
+    await expect(nav(page).locator('a, button')).toHaveText(TABS);
     await expectBuiltTabs(page);
-    for (const tab of ['Usuarios', 'Ranchos']) {
-      await expectFakeDoor(page, tab);
-    }
   });
 
   test('has no axe violations on the page', async ({ page }) => {
@@ -107,9 +96,8 @@ test.describe('at 1280px', () => {
   });
 
   test('has no axe violations with the fake door open', async ({ page }) => {
-    await page.goto('/vacas');
-    await nav(page).getByRole('button', { name: 'Ranchos' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.goto('/');
+    await openFakeDoor(page);
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
   });

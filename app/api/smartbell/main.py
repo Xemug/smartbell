@@ -13,6 +13,7 @@ from smartbell.routes import (
     alerts,
     animals,
     auth,
+    dashboard,
     diet,
     events,
     geocode,
@@ -75,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(history.router, prefix="/api")
     app.include_router(milk.router, prefix="/api")
     app.include_router(herd.router, prefix="/api")
+    app.include_router(dashboard.router, prefix="/api")
     app.include_router(diet.router, prefix="/api")
     app.include_router(reports.router, prefix="/api")
     app.include_router(users.router, prefix="/api")

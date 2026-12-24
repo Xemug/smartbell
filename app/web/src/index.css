@@ -47,4 +47,23 @@
   .milk-swatch {
     background: rgb(var(--milk-line));
   }
+  /* The herd donut (features/dashboard/HerdDonut), in W 1091:41524's colours. */
+  .herd-pregnant {
+    --herd-slice: var(--color-alternate);
+  }
+  .herd-served {
+    --herd-slice: var(--color-primary);
+  }
+  .herd-open {
+    --herd-slice: var(--color-secondary);
+  }
+  .herd-sick {
+    --herd-slice: var(--color-error);
+  }
+  .herd-donut .recharts-sector {
+    fill: rgb(var(--herd-slice));
+  }
+  .herd-swatch {
+    background: rgb(var(--herd-slice));
+  }
 }

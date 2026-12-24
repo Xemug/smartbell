@@ -9,12 +9,12 @@ import { Icon } from '../ui/icons/Icon';
 import { Illustration } from '../ui/icons/Illustration';
 import { AvatarMenu } from './AvatarMenu';
 import { CountBadge } from './CountBadge';
-import { navItems, type NavId } from './navigation';
+import { navItems } from './navigation';
 import { NavEntry } from './NavEntry';
 import { focusRingOnDark } from './shellStyles';
 import { useActiveRanch } from './useActiveRanch';
 
-export function WebHeader({ onFakeDoor }: { onFakeDoor: (id: NavId) => void }) {
+export function WebHeader() {
   const { t } = useTranslation();
   const { unreadCount, userName } = useActiveRanch();
   return (
@@ -27,7 +27,6 @@ export function WebHeader({ onFakeDoor }: { onFakeDoor: (id: NavId) => void }) {
             <NavEntry
               key={item.id}
               item={item}
-              onFakeDoor={onFakeDoor}
               className={cx(
                 'flex h-10 items-center rounded-moon-i-xs border-b-2 border-transparent px-3 text-button-text type-label-md aria-[current=page]:border-button-text',
                 focusRingOnDark,

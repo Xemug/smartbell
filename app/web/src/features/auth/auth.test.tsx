@@ -88,6 +88,10 @@ function stubApi(session: () => Response): ApiCall[] {
       if (new URL(request.url).pathname === '/api/tasks') {
         return Response.json({ items: [], next_cursor: null });
       }
+      // Inicio's board: this suite only checks who gets in.
+      if (/^\/api\/(dashboard|reports|milk)/.test(new URL(request.url).pathname)) {
+        return Response.json({}, { status: 404 });
+      }
       return Response.json({ status: 'ok' });
     }),
   );
@@ -362,7 +366,7 @@ describe('auth', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     await waitFor(() =>
-      expect(calls.find((call) => call.url === '/api/tasks')?.authorization).toBe(
+      expect(calls.find((call) => call.url === '/api/dashboard')?.authorization).toBe(
         'Bearer token-for-ana@example.com',
       ),
     );

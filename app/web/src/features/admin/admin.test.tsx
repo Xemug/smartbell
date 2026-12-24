@@ -145,6 +145,8 @@ beforeEach(() => {
       if (key === 'GET /api/admin/fake-door-taps')
         return Response.json(reportSince(url.searchParams.get('since')));
       if (key === 'GET /api/tasks') return Response.json({ items: [], next_cursor: null });
+      if (/^\/api\/(dashboard|reports|milk)/.test(url.pathname))
+        return Response.json({}, { status: 404 });
       return Response.json({ status: 'ok' });
     }),
   );
