@@ -99,6 +99,7 @@ function authFor(isAdmin: boolean): AuthApi {
     canChangePassword: () => false,
     changePassword: noop,
     signOut: noop,
+    deleteOthersRecords: vi.fn(),
     retry: vi.fn(),
   };
 }

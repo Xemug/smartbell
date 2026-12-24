@@ -159,6 +159,7 @@ function authFor(permissions: Permission[]): AuthApi {
     changePassword: noop,
     refreshIdentity: noop,
     signOut: noop,
+    deleteOthersRecords: vi.fn(),
     retry: vi.fn(),
   };
 }

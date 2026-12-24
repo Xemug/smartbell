@@ -9,6 +9,7 @@ import { createStore, del, get, set, type UseStore } from 'idb-keyval';
 import { noAnswer } from './errors';
 import { isQueuedKey, writeScope, type QueuedVariables } from './queue';
 import { deviceStorage } from './storage';
+import { within } from './within';
 import { kindFor, registerQueuedWrites, writeKinds } from './writes';
 
 /** How long a cached screen is kept on the device. A queued write is kept until it is sent. */
@@ -25,6 +26,9 @@ const KEY = 'smartbell-query-cache';
 /** A change in the cached screens is stored at most this often; a queued write, at once. */
 const SAVE_EVERY = 2000;
 
+/** How long the store may take to be read: no account opens until then. Tests shorten it. */
+export const readTiming = { limit: 3000 };
+
 /**
  * The query cache and the queued writes, in IndexedDB.
  * - Restored writes come back paused, so `resumePausedMutations` sends them: one stored mid-retry
@@ -39,8 +43,9 @@ const SAVE_EVERY = 2000;
  * - If the whole store doesn't fit, the queued writes are stored without the screens.
  * - A failed save is logged and the user is warned (`deviceStorage`): the write is only in memory
  *   and goes out if the app stays open.
- * - A failed restore leaves the store alone for the rest of the session: no save or remove
- *   overwrites the writes it holds, so a later launch can still send them.
+ * - A failed restore, or one that takes over `readTiming.limit`, leaves the store alone for the rest
+ *   of the session: no save or remove overwrites the writes it holds, so a later launch can still
+ *   send them.
  * - When another tab takes the app over (tabs.ts), `flush` stores what waits and `close` ends it:
  *   the store is the other tab's from then on.
  * - `carried` are writes only this tab has, from before another took over: they are restored among
@@ -133,7 +138,7 @@ export function indexedDbPersister(
     restoreClient: async () => {
       let client: PersistedClient | undefined;
       try {
-        client = await get<PersistedClient>(KEY, store);
+        client = await within(get<PersistedClient>(KEY, store), readTiming.limit);
       } catch (error) {
         console.error('offline queue: could not read the stored cache', error);
         unreadable = true;

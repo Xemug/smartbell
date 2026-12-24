@@ -21,7 +21,12 @@ export async function signedInOwner(): Promise<string> {
   return owner;
 }
 
+/** Whether someone other than `userId` made it. One that doesn't say who made it is not another's. */
+export function madeByAnother(item: { userId?: string | null }, userId: string): boolean {
+  return !!item.userId && item.userId !== userId;
+}
+
 /** Whether it was made by someone other than the user signed in now, who must never see it. */
 export function isAnothers(item: { userId?: string | null }): boolean {
-  return owner !== null && !!item.userId && item.userId !== owner;
+  return owner !== null && madeByAnother(item, owner);
 }

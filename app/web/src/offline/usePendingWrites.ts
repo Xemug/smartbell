@@ -1,11 +1,13 @@
 import { useMutationState, type QueryClient } from '@tanstack/react-query';
 
 import { resumeQueuedWrites } from './connectivity';
+import { madeByAnother } from './owner';
 import type { QueuedVariables } from './queue';
+import { useRefusedWrites } from './refused';
 import { kindFor } from './writes';
 
 /** The writes still waiting to be sent, each named in words. */
-export function usePendingWrites(): { id: string; label: string }[] {
+export function usePendingWrites(): { id: string; userId: string | null; label: string }[] {
   return useMutationState({
     filters: {
       status: 'pending',
@@ -13,9 +15,19 @@ export function usePendingWrites(): { id: string; label: string }[] {
     },
     select: (mutation) => {
       const vars = mutation.state.variables as QueuedVariables;
-      return { id: vars.id, label: kindFor(mutation.options.mutationKey)?.describe(vars) ?? '' };
+      return {
+        id: vars.id,
+        userId: vars.userId,
+        label: kindFor(mutation.options.mutationKey)?.describe(vars) ?? '',
+      };
     },
   });
+}
+
+/** How many records on the device `claimQueue` would delete if `userId`'s account opened now. */
+export function useOthersRecords(userId: string | null): number {
+  const records = [...usePendingWrites(), ...useRefusedWrites()];
+  return userId === null ? 0 : records.filter((item) => madeByAnother(item, userId)).length;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { onlineManager, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useIsRestoring, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { setTokenGetter } from '../../api/client';
@@ -16,6 +16,8 @@ import {
 import { claimQueue } from '../../offline/connectivity';
 import { getQueueOwner, setQueueOwner } from '../../offline/owner';
 import { refusedWrites } from '../../offline/refused';
+import { useOthersRecords } from '../../offline/usePendingWrites';
+import { within } from '../../offline/within';
 import { AuthContext, type AuthApi, type AuthState, type SignUpData } from './useAuth';
 
 // The API's refusals: the account can't be opened, so the Firebase sign-in is undone.
@@ -26,19 +28,6 @@ const REOPEN_EVERY = 60_000;
 /** With an account kept on the device, how long the API may take before the app opens with it. */
 const SESSION_WAIT = 8000;
 
-/** Rejects if `work` takes longer than `ms`. */
-async function within<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('timeout')), ms);
-  });
-  try {
-    return await Promise.race([work, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export function AuthProvider({
   backend,
   children,
@@ -48,7 +37,10 @@ export function AuthProvider({
 }) {
   const [auth] = useState(() => backend ?? createFirebaseBackend());
   const queryClient = useQueryClient();
-  const [state, setState] = useState<AuthState>({ status: 'loading' });
+  // What the sign-in came to. The app sees `state`, below.
+  const [session, setState] = useState<AuthState>({ status: 'loading' });
+  // The user whose account is open: they had nothing of anyone else's to delete, or accepted it.
+  const [openFor, setOpenFor] = useState<string | null>(null);
   // Sign-up fields the token can't carry, sent with the session call the sign-up triggers.
   const pendingProfile = useRef<SessionProfile>();
   const pendingError = useRef<string>();
@@ -142,6 +134,7 @@ export function AuthProvider({
       // account. A sign-out nobody chose (a revoked session, a refused account) keeps them on the
       // device for their maker; only the screens go.
       setQueueOwner(null);
+      setOpenFor(null);
       if (chosen) {
         queryClient.clear();
         refusedWrites.clear();
@@ -163,6 +156,18 @@ export function AuthProvider({
     };
   }, [auth, sync, queryClient]);
 
+  // Opening an account deletes what others left on the device, so first the stored records must have
+  // been read, and the user must accept losing any that aren't theirs. Once open, never asked again.
+  const restoring = useIsRestoring();
+  const signedInId = session.status === 'signedIn' ? session.account.user.id : null;
+  const waiting = signedInId !== openFor ? signedInId : null;
+  const others = useOthersRecords(waiting);
+  const state = useMemo<AuthState>(() => {
+    if (waiting === null) return session;
+    if (restoring) return { status: 'loading' };
+    return others > 0 ? { status: 'othersRecords', count: others } : session;
+  }, [session, waiting, restoring, others]);
+
   // Kept as it is now, edits included, to open the app without signal.
   const account = state.status === 'signedIn' ? state.account : null;
   useEffect(() => {
@@ -173,7 +178,9 @@ export function AuthProvider({
   const ownerId = state.status === 'signedIn' ? state.account.user.id : null;
   useEffect(() => {
     setQueueOwner(ownerId);
-    if (ownerId) claimQueue(queryClient);
+    if (!ownerId) return;
+    claimQueue(queryClient);
+    setOpenFor(ownerId);
   }, [ownerId, queryClient]);
 
   const api = useMemo<AuthApi>(
@@ -211,6 +218,7 @@ export function AuthProvider({
           throw error;
         }
       },
+      deleteOthersRecords: () => setOpenFor(signedInId),
       retry: () => void sync(),
       refreshAccount: async () => {
         const run = generation.current;
@@ -228,7 +236,7 @@ export function AuthProvider({
       canChangePassword: () => auth.hasPassword(),
       changePassword: (current, next) => auth.changePassword(current, next),
     }),
-    [auth, state, sync],
+    [auth, state, signedInId, sync],
   );
 
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>;

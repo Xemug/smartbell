@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-import { isAnothers } from './owner';
+import { isAnothers, madeByAnother } from './owner';
 
 /** A queued write the server refused after the user had left its form. Kept until discarded. */
 export interface RefusedWrite {
@@ -79,7 +79,7 @@ export const refusedWrites = {
   /** `userId` signed in: another's go. One that doesn't say whose is theirs, or `hold` would have
    * dropped it. */
   claim(userId: string) {
-    keep((item) => !item.userId || item.userId === userId);
+    keep((item) => !madeByAnother(item, userId));
     if (read().some((item) => !item.userId)) write(read().map((item) => ({ ...item, userId })));
   },
   subscribe(listener: () => void) {

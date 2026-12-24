@@ -53,8 +53,9 @@ export function sendsEnded(client: QueryClient, limit: number): Promise<void> {
 
 /**
  * Someone is signed in and the queue is theirs: what another person left on the device goes, and
- * their own writes are sent. Runs when they sign in and again when the stored writes are restored,
- * whichever comes last; until both have happened there is nothing to do.
+ * their own writes are sent. Runs when their account opens, which waits for the stored writes to be
+ * read and, if any record is another's, for the user to accept losing it (AuthProvider.tsx). It also
+ * runs when the stored writes are read: with no account open yet, they stay held.
  */
 export function claimQueue(client: QueryClient) {
   const owner = getQueueOwner();

@@ -55,13 +55,13 @@ It reuses `app/web/src/ui/ConfirmDialog.tsx`. Client only: no API change and no 
    - Title: "Hay registros sin enviar de otra cuenta"
    - Text: "Este teléfono guarda N registros sin enviar de otra cuenta. Si continúas, se borran y no se
      pueden recuperar. Para conservarlos, regresa y entra con la cuenta que los hizo."
-   - Buttons: "Regresar" (the safe choice, focused) and "Continuar y borrarlos".
+   - Buttons: "Regresar" (the safe choice, focused) and "Continuar y borrarlos" ("borrarlo" for one).
    - It never shows a name, an email or what the records are. The phone is shared.
 4. **Regresar** (Escape does the same) signs B out and keeps the records. `signOut` already keeps them
    when there is no queue owner. B lands on `/bienvenida`, with the notice from #98.
 5. **Continuar y borrarlos** opens B's account. `setQueueOwner` and `claimQueue` then delete the others'
-   records as they do today. B goes where they were headed: the first-cow step for a new account, a
-   pending invitation, or the page they asked for.
+   records as they do today. B goes to a pending invitation, the first-cow step for a new account, or
+   home, never to the page that was open: it may be Ana's.
 6. **A reload while the question is up** asks again. Nothing is remembered as answered until B confirms.
 
 **Assumed (may be overturned):**
@@ -71,6 +71,19 @@ It reuses `app/web/src/ui/ConfirmDialog.tsx`. Client only: no API change and no 
 - Someone who signs up is asked after the account is made, because only then does the app know who
   they are. "Regresar" leaves the new account in place, unused.
 - An account that is already open is never interrupted.
+- "Regresar" ends on `/bienvenida` from every page, the log-in form and an invitation link included. The
+  invitation is remembered, so B's next sign-in goes back to it.
+- The records are counted live: if the last one goes while the question is up (a send that was already
+  on its way), there is nothing left to ask and the account opens.
+- Assumed (planner, 2026-12-23): reading the stored queue has 3 s. Past that the account opens as if the
+  store couldn't be read: nothing in it is deleted, sent or overwritten that session, and the next
+  launch reads it again.
+- Assumed (planner, 2026-12-23): the button agrees with the count, "Continuar y borrarlo" for one record.
+- Assumed (planner, 2026-12-23): after "Continuar y borrarlos" B never lands on the page that was open,
+  which changes step 5 as first written. The app can't tell whose page it was, so it is forgotten as
+  soon as the question shows: a link B opened himself is lost too, and after "Regresar" Ana also starts
+  at home.
+- The new state carries only the count. The account it holds back stays inside `AuthProvider`.
 
 **Out of scope:** the deliberate sign-out's own dialog, telling Ana that her records were deleted, and
 coordination between tabs.
@@ -85,18 +98,18 @@ screens that read the sign-in state.
 
 ## Acceptance
 
-- [ ] With a write or a refused record of Ana's on the device, Beto's sign-in shows the question with the
+- [x] With a write or a refused record of Ana's on the device, Beto's sign-in shows the question with the
       right count. Until he answers, nothing is sent or deleted, and his app doesn't open. Test.
-- [ ] "Regresar" signs him out and keeps every record. Ana then signs in and they are sent. Test.
-- [ ] "Continuar y borrarlos" opens his account and deletes them from memory, IndexedDB and
+- [x] "Regresar" signs him out and keeps every record. Ana then signs in and they are sent. Test.
+- [x] "Continuar y borrarlos" opens his account and deletes them from memory, IndexedDB and
       `localStorage`. None are sent or shown. Test.
-- [ ] The question also appears when the stored queue is read only after the session answers. Test.
-- [ ] A reload while the question is up asks again and has deleted nothing. Test.
-- [ ] The same person signing back in is never asked, nor is anyone when nothing is held. Test.
-- [ ] It also covers a sign-up and an invitation link, and each still ends where it does today. Test.
-- [ ] The question shows no name, email or record details.
+- [x] The question also appears when the stored queue is read only after the session answers. Test.
+- [x] A reload while the question is up asks again and has deleted nothing. Test.
+- [x] The same person signing back in is never asked, nor is anyone when nothing is held. Test.
+- [x] It also covers a sign-up and an invitation link, and each still ends where it does today. Test.
+- [x] The question shows no name, email or record details.
 - [ ] The question is easy to read and understand on a phone and on desktop. (human)
-- [ ] The README describes the new rule, and CI is green.
+- [x] The README describes the new rule, and CI is green.
 
 ## Verify
 

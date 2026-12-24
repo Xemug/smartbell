@@ -7,6 +7,9 @@ export type AuthState =
   | { status: 'loading' }
   | { status: 'signedOut'; error?: string }
   | { status: 'signedIn'; account: Account; created: boolean }
+  /** The session answered, but the device holds `count` records someone else made, which opening
+   * this account deletes. Nothing opens until the user accepts that or signs out. */
+  | { status: 'othersRecords'; count: number }
   /** Firebase signed in but our API could not open the account; the user can retry. */
   | { status: 'sessionError' };
 
@@ -28,6 +31,8 @@ export interface AuthApi {
   /** Picks up a just-confirmed email in the token the API sees. */
   refreshIdentity(): Promise<void>;
   signOut(): Promise<void>;
+  /** From `othersRecords`: opens the account, which deletes the others' records. */
+  deleteOthersRecords(): void;
   retry(): void;
   /** Re-reads the account (profile and ranches) after an edit, so the shell shows it. */
   refreshAccount(): Promise<void>;

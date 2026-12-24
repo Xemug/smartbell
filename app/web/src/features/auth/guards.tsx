@@ -4,12 +4,14 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { invitationPath, pendingInvitation } from '../config/users/invitationLink';
+import { OthersRecordsDialog } from './OthersRecordsDialog';
 import { SplashScreen } from './SplashScreen';
 import { useAuth } from './useAuth';
 import { useGuardedSignOut } from '../../offline/useGuardedSignOut';
 import { rememberLinkedRanch } from '../../app/linkedRanch';
 
 export const FIRST_COW_PATH = '/primera-vaca';
+const HOME_PATH = '/bienvenida';
 
 function SessionError() {
   const { t } = useTranslation();
@@ -32,11 +34,13 @@ export function RequireAuth() {
   const { state } = useAuth();
   const location = useLocation();
   if (state.status === 'loading') return <SplashScreen />;
+  // Asked on the Home, without this page: it may be the previous person's.
+  if (state.status === 'othersRecords') return <Navigate to={HOME_PATH} replace />;
   if (state.status === 'sessionError') return <SessionError />;
   if (state.status === 'signedOut') {
     // An email link's ranch outlives the sign-in, even if the return path is lost on the way.
     rememberLinkedRanch(location.search);
-    return <Navigate to="/bienvenida" replace state={{ from: location }} />;
+    return <Navigate to={HOME_PATH} replace state={{ from: location }} />;
   }
   return <Outlet />;
 }
@@ -57,6 +61,18 @@ export function GuestOnly() {
   const { state } = useAuth();
   const location = useLocation();
   if (state.status === 'loading') return <SplashScreen />;
+  if (state.status === 'othersRecords') {
+    // The page to return to may be the previous person's, so it is forgotten: whoever goes on starts
+    // at their own home. Going back stays on the Home, which says the records are still here.
+    if (location.pathname !== HOME_PATH || location.state)
+      return <Navigate to={HOME_PATH} replace />;
+    return (
+      <>
+        <SplashScreen />
+        <OthersRecordsDialog />
+      </>
+    );
+  }
   if (state.status === 'signedIn') {
     // Someone who came from an invite link goes back to it to accept, new account or not.
     const invitation = pendingInvitation();
