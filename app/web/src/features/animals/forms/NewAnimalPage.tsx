@@ -64,7 +64,8 @@ export function NewAnimalPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const onboarding = useOnboarding();
-  const step = onboarding.isFetchedAfterMount ? onboarding.data?.step : undefined;
+  const step =
+    onboarding.isFetchedAfterMount && onboarding.isSuccess ? onboarding.data.step : undefined;
   // Only the server's own answer makes it the first: a kept one may be from an empty ranch.
   const isFirst = step === 'RANCH' || step === 'FIRST_COW';
   const [first, setFirst] = useState<AnimalCreated | null>(null);
@@ -109,8 +110,14 @@ export function NewAnimalPage() {
       <CongratsModal
         animal={first}
         onContinue={() =>
-          // Only the owner is offered the plan; anyone else goes on to the list.
-          navigate(first && step === 'DONE' ? listOf(first, back) : OFFER_PATH, { replace: true })
+          // Only the owner is offered the plan (/oferta reads the step again); anyone else goes on
+          // to the list, without waiting for it.
+          navigate(
+            first && (step === 'DONE' || activeRanch.role !== 'DUENO')
+              ? listOf(first, back)
+              : OFFER_PATH,
+            { replace: true },
+          )
         }
       />
     </div>

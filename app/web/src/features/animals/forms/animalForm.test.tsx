@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActiveRanchProvider } from '../../../app/ActiveRanchProvider';
-import type { Permission } from '../../../app/useActiveRanch';
+import type { Permission, Role } from '../../../app/useActiveRanch';
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
 import { AuthContext, type AuthApi } from '../../auth/useAuth';
 import { isBull, isHeifer, showsRepro, toCreateBody, defaultValues } from './formModel';
@@ -41,13 +41,13 @@ interface Call {
 }
 let calls: Call[];
 let createResponse: () => Response;
-/** The onboarding step before and after the first create; null leaves it unread. */
-let steps: { before: string; after: string } | null;
+/** The onboarding step before and after the first create; null fails to be read. */
+let steps: { before: string; after: string | null } | null;
 
 const posts = () => calls.filter((c) => c.method === 'POST' && c.path === '/api/animals');
 const sent = () => posts()[0]?.body;
 
-function authFor(permissions: Permission[]): AuthApi {
+function authFor(permissions: Permission[], role: Role = 'DUENO'): AuthApi {
   const noop = vi.fn(async () => {});
   return {
     state: {
@@ -68,7 +68,7 @@ function authFor(permissions: Permission[]): AuthApi {
             address: null,
             latitude: null,
             longitude: null,
-            role: 'DUENO',
+            role,
             permissions,
             is_owner: true,
             can_edit: true,
@@ -100,12 +100,16 @@ function Where() {
   return <output data-testid="where">{location.pathname + location.search}</output>;
 }
 
-function renderAt(path: string, permissions: Permission[] = ['ANIMALS_VIEW', 'ANIMALS_CREATE']) {
+function renderAt(
+  path: string,
+  permissions: Permission[] = ['ANIMALS_VIEW', 'ANIMALS_CREATE'],
+  role: Role = 'DUENO',
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <SnackbarProvider>
-        <AuthContext.Provider value={authFor(permissions)}>
+        <AuthContext.Provider value={authFor(permissions, role)}>
           <MemoryRouter initialEntries={[path]}>
             <ActiveRanchProvider>
               <Routes>
@@ -184,9 +188,10 @@ beforeEach(() => {
           page: 1,
           page_size: 20,
         });
-      if (key === 'GET /api/onboarding/status' && steps)
+      const step = posts().length ? steps?.after : steps?.before;
+      if (key === 'GET /api/onboarding/status' && step)
         return Response.json({
-          step: posts().length ? steps.after : steps.before,
+          step,
           registered_cows: posts().length,
           declared_cows: 80,
         });
@@ -614,8 +619,8 @@ describe('form model', () => {
 });
 
 describe("a ranch's first animal, registered from Vacas", () => {
-  async function register() {
-    renderAt('/vacas/nueva');
+  async function register(role?: Role) {
+    renderAt('/vacas/nueva', undefined, role);
     await waitFor(() => expect(calls.some((c) => c.path === '/api/onboarding/status')).toBe(true));
     await fillRequired('V-100', '15/01/2020');
     await user().click(screen.getByRole('button', { name: 'Registrar' }));
@@ -636,6 +641,14 @@ describe("a ranch's first animal, registered from Vacas", () => {
     await register();
     await screen.findByText('Llevas 1 de 80 vacas');
     await user().click(screen.getByRole('button', { name: 'Ir a mi cuenta' }));
+
+    expect(screen.getByTestId('where')).toHaveTextContent('/vacas');
+  });
+
+  it('sends an employee to the list even when the new step cannot be read', async () => {
+    steps = { before: 'FIRST_COW', after: null };
+    await register('TECNICO_CAMPO');
+    await user().click(await screen.findByRole('button', { name: 'Ir a mi cuenta' }));
 
     expect(screen.getByTestId('where')).toHaveTextContent('/vacas');
   });

@@ -181,6 +181,24 @@ async def test_answering_again_corrects_the_numbers(
     assert [float(price["price_per_liter"]) for price in prices] == [11]
 
 
+async def test_the_declared_herd_can_be_corrected_later(
+    tenant_api: AsyncClient, owner: Account
+) -> None:
+    await answer(tenant_api, owner, cows=800)
+
+    async def correct(cows: int | None) -> Response:
+        return await tenant_api.patch(
+            "/api/ranch", headers=owner.headers(), json={"target_cow_count": cows}
+        )
+
+    fixed = await correct(80)
+    assert (fixed.status_code, fixed.json()["target_cow_count"]) == (200, 80)
+    assert fixed.json()["name"] == "La Esperanza"
+    assert (await correct(0)).status_code == 422
+    assert (await correct(None)).status_code == 422
+    assert (await status_of(tenant_api, owner))["declared_cows"] == 80
+
+
 async def test_the_declared_herd_keeps_the_register_task_open(
     tenant_api: AsyncClient, owner: Account
 ) -> None:

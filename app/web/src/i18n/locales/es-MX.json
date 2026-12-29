@@ -111,7 +111,8 @@
       "deleteLast": "No puedes borrar tu único rancho.",
       "loadError": "No pudimos cargar los datos del rancho.",
       "retry": "Reintentar",
-      "deleteMismatch": "El nombre no coincide con el del rancho."
+      "deleteMismatch": "El nombre no coincide con el del rancho.",
+      "herdHint": "Con este número medimos cuántas vacas te falta registrar."
     }
   },
   "support": {
@@ -2453,7 +2454,8 @@
       "priceUnit": "MXN",
       "tooMuch": "Es un número demasiado grande",
       "saveError": "No pudimos guardar tus datos. Revisa tu señal e intenta de nuevo.",
-      "submit": "Ver mi rancho"
+      "submit": "Ver mi rancho",
+      "wholeCows": "Escribe un número entero de vacas"
     },
     "today": {
       "title": "Así se ve tu rancho hoy",

@@ -19,6 +19,7 @@ import { AddRanchDialog, UpsellDialog } from './AddRanchDialog';
 import { DeleteRanchDialog } from './DeleteRanchDialog';
 import { addressAt, formatCoordinates, geocodeAddress } from './geocode';
 import { roundPin, type Pin } from './pin';
+import { HerdSize } from './HerdSize';
 import { SiniigaAnswer } from './SiniigaAnswer';
 
 const RanchMap = lazy(() => import('./RanchMap'));
@@ -329,6 +330,7 @@ function RanchForm({ ranch }: { ranch: RanchDetail }) {
         )}
       </form>
 
+      <HerdSize ranch={ranch} />
       <SiniigaAnswer ranch={ranch} />
 
       {ranch.is_owner && (

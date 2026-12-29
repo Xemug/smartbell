@@ -3461,6 +3461,8 @@ export interface components {
       longitude?: number | null;
       /** Has Siniiga Numbers */
       has_siniiga_numbers?: boolean | null;
+      /** Target Cow Count */
+      target_cow_count?: number | null;
     };
     /** Reevaluated */
     Reevaluated: {

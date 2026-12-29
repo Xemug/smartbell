@@ -18,6 +18,7 @@ let saved: { has_siniiga_numbers: boolean | null; can_edit: boolean };
 let current: string;
 let patches: unknown[];
 let answers: unknown[];
+let statusReads: number;
 let refuse: boolean;
 let unreadable: boolean;
 let onboarding: { step: string; registered_cows: number; declared_cows: number | null };
@@ -73,6 +74,7 @@ beforeEach(() => {
   current = 'r-1';
   patches = [];
   answers = [];
+  statusReads = 0;
   refuse = false;
   unreadable = false;
   onboarding = { step: 'FIRST_COW', registered_cows: 0, declared_cows: 80 };
@@ -86,6 +88,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (request: Request) => {
     const path = new URL(request.url).pathname;
     if (path === '/api/onboarding/status') {
+      statusReads += 1;
       await held;
       return statusFails
         ? Response.json({ detail: 'boom' }, { status: 500 })
@@ -156,7 +159,7 @@ describe('the questions about the ranch', () => {
     await answer('80', '1,440');
 
     expect(answers).toEqual([
-      { name: 'La Esperanza', cows: 80, liters_per_day: '1440', price_per_liter: '10.5' },
+      { name: 'La Esperanza', cows: 80, liters_per_day: 1440, price_per_liter: 10.5 },
     ]);
     expect(screen.getAllByText('18 L')).toHaveLength(2);
     expect(screen.getByText(/llega a 23 L al día/)).toHaveTextContent('podrías estar vendiendo');
@@ -187,6 +190,43 @@ describe('the questions about the ranch', () => {
     await answer('80', '1600');
     expect(screen.getAllByText('20 L')).toHaveLength(2);
     expect(answers).toHaveLength(2);
+  });
+
+  it.each([
+    ['180.5', 180.5],
+    ['180,5', 180.5],
+    ['1,440.5', 1440.5],
+  ])('reads %s litres as typed', async (typed, liters) => {
+    renderPage('/tu-rancho');
+    await answer('40', typed);
+
+    expect(answers).toEqual([expect.objectContaining({ liters_per_day: liters })]);
+  });
+
+  it('takes no half cow', async () => {
+    renderPage('/tu-rancho');
+    await expect(answer('80.5', '1440')).rejects.toThrow();
+
+    expect(screen.getByText('Escribe un número entero de vacas')).toBeInTheDocument();
+    expect(answers).toEqual([]);
+  });
+
+  it('stays on the form when a save went through but its reply was lost', async () => {
+    refuse = true;
+    renderPage('/tu-rancho');
+    await expect(answer('80', '1440')).rejects.toThrow();
+    // The server has the answers: the step it gives from now on is the next one.
+    onboarding = { step: 'FIRST_COW', registered_cows: 0, declared_cows: 80 };
+    refuse = false;
+    const reads = statusReads;
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(statusReads).toBeGreaterThan(reads));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ver mi rancho' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Así se ve tu rancho hoy' }),
+    ).toBeInTheDocument();
   });
 
   it('asks for every answer, above zero', async () => {

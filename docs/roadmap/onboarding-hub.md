@@ -70,6 +70,7 @@ The first build followed the V4 frames, which dropped the questions the live app
 - **Assumed by the builder:**
   - Below 18 L the next level is 18, and between the references (26 to 29 L) it is 30.
   - The questions live at `/tu-rancho`, only for the ranch's owner, and can be skipped: "Omitir por ahora" goes on to the first cow. Nothing asks them again later except opening that address, and only until the first animal is registered.
+  - The declared herd can be corrected later in Datos Rancho; otherwise a typing mistake would stay on the progress banner for good.
   - The price starts empty instead of the live app's 10.50, so a price nobody typed never enters the ranch's finances.
   - Below 3 L or above 60 L a cow, the result asks to check the numbers instead of showing money: the likeliest mistake is giving one cow's litres as the herd's.
   - The progress banner in Tareas keeps its own $2,100 per cow estimate; only Felicidades dropped it.

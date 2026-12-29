@@ -111,7 +111,8 @@
       "deleteLast": "You can't delete your only ranch.",
       "loadError": "We couldn't load the ranch data.",
       "retry": "Retry",
-      "deleteMismatch": "The name doesn't match the ranch's."
+      "deleteMismatch": "The name doesn't match the ranch's.",
+      "herdHint": "We use this number to show how many cows are left to register."
     }
   },
   "support": {
@@ -2438,6 +2439,49 @@
   },
   "onboarding": {
     "skip": "Skip for now",
+    "ranch": {
+      "title": "Tell us about your ranch",
+      "lead": "With four numbers we can show you how your ranch is doing today.",
+      "name": "Your ranch's name",
+      "namePlaceholder": "E.g. La Esperanza",
+      "example": "E.g. {{value}}",
+      "cows": "Cows in milk",
+      "cowsUnit": "cows",
+      "liters": "Litres of milk a day",
+      "litersHint": "All your cows together in one day, not a single cow.",
+      "litersUnit": "L",
+      "price": "Price you sell a litre for",
+      "priceUnit": "MXN",
+      "tooMuch": "That number is too large",
+      "saveError": "We couldn't save your answers. Check your signal and try again.",
+      "submit": "See my ranch",
+      "wholeCows": "Enter a whole number of cows"
+    },
+    "today": {
+      "title": "Your ranch today",
+      "liters": "{{liters}} L",
+      "range": "{{from}} to {{to}} L",
+      "perCow": "per cow a day",
+      "yours": "Your ranch",
+      "levels": {
+        "regional": "Small ranches in the region",
+        "above": "Above the region, with room to grow",
+        "high": "High-performing ranches"
+      },
+      "next": {
+        "regional": "If each cow reaches {{liters}} L a day, the level of small ranches in the region, this is the milk you could be selling:",
+        "above": "If each cow reaches {{liters}} L a day, the next level, this is the milk you could be selling:",
+        "high": "If each cow reaches {{liters}} L a day, the level of high-performing ranches, this is the milk you could be selling:"
+      },
+      "monthly": "more a month",
+      "estimate": "This is an estimate from your numbers. It doesn't subtract what feeding your cows costs.",
+      "highTitle": "Your ranch is already a high performer!",
+      "high": "Keep up the good work and your standards. Smartbell helps you look after them, cow by cow.",
+      "unlikely": "Your numbers give {{liters}} L per cow a day, which doesn't look right. Check that the litres are for all your cows in one day.",
+      "continue": "Register my first cow",
+      "continueAnyway": "Continue anyway",
+      "correct": "Correct my numbers"
+    },
     "congrats": {
       "title": "Congratulations!",
       "body": "{{name}}, you just added {{animal}} to make your ranch more profitable.",
@@ -2448,7 +2492,8 @@
         "BECERRO": "your first bull calf",
         "NOVILLO": "your first steer"
       },
-      "value": "We estimate it brings your ranch {{value}} MXN extra profit a year.",
+      "progress_one": "{{registered}} of {{count}} cow registered",
+      "progress_other": "{{registered}} of {{count}} cows registered",
       "continue": "Go to my account"
     },
     "offer": {

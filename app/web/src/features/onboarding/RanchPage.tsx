@@ -11,8 +11,8 @@ import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { FormField } from '../../ui/FormField';
-import { NumberField } from '../../ui/NumberField';
 import { Spinner } from '../../ui/Spinner';
+import { sanitizeNumber } from '../../ui/sanitize';
 import { TextField } from '../../ui/TextField';
 import { MAX_HERD_LITERS, MAX_PRICE } from '../milk/format';
 import { useOnboarding, useSaveRanch, type OnboardingStatus } from './api';
@@ -26,6 +26,12 @@ const MAX_COWS = 100_000;
 /** The name sign-up gives every ranch (services/ranches.py): not one the farmer chose. */
 const DEFAULT_NAME = 'Mi rancho';
 
+/** Read once it is all typed: "1,440" is 1440 and "180,5" is 180.5. Cleaned at every key, as
+ * NumberField does, the first would turn into 1.44. */
+const toNumber = (text: string) => Number(sanitizeNumber(text, 2));
+
+const keepNumeric = (text: string) => text.replace(/[^\d.,]/g, '');
+
 /** Where each later step is. */
 const NEXT: Partial<Record<OnboardingStatus['step'], string>> = {
   FIRST_COW: FIRST_COW_PATH,
@@ -37,12 +43,15 @@ const amount = (max: number) =>
   z
     .string()
     .min(1, 'validation.required')
-    .refine((value) => Number(value) > 0, 'validation.positive')
-    .refine((value) => Number(value) <= max, 'onboarding.ranch.tooMuch');
+    .refine((value) => toNumber(value) > 0, 'validation.positive')
+    .refine((value) => toNumber(value) <= max, 'onboarding.ranch.tooMuch');
 
 const schema = z.object({
   name: z.string().trim().min(1, 'validation.required').max(120),
-  cows: amount(MAX_COWS),
+  cows: amount(MAX_COWS).refine(
+    (value) => Number.isInteger(toNumber(value)),
+    'onboarding.ranch.wholeCows',
+  ),
   liters: amount(MAX_HERD_LITERS),
   price: amount(MAX_PRICE),
 });
@@ -64,8 +73,9 @@ function RanchQuestions({ currentName }: { currentName: string }) {
   const status = useOnboarding();
   const save = useSaveRanch();
   const [result, setResult] = useState<RanchResult | null>(null);
-  // Judged on arrival only: saving the answers moves the step on, and the result is next.
-  const [saved, setSaved] = useState(false);
+  // The step is judged once, on arrival: saving moves it on, even when the reply is lost, and a
+  // later read must not take the farmer off the form or the result.
+  const [arrived, setArrived] = useState(false);
   const { control, handleSubmit } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -76,9 +86,10 @@ function RanchQuestions({ currentName }: { currentName: string }) {
     },
   });
 
-  if (!saved && status.isFetchedAfterMount && status.isSuccess) {
-    const next = NEXT[status.data.step];
+  if (!arrived && status.isFetchedAfterMount) {
+    const next = status.isSuccess && NEXT[status.data.step];
     if (next) return <Navigate to={next} replace />;
+    setArrived(true);
   }
   // If the step can't be read, the page goes on without it.
   if (!status.isFetchedAfterMount && !status.isPaused && status.failureCount === 0) {
@@ -103,18 +114,17 @@ function RanchQuestions({ currentName }: { currentName: string }) {
     save.mutate(
       {
         name: values.name,
-        cows: Number(values.cows),
-        liters_per_day: values.liters,
-        price_per_liter: values.price,
+        cows: toNumber(values.cows),
+        liters_per_day: toNumber(values.liters),
+        price_per_liter: toNumber(values.price),
       },
       {
         onSuccess: () => {
-          setSaved(true);
           setResult(
             ranchResult({
-              cows: Number(values.cows),
-              litersPerDay: Number(values.liters),
-              pricePerLiter: Number(values.price),
+              cows: toNumber(values.cows),
+              litersPerDay: toNumber(values.liters),
+              pricePerLiter: toNumber(values.price),
             }),
           );
         },
@@ -150,11 +160,13 @@ function RanchQuestions({ currentName }: { currentName: string }) {
           control={control}
           name="cows"
           render={(field) => (
-            <NumberField
+            <TextField
               {...field}
+              onChange={(event) => field.onChange(keepNumeric(event.target.value))}
+              inputMode="decimal"
               label={t('onboarding.ranch.cows')}
               placeholder={t('onboarding.ranch.example', { value: '80' })}
-              unit={t('onboarding.ranch.cowsUnit')}
+              suffix={t('onboarding.ranch.cowsUnit')}
               required
             />
           )}
@@ -162,14 +174,15 @@ function RanchQuestions({ currentName }: { currentName: string }) {
         <FormField
           control={control}
           name="liters"
-          // Whole litres: with decimals on, "1,440" typed with its comma would turn into 1.44.
           render={(field) => (
-            <NumberField
+            <TextField
               {...field}
+              onChange={(event) => field.onChange(keepNumeric(event.target.value))}
+              inputMode="decimal"
               label={t('onboarding.ranch.liters')}
               hint={t('onboarding.ranch.litersHint')}
               placeholder={t('onboarding.ranch.example', { value: '1440' })}
-              unit={t('onboarding.ranch.litersUnit')}
+              suffix={t('onboarding.ranch.litersUnit')}
               required
             />
           )}
@@ -178,12 +191,13 @@ function RanchQuestions({ currentName }: { currentName: string }) {
           control={control}
           name="price"
           render={(field) => (
-            <NumberField
+            <TextField
               {...field}
+              onChange={(event) => field.onChange(keepNumeric(event.target.value))}
+              inputMode="decimal"
               label={t('onboarding.ranch.price')}
               placeholder={t('onboarding.ranch.example', { value: '10.50' })}
-              decimals={2}
-              unit={t('onboarding.ranch.priceUnit')}
+              suffix={t('onboarding.ranch.priceUnit')}
               required
             />
           )}

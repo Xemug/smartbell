@@ -15,7 +15,7 @@ from smartbell.schemas.milk import MAX_HERD_LITERS
 from smartbell.security import get_current_user
 from smartbell.security.ranch import RanchContext, get_ranch_context
 from smartbell.services import onboarding
-from smartbell.services.ranches import MembershipRefused
+from smartbell.services.ranches import MAX_DECLARED_COWS, MembershipRefused
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 
@@ -32,7 +32,7 @@ class OnboardingRanchIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=120)
-    cows: int = Field(ge=1, le=100_000)
+    cows: int = Field(ge=1, le=MAX_DECLARED_COWS)
     # The whole herd's day, not one cow's.
     liters_per_day: Decimal = Field(gt=0, le=MAX_HERD_LITERS, decimal_places=2)
     price_per_liter: Decimal = Field(gt=0, le=Decimal("999999.99"), decimal_places=2)
