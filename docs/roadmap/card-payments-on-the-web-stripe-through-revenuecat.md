@@ -86,17 +86,42 @@ Do this together, one step at a time. The founder does the parts that need their
 - RevenueCat charges nothing extra for web sales beyond its usual 1% in months over $2,500 USD. Stripe Mexico lists 3.6% + $3 MXN per payment with a Mexican card.
 - Sources: [web overview](https://www.revenuecat.com/docs/web/overview), [connect Stripe](https://www.revenuecat.com/docs/web/connect-stripe-account), [products](https://www.revenuecat.com/docs/web/web-billing/product-setup), [web SDK](https://www.revenuecat.com/docs/web/web-billing/web-sdk), [payment methods](https://www.revenuecat.com/docs/web/web-billing/payment-methods), [tax](https://www.revenuecat.com/docs/web/web-billing/tax), [webhook fields](https://www.revenuecat.com/docs/integrations/webhooks/event-types-and-fields), [Stripe Mexico prices](https://stripe.com/mx/pricing).
 
+### Built (2026-12-29)
+
+The code is done and waits for the setup above: without `VITE_REVENUECAT_WEB_KEY` the plans open
+WhatsApp, as before, but with no price, since prices are never fixed text. So do the setup before or
+right after merging.
+
+- `app/web/src/features/billing/`: `billing.ts` (the only file that touches the SDK), `useCheckout.ts`
+  (from the prices to the API saying Pro) and `money.ts`. `PlanCard.tsx` draws each state.
+- **Never charged twice:** before the checkout opens, both the API and RevenueCat are asked again
+  whether the owner has Pro. After any checkout that ends in an error, RevenueCat is asked whether the
+  payment went through; if it can't say, the prices stay hidden behind "Revisar mi pago".
+- **Audit:** the files and the premise hold. RevenueCat still has no web app, the `default` offering's
+  packages hold only store products, and both webhooks exist. OXXO is still not a payment method.
+
+Assumed:
+
+- A test purchase doesn't count as Pro in the build with the live key, as in the API. Otherwise the
+  founder, after testing on staging, couldn't make the real purchase of step 7.
+- Someone who isn't the ranch's owner sees that only the owner can buy, not the plans.
+- Choosing WhatsApp on the one-time offer still ends it. Closing the checkout doesn't.
+- RevenueCat's analytics and UTM collection are off.
+- The payments SDK (about 1 MB) isn't stored for offline use.
+- The Capacitor builds are recognised by Capacitor's own `isNativePlatform()`, and get WhatsApp.
+  `mobile-store-release` replaces that with store purchases.
+
 ## Effort
 
 M. The Pro sync, webhooks and screens exist; the work is the setup, the checkout and its failure cases.
 
 ## Acceptance
 
-- [ ] On staging, a test card buys the monthly and the yearly plan, and the ranch has Pro without a reload.
-- [ ] The same person has Pro in RevenueCat under their Firebase uid.
-- [ ] A cancelled membership keeps Pro until it ends, then loses it (test).
-- [ ] A declined card, a closed checkout and a slow webhook each say what happened, and nobody is charged twice (tests).
-- [ ] An owner with Pro, and a member who isn't the owner, can't buy (test).
+- [ ] On staging, a test card buys the monthly and the yearly plan, and the ranch has Pro without a reload (human: needs the setup).
+- [ ] The same person has Pro in RevenueCat under their Firebase uid (human: checked with that purchase).
+- [x] A cancelled membership keeps Pro until it ends, then loses it (test).
+- [x] A declined card, a closed checkout and a slow webhook each say what happened, and nobody is charged twice (tests).
+- [x] An owner with Pro, and a member who isn't the owner, can't buy (test).
 - [ ] The live app still shows its store products after the offering changes (human).
 - [ ] One real purchase and refund on production (human).
 - [ ] Tests for the new code pass in CI.

@@ -1,55 +1,178 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useSupportLinks } from '../../app/support';
+import { useActiveRanch } from '../../app/useActiveRanch';
+import { Banner } from '../../ui/Banner';
+import { Button } from '../../ui/Button';
 import { buttonClass } from '../../ui/buttonStyles';
 import { Card } from '../../ui/Card';
-import { cx } from '../../ui/cx';
+import { cx, focusRing } from '../../ui/cx';
+import { Spinner } from '../../ui/Spinner';
+import type { Plan, Prices } from '../billing/billing';
+import { formatPrice, yearlySaving } from '../billing/money';
+import type { Checkout } from '../billing/useCheckout';
+import { usePlanLink } from './usePlanLink';
 
-export type Plan = 'monthly' | 'yearly';
+const PLANS: Plan[] = ['monthly', 'yearly'];
+const variantOf = (plan: Plan) => (plan === 'monthly' ? 'fill' : 'outline');
+const linkClass = cx('text-primary underline type-label-lg', focusRing);
 
-/** The basic membership and its two prices: the App Store's in Mexico, as RevenueCat reads them
- * (2026-12-28). They are typed into the catalog until `plans-billing` reads them live. Each is a link. */
+/** The basic membership and how to pay for it: by card, at the prices RevenueCat gives, or by
+ * WhatsApp without them. After paying, it says where the payment is. */
 export function PlanCard({
-  onChoose,
-  hrefFor,
+  checkout,
+  onWhatsApp,
 }: {
-  /** Runs as the link opens. */
-  onChoose?: () => void;
-  hrefFor: (plan: Plan) => string;
+  checkout: Checkout;
+  /** Runs as a plan opens in WhatsApp. */
+  onWhatsApp?: () => void;
 }) {
   const { t } = useTranslation();
-  const option = (plan: Plan): ReactNode => {
-    const className = cx(
-      buttonClass(plan === 'monthly' ? 'fill' : 'outline'),
-      'h-control-lg w-full gap-1 px-5 type-label-lg',
-    );
-    const text = (
-      <>
-        <strong>{t(`onboarding.membership.${plan}Price`)}</strong>{' '}
-        {t(`onboarding.membership.${plan}`)}
-      </>
-    );
-    return (
-      <a
-        href={hrefFor(plan)}
-        target="_blank"
-        rel="noreferrer"
-        onClick={onChoose}
-        className={className}
-      >
-        {text}
-      </a>
-    );
-  };
+  const { activeRanch } = useActiveRanch();
+  const { phase, paidHere, notice } = checkout;
+
+  const body = ((): ReactNode => {
+    switch (phase.kind) {
+      case 'loading':
+        return (
+          <div
+            role="status"
+            aria-label={t('onboarding.membership.loading')}
+            className="flex justify-center p-4"
+          >
+            <Spinner size={32} />
+          </div>
+        );
+      case 'whatsapp':
+        return <WhatsAppPlans onChoose={onWhatsApp} />;
+      case 'notOwner':
+        return (
+          <p className="type-body-md">
+            {t('onboarding.membership.ownerOnly', { ranch: activeRanch.name })}
+          </p>
+        );
+      case 'ready':
+        return <CardPlans prices={phase.prices} checkout={checkout} />;
+      case 'unconfirmed':
+        return (
+          <>
+            <Banner tone="warning" className="text-left">
+              {t('onboarding.membership.unconfirmed')}
+            </Banner>
+            <Button size="lg" fullWidth onClick={checkout.check}>
+              {t('onboarding.membership.check')}
+            </Button>
+            <SupportLink />
+          </>
+        );
+      case 'activating':
+        return (
+          <>
+            <div role="status" className="flex flex-col items-center gap-3">
+              <Spinner size={32} />
+              <p className="type-label-lg">{t('onboarding.membership.received')}</p>
+              <p className="type-body-md">
+                {t(`onboarding.membership.${phase.slow ? 'slow' : 'activating'}`)}
+              </p>
+            </div>
+            {phase.slow && <SupportLink />}
+          </>
+        );
+      case 'pro':
+        return (
+          <>
+            <div role="status">
+              <Banner tone="success" className="text-left">
+                {t(`onboarding.membership.${paidHere ? 'activated' : 'active'}`)}
+              </Banner>
+            </div>
+            {phase.manageUrl && (
+              <a href={phase.manageUrl} target="_blank" rel="noreferrer" className={linkClass}>
+                {t('onboarding.membership.manage')}
+              </a>
+            )}
+          </>
+        );
+    }
+  })();
+
   return (
     <Card className="text-center">
       <h2 className="text-primary ramp-card-title">{t('onboarding.membership.plan')}</h2>
-      <p className="type-body-md">{t('onboarding.membership.how')}</p>
-      {option('monthly')}
-      {option('yearly')}
-      <p className="text-right italic text-error type-body-sm">
-        {t('onboarding.membership.saving')}
-      </p>
+      {notice && phase.kind !== 'pro' && phase.kind !== 'activating' && (
+        <Banner tone={notice === 'closed' ? 'info' : 'warning'} className="text-left">
+          <span role={notice === 'closed' ? 'status' : undefined}>
+            {t(`onboarding.membership.notice.${notice}`)}
+          </span>
+        </Banner>
+      )}
+      {body}
     </Card>
+  );
+}
+
+function SupportLink() {
+  const { t } = useTranslation();
+  const links = useSupportLinks();
+  return (
+    <a href={links.support} target="_blank" rel="noreferrer" className={linkClass}>
+      {t('onboarding.membership.whatsapp')}
+    </a>
+  );
+}
+
+/** No prices here: they only come from RevenueCat, and support says them in the chat. */
+function WhatsAppPlans({ onChoose }: { onChoose?: () => void }) {
+  const { t } = useTranslation();
+  const hrefFor = usePlanLink();
+  return (
+    <>
+      <p className="type-body-md">{t('onboarding.membership.how')}</p>
+      {PLANS.map((plan) => (
+        <a
+          key={plan}
+          href={hrefFor(plan)}
+          target="_blank"
+          rel="noreferrer"
+          onClick={onChoose}
+          className={cx(buttonClass(variantOf(plan)), 'h-control-lg w-full px-5 type-label-lg')}
+        >
+          {t(`onboarding.membership.${plan}`)}
+        </a>
+      ))}
+    </>
+  );
+}
+
+function CardPlans({ prices, checkout }: { prices: Prices; checkout: Checkout }) {
+  const { t, i18n } = useTranslation();
+  const saving = yearlySaving(prices);
+  return (
+    <>
+      <p className="type-body-md">{t('onboarding.membership.howCard')}</p>
+      {PLANS.map((plan) => (
+        <Button
+          key={plan}
+          variant={variantOf(plan)}
+          size="lg"
+          fullWidth
+          loading={checkout.buying === plan}
+          disabled={checkout.buying !== null}
+          onClick={() => checkout.choose(plan)}
+        >
+          <span>
+            <strong>{formatPrice(prices[plan], i18n.language)}</strong>{' '}
+            {t(`onboarding.membership.${plan}`)}
+          </span>
+        </Button>
+      ))}
+      {saving && (
+        <p className="text-right italic text-error type-body-sm">
+          {t('onboarding.membership.saving', { amount: formatPrice(saving, i18n.language) })}
+        </p>
+      )}
+      <p className="text-secondary-text type-body-sm">{t('onboarding.membership.renews')}</p>
+    </>
   );
 }

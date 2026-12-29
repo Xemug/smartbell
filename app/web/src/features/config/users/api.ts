@@ -1,4 +1,10 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type Query,
+} from '@tanstack/react-query';
 
 import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
@@ -32,9 +38,13 @@ export const usersKeys = {
   presets: ['users', 'presets'] as const,
 };
 
-export function usePlan() {
+type PlanOut = components['schemas']['PlanOut'];
+
+/** Whether the ranch has Pro. After a payment, `pollEvery` asks again until it does. */
+export function usePlan({ pollEvery = false }: { pollEvery?: number | false } = {}) {
   return useQuery({
     queryKey: usersKeys.plan,
+    refetchInterval: ({ state }: Query<PlanOut>) => !state.data?.has_pro && pollEvery,
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/ranch/plan');
       if (!data) fail(error, response);

@@ -1,9 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { useSupportLinks } from '../../app/support';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { DataAsOf } from '../../offline/DataAsOf';
@@ -23,6 +22,7 @@ import { Modal } from '../../ui/Modal';
 import { LoadMore } from '../../ui/LoadMore';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
+import { MEMBERSHIP_PATH } from '../onboarding/paths';
 import { NEW_ANIMAL_PATH } from '../animals/list/AnimalListPage';
 import { useEventLauncher } from '../events/launcherContext';
 import { completeTask, fetchTask, taskKeys, useCompleteTask, useTaskPages, type Task } from './api';
@@ -320,11 +320,9 @@ function DayPicker({
   );
 }
 
-/** "Contratar mi plan" (BUY_PLAN): billing isn't built, so it goes to WhatsApp with the payment
- * message, like the membership screen's other-payment link. */
+/** "Contratar mi plan" (BUY_PLAN): on to the membership and its prices. */
 function PlanModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
-  const links = useSupportLinks();
   return (
     <Modal
       open={open}
@@ -334,14 +332,12 @@ function PlanModal({ open, onClose }: { open: boolean; onClose: () => void }) {
       title={t('tasks.plan.title')}
       description={t('tasks.plan.body')}
     >
-      <a
-        href={links.payment}
-        target="_blank"
-        rel="noreferrer"
+      <Link
+        to={MEMBERSHIP_PATH}
         className="flex h-control-lg items-center justify-center rounded-moon-i-xs bg-alternate px-5 type-label-lg text-primary-text"
       >
         {t('tasks.plan.cta')}
-      </a>
+      </Link>
     </Modal>
   );
 }

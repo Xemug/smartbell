@@ -680,7 +680,7 @@ describe('Datos Rancho', () => {
     expect(within(dialog).getByText('Agrega más ranchos con Pro')).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Ver planes' })).toHaveAttribute(
       'href',
-      expect.stringContaining('wa.me'),
+      '/membresia',
     );
     expect(fakeApi.sent('POST', '/api/ranches')).toHaveLength(0);
   });

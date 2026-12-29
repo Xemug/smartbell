@@ -34,8 +34,8 @@ let allowed: boolean;
 const refreshAccount = vi.fn(async () => {});
 
 const activeRanch = (id: string): ActiveRanchApi => ({
-  ranches: [{ id, name: 'Mi rancho' }],
-  activeRanch: { id, name: 'Mi rancho' },
+  ranches: [{ id, name: 'Mi rancho', role: 'DUENO' }],
+  activeRanch: { id, name: 'Mi rancho', role: 'DUENO' },
   setActiveRanch: vi.fn(),
   can: () => allowed,
   unreadCount: 0,
@@ -46,7 +46,11 @@ function renderPage(at = '/primera-vaca') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const page = (id: string) => (
     <QueryClientProvider client={client}>
-      <AuthContext.Provider value={{ refreshAccount } as unknown as AuthApi}>
+      <AuthContext.Provider
+        value={
+          { refreshAccount, uid: () => null, state: { status: 'loading' } } as unknown as AuthApi
+        }
+      >
         <ActiveRanchContext.Provider value={activeRanch(id)}>
           <SnackbarProvider>
             <MemoryRouter initialEntries={[at]}>
@@ -113,6 +117,7 @@ beforeEach(() => {
       onboarding = { ...onboarding, step: 'DONE' };
       return new Response(null, { status: 204 });
     }
+    if (path === '/api/ranch/plan') return Response.json({ has_pro: false });
     if (path === '/api/groups') return Response.json([]);
     if (path === '/api/support/config') {
       return paymentMessage
@@ -374,9 +379,10 @@ describe('the flow after the first cow', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ir a mi cuenta' }));
 
     expect(await screen.findByText(OFFER)).toBeInTheDocument();
-    // The store's prices, and no discount that nobody honours.
-    expect(screen.getByRole('link', { name: '$99 mx Mensual' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '$999 mx Anual' })).toBeInTheDocument();
+    // No card payments in this build: the plans open WhatsApp, with no price typed into the app.
+    expect(screen.getByRole('link', { name: 'Mensual' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Anual' })).toBeInTheDocument();
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/50|descuento/)).not.toBeInTheDocument();
     expect(offerAnswers).toBe(0);
     await userEvent.click(screen.getByRole('button', { name: 'Omitir e ir a mi cuenta' }));
@@ -548,7 +554,7 @@ describe('the membership screen', () => {
     renderPage('/oferta');
     await userEvent.click(await screen.findByRole('link', { name: 'Agenda un demo' }));
 
-    expect(screen.getByRole('link', { name: '$99 mx Mensual' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mensual' })).toBeInTheDocument();
     expect(offerAnswers).toBe(0);
   });
 

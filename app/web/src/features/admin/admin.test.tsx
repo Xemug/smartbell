@@ -96,6 +96,7 @@ function authFor(isAdmin: boolean): AuthApi {
     refreshIdentity: noop,
     refreshAccount: noop,
     setUser: vi.fn(),
+    uid: () => null,
     canChangePassword: () => false,
     changePassword: noop,
     signOut: noop,

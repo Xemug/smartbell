@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { describeRanch, signUp } from './support/auth';
 
-test('a price on the offer opens WhatsApp with the plan, and the offer is over', async ({
+test('without card payments, a plan on the offer opens WhatsApp with the plan, and the offer is over', async ({
   page,
   context,
 }) => {
@@ -19,7 +19,7 @@ test('a price on the offer opens WhatsApp with the plan, and the offer is over',
 
   const popup = context.waitForEvent('page');
   const answered = page.waitForResponse('**/api/onboarding/offer/seen');
-  await page.getByRole('link', { name: '$999 mx Anual' }).click();
+  await page.getByRole('link', { name: 'Anual' }).click();
   const whatsapp = await popup;
   await whatsapp.waitForURL(/wa\.me/);
   expect(new URL(whatsapp.url()).searchParams.get('text')).toMatch(/Plan: Anual\.$/);
