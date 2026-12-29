@@ -149,6 +149,7 @@ export function useCheckout({ onPaid }: { onPaid?: () => void } = {}): Checkout 
     }
     open.current = true;
     setBuying(chosen);
+    let stillOpen: ReturnType<typeof setInterval> | undefined;
     try {
       const fresh = await refetch();
       if (fresh.data?.has_pro) return;
@@ -160,7 +161,11 @@ export function useCheckout({ onPaid }: { onPaid?: () => void } = {}): Checkout 
         email,
         language: i18n.language,
         termsUrl,
-        onOpen: () => attempt.start(uid),
+        // Said again while it is open: a card can take longer to type than the doubt lasts.
+        onOpen: () => {
+          attempt.start(uid);
+          stillOpen = setInterval(() => attempt.start(uid), doubt.lasts / 4);
+        },
         onChecking: () => setChecking(true),
       });
       if (result === 'unconfirmed') {
@@ -172,9 +177,11 @@ export function useCheckout({ onPaid }: { onPaid?: () => void } = {}): Checkout 
       attempt.end(uid);
       if (result === 'paid') {
         setPaid(true);
+        setPaidHere(true); // Also when the API knew first, and there is nothing to wait for.
         onPaid?.();
       } else setNotice(result);
     } finally {
+      clearInterval(stillOpen);
       open.current = false;
       setChecking(false);
       setBuying(null);

@@ -43,6 +43,7 @@ const rc = vi.hoisted(() => {
     currency: 'MXN',
     prices: null as [number, number] | null,
     recordFails: false,
+    pricesFail: false,
     recordReads: 0,
     purchases: [] as Record<string, unknown>[],
     purchase: async (): Promise<void> => {},
@@ -69,16 +70,19 @@ vi.mock('@revenuecat/purchases-js', () => {
         managementURL: rc.manageUrl,
       };
     },
-    getOfferings: async () => ({
-      all: rc.prices
-        ? {
-            default: {
-              monthly: pkg('$rc_monthly', rc.prices[0]),
-              annual: pkg('$rc_annual', rc.prices[1]),
-            },
-          }
-        : {},
-    }),
+    getOfferings: async () => {
+      if (rc.pricesFail) throw new rc.PurchasesError(10);
+      return {
+        all: rc.prices
+          ? {
+              default: {
+                monthly: pkg('$rc_monthly', rc.prices[0]),
+                annual: pkg('$rc_annual', rc.prices[1]),
+              },
+            }
+          : {},
+      };
+    },
     purchase: async (params: Record<string, unknown>) => {
       rc.purchases.push(params);
       await rc.purchase();
@@ -166,6 +170,7 @@ beforeEach(() => {
     currency: 'MXN',
     prices: [99, 999],
     recordFails: false,
+    pricesFail: false,
     purchases: [],
     purchase: async () => {
       rc.pro = { isSandbox: true };
@@ -481,6 +486,56 @@ describe('paying', () => {
     });
   });
 
+  it('is remembered from the moment the checkout opens, however long it stays open', async () => {
+    Object.assign(doubt, { lasts: 400 });
+    let finish = () => {};
+    rc.purchase = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    const page = renderPage();
+    await pay();
+    await waitFor(() => expect(rc.purchases).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    // Reloaded, or opened in another tab, in mid-payment.
+    page.unmount();
+    renderPage();
+
+    expect(await screen.findByText(/No pudimos confirmar si tu pago/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
+    finish(); // Or it would go on being remembered in the next test.
+    await waitFor(() => expect(localStorage).toHaveLength(0));
+  });
+
+  it('counts for real with the live key', async () => {
+    rc.sandbox = false;
+    rc.pro = { isSandbox: false };
+    renderPage();
+
+    expect(await screen.findByText('Recibimos tu pago')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
+  });
+
+  it('is found after a reload even when the prices cannot be read', async () => {
+    rc.pricesFail = true;
+    rc.pro = { isSandbox: true };
+    renderPage();
+
+    expect(await screen.findByText('Recibimos tu pago')).toBeInTheDocument();
+  });
+
+  it('stops asking the API once it says Pro', async () => {
+    renderPage();
+    await pay();
+    apiPro = true;
+    await screen.findByText('¡Listo! Tu membresía está activa.');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const reads = planReads;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(planReads).toBe(reads);
+  });
+
   it('does not open a second checkout while another tab has one', async () => {
     renderPage();
     await priceButton('$99 MXN Mensual');
@@ -612,10 +667,29 @@ describe('the one-time offer', () => {
     await waitFor(() => expect(offerAnswers).toBe(1));
     apiPro = true;
     expect(await screen.findByText('¡Listo! Tu membresía está activa.')).toBeInTheDocument();
-    const reads = planReads;
     await user.click(screen.getByRole('link', { name: 'Ir a mi cuenta' }));
     expect(await screen.findByText('inicio')).toBeInTheDocument();
-    expect(planReads).toBeLessThanOrEqual(reads + 1);
+  });
+
+  it('does not send them home while the checkout is open, even if the API knows first', async () => {
+    let finish = () => {};
+    rc.purchase = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    renderPage('/oferta');
+    await pay();
+    await waitFor(() => expect(rc.purchases).toHaveLength(1));
+    apiPro = true;
+    // Back from the bank's app: everything on screen is read again.
+    act(() => void window.dispatchEvent(new Event('visibilitychange')));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.queryByText('inicio')).not.toBeInTheDocument();
+
+    rc.pro = { isSandbox: true };
+    act(() => finish());
+    expect(await screen.findByText('¡Listo! Tu membresía está activa.')).toBeInTheDocument();
+    expect(refreshAccount).toHaveBeenCalledTimes(1);
   });
 
   it('ends for whoever asks to pay another way', async () => {
