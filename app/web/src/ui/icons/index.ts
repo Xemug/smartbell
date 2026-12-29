@@ -124,6 +124,7 @@ export const illustrationNames = [
   "cow-glass-milk",
   "cow-sad",
   "cow-sitted",
+  "happy-cows",
   "logo",
   "logo-white",
 ] as const;

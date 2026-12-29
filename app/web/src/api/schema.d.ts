@@ -1132,6 +1132,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/onboarding/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Status
+     * @description The caller's next step in the active ranch.
+     */
+    get: operations['getOnboardingStatus'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/onboarding/offer/seen': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Mark Offer Seen
+     * @description The caller skipped the offer or went on to the membership: it is never shown again.
+     */
+    post: operations['markOfferSeen'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2352,7 +2392,7 @@ export interface components {
     };
     /**
      * HeatOut
-     * @description Everyone in heat watch today, split in two. The tile's counts are the lists' lengths.
+     * @description Every unserved female due in heat today, split in two: a count is its list's length.
      */
     HeatOut: {
       /** First */
@@ -3061,6 +3101,20 @@ export interface components {
      * @enum {string}
      */
     NotificationChannel: 'IN_APP' | 'EMAIL' | 'WEB_PUSH' | 'MOBILE_PUSH' | 'SMS' | 'WHATSAPP';
+    /** OnboardingOut */
+    OnboardingOut: {
+      step: components['schemas']['OnboardingStep'];
+      /** Registered Cows */
+      registered_cows: number;
+      /** Estimated Value Mxn */
+      estimated_value_mxn: number;
+    };
+    /**
+     * OnboardingStep
+     * @description What a new account does next (`services/onboarding`).
+     * @enum {string}
+     */
+    OnboardingStep: 'FIRST_COW' | 'OFFER' | 'DONE';
     /**
      * ParentCreate
      * @description A dam or sire registered inline. Its sex comes from the slot it fills.
@@ -3233,8 +3287,8 @@ export interface components {
     PregnancyCheckResult: 'POSITIVE' | 'NEGATIVE';
     /**
      * PregnancyOut
-     * @description A confirmed pregnancy, followed toward calving. The dates are None when she was registered
-     *     pregnant with no date to count from.
+     * @description A confirmed pregnancy, followed toward calving. The dates are None when her service has no
+     *     known date (declared at registration).
      */
     PregnancyOut: {
       /**
@@ -6574,6 +6628,55 @@ export interface operations {
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
         };
+      };
+    };
+  };
+  getOnboardingStatus: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OnboardingOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  markOfferSeen: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

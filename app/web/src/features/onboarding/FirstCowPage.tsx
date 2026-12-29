@@ -1,62 +1,117 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 
+import { HOME_PATH } from '../../app/navigation';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { Checkbox } from '../../ui/Checkbox';
+import { cx, focusRing } from '../../ui/cx';
 import { Spinner } from '../../ui/Spinner';
-import { NEW_ANIMAL_PATH } from '../animals/list/AnimalListPage';
+import type { AnimalCreated } from '../animals/forms/api';
+import { AnimalForm } from '../animals/forms/AnimalForm';
 import { getRanch, ranchKey, updateRanch, type RanchDetail } from '../config/api';
+import { onboardingKey, useOnboarding } from './api';
+import { CongratsModal } from './CongratsModal';
+import { OFFER_PATH } from './paths';
 
 /**
- * /primera-vaca, where a new account lands: the live app's SINIIGA question
- * (`onboarding_step03_insight1`), then the registration form. `onboarding-hub` builds the rest of
- * the V4 flow around it.
+ * /primera-vaca, where a new account lands (V4 §1.6): the live app's SINIIGA question, the quick
+ * animal form, then Felicidades, which goes on to the one-time offer. An account past its first
+ * animal is sent to its next step.
  */
 export function FirstCowPage() {
+  const { activeRanch, can } = useActiveRanch();
+  if (!can('ANIMALS_CREATE')) return <Navigate to={HOME_PATH} replace />;
+  // Remount per ranch, so neither an answer nor a half-filled form carries over to another one.
+  return <FirstCow key={activeRanch.id} ranchId={activeRanch.id} />;
+}
+
+function FirstCow({ ranchId }: { ranchId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { activeRanch } = useActiveRanch();
+  const queryClient = useQueryClient();
+  const status = useOnboarding();
   const ranch = useQuery({
-    queryKey: ranchKey(activeRanch.id),
+    queryKey: ranchKey(ranchId),
     queryFn: getRanch,
-    enabled: Boolean(activeRanch.id),
+    enabled: Boolean(ranchId),
   });
+  const [asked, setAsked] = useState(false);
+  const [created, setCreated] = useState<AnimalCreated | null>(null);
+
+  // Judged on arrival only: registering the first cow moves the step on, and Felicidades is next.
+  if (!asked && status.isFetchedAfterMount && status.isSuccess) {
+    if (status.data.step === 'OFFER') return <Navigate to={OFFER_PATH} replace />;
+    if (status.data.step === 'DONE') return <Navigate to={HOME_PATH} replace />;
+  }
+  // If the step can't be read, the page goes on without it.
+  const waiting = !status.isFetchedAfterMount && !status.isPaused && status.failureCount === 0;
+
+  const toForm = () => setAsked(true);
+  let step;
+  if (asked) {
+    step = (
+      <AnimalForm
+        stacked
+        announce={false}
+        onCreated={(animal) => {
+          void queryClient.invalidateQueries({ queryKey: onboardingKey(ranchId) });
+          setCreated(animal);
+        }}
+      />
+    );
+  } else if (ranch.data && !waiting) {
+    step = <SiniigaQuestion ranch={ranch.data} onDone={toForm} />;
+  } else if (ranch.isError || ranch.isPaused) {
+    // The saved answer is unknown: go on without saving, or a yes could turn into a no.
+    step = (
+      <>
+        <Banner tone="error">
+          {t('config.ranch.loadError')}{' '}
+          <button type="button" className="underline" onClick={() => void ranch.refetch()}>
+            {t('config.ranch.retry')}
+          </button>
+        </Banner>
+        <Button size="lg" fullWidth onClick={toForm}>
+          {t('siniiga.continue')}
+        </Button>
+      </>
+    );
+  } else {
+    step = (
+      <div className="flex justify-center p-8">
+        <Spinner size={32} />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4">
-      <h1 className="ramp-page-title text-primary">{t('auth.firstCow')}</h1>
-      {ranch.data ? (
-        // Remount per ranch, so a tick never carries over to another one.
-        <SiniigaQuestion key={ranch.data.id} ranch={ranch.data} />
-      ) : ranch.isError || ranch.isPaused ? (
-        // The saved answer is unknown: go on without saving, or a yes could turn into a no.
-        <>
-          <Banner tone="error">
-            {t('config.ranch.loadError')}{' '}
-            <button type="button" className="underline" onClick={() => void ranch.refetch()}>
-              {t('config.ranch.retry')}
-            </button>
-          </Banner>
-          <Button size="lg" fullWidth onClick={() => navigate(NEW_ANIMAL_PATH)}>
-            {t('siniiga.continue')}
-          </Button>
-        </>
-      ) : (
-        <div className="flex justify-center p-8">
-          <Spinner size={32} />
-        </div>
-      )}
+      <h1 className="text-center text-primary ramp-page-title">{t('auth.firstCow')}</h1>
+      {step}
+      {/* The demo ranch is offered from here (demo-ranch-walkthrough-…). */}
+      <Link
+        to={HOME_PATH}
+        className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
+      >
+        {t('onboarding.skip')}
+      </Link>
+      <CongratsModal
+        animal={created}
+        // TODO(web-push-pwa): the "Activar notificaciones" step goes here, between Felicidades and
+        // the offer. New accounts get IN_APP and EMAIL by default (notifications/preferences.py);
+        // push is never turned on without that step.
+        onContinue={() => navigate(OFFER_PATH, { replace: true })}
+      />
     </div>
   );
 }
 
-function SiniigaQuestion({ ranch }: { ranch: RanchDetail }) {
+function SiniigaQuestion({ ranch, onDone }: { ranch: RanchDetail; onDone: () => void }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   // Null until touched: the box shows the saved answer.
   const [choice, setChoice] = useState<boolean | null>(null);
@@ -65,7 +120,7 @@ function SiniigaQuestion({ ranch }: { ranch: RanchDetail }) {
     mutationFn: () => updateRanch({ has_siniiga_numbers: hasNumbers }),
     onSuccess: (saved) => {
       queryClient.setQueryData(ranchKey(saved.id), saved);
-      navigate(NEW_ANIMAL_PATH);
+      onDone();
     },
   });
   // The question belongs to whoever may edit the ranch; anyone else goes on to the form. An answer
@@ -90,7 +145,7 @@ function SiniigaQuestion({ ranch }: { ranch: RanchDetail }) {
         size="lg"
         fullWidth
         loading={save.isPending}
-        onClick={() => (saves ? save.mutate() : navigate(NEW_ANIMAL_PATH))}
+        onClick={() => (saves ? save.mutate() : onDone())}
       >
         {t('siniiga.continue')}
       </Button>

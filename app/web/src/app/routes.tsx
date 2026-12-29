@@ -40,6 +40,9 @@ import { DeletionRequestsPage } from '../features/deletionRequests/DeletionReque
 import { HISTORY_PATH } from '../features/history/api';
 import { HistoryPage } from '../features/history/HistoryPage';
 import { FirstCowPage } from '../features/onboarding/FirstCowPage';
+import { MembershipPage } from '../features/onboarding/MembershipPage';
+import { OfferPage } from '../features/onboarding/OfferPage';
+import { MEMBERSHIP_PATH, OFFER_PATH } from '../features/onboarding/paths';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
 import {
@@ -62,6 +65,8 @@ export const shellRoute: RouteObject = {
     { path: TASK_ROUTE, element: <TaskDetailPage /> },
     { path: DELETION_REQUESTS_PATH, element: <DeletionRequestsPage /> },
     { path: FIRST_COW_PATH, element: <FirstCowPage /> },
+    { path: OFFER_PATH, element: <OfferPage /> },
+    { path: MEMBERSHIP_PATH, element: <MembershipPage /> },
     { path: ANIMALS_PATH, element: <AnimalListPage /> },
     { path: NEW_ANIMAL_PATH, element: <NewAnimalPage /> },
     { path: PROFILE_ROUTE, element: <AnimalProfilePage /> },

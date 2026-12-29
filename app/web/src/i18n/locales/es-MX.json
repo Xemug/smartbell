@@ -2435,5 +2435,43 @@
       "more_one": "y {{count}} más",
       "more_other": "y {{count}} más"
     }
+  },
+  "onboarding": {
+    "skip": "Omitir por ahora",
+    "congrats": {
+      "title": "¡Felicidades!",
+      "body": "{{name}}, acabas de agregar {{animal}} para hacer tu rancho más rentable.",
+      "animal": {
+        "VACA": "tu primera vaca",
+        "VAQUILLA": "tu primera vaquilla",
+        "TORO": "tu primer toro",
+        "BECERRO": "tu primer becerro",
+        "NOVILLO": "tu primer novillo"
+      },
+      "value": "Estimamos que te genere {{value}} MXN extras de utilidad al año en tu rancho.",
+      "continue": "Ir a mi cuenta"
+    },
+    "offer": {
+      "title": "Contrata tu membresía con 50% de descuento",
+      "lead": "Contrata tu membresía ahora con un 50% de descuento en tu primer año usando el siguiente código:",
+      "tail": "y comienza a mejorar la rentabilidad de tu rancho desde hoy",
+      "skip": "Omitir e ir a mi cuenta"
+    },
+    "membership": {
+      "title": "Contrata tu membresía",
+      "plan": "Membresía básica",
+      "monthlyPrice": "$250 mx",
+      "monthly": "Mensual",
+      "yearlyPrice": "$2,500 mx",
+      "yearly": "Anual",
+      "saving": "Ahorra $500 mx pagando anualmente",
+      "how": "Elige tu plan y te atendemos por WhatsApp para contratarlo.",
+      "code": "Tu código de 50% de descuento en el primer año:",
+      "note": "Plan: {{plan}}.",
+      "noteCode": "Plan: {{plan}}. Código: {{code}}.",
+      "help": "¿Tienes dudas o quieres otro método de pago?",
+      "whatsapp": "Escríbenos por WhatsApp",
+      "back": "Regresar a mi cuenta"
+    }
   }
 }

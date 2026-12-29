@@ -57,6 +57,14 @@ class AnimalKind(_Name):
     NOVILLO = auto()
 
 
+class OnboardingStep(_Name):
+    """What a new account does next (`services/onboarding`)."""
+
+    FIRST_COW = auto()
+    OFFER = auto()
+    DONE = auto()
+
+
 class BullAvailability(_Name):
     """How a bull is available for service: on the ranch (MONTA), semen only (IA), or both."""
 

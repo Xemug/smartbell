@@ -5,7 +5,10 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActiveRanchContext, type ActiveRanchApi } from '../../app/useActiveRanch';
+import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { FirstCowPage } from './FirstCowPage';
+import { MembershipPage } from './MembershipPage';
+import { OfferPage } from './OfferPage';
 
 const QUESTION = 'Tengo los números SINIIGA de mis vacas';
 
@@ -14,27 +17,36 @@ let current: string;
 let patches: unknown[];
 let refuse: boolean;
 let unreadable: boolean;
+let onboarding: { step: string; registered_cows: number; estimated_value_mxn: number };
+let statusFails: boolean;
+let bornKind: string;
+let offerAnswers: number;
+let allowed: boolean;
 
 const activeRanch = (id: string): ActiveRanchApi => ({
   ranches: [{ id, name: 'Mi rancho' }],
   activeRanch: { id, name: 'Mi rancho' },
   setActiveRanch: vi.fn(),
-  can: () => true,
+  can: () => allowed,
   unreadCount: 0,
   userName: 'Ana',
 });
 
-function renderPage() {
+function renderPage(at = '/primera-vaca') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const page = (id: string) => (
     <QueryClientProvider client={client}>
       <ActiveRanchContext.Provider value={activeRanch(id)}>
-        <MemoryRouter initialEntries={['/primera-vaca']}>
-          <Routes>
-            <Route path="/primera-vaca" element={<FirstCowPage />} />
-            <Route path="/vacas/nueva" element={<p>formulario</p>} />
-          </Routes>
-        </MemoryRouter>
+        <SnackbarProvider>
+          <MemoryRouter initialEntries={[at]}>
+            <Routes>
+              <Route path="/" element={<p>inicio</p>} />
+              <Route path="/primera-vaca" element={<FirstCowPage />} />
+              <Route path="/oferta" element={<OfferPage />} />
+              <Route path="/membresia" element={<MembershipPage />} />
+            </Routes>
+          </MemoryRouter>
+        </SnackbarProvider>
       </ActiveRanchContext.Provider>
     </QueryClientProvider>
   );
@@ -55,7 +67,31 @@ beforeEach(() => {
   patches = [];
   refuse = false;
   unreadable = false;
+  onboarding = { step: 'FIRST_COW', registered_cows: 0, estimated_value_mxn: 0 };
+  statusFails = false;
+  bornKind = 'VACA';
+  offerAnswers = 0;
+  allowed = true;
   vi.stubGlobal('fetch', async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (path === '/api/onboarding/status') {
+      return statusFails
+        ? Response.json({ detail: 'boom' }, { status: 500 })
+        : Response.json(onboarding);
+    }
+    if (path === '/api/onboarding/offer/seen') {
+      offerAnswers += 1;
+      onboarding = { ...onboarding, step: 'DONE' };
+      return new Response(null, { status: 204 });
+    }
+    if (path === '/api/groups') return Response.json([]);
+    if (path === '/api/support/config') return Response.json({}, { status: 500 });
+    if (path === '/api/animals' && request.method === 'POST') {
+      const cows = bornKind === 'VACA' ? 1 : 0;
+      onboarding = { step: 'OFFER', registered_cows: cows, estimated_value_mxn: cows * 2100 };
+      const { control_id } = await request.json();
+      return Response.json({ id: 'a-1', control_id, kind: bornKind }, { status: 201 });
+    }
     if (request.method === 'PATCH') {
       const body = await request.json();
       patches.push(body);
@@ -76,7 +112,7 @@ describe('the first-cow step', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: QUESTION }));
     await next();
 
-    expect(await screen.findByText('formulario')).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Nombre o Número interno/)).toBeInTheDocument();
     expect(patches).toEqual([{ has_siniiga_numbers: true }]);
   });
 
@@ -84,7 +120,7 @@ describe('the first-cow step', () => {
     renderPage();
     await next();
 
-    expect(await screen.findByText('formulario')).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Nombre o Número interno/)).toBeInTheDocument();
     expect(patches).toEqual([{ has_siniiga_numbers: false }]);
   });
 
@@ -94,7 +130,7 @@ describe('the first-cow step', () => {
     expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeChecked();
     await next();
 
-    expect(await screen.findByText('formulario')).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Nombre o Número interno/)).toBeInTheDocument();
     expect(patches).toEqual([]);
   });
 
@@ -108,7 +144,7 @@ describe('the first-cow step', () => {
     expect(screen.queryByRole('checkbox', { name: QUESTION })).not.toBeInTheDocument();
     await next();
 
-    expect(await screen.findByText('formulario')).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Nombre o Número interno/)).toBeInTheDocument();
     expect(patches).toEqual([]);
   });
 
@@ -130,7 +166,7 @@ describe('the first-cow step', () => {
     expect(
       await screen.findByText('No pudimos guardar tu respuesta. Intenta de nuevo.'),
     ).toBeInTheDocument();
-    expect(screen.queryByText('formulario')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Nombre o Número interno/)).not.toBeInTheDocument();
   });
 
   it('asks nothing of someone who may not edit the ranch', async () => {
@@ -140,7 +176,115 @@ describe('the first-cow step', () => {
     expect(screen.queryByRole('checkbox', { name: QUESTION })).not.toBeInTheDocument();
     await next();
 
-    expect(await screen.findByText('formulario')).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Nombre o Número interno/)).toBeInTheDocument();
     expect(patches).toEqual([]);
+  });
+});
+
+/** The question, then the quick form with its two required fields. */
+async function registerFirst() {
+  await next();
+  await userEvent.type(await screen.findByLabelText(/Nombre o Número interno/), '123');
+  await userEvent.type(screen.getByLabelText(/Fecha nacimiento/), '15/01/2020');
+  await userEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+}
+
+describe('the flow after the first cow', () => {
+  it('goes Felicidades, offer, home when the offer is skipped', async () => {
+    renderPage();
+    await registerFirst();
+
+    const congrats = await screen.findByRole('dialog', { name: '¡Felicidades!' });
+    expect(congrats).toHaveTextContent('Ana, acabas de agregar tu primera vaca');
+    expect(await screen.findByText(/te genere \$2,100 MXN extras/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ir a mi cuenta' }));
+
+    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+    expect(offerAnswers).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Omitir e ir a mi cuenta' }));
+
+    expect(await screen.findByText('inicio')).toBeInTheDocument();
+    await waitFor(() => expect(offerAnswers).toBe(1));
+  });
+
+  it('names a first heifer, with no estimate: only cows count', async () => {
+    bornKind = 'VAQUILLA';
+    renderPage();
+    await registerFirst();
+
+    const congrats = await screen.findByRole('dialog', { name: '¡Felicidades!' });
+    expect(congrats).toHaveTextContent('tu primera vaquilla');
+    expect(congrats).not.toHaveTextContent('Estimamos');
+  });
+
+  it('goes on to the offer when Felicidades is closed', async () => {
+    renderPage();
+    await registerFirst();
+    await screen.findByRole('dialog', { name: '¡Felicidades!' });
+    await userEvent.keyboard('{Escape}');
+
+    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+  });
+
+  it('lets the first cow wait', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('link', { name: 'Omitir por ahora' }));
+
+    expect(screen.getByText('inicio')).toBeInTheDocument();
+    expect(offerAnswers).toBe(0);
+  });
+
+  it('resumes at the offer an account that left before answering it', async () => {
+    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    renderPage();
+
+    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+  });
+
+  it.each(['/primera-vaca', '/oferta'])('never shows an answered offer again at %s', async (at) => {
+    onboarding = { step: 'DONE', registered_cows: 1, estimated_value_mxn: 2100 };
+    renderPage(at);
+
+    expect(await screen.findByText('inicio')).toBeInTheDocument();
+    expect(screen.queryByText('50Primero')).not.toBeInTheDocument();
+  });
+
+  it('still registers when the step cannot be read', async () => {
+    statusFails = true;
+    renderPage();
+    await next();
+
+    expect(await screen.findByLabelText(/Nombre o Número interno/)).toBeInTheDocument();
+  });
+
+  it('sends home whoever may not register animals', async () => {
+    allowed = false;
+    renderPage();
+
+    expect(await screen.findByText('inicio')).toBeInTheDocument();
+  });
+});
+
+describe('the membership screen', () => {
+  const messageOf = (name: RegExp) =>
+    new URL(screen.getByRole<HTMLAnchorElement>('link', { name }).href).searchParams.get('text');
+
+  it('keeps the code of whoever takes the offer, and ends it', async () => {
+    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    renderPage('/oferta');
+    await userEvent.click(await screen.findByRole('button', { name: /Anual/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Contrata tu membresía' })).toBeVisible();
+    expect(screen.getByText('50Primero')).toBeInTheDocument();
+    expect(messageOf(/Anual/)).toMatch(/membresía.*Plan: Anual\. Código: 50Primero\.$/);
+    await waitFor(() => expect(offerAnswers).toBe(1));
+    expect(screen.getByRole('link', { name: 'Regresar a mi cuenta' })).toHaveAttribute('href', '/');
+  });
+
+  it('shows no code to anyone else', () => {
+    renderPage('/membresia');
+
+    expect(screen.queryByText('50Primero')).not.toBeInTheDocument();
+    expect(messageOf(/Mensual/)).toMatch(/Plan: Mensual\.$/);
   });
 });

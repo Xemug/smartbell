@@ -47,6 +47,8 @@ class User(Base):
     photo_url: Mapped[str | None] = mapped_column(String(2048))
     created_at: Mapped[dt.datetime] = created_at()
     last_active_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # When they answered the one-time offer after their first cow (`onboarding-hub`).
+    offer_seen_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Ranch(Base):

@@ -58,7 +58,10 @@ interface ApiCall {
   body: unknown;
 }
 
-function account(created: boolean, ranches = [{ id: 'r1', name: 'Mi rancho', role: 'DUENO' }]) {
+function account(
+  created: boolean,
+  ranches = [{ id: 'r1', name: 'Mi rancho', role: 'DUENO', permissions: ['ANIMALS_CREATE'] }],
+) {
   return {
     user: {
       id: 'u1',
@@ -391,7 +394,11 @@ describe('opening without signal', () => {
   it('opens with the account as last read, then reads it again when the signal returns', async () => {
     await openedBefore();
     const calls = stubApi(() =>
-      Response.json(account(false, [{ id: 'r1', name: 'Rancho renombrado', role: 'DUENO' }])),
+      Response.json(
+        account(false, [
+          { id: 'r1', name: 'Rancho renombrado', role: 'DUENO', permissions: ['ANIMALS_CREATE'] },
+        ]),
+      ),
     );
     onlineManager.setOnline(false);
     renderApp(new FakeBackend('ana@example.com'), '/');
