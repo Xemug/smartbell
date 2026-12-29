@@ -43,7 +43,7 @@ Tests:
 - `1,440.5` gives `1440.5`;
 - `12.5` stays `12.5`;
 - a pasted `1,440` gives `1440`;
-- integer fields are unchanged.
+- integer fields are unchanged, except a pasted `12,5` (see Build notes).
 
 ## Effort
 
@@ -51,10 +51,23 @@ S. One function and its tests.
 
 ## Acceptance
 
-- [ ] Typing `1,440` key by key in a decimal field gives 1440. A test covers it in `TextField.test.tsx`.
-- [ ] `1,440.5` gives 1440.5, and `12.5` stays 12.5. Unit tests in `sanitize.test.ts`.
-- [ ] CI is green.
+- [x] Typing `1,440` key by key in a decimal field gives 1440. A test covers it in `TextField.test.tsx`.
+- [x] `1,440.5` gives 1440.5, and `12.5` stays 12.5. Unit tests in `sanitize.test.ts`.
+- [x] CI is green.
+- [x] Typing `1440` shows `1,440` and saves 1440; the caret stays put when the commas move.
 
 ## Verify
 
-- `grep -n "replace(/,/g" app/web/src/ui/sanitize.ts`: the comma-to-point rule is still there.
+- `grep -n "replace(/,/g" app/web/src/ui/sanitize.ts`: no match once fixed (it matched while the bug was there).
+
+## Build notes (2026-12-29)
+
+- Premise confirmed: typing `1,440` key by key gave `1.44`; pasting it already gave `1440`.
+- `NumberField` is the only caller of `sanitizeNumber`, so the one-line fix covers every field listed.
+- The old unit test expected `12,5` to give `12.5`; it now expects `125`, per the assumption above.
+- Assumed: whole-number fields follow the same rule, so a pasted `12,5` gives 125 there (it gave 12).
+- Founder, 2026-12-29: the field adds the thousands commas while typing (`1440` shows `1,440`), the
+  plain number is what gets saved, and `.` is always the decimal point. `NumberField` does both.
+- `/tu-rancho` had its own workaround that kept the raw text and read `180,5` as 180.5. It now uses
+  `NumberField`, so the amount on screen is always the amount saved.
+- Values already saved wrong are not corrected; this only stops new ones.

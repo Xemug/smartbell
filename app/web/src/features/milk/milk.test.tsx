@@ -290,16 +290,17 @@ describe('Registro global', () => {
     const submit = screen.getByRole('button', { name: 'Registrar mi producción de hoy' });
     expect(submit).toBeDisabled();
 
-    await userEvent.type(screen.getByLabelText('Tanque'), '900.5');
+    await userEvent.type(screen.getByLabelText('Tanque'), '1,440.5');
+    expect(screen.getByLabelText('Tanque')).toHaveValue('1,440.5');
     await userEvent.type(screen.getByLabelText('Vaquillas'), '30');
     await userEvent.click(submit);
 
     await waitFor(() => expect(posts('/api/milk/herd-logs')).toHaveLength(1));
     const body = posts('/api/milk/herd-logs')[0]?.body as { by_destination: Split; id: string };
-    expect(body.by_destination).toEqual({ TANQUE: '900.5', BECERRAS: '30', ANTIBIOTICOS: '0' });
+    expect(body.by_destination).toEqual({ TANQUE: '1440.5', BECERRAS: '30', ANTIBIOTICOS: '0' });
     expect(body.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(
-      await screen.findByText(/Producción del hato registrada: 930.5 lts/),
+      await screen.findByText(/Producción del hato registrada: 1,470.5 lts/),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Tanque')).toHaveValue('');
   });
