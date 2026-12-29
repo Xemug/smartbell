@@ -131,6 +131,10 @@ def test_every_query_across_ranches_is_classified() -> None:
     )
 
 
+def test_the_list_names_only_what_exists() -> None:
+    assert not DEMOS_ARE_FINE.keys() - _app().keys()
+
+
 def test_those_that_leave_demos_out_still_do() -> None:
     found = _app()
     assert not {name for name in LEAVES_DEMOS_OUT if not found.get(name)}

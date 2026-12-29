@@ -217,7 +217,7 @@ export function TasksHomePage() {
         <>
           {/* Room for the fixed action bar above the tab bar. */}
           <div aria-hidden className="h-16" />
-          <Actions className="tour-hides fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 justify-between bg-primary-background px-4 py-3" />
+          <Actions className="tour-hides fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 bg-primary-background px-4 py-3" />
         </>
       )}
 
@@ -240,12 +240,15 @@ function Actions({ className }: { className?: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { can } = useActiveRanch();
+  // Half the bar each on a phone: at their own width the two are wider than 375px.
+  const phone = !useIsDesktop();
   return (
-    <div className={cx('flex gap-3', className)}>
+    <div className={cx('gap-3', phone ? 'grid auto-cols-fr grid-flow-col' : 'flex', className)}>
       {can('ANIMALS_CREATE') && (
         <SignalButton
           variant="secondary"
-          size="lg"
+          size={phone ? 'md' : 'lg'}
+          fullWidth={phone}
           leadingIcon={iconCow}
           onClick={() => navigate(NEW_ANIMAL_PATH)}
         >
@@ -254,7 +257,8 @@ function Actions({ className }: { className?: string }) {
       )}
       <SignalButton
         variant="danger"
-        size="lg"
+        size={phone ? 'md' : 'lg'}
+        fullWidth={phone}
         leadingIcon={iconCalendarCheck}
         onClick={() => navigate(NEW_TASK_PATH)}
       >

@@ -184,6 +184,20 @@ async def test_deleting_it_touches_no_real_ranch_and_nobody_elses(
     assert kept == {owner.ranch_id, other.ranch_id, theirs}
 
 
+async def test_it_can_go_the_way_a_real_ranch_does(tenant_api: AsyncClient, owner: Account) -> None:
+    demo_id = await open_demo(tenant_api, owner)
+
+    response = await tenant_api.request(
+        "DELETE",
+        "/api/ranch",
+        headers=owner.headers(demo_id),
+        json={"confirm_name": "Rancho de ejemplo"},
+    )
+
+    assert response.status_code == 204, response.text
+    assert [r["id"] for r in (await account(tenant_api, owner))["ranches"]] == [str(owner.ranch_id)]
+
+
 async def test_a_demo_is_no_place_to_be_left_with(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:

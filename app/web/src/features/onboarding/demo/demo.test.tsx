@@ -340,6 +340,21 @@ describe('the first real animal', () => {
     expect(sent('DELETE', '/api/ranches/demo')).toHaveLength(deletions);
   });
 
+  it('asks too when Felicidades is closed with Escape', async () => {
+    ranches = [OWN, ranch(demoId, 'Rancho de ejemplo', true)];
+    renderAt('/primera-vaca');
+    await click('button', 'Continuar');
+    await userEvent.type(await screen.findByLabelText(/Nombre o Número interno/), '1');
+    await userEvent.type(screen.getByLabelText(/Fecha nacimiento/), '15/01/2020');
+    await click('button', 'Registrar');
+    await screen.findByRole('button', { name: 'Ir a mi cuenta' });
+    await userEvent.keyboard('{Escape}');
+
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      '¿Borrar el rancho de ejemplo?',
+    );
+  });
+
   it('asks nothing of someone without a demo ranch', async () => {
     const router = renderAt('/primera-vaca');
     await register();
@@ -421,6 +436,35 @@ describe('the tour', () => {
 
     expect(await card()).toHaveTextContent('Distribución del hato');
     expect(outlined()).toHaveAccessibleName('Distribución del hato');
+  });
+
+  it('goes on after a reload where this device left it', async () => {
+    inDemo();
+    localStorage.setItem(`smartbell.tour.${demoId}`, 'running:pregnancies');
+    renderAt('/');
+    expect(await card()).toHaveTextContent('Seguimiento preñez');
+    await click('button', 'Siguiente');
+
+    expect(localStorage.getItem(`smartbell.tour.${demoId}`)).toBe('running:tasks');
+  });
+
+  it('goes on at the next stop on a phone when left at the donut', async () => {
+    inDemo();
+    localStorage.setItem(`smartbell.tour.${demoId}`, 'running:herd');
+    renderAt('/tareas');
+
+    expect(await card()).toHaveTextContent('Las tareas del día');
+    expect(await card()).toHaveTextContent('3 de 4');
+  });
+
+  it('is not ended by a heat recorded before the last stop', async () => {
+    await start();
+    await click('button', 'Siguiente');
+    await click('button', 'Siguiente');
+    await click('button', /Observar el celo de vaca 00023/);
+    await click('button', 'guardar evento');
+
+    expect(await card()).toHaveTextContent('Las tareas del día');
   });
 
   it('is skipped, and goes on from the banner where it was left', async () => {
