@@ -19,8 +19,8 @@ It is the first thing every new user sees, and it seeds the automatic tasks.
 
 ## What it touches
 
-- **API:** `routes/onboarding.py` and `services/onboarding.py` (`GET /onboarding/status`, `POST /onboarding/offer/seen`); `users.offer_seen_at` (migration 0020); the estimate reads `ranch_settings.value_per_registered_cow_mxn`.
-- **Web:** `app/web/src/features/onboarding/*` (`/primera-vaca`, `/oferta`, `/membresia`), the `happy-cows` illustration, `paymentFor` in `app/support.ts`.
+- **API:** `routes/onboarding.py` and `services/onboarding.py` (`GET /onboarding/status`, `PUT /onboarding/ranch`, `POST /onboarding/offer/seen`); one migration with `users.offer_seen_at` and `ranch_settings.declared_liters_per_day`.
+- **Web:** `app/web/src/features/onboarding/*` (`/tu-rancho`, `/primera-vaca`, `/oferta`, `/membresia`), the `happy-cows` illustration, `paymentFor` in `app/support.ts`.
 - **Notification preferences:** nothing to build. `DEFAULT_CHANNELS` is already IN_APP + EMAIL.
 
 **Figma:** [V 2901-5972](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=2901-5972), [V 2951-8750](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=2951-8750), [V 2913-12490](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=2913-12490), [V 2901-5613](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=2901-5613), [V 2901-6385](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=2901-6385), [V 2951-8498](https://www.figma.com/design/hmrArjwi6iI4cOlPkR5hQD/x?node-id=2951-8498)
@@ -45,7 +45,7 @@ Per v4-onboarding-dashboard-tasks.md §1.6–1.8 and §3.5. The first-cow form r
 - **The offer lists what the membership includes and has "Agenda un demo"**, as the live app's onboarding paywall does. The demo opens the live app's booking page and doesn't end the offer. Two live lines are left out because they aren't true here yet: production drops per group (there is no milk per group) and automatic renewal (WhatsApp sales don't renew).
 - **Card payments on the web are their own card:** `card-payments-on-the-web-stripe-through-revenuecat`.
 
-### Revised flow, approved by the founder (2026-12-28), not built yet
+### Revised flow, approved by the founder (2026-12-28 and 29)
 
 The first build followed the V4 frames, which dropped the questions the live app's newer onboarding asks. In Mixpanel (April to December 2026, small numbers, possibly with test accounts) 146 of 175 farmers answered those questions, while 23 of the 65 who opened the first-cow form registered a cow and 29 skipped it. So the questions and their result come first, and the cow after.
 
@@ -61,17 +61,23 @@ The first build followed the V4 frames, which dropped the questions the live app
 - **One estimate only:** onboarding drops the $2,100 per cow a year from Felicidades, because it contradicts the monthly figure.
 - **Data:** cows go to `ranch_settings.target_cow_count` (nothing in the new app sets it today, so new accounts never see the banner), the price to `milk_prices`, and the litres to **one new column, approved by the founder**, in this card's migration. The litres are what the farmer says, not a day's milk log, so they never enter reports.
 - **Left out of the live flow:** choosing a goal, creating a first task, and comparing one cow with the herd.
-- **To settle while building:** which reference the monthly figure uses (25 L as today, or the next level up from the farmer's own), and what a ranch already at 25 L or more sees, since today's formula gives it $0.
+- **The money compares with the next level up (founder, 2026-12-29):** a ranch at 18 L sees what reaching 23 is worth, one at 25 what reaching 30 is worth. The formula is the live one with that level in place of 25.
+- **At 30 L or more there is no money (founder, 2026-12-29):** a message encourages them to keep up the good work and their standards.
 
 ### Assumed
 
 - **Assumed (planner, 2026-12-29):** only EMAIL (plus IN_APP) is on by default. Push, its permission prompt and the install prompt belong to `web-push-pwa`; a TODO in `FirstCowPage.tsx` marks where the "Activar notificaciones" step goes, between Felicidades and the offer.
 - **Assumed by the builder:**
+  - Below 18 L the next level is 18, and between the references (26 to 29 L) it is 30.
+  - The questions live at `/tu-rancho`, only for the ranch's owner, and can be skipped: "Omitir por ahora" goes on to the first cow. Nothing asks them again later except opening that address, and only until the first animal is registered.
+  - The price starts empty instead of the live app's 10.50, so a price nobody typed never enters the ranch's finances.
+  - Below 3 L or above 60 L a cow, the result asks to check the numbers instead of showing money: the likeliest mistake is giving one cow's litres as the herd's.
+  - The progress banner in Tareas keeps its own $2,100 per cow estimate; only Felicidades dropped it.
   - The offer is one per person, kept on the user, and only for a ranch's owner without a plan. Skipping and choosing a price both end it. Leaving without answering doesn't: `/primera-vaca` resumes there.
   - "Contratar" is the two price buttons, as drawn. Each opens WhatsApp with the plan typed in and leaves the farmer at home (founder, 2026-12-28: keep the paywall, skip the second screen). `/membresia` shows the same plans at any time; nothing links to it until `plans-billing` does.
   - The frames' "Pago electrónico… se acredita en menos de 1 hora" is left out: there is no electronic payment yet. The support agent's photo is left out too.
   - The App Store's price is the one shown, since the web app can show only one and the stores differ.
-  - A first animal that isn't a cow is congratulated by its kind, with no estimate: only cows count.
+  - A first animal that isn't a cow is congratulated by its kind, with no progress towards the herd: only cows count.
   - "Omitir por ahora" on the first cow goes home; the demo ranch card adds its choice there.
   - The screens keep the app's header and tabs, as V 2913-12490 draws, instead of the logo.
   - The "Contratar mi plan" task keeps its own WhatsApp modal; pointing it at `/membresia` is for `plans-billing`.
@@ -86,8 +92,8 @@ M.
 - [x] Skipping the OTO never shows it again.
 - [x] The first cow appears in Vacas and creates a FIRST_EVENT task.
 - [ ] Matches V 2901-5972, V 2901-5613 and V 2901-6385 (human).
-- [ ] A new account answers the ranch questions, sees its result, and then registers its first cow.
-- [ ] The declared herd turns on the progress banner, and Felicidades says "Llevas 1 de N vacas".
-- [ ] A ranch at or above the reference sees a result that makes sense, never $0 or a negative.
-- [ ] A first cow added after skipping still leads to Felicidades and the offer.
+- [x] A new account answers the ranch questions, sees its result, and then registers its first cow.
+- [x] The declared herd turns on the progress banner, and Felicidades says "Llevas 1 de N vacas".
+- [x] A ranch at or above the reference sees a result that makes sense, never $0 or a negative.
+- [x] A first cow added after skipping still leads to Felicidades and the offer.
 - [ ] Tests for the new code pass in CI.

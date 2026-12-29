@@ -18,7 +18,7 @@ import { CongratsModal } from './CongratsModal';
 import { OFFER_PATH } from './paths';
 
 /**
- * /primera-vaca, where a new account lands (V4 §1.6): the live app's SINIIGA question, the quick
+ * /primera-vaca, after the questions about the ranch: the live app's SINIIGA question, the quick
  * animal form, then Felicidades, which goes on to the one-time offer. An account past its first
  * animal is sent to its next step.
  */

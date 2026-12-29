@@ -10,15 +10,17 @@ import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { FirstCowPage } from './FirstCowPage';
 import { MembershipPage } from './MembershipPage';
 import { OfferPage } from './OfferPage';
+import { RanchPage } from './RanchPage';
 
 const QUESTION = 'Tengo los números SINIIGA de mis vacas';
 
 let saved: { has_siniiga_numbers: boolean | null; can_edit: boolean };
 let current: string;
 let patches: unknown[];
+let answers: unknown[];
 let refuse: boolean;
 let unreadable: boolean;
-let onboarding: { step: string; registered_cows: number; estimated_value_mxn: number };
+let onboarding: { step: string; registered_cows: number; declared_cows: number | null };
 let statusFails: boolean;
 let bornKind: string;
 let offerAnswers: number;
@@ -45,6 +47,7 @@ function renderPage(at = '/primera-vaca') {
           <MemoryRouter initialEntries={[at]}>
             <Routes>
               <Route path="/" element={<p>inicio</p>} />
+              <Route path="/tu-rancho" element={<RanchPage />} />
               <Route path="/primera-vaca" element={<FirstCowPage />} />
               <Route path="/oferta" element={<OfferPage />} />
               <Route path="/membresia" element={<MembershipPage />} />
@@ -69,9 +72,10 @@ beforeEach(() => {
   saved = { has_siniiga_numbers: null, can_edit: true };
   current = 'r-1';
   patches = [];
+  answers = [];
   refuse = false;
   unreadable = false;
-  onboarding = { step: 'FIRST_COW', registered_cows: 0, estimated_value_mxn: 0 };
+  onboarding = { step: 'FIRST_COW', registered_cows: 0, declared_cows: 80 };
   statusFails = false;
   bornKind = 'VACA';
   offerAnswers = 0;
@@ -87,6 +91,13 @@ beforeEach(() => {
         ? Response.json({ detail: 'boom' }, { status: 500 })
         : Response.json(onboarding);
     }
+    if (path === '/api/onboarding/ranch') {
+      if (refuse) return Response.json({ detail: 'boom' }, { status: 500 });
+      const body = await request.json();
+      answers.push(body);
+      onboarding = { step: 'FIRST_COW', registered_cows: 0, declared_cows: body.cows };
+      return new Response(null, { status: 204 });
+    }
     if (path === '/api/onboarding/offer/seen') {
       offerAnswers += 1;
       if (offerAnswers <= answerFails) return Response.json({ detail: 'boom' }, { status: 500 });
@@ -101,7 +112,7 @@ beforeEach(() => {
     }
     if (path === '/api/animals' && request.method === 'POST') {
       const cows = bornKind === 'VACA' ? 1 : 0;
-      onboarding = { step: 'OFFER', registered_cows: cows, estimated_value_mxn: cows * 2100 };
+      onboarding = { step: 'OFFER', registered_cows: cows, declared_cows: 80 };
       const { control_id } = await request.json();
       return Response.json({ id: 'a-1', control_id, kind: bornKind }, { status: 201 });
     }
@@ -118,6 +129,106 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('the questions about the ranch', () => {
+  beforeEach(() => {
+    onboarding = { step: 'RANCH', registered_cows: 0, declared_cows: null };
+  });
+
+  async function answer(cows: string, liters: string, price = '10.5') {
+    const fill = async (label: RegExp, text: string) => {
+      const field = await screen.findByLabelText(label);
+      await userEvent.clear(field);
+      await userEvent.type(field, text);
+    };
+    await fill(/Nombre de tu rancho/, 'La Esperanza');
+    await fill(/Vacas en producción/, cows);
+    await fill(/Litros de leche al día/, liters);
+    await fill(/Precio al que vendes/, price);
+    await userEvent.click(screen.getByRole('button', { name: 'Ver mi rancho' }));
+    return screen.findByRole('heading', { name: 'Así se ve tu rancho hoy' });
+  }
+
+  it('saves the answers, shows what the next level is worth, and goes on to the cow', async () => {
+    renderPage('/tu-rancho');
+    // The name every new ranch gets isn't the farmer's own.
+    expect(await screen.findByLabelText(/Nombre de tu rancho/)).toHaveValue('');
+    await answer('80', '1,440');
+
+    expect(answers).toEqual([
+      { name: 'La Esperanza', cows: 80, liters_per_day: '1440', price_per_liter: '10.5' },
+    ]);
+    expect(screen.getAllByText('18 L')).toHaveLength(2);
+    expect(screen.getByText(/llega a 23 L al día/)).toHaveTextContent('podrías estar vendiendo');
+    expect(screen.getByText('$126,000')).toBeInTheDocument(); // (23 - 18) x 10.5 x 30 x 80
+    expect(document.body).not.toHaveTextContent(/pérdida|Danone/i);
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar mi primera vaca' }));
+
+    expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeInTheDocument();
+  });
+
+  it('encourages a high performer, with no money missing', async () => {
+    renderPage('/tu-rancho');
+    await answer('10', '310');
+
+    expect(screen.getByText('¡Tu rancho ya es de alto rendimiento!')).toBeInTheDocument();
+    expect(screen.getByText(/mantén tus estándares/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('$');
+  });
+
+  it("asks to check one cow's litres given as the herd's, and keeps the rest", async () => {
+    renderPage('/tu-rancho');
+    await answer('80', '20');
+    expect(screen.getByRole('alert')).toHaveTextContent('0.3 L por vaca');
+    expect(document.body).not.toHaveTextContent('$');
+    await userEvent.click(screen.getByRole('button', { name: 'Corregir mis datos' }));
+
+    expect(await screen.findByLabelText(/Vacas en producción/)).toHaveValue('80');
+    await answer('80', '1600');
+    expect(screen.getAllByText('20 L')).toHaveLength(2);
+    expect(answers).toHaveLength(2);
+  });
+
+  it('asks for every answer, above zero', async () => {
+    renderPage('/tu-rancho');
+    await userEvent.type(await screen.findByLabelText(/Vacas en producción/), '0');
+    await userEvent.click(screen.getByRole('button', { name: 'Ver mi rancho' }));
+
+    expect(await screen.findByText('Escribe un número mayor que 0')).toBeInTheDocument();
+    expect(screen.getAllByText('Este campo es obligatorio')).toHaveLength(3);
+    expect(answers).toEqual([]);
+  });
+
+  it('stays, and says so, when the answers could not be saved', async () => {
+    refuse = true;
+    renderPage('/tu-rancho');
+    await expect(answer('80', '1440')).rejects.toThrow();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos guardar tus datos');
+    expect(screen.getByLabelText(/Vacas en producción/)).toHaveValue('80');
+  });
+
+  it('can be left for later, going on to the first cow', async () => {
+    renderPage('/tu-rancho');
+    await userEvent.click(await screen.findByRole('link', { name: 'Omitir por ahora' }));
+
+    expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeInTheDocument();
+  });
+
+  it('is not asked again once answered', async () => {
+    onboarding = { step: 'FIRST_COW', registered_cows: 0, declared_cows: 80 };
+    renderPage('/tu-rancho');
+
+    expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeInTheDocument();
+  });
+
+  it('still asks when the step cannot be read', async () => {
+    statusFails = true;
+    renderPage('/tu-rancho');
+
+    expect(await screen.findByLabelText(/Nombre de tu rancho/)).toBeInTheDocument();
+  });
+});
 
 describe('the first-cow step', () => {
   it('saves yes, then opens the registration form', async () => {
@@ -211,7 +322,8 @@ describe('the flow after the first cow', () => {
 
     const congrats = await screen.findByRole('dialog', { name: '¡Felicidades!' });
     expect(congrats).toHaveTextContent('Ana, acabas de agregar tu primera vaca');
-    expect(await screen.findByText(/te genere \$2,100 MXN extras/)).toBeInTheDocument();
+    expect(await screen.findByText('Llevas 1 de 80 vacas')).toBeInTheDocument();
+    expect(congrats).not.toHaveTextContent('$');
     await userEvent.click(screen.getByRole('button', { name: 'Ir a mi cuenta' }));
 
     expect(await screen.findByText(OFFER)).toBeInTheDocument();
@@ -226,14 +338,14 @@ describe('the flow after the first cow', () => {
     await waitFor(() => expect(offerAnswers).toBe(1));
   });
 
-  it('names a first heifer, with no estimate: only cows count', async () => {
+  it('names a first heifer, with no progress: only cows count', async () => {
     bornKind = 'VAQUILLA';
     renderPage();
     await registerFirst();
 
     const congrats = await screen.findByRole('dialog', { name: '¡Felicidades!' });
     expect(congrats).toHaveTextContent('tu primera vaquilla');
-    expect(congrats).not.toHaveTextContent('Estimamos');
+    expect(congrats).not.toHaveTextContent('Llevas');
   });
 
   it('goes on to the offer when Felicidades is closed', async () => {
@@ -254,14 +366,14 @@ describe('the flow after the first cow', () => {
   });
 
   it('resumes at the offer an account that left before answering it', async () => {
-    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    onboarding = { step: 'OFFER', registered_cows: 1, declared_cows: 80 };
     renderPage();
 
     expect(await screen.findByText(OFFER)).toBeInTheDocument();
   });
 
   it.each(['/primera-vaca', '/oferta'])('never shows an answered offer again at %s', async (at) => {
-    onboarding = { step: 'DONE', registered_cows: 1, estimated_value_mxn: 2100 };
+    onboarding = { step: 'DONE', registered_cows: 1, declared_cows: 80 };
     renderPage(at);
 
     expect(await screen.findByText('inicio')).toBeInTheDocument();
@@ -297,7 +409,7 @@ describe('the flow after the first cow', () => {
   });
 
   it('saves a skip again when the first try fails', async () => {
-    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    onboarding = { step: 'OFFER', registered_cows: 1, declared_cows: 80 };
     answerFails = 1;
     renderPage('/oferta');
     await userEvent.click(await screen.findByRole('button', { name: 'Omitir e ir a mi cuenta' }));
@@ -308,7 +420,7 @@ describe('the flow after the first cow', () => {
   });
 
   it('never takes an unread step for "no offer"', async () => {
-    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    onboarding = { step: 'OFFER', registered_cows: 1, declared_cows: 80 };
     statusFails = true;
     renderPage('/oferta');
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar los planes');
@@ -321,7 +433,7 @@ describe('the flow after the first cow', () => {
   });
 
   it('waits for the signal, and then opens the offer', async () => {
-    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    onboarding = { step: 'OFFER', registered_cows: 1, declared_cows: 80 };
     onlineManager.setOnline(false);
     try {
       renderPage('/oferta');
@@ -353,7 +465,7 @@ describe('the membership screen', () => {
     new URL(screen.getByRole<HTMLAnchorElement>('link', { name }).href).searchParams.get('text');
 
   it('opens WhatsApp with the plan from the offer, which ends', async () => {
-    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    onboarding = { step: 'OFFER', registered_cows: 1, declared_cows: 80 };
     renderPage('/oferta');
     const yearly = await screen.findByRole('link', { name: /Anual/ });
     expect(messageOf(/Anual/)).toMatch(/membresía.*Plan: Anual\.$/);
@@ -374,7 +486,7 @@ describe('the membership screen', () => {
   });
 
   it.each(['/oferta', '/membresia'])('lists what is included, and a demo, at %s', async (at) => {
-    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    onboarding = { step: 'OFFER', registered_cows: 1, declared_cows: 80 };
     renderPage(at);
 
     expect(await screen.findByText('Agrega los colaboradores que necesites')).toBeInTheDocument();
@@ -385,7 +497,7 @@ describe('the membership screen', () => {
   });
 
   it('keeps the offer open for whoever books a demo', async () => {
-    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    onboarding = { step: 'OFFER', registered_cows: 1, declared_cows: 80 };
     renderPage('/oferta');
     await userEvent.click(await screen.findByRole('link', { name: 'Agenda un demo' }));
 
@@ -393,9 +505,12 @@ describe('the membership screen', () => {
     expect(offerAnswers).toBe(0);
   });
 
-  it.each(['/oferta', '/membresia', '/primera-vaca'])('is a page of the app at %s', (path) => {
-    expect(shellRoute.children?.map((route) => route.path)).toContain(path);
-  });
+  it.each(['/oferta', '/membresia', '/tu-rancho', '/primera-vaca'])(
+    'is a page of the app at %s',
+    (path) => {
+      expect(shellRoute.children?.map((route) => route.path)).toContain(path);
+    },
+  );
 
   it('types the monthly plan into the message', () => {
     renderPage('/membresia');

@@ -2438,6 +2438,48 @@
   },
   "onboarding": {
     "skip": "Omitir por ahora",
+    "ranch": {
+      "title": "Cuéntanos de tu rancho",
+      "lead": "Con cuatro datos te decimos cómo se ve tu rancho hoy.",
+      "name": "Nombre de tu rancho",
+      "namePlaceholder": "Ej. La Esperanza",
+      "example": "Ej. {{value}}",
+      "cows": "Vacas en producción",
+      "cowsUnit": "vacas",
+      "liters": "Litros de leche al día",
+      "litersHint": "La suma de todas tus vacas en un día, no de una sola.",
+      "litersUnit": "L",
+      "price": "Precio al que vendes el litro",
+      "priceUnit": "MXN",
+      "tooMuch": "Es un número demasiado grande",
+      "saveError": "No pudimos guardar tus datos. Revisa tu señal e intenta de nuevo.",
+      "submit": "Ver mi rancho"
+    },
+    "today": {
+      "title": "Así se ve tu rancho hoy",
+      "liters": "{{liters}} L",
+      "range": "{{from}} a {{to}} L",
+      "perCow": "por vaca al día",
+      "yours": "Tu rancho",
+      "levels": {
+        "regional": "Ranchos pequeños de la región",
+        "above": "Arriba de la región, con margen para crecer",
+        "high": "Ranchos de alto rendimiento"
+      },
+      "next": {
+        "regional": "Si cada vaca llega a {{liters}} L al día, el nivel de los ranchos pequeños de la región, esta es la leche que podrías estar vendiendo:",
+        "above": "Si cada vaca llega a {{liters}} L al día, el siguiente nivel, esta es la leche que podrías estar vendiendo:",
+        "high": "Si cada vaca llega a {{liters}} L al día, el nivel de los ranchos de alto rendimiento, esta es la leche que podrías estar vendiendo:"
+      },
+      "monthly": "más al mes",
+      "estimate": "Es un estimado con tus datos. No descuenta lo que cuesta alimentar a tus vacas.",
+      "highTitle": "¡Tu rancho ya es de alto rendimiento!",
+      "high": "Sigue con el buen trabajo y mantén tus estándares. Smartbell te ayuda a cuidarlos, vaca por vaca.",
+      "unlikely": "Con tus datos salen {{liters}} L por vaca al día, y ese número no parece correcto. Revisa que los litros sean los de todas tus vacas en un día.",
+      "continue": "Registrar mi primera vaca",
+      "continueAnyway": "Continuar así",
+      "correct": "Corregir mis datos"
+    },
     "congrats": {
       "title": "¡Felicidades!",
       "body": "{{name}}, acabas de agregar {{animal}} para hacer tu rancho más rentable.",
@@ -2448,7 +2490,8 @@
         "BECERRO": "tu primer becerro",
         "NOVILLO": "tu primer novillo"
       },
-      "value": "Estimamos que te genere {{value}} MXN extras de utilidad al año en tu rancho.",
+      "progress_one": "Llevas {{registered}} de {{count}} vaca",
+      "progress_other": "Llevas {{registered}} de {{count}} vacas",
       "continue": "Ir a mi cuenta"
     },
     "offer": {

@@ -14,7 +14,6 @@ import {
   PROFILE_ROUTE,
   RECORDS_ROUTE,
 } from '../features/animals/profile/AnimalProfilePage';
-import { FIRST_COW_PATH } from '../features/auth/guards';
 import { HomePage } from '../features/dashboard/HomePage';
 import { MilkPage } from '../features/milk/MilkPage';
 import { MILK_PATH, PRICES_PATH, TANK_LOG_PATH } from '../features/milk/paths';
@@ -42,7 +41,13 @@ import { HistoryPage } from '../features/history/HistoryPage';
 import { FirstCowPage } from '../features/onboarding/FirstCowPage';
 import { MembershipPage } from '../features/onboarding/MembershipPage';
 import { OfferPage } from '../features/onboarding/OfferPage';
-import { MEMBERSHIP_PATH, OFFER_PATH } from '../features/onboarding/paths';
+import {
+  FIRST_COW_PATH,
+  MEMBERSHIP_PATH,
+  OFFER_PATH,
+  RANCH_PATH,
+} from '../features/onboarding/paths';
+import { RanchPage as OnboardingRanchPage } from '../features/onboarding/RanchPage';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
 import {
@@ -64,6 +69,7 @@ export const shellRoute: RouteObject = {
     { path: NEW_TASK_PATH, element: <NewTaskPage /> },
     { path: TASK_ROUTE, element: <TaskDetailPage /> },
     { path: DELETION_REQUESTS_PATH, element: <DeletionRequestsPage /> },
+    { path: RANCH_PATH, element: <OnboardingRanchPage /> },
     { path: FIRST_COW_PATH, element: <FirstCowPage /> },
     { path: OFFER_PATH, element: <OfferPage /> },
     { path: MEMBERSHIP_PATH, element: <MembershipPage /> },

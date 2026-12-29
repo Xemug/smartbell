@@ -1,17 +1,21 @@
-"""The V4 onboarding after sign-up: which step is next, and the answer to the one-time offer."""
+"""The onboarding after sign-up: which step is next, the ranch's numbers and the one-time offer."""
 
+from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
 from smartbell.enums import OnboardingStep
 from smartbell.models import User
+from smartbell.routes.animals import Today
+from smartbell.schemas.milk import MAX_HERD_LITERS
 from smartbell.security import get_current_user
 from smartbell.security.ranch import RanchContext, get_ranch_context
 from smartbell.services import onboarding
+from smartbell.services.ranches import MembershipRefused
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 
@@ -19,7 +23,19 @@ router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 class OnboardingOut(BaseModel):
     step: OnboardingStep
     registered_cows: int
-    estimated_value_mxn: float  # What the registered cows are estimated to add in a year.
+    declared_cows: int | None  # The herd the owner said they have, for "Llevas 1 de 80".
+
+
+class OnboardingRanchIn(BaseModel):
+    """ "Cuéntanos de tu rancho". Zero is no answer: the result divides by the cows."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=120)
+    cows: int = Field(ge=1, le=100_000)
+    # The whole herd's day, not one cow's.
+    liters_per_day: Decimal = Field(gt=0, le=MAX_HERD_LITERS, decimal_places=2)
+    price_per_liter: Decimal = Field(gt=0, le=Decimal("999999.99"), decimal_places=2)
 
 
 @router.get("/status", operation_id="getOnboardingStatus")
@@ -32,8 +48,31 @@ async def get_status(
     return OnboardingOut(
         step=found.step,
         registered_cows=found.registered_cows,
-        estimated_value_mxn=float(found.estimated_value_mxn),
+        declared_cows=found.declared_cows,
     )
+
+
+@router.put("/ranch", operation_id="saveOnboardingRanch", status_code=status.HTTP_204_NO_CONTENT)
+async def save_ranch(
+    body: OnboardingRanchIn,
+    ctx: Annotated[RanchContext, Depends(get_ranch_context)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    today: Today,
+) -> Response:
+    """Owner only: the ranch's name, its cows, its litres a day and today's price per litre."""
+    try:
+        await onboarding.save_ranch(
+            session,
+            ctx,
+            name=body.name,
+            cows=body.cows,
+            liters_per_day=body.liters_per_day,
+            price_per_liter=body.price_per_liter,
+            today=today,
+        )
+    except MembershipRefused as error:
+        raise HTTPException(error.status, detail=error.code) from error
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/offer/seen", operation_id="markOfferSeen", status_code=status.HTTP_204_NO_CONTENT)

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { signUp } from './support/auth';
+import { describeRanch, signUp } from './support/auth';
 
 test('a price on the offer opens WhatsApp with the plan, and the offer is over', async ({
   page,
@@ -10,6 +10,7 @@ test('a price on the offer opens WhatsApp with the plan, and the offer is over',
   await context.route(/wa\.me|whatsapp\.com/, (route) => route.fulfill({ body: 'stub' }));
 
   await signUp(page);
+  await describeRanch(page);
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByLabel('Nombre o Número interno').fill('Lola');
   await page.getByLabel('Fecha nacimiento').fill('15/01/2022');

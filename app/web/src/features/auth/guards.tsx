@@ -7,10 +7,10 @@ import { invitationPath, pendingInvitation } from '../config/users/invitationLin
 import { OthersRecordsDialog } from './OthersRecordsDialog';
 import { SplashScreen } from './SplashScreen';
 import { useAuth } from './useAuth';
+import { RANCH_PATH } from '../onboarding/paths';
 import { useGuardedSignOut } from '../../offline/useGuardedSignOut';
 import { rememberLinkedRanch } from '../../app/linkedRanch';
 
-export const FIRST_COW_PATH = '/primera-vaca';
 const HOME_PATH = '/bienvenida';
 
 function SessionError() {
@@ -79,7 +79,7 @@ export function GuestOnly() {
     const to = invitation
       ? invitationPath(invitation)
       : state.created
-        ? FIRST_COW_PATH
+        ? RANCH_PATH
         : safeReturnPath(location.state);
     return <Navigate to={to} replace />;
   }

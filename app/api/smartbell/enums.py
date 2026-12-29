@@ -60,6 +60,7 @@ class AnimalKind(_Name):
 class OnboardingStep(_Name):
     """What a new account does next (`services/onboarding`)."""
 
+    RANCH = auto()  # The questions about the ranch: cows, litres and price.
     FIRST_COW = auto()
     OFFER = auto()
     DONE = auto()

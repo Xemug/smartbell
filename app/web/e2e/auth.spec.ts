@@ -19,9 +19,9 @@ async function logIn(page: Page, email: string, password = PASSWORD) {
   await page.getByRole('button', { name: 'Ingresar' }).click();
 }
 
-test('sign-up lands on the first cow with "Mi rancho" made', async ({ page }) => {
+test('sign-up lands on the ranch questions with "Mi rancho" made', async ({ page }) => {
   await signUp(page);
-  await expect(page.getByRole('heading', { name: 'Registra tu primera vaca' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cuéntanos de tu rancho' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Mi rancho/ })).toBeVisible();
 });
 

@@ -41,6 +41,8 @@ interface Call {
 }
 let calls: Call[];
 let createResponse: () => Response;
+/** The onboarding step before and after the first create; null leaves it unread. */
+let steps: { before: string; after: string } | null;
 
 const posts = () => calls.filter((c) => c.method === 'POST' && c.path === '/api/animals');
 const sent = () => posts()[0]?.body;
@@ -134,6 +136,7 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
   vi.setSystemTime(TODAY);
   calls = [];
+  steps = null;
   createResponse = () => Response.json(created({ control_id: 'V-100' }), { status: 201 });
   vi.stubGlobal(
     'matchMedia',
@@ -180,6 +183,12 @@ beforeEach(() => {
           total: 1,
           page: 1,
           page_size: 20,
+        });
+      if (key === 'GET /api/onboarding/status' && steps)
+        return Response.json({
+          step: posts().length ? steps.after : steps.before,
+          registered_cows: posts().length,
+          declared_cows: 80,
         });
       if (key === 'POST /api/animals') return createResponse();
       return new Response(null, { status: 404 });
@@ -601,5 +610,41 @@ describe('form model', () => {
     expect(body).not.toHaveProperty('last_calving_date');
     expect(body).not.toHaveProperty('lactation_number');
     expect(body).not.toHaveProperty('dam_status');
+  });
+});
+
+describe("a ranch's first animal, registered from Vacas", () => {
+  async function register() {
+    renderAt('/vacas/nueva');
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/onboarding/status')).toBe(true));
+    await fillRequired('V-100', '15/01/2020');
+    await user().click(screen.getByRole('button', { name: 'Registrar' }));
+  }
+
+  it.each(['RANCH', 'FIRST_COW'])('gets Felicidades and the offer from %s', async (before) => {
+    steps = { before, after: 'OFFER' };
+    await register();
+
+    const congrats = await screen.findByRole('dialog', { name: '¡Felicidades!' });
+    expect(await within(congrats).findByText('Llevas 1 de 80 vacas')).toBeInTheDocument();
+    await user().click(within(congrats).getByRole('button', { name: 'Ir a mi cuenta' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/oferta');
+  });
+
+  it('goes on to the list for someone who is not offered the plan', async () => {
+    steps = { before: 'FIRST_COW', after: 'DONE' };
+    await register();
+    await screen.findByText('Llevas 1 de 80 vacas');
+    await user().click(screen.getByRole('button', { name: 'Ir a mi cuenta' }));
+
+    expect(screen.getByTestId('where')).toHaveTextContent('/vacas');
+  });
+
+  it('is only for the first', async () => {
+    steps = { before: 'OFFER', after: 'OFFER' };
+    await register();
+
+    expect(await screen.findByText('lista')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -8,6 +10,9 @@ import { Icon } from '../../../ui/icons/Icon';
 import { Banner } from '../../../ui/Banner';
 import { Spinner } from '../../../ui/Spinner';
 import { calfInitial } from '../../events/calving/calving';
+import { onboardingKey, useOnboarding } from '../../onboarding/api';
+import { CongratsModal } from '../../onboarding/CongratsModal';
+import { OFFER_PATH } from '../../onboarding/paths';
 import { ANIMALS_PATH } from '../list/AnimalListPage';
 import { useAnimal, type AnimalDetail } from '../profile/api';
 import type { AnimalCreated } from './api';
@@ -51,11 +56,18 @@ function listOf(created: AnimalCreated, back: string): string {
 }
 
 /** /vacas/nueva: the list's "Agregar" button opens it; `?tipo=toros` starts on Macho, and
- * `?madre=<id>` registers a cow's pending calf (her profile's banner links here). */
+ * `?madre=<id>` registers a cow's pending calf (her profile's banner links here). A ranch's first
+ * animal, left for later at onboarding, gets its Felicidades and offer here. */
 export function NewAnimalPage() {
   const { t } = useTranslation();
-  const { can } = useActiveRanch();
+  const { activeRanch, can } = useActiveRanch();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const onboarding = useOnboarding();
+  const step = onboarding.isFetchedAfterMount ? onboarding.data?.step : undefined;
+  // Only the server's own answer makes it the first: a kept one may be from an empty ranch.
+  const isFirst = step === 'RANCH' || step === 'FIRST_COW';
+  const [first, setFirst] = useState<AnimalCreated | null>(null);
   const [params] = useSearchParams();
   const kind = params.get('tipo');
   const damId = params.get('madre');
@@ -86,9 +98,21 @@ export function NewAnimalPage() {
       ) : (
         <AnimalForm
           initialSex={kind === 'toros' ? 'MACHO' : 'HEMBRA'}
-          onCreated={(created) => navigate(listOf(created, back))}
+          announce={!isFirst}
+          onCreated={(created) => {
+            if (!isFirst) return navigate(listOf(created, back));
+            void queryClient.invalidateQueries({ queryKey: onboardingKey(activeRanch.id) });
+            setFirst(created);
+          }}
         />
       )}
+      <CongratsModal
+        animal={first}
+        onContinue={() =>
+          // Only the owner is offered the plan; anyone else goes on to the list.
+          navigate(first && step === 'DONE' ? listOf(first, back) : OFFER_PATH, { replace: true })
+        }
+      />
     </div>
   );
 }

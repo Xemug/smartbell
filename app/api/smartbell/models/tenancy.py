@@ -140,6 +140,9 @@ class RanchSettings(Base):
         Numeric(10, 2), default=Decimal(2100), server_default="2100"
     )
     target_cow_count: Mapped[int | None]  # The declared herd of the home banner (§7.5).
+    # The whole herd's litres a day as the owner put it at onboarding. An estimate, never a milk
+    # log: reports must not read it.
+    declared_liters_per_day: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
 
 
 class Notification(Base):
