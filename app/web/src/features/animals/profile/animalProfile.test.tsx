@@ -31,6 +31,8 @@ let deleteStatus: number;
 let removed: boolean;
 let postFails: boolean;
 
+let isDemo = false;
+
 function authFor(permissions: Permission[]): AuthApi {
   const noop = vi.fn(async () => {});
   return {
@@ -56,7 +58,7 @@ function authFor(permissions: Permission[]): AuthApi {
             permissions,
             is_owner: true,
             can_edit: true,
-            is_demo: false,
+            is_demo: isDemo,
           },
         ],
         ranch_creation: 'upsell',
@@ -137,6 +139,7 @@ function renderAt(path: string, permissions: Permission[] = ALL) {
 }
 
 beforeEach(() => {
+  isDemo = false;
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
   vi.setSystemTime(TODAY);
   calls = [];
@@ -1095,6 +1098,15 @@ describe('her SINIIGA', () => {
     const dialog = await type('14');
 
     expect(await within(dialog).findByText(shown)).toBeInTheDocument();
+  });
+
+  it('is neither flagged nor asked for in the demo ranch', async () => {
+    isDemo = true;
+    renderAt(`/vacas/${ID}`);
+    await screen.findByText('SINIIGA');
+
+    expect(screen.queryByText('Sin SINIIGA')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cambiar SINIIGA' })).not.toBeInTheDocument();
   });
 
   it('asks for a number another ranch still has active', async () => {

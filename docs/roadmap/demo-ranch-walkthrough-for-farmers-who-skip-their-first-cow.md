@@ -77,4 +77,4 @@ L.
 - [x] Demo ranches are excluded from billing, admin/support counts and analytics; tests prove each aggregate filters them out.
 - [x] A user can have only one demo ranch; a second request returns the existing one.
 - [ ] Walkthrough matches the founder's expectations on a phone at 375px and on web (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.

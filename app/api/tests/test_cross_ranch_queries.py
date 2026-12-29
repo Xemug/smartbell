@@ -6,8 +6,9 @@ something that belongs to one (`animal`). This file finds the rest by reading th
 be in `LEAVES_DEMOS_OUT`, and then its code must name `is_demo`, or in `DEMOS_ARE_FINE`, with the
 reason. A new report, count or job that forgets the flag fails here.
 
-Its blind spot: a function that is handed a ranch and reads others too (`plans.has_pro`). Those need
-their own test, as test_demo_ranch.py has for the ones there are.
+Its blind spots, listed in `test_what_this_file_cannot_see`: a function that is handed a ranch and
+reads others too (`plans.has_pro`), a model without a `ranch_id` column (`support.fake_door_report`)
+and raw SQL. Those need their own test, as test_demo_ranch.py has for the ones there are.
 """
 
 import ast
@@ -18,7 +19,8 @@ from smartbell.db import Base
 
 ROOT = Path(__file__).resolve().parents[1] / "smartbell"
 # seed: the fixture refuses production, and sample_herd fills the one ranch it is given.
-# legacy_firestore: the import, about the ranches it brings. models: no queries across ranches.
+# legacy_firestore: the import, tested with a demo in tests/legacy_firestore.
+# models: no queries across ranches.
 SKIPPED = ("seed", "legacy_firestore", "models")
 
 Function = ast.FunctionDef | ast.AsyncFunctionDef
@@ -80,11 +82,16 @@ def _functions(tree: ast.Module) -> Iterator[Function]:
 
 
 def _required(function: Function) -> set[str]:
-    """Its parameters without a default: an optional `ranch_id` means "or every ranch"."""
+    """Its parameters without a default: an optional `ranch_id` means "or every ranch". A route's
+    `request: Request` is the web request, not a transfer request."""
     args = function.args
     positional = args.args[: len(args.args) - len(args.defaults)]
     keyword = [a for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d is None]
-    return {arg.arg for arg in [*positional, *keyword]}
+    return {
+        arg.arg
+        for arg in [*positional, *keyword]
+        if not (isinstance(arg.annotation, ast.Name) and arg.annotation.id == "Request")
+    }
 
 
 def across_ranches(source: str) -> dict[str, bool]:
@@ -142,6 +149,10 @@ async def cows(session, ranch_id=None):
 async def total_ranches(session):
     return await session.scalar(select(func.count(Ranch.id)).where(Ranch.is_demo.is_(False)))
 """
+    route = """
+async def admin_stats(request: Request, session: SessionDep):
+    return await session.scalar(select(func.count(Animal.id)))
+"""
     one = """
 async def cows_of(session, ranch_id):
     return await session.scalars(select(Animal).where(Animal.ranch_id == ranch_id))
@@ -150,4 +161,23 @@ async def cows_of(session, ranch_id):
     assert across_ranches(forgetful) == {"total_cows": False}
     assert across_ranches(optional) == {"cows": False}
     assert across_ranches(careful) == {"total_ranches": True}
+    assert across_ranches(route) == {"admin_stats": False}
     assert across_ranches(one) == {}
+
+
+def test_what_this_file_cannot_see() -> None:
+    """Not a promise, a warning: whoever writes one of these must test it with a demo ranch."""
+    handed_a_ranch = """
+async def benchmark(session, ctx):
+    return await session.scalar(select(func.avg(MilkHerdLog.liters)))
+"""
+    no_ranch_column = """
+async def taps(session):
+    return await session.scalar(select(func.count(FakeDoorTap.id)))
+"""
+    raw = """
+async def total(session):
+    return await session.scalar(text("SELECT count(*) FROM animals"))
+"""
+
+    assert [across_ranches(source) for source in (handed_a_ranch, no_ranch_column, raw)] == [{}] * 3

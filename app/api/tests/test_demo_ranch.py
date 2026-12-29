@@ -13,12 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from smartbell.db import Base, make_sessionmaker
 from smartbell.enums import NotificationChannel, Role, TaskSource
-from smartbell.jobs.daily import run_ranch
+from smartbell.jobs.daily import run_all
 from smartbell.models import Animal, FakeDoorTap, Membership, Ranch, Task, User
 from smartbell.notifications.digest import ranches_wanting
-from smartbell.seed.sample_herd import seed_sample_herd
 from smartbell.services import demo, plans, ranches
-from smartbell.settings import Settings
+from smartbell.settings import Settings, get_settings
 from tests.conftest import Account, add_member, give_pro, sign_up
 
 TODAY = dt.date(2026, 12, 29)
@@ -124,22 +123,32 @@ async def test_every_farmer_has_their_own(
     assert (await rows_of(tenant_db, theirs))["animals"] == 39
 
 
-def test_the_herd_is_built_in_production_too() -> None:
+async def test_the_herd_is_built_in_production_too(
+    tenant_db: AsyncSession, owner: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The fixture refuses ENV=prod; what the demo uses must read no setting at all."""
-    code = seed_sample_herd.__globals__
 
-    assert "get_settings" not in code
-    assert Settings.__name__ not in code
+    def refuse(*_: object, **__: object) -> None:
+        raise AssertionError("the sample herd read the settings")
+
+    user = await tenant_db.get_one(User, owner.user_id)
+    get_settings.cache_clear()
+    monkeypatch.setattr(Settings, "__init__", refuse)
+
+    made = (await demo.open_demo(tenant_db, user, TODAY)).ranch
+
+    assert (await rows_of(tenant_db, made.id))["animals"] == 39
 
 
 async def test_the_daily_job_runs_on_it(
-    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+    tenant_api: AsyncClient, schema: AsyncEngine, owner: Account
 ) -> None:
+    """Its tasks stay current, however long ago it was opened."""
     demo_id = await open_demo(tenant_api, owner)
 
-    run = await run_ranch(tenant_db, demo_id, TODAY + dt.timedelta(days=1))
+    runs = await run_all(make_sessionmaker(schema))
 
-    assert run.animals == 39
+    assert {run.ranch_id: run.animals for run in runs} == {owner.ranch_id: 0, demo_id: 39}
 
 
 # --- Deleting it ---------------------------------------------------------------------------------

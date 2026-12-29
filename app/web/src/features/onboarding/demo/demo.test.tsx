@@ -231,9 +231,12 @@ describe('opening the demo ranch', () => {
 });
 
 describe('the banner', () => {
-  it('is on every screen of the demo ranch and on none of the real one', async () => {
+  it.each([
+    ['a phone', false],
+    ['the web', true],
+  ])('is on every screen of the demo ranch and on none of the real one: %s', async (_, desktop) => {
     inDemo();
-    const router = renderAt('/tareas');
+    const router = renderAt('/tareas', { desktop });
     for (const path of ['/', '/vacas', '/grupos', '/reportes', '/config/ranchos']) {
       expect(await banner()).toBeInTheDocument();
       await act(() => router.navigate(path));
@@ -267,9 +270,9 @@ describe('the banner', () => {
     expect(await switcher('El Mezquite')).toBeInTheDocument();
   });
 
-  it('deletes the demo ranch, after asking', async () => {
+  it('deletes the demo ranch, after asking, and leaves its screens', async () => {
     inDemo();
-    renderAt('/');
+    const router = renderAt('/vacas');
     await click('button', 'Opciones del rancho de ejemplo');
     await click('menuitem', 'Borrar rancho de ejemplo');
     const dialog = await screen.findByRole('alertdialog', {
@@ -282,6 +285,7 @@ describe('the banner', () => {
     expect(await switcher('La Esperanza')).toBeInTheDocument();
     expect(sent('DELETE', '/api/ranches/demo')).toHaveLength(1);
     expect(sent('DELETE', '/api/ranch')).toHaveLength(0);
+    expect(router.state.location.pathname).toBe('/');
   });
 
   it('keeps the demo ranch, and says so, when it could not be deleted', async () => {
@@ -456,7 +460,8 @@ describe('the tour', () => {
 
     expect(screen.queryByRole('region', { name: /Recorrido/ })).not.toBeInTheDocument();
     await click('button', 'Opciones del rancho de ejemplo');
-    expect(await screen.findByRole('menuitem', { name: 'Ver el recorrido' })).toBeInTheDocument();
+    await click('menuitem', 'Ver el recorrido');
+    expect(await card()).toHaveTextContent('1 de 4');
   });
 });
 

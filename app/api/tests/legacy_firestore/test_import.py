@@ -55,6 +55,7 @@ from smartbell.models import (
     Task,
     User,
 )
+from smartbell.services.ranches import create_ranch
 from smartbell.services.revenuecat import RevenueCatUnavailable, Subscriber
 
 TODAY = dt.date(2026, 12, 1)
@@ -1252,3 +1253,26 @@ async def test_pro_is_set_from_revenuecat_read_again_under_the_owners_lock(
     plans = set(await session.scalars(select(Ranch.plan_id)))
     assert plans == {None}
     assert report.free_multi_ranch_owners == 1
+
+
+async def test_a_demo_ranch_does_not_make_a_pro_owner_look_changed(
+    session: AsyncSession, export: Export
+) -> None:
+    asked: list[str] = []
+
+    async def pro(uid: str) -> Subscriber | None:
+        asked.append(uid)
+        return {"entitlements": {"Pro": {"expires_date": None, "product_identifier": "pro_life"}}}
+
+    await run_import(session, export, dry_run=False, today=TODAY, fetch_subscriber=pro)
+    owners = set(await session.scalars(select(Ranch.owner_user_id)))
+    for owner_id in owners:
+        await create_ranch(session, await session.get_one(User, owner_id), "Ejemplo", demo=True)
+    await session.commit()
+    asked.clear()
+
+    await run_import(session, export, dry_run=False, today=TODAY, fetch_subscriber=pro)
+
+    assert len(asked) == len(set(asked)) > 0  # Read once each: nothing to write.
+    demos = await session.scalars(select(Ranch.plan_id).where(Ranch.is_demo))
+    assert set(demos) == {None}
