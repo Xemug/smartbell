@@ -51,10 +51,18 @@ S. One function and its tests.
 
 ## Acceptance
 
-- [ ] Typing `1,440` key by key in a decimal field gives 1440. A test covers it in `TextField.test.tsx`.
-- [ ] `1,440.5` gives 1440.5, and `12.5` stays 12.5. Unit tests in `sanitize.test.ts`.
+- [x] Typing `1,440` key by key in a decimal field gives 1440. A test covers it in `TextField.test.tsx`.
+- [x] `1,440.5` gives 1440.5, and `12.5` stays 12.5. Unit tests in `sanitize.test.ts`.
 - [ ] CI is green.
 
 ## Verify
 
-- `grep -n "replace(/,/g" app/web/src/ui/sanitize.ts`: the comma-to-point rule is still there.
+- `grep -n "replace(/,/g" app/web/src/ui/sanitize.ts`: no match once fixed (it matched while the bug was there).
+
+## Build notes (2026-12-29)
+
+- Premise confirmed: typing `1,440` key by key gave `1.44`; pasting it already gave `1440`.
+- `NumberField` is the only caller of `sanitizeNumber`, so the one-line fix covers every field listed.
+- The old unit test expected `12,5` to give `12.5`; it now expects `125`, per the assumption above.
+- Assumed: whole-number fields follow the same rule, so a pasted `12,5` gives 125 there (it gave 12).
+- Values already saved wrong are not corrected; this only stops new ones.

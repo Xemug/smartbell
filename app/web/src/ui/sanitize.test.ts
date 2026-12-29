@@ -23,12 +23,19 @@ describe('sanitizeNumber', () => {
   it('reads thousands separators as grouping', () => {
     expect(sanitizeNumber('1,250', 0)).toBe('1250');
     expect(sanitizeNumber('1,250,000.5', 2)).toBe('1250000.5');
+    expect(sanitizeNumber('1,440', 2)).toBe('1440');
+    expect(sanitizeNumber('1,440.5', 2)).toBe('1440.5');
+  });
+
+  it('never reads a comma as a decimal point', () => {
+    expect(sanitizeNumber('1,', 2)).toBe('1');
+    expect(sanitizeNumber('12,5', 1)).toBe('125');
   });
 
   it('keeps one point and limits the decimals', () => {
     expect(sanitizeNumber('12.345', 2)).toBe('12.34');
     expect(sanitizeNumber('1.2.3', 2)).toBe('1.23');
-    expect(sanitizeNumber('12,5', 1)).toBe('12.5');
+    expect(sanitizeNumber('12.5', 1)).toBe('12.5');
     expect(sanitizeNumber('12.', 1)).toBe('12.');
   });
 });

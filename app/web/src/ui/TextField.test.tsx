@@ -82,4 +82,22 @@ describe('NumberField', () => {
     expect(input).toHaveValue('12.5');
     expect(input).toHaveAttribute('inputmode', 'decimal');
   });
+
+  it.each([
+    ['1,440', '1440'],
+    ['1,440.5', '1440.5'],
+  ])('reads %s typed key by key as %s', async (typed, expected) => {
+    render(<Controlled decimals={2} />);
+    const input = screen.getByRole('textbox');
+    await userEvent.type(input, typed);
+    expect(input).toHaveValue(expected);
+  });
+
+  it('reads a pasted 1,440 as 1440', async () => {
+    render(<Controlled decimals={2} />);
+    const input = screen.getByRole('textbox');
+    await userEvent.click(input);
+    await userEvent.paste('1,440');
+    expect(input).toHaveValue('1440');
+  });
 });
