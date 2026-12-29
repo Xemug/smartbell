@@ -45,7 +45,7 @@ async def test_upgrade_head_on_empty_database(db_conn: AsyncConnection) -> None:
     await db_conn.run_sync(_upgrade_head)
 
     version = (await db_conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    assert version == "0020"
+    assert version == "0021"
 
 
 async def test_upgrade_creates_every_model_table(db_conn: AsyncConnection) -> None:
@@ -488,7 +488,11 @@ async def test_0019_takes_missing_siniiga_tasks_and_undoes_cleanly(
     await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0018"))
 
     kinds = (await db_conn.execute(text("SELECT kind FROM tasks"))).scalars().all()
-    assert set(kinds) == set(TaskKind) - {"MISSING_SINIIGA"}
+    assert set(kinds) == set(TaskKind) - {
+        "MISSING_SINIIGA",
+        "SINIIGA_TRANSFER",
+        "SINIIGA_TRANSFER_UPDATE",
+    }
     indexes = await db_conn.run_sync(lambda c: {i["name"] for i in inspect(c).get_indexes("tasks")})
     assert "uq_tasks_open_alert_id" in indexes
     with pytest.raises(IntegrityError):

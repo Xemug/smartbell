@@ -163,7 +163,11 @@ if [[ "$env" == staging ]]; then
   fi
   unset allowlist
 fi
-[[ -n "$digest_email" ]] && digest_secrets+=",RESEND_API_KEY=resend-api-key:latest"
+if [[ -n "$digest_email" ]]; then
+  digest_secrets+=",RESEND_API_KEY=resend-api-key:latest"
+  # Staff to email about SINIIGA requests no one answered (smartbell.notifications.siniiga_escalation).
+  has_secret admin-emails && digest_secrets+=",ADMIN_EMAILS=admin-emails:latest"
+fi
 if [[ -n "$push" ]]; then
   digest_secrets+=",VAPID_PUBLIC_KEY=vapid-public-key:latest,VAPID_PRIVATE_KEY=vapid-private-key:latest"
   digest_secrets+=",VAPID_SUBJECT=vapid-subject:latest"

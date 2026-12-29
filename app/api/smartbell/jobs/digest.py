@@ -2,8 +2,12 @@
 notification (docs/roadmap/web-push-pwa.md).
 
 An hour after the daily alert job (`jobs.daily`, 05:00), so the tasks it lists are that day's.
-Each is skipped, and the log says so, while its settings are unset (EMAIL_PROVIDER, the VAPID_*
-keys). A second run on the same day sends nothing new: each message is keyed by its day.
+Before the email digest it emails Smartbell staff (ADMIN_EMAILS) the SINIIGA transfer requests the
+daily job escalated: this is the job that has an email channel when deployed.
+
+Email and push are each skipped, and the log says so, while their settings are unset
+(EMAIL_PROVIDER, the VAPID_* keys). A second run on the same day sends nothing new: each message is
+keyed by its day.
 
 Ways to run it:
 - in the API process, when `DAILY_JOB_ENABLED` is set (`jobs.daily.start_scheduler`);
@@ -16,6 +20,7 @@ import argparse
 import asyncio
 import datetime as dt
 import logging
+from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -23,6 +28,7 @@ from smartbell.jobs.daily import ranch_today
 from smartbell.notifications import push as daily_push
 from smartbell.notifications.digest import DigestConfig, DigestRun, digest_config, send_all
 from smartbell.notifications.push import PushConfig, PushRun, push_config
+from smartbell.notifications.siniiga_escalation import notify_support
 
 log = logging.getLogger(__name__)
 
@@ -36,8 +42,11 @@ async def run_digest(
     sessionmaker: async_sessionmaker[AsyncSession],
     email: DigestConfig | None,
     now: dt.datetime | None = None,
+    *,
+    support_emails: Sequence[str] = (),
 ) -> DigestRun | None:
     today = ranch_today(now)
+    await notify_support(sessionmaker, email, support_emails)
     if email is None:
         log.info("daily digest for %s skipped: EMAIL_PROVIDER is not set", today)
         return None
@@ -61,6 +70,8 @@ async def run_both(
     email: DigestConfig | None,
     push: PushConfig | None,
     now: dt.datetime | None = None,
+    *,
+    support_emails: Sequence[str] = (),
 ) -> tuple[DigestRun | None, PushRun | None]:
     """The 06:00 run. The push goes first, since it is quick and email is paced; if it breaks or
     hangs, the email still goes out, and then the error is raised."""
@@ -68,7 +79,7 @@ async def run_both(
         async with asyncio.timeout(PUSH_LIMIT_SECONDS):
             pushed = await run_push(sessionmaker, push, now)
     finally:
-        emailed = await run_digest(sessionmaker, email, now)
+        emailed = await run_digest(sessionmaker, email, now, support_emails=support_emails)
     return emailed, pushed
 
 
@@ -81,7 +92,10 @@ async def _main() -> None:
     try:
         sessions = make_sessionmaker(engine)
         emailed, pushed = await run_both(
-            sessions, digest_config(settings), push_config(settings, sessions)
+            sessions,
+            digest_config(settings),
+            push_config(settings, sessions),
+            support_emails=settings.admin_emails,
         )
         print(emailed or "email off: EMAIL_PROVIDER is not set")
         print(pushed or "push off: no usable VAPID settings")

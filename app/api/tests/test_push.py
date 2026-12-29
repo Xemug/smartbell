@@ -408,7 +408,9 @@ async def test_the_job_fails_when_push_is_set_up_wrong(
     )
     ran: list[Any] = []
 
-    async def both(_: Any, email: Any, config: PushConfig | None) -> tuple[None, PushRun | None]:
+    async def both(
+        _: Any, email: Any, config: PushConfig | None, **kwargs: Any
+    ) -> tuple[None, PushRun | None]:
         ran.append(config)
         return None, None if config is None else PushRun()
 

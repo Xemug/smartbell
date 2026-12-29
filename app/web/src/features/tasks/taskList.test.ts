@@ -146,6 +146,18 @@ describe('what a tap does', () => {
     expect(canComplete(missing, true)).toBe(false);
   });
 
+  it('opens the SINIIGA requests from their task, which no click completes', () => {
+    const review = task({ source: 'SYSTEM', kind: 'SINIIGA_TRANSFER', animal_id: 'a-1' });
+    expect(taskAction(review, paths, true)).toEqual({
+      type: 'navigate',
+      to: '/solicitudes-siniiga',
+    });
+    expect(canComplete(review, true)).toBe(false);
+    const news = task({ source: 'SYSTEM', kind: 'SINIIGA_TRANSFER_UPDATE', animal_id: 'a-1' });
+    expect(taskAction(news, paths, true)).toEqual({ type: 'detail' });
+    expect(canComplete(news, false)).toBe(true);
+  });
+
   it('opens the detail of manual tasks and of automatic ones with no form', () => {
     expect(taskAction(task(), paths, true)).toEqual({ type: 'detail' });
     expect(

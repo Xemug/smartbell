@@ -503,3 +503,15 @@ describe('the missing-SINIIGA task', () => {
     expect(await screen.findByText('Todos tus animales ya tienen SINIIGA')).toBeInTheDocument();
   });
 });
+
+it('shows the buyer how a SINIIGA request went, with the way to Support', async () => {
+  const notes = 'No se pudo liberar el número MX-00-14-1234-5678. Escríbenos a Soporte.';
+  routes['GET /api/tasks/t-u'] = () =>
+    Response.json(task({ id: 't-u', source: 'SYSTEM', kind: 'SINIIGA_TRANSFER_UPDATE', notes }));
+  renderAt('/tareas/t-u');
+  expect(await screen.findByText(notes)).toBeInTheDocument();
+  expect(
+    screen.getByRole('link', { name: 'Escribir a Soporte por WhatsApp' }).getAttribute('href'),
+  ).toMatch(/^https:\/\/wa\.me\//);
+  expect(screen.getByRole('button', { name: 'Completada' })).toBeInTheDocument();
+});

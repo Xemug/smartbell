@@ -16,6 +16,7 @@ from smartbell.models.tenancy import (
     RanchSettings,
     User,
 )
+from smartbell.models.transfers import SiniigaTransferRequest
 from smartbell.models.vaccination import PlanVaccine, VaccinationPlan
 from smartbell.models.work import Alert, HistoryEntry, Task
 
@@ -42,6 +43,7 @@ __all__ = [
     "PushSubscription",
     "Ranch",
     "RanchSettings",
+    "SiniigaTransferRequest",
     "SupportSettings",
     "Task",
     "User",

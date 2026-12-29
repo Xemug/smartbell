@@ -16,6 +16,9 @@ Every ranch, once a day at 05:00 ranch time:
    state, including events entered late. Upserts per ranch and day;
 6. re-check the onboarding and promo task rules (`tasks.sync_ranch_rules`).
 
+Then, once for all ranches, the open SINIIGA transfer requests (`siniiga_transfers.run_daily`):
+settle those whose number was released, and escalate those unanswered for 14 days.
+
 The email digest and push of what this leaves open go out an hour later (`jobs.digest`, 06:00).
 
 Every step is idempotent, so a second run on the same day changes nothing, and a ranch that
@@ -31,6 +34,7 @@ import asyncio
 import datetime as dt
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -41,7 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from smartbell.domain.repro import EventFact, project
 from smartbell.models import Animal, Event, Ranch, RanchSettings
-from smartbell.services import alert_sync, alerts, groups, herd_counts, tasks
+from smartbell.services import alert_sync, alerts, groups, herd_counts, siniiga_transfers, tasks
 from smartbell.services.animals import RANCH_TIMEZONE
 from smartbell.services.projection import animal_facts, event_fact, repro_settings, write_projection
 
@@ -128,6 +132,7 @@ async def run_all(
             except Exception:
                 await session.rollback()
                 log.exception("daily job failed for ranch %s", ranch_id)
+    await siniiga_transfers.run_daily(sessionmaker, today)
     log.info("daily job for %s: %d of %d ranches", today, len(runs), len(ranch_ids))
     return runs
 
@@ -135,6 +140,7 @@ async def run_all(
 def start_scheduler(
     sessionmaker: async_sessionmaker[AsyncSession],
     email: "DigestConfig | None" = None,
+    support_emails: Sequence[str] = (),
     push: "PushConfig | None" = None,
 ) -> AsyncIOScheduler:
     """Run `run_all` every day at 05:00 ranch time and the digest (email and push) at 06:00, in
@@ -156,6 +162,7 @@ def start_scheduler(
         run_both,
         CronTrigger(hour=DIGEST_AT_HOUR, minute=0, timezone=RANCH_TIMEZONE),
         args=[sessionmaker, email, push],
+        kwargs={"support_emails": support_emails},
         id="daily-digest",
         coalesce=True,
         max_instances=1,

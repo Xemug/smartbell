@@ -30,7 +30,7 @@ daily milk-log reminder card is built on this one. The pieces already exist:
     (the daily push), `notifications/subscriptions.py`, `notifications/vapid.py` (makes a key pair) and
     `notifications/templates/daily_push.py`;
   - a `push_subscriptions` table (user_id, endpoint unique, p256dh, auth, user_agent, created_at,
-    last_ok_at), migration `0020_push_subscriptions.py`;
+    last_ok_at), migration `0021_push_subscriptions.py`;
   - `app/api/smartbell/routes/push.py`: `POST`/`DELETE /api/push/subscriptions`, and
     `GET /api/push/key`, which serves the public key.
 - **API, changed:**

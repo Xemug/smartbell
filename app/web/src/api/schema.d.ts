@@ -1026,6 +1026,72 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/siniiga-transfers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Transfers
+     * @description The open requests for numbers this ranch's animals hold, oldest first.
+     */
+    get: operations['listSiniigaTransfers'];
+    put?: never;
+    /**
+     * Create Transfer
+     * @description Registers the animal without its number and asks for it, in one transaction. The answer
+     *     says nothing about who holds the number.
+     */
+    post: operations['createSiniigaTransfer'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/siniiga-transfers/{request_id}/confirm': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirm Transfer
+     * @description Removes this ranch's animal as VENTA_OTRO_RANCHO on the sale date and gives the buyer's
+     *     animal the number, in one transaction.
+     */
+    post: operations['confirmSiniigaTransfer'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/siniiga-transfers/{request_id}/decline': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Decline Transfer
+     * @description Neither animal changes; the buyer is told to contact support.
+     */
+    post: operations['declineSiniigaTransfer'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me': {
     parameters: {
       query?: never;
@@ -2741,6 +2807,37 @@ export interface components {
       diet_change?: components['schemas']['DietChangeDetails'] | null;
       group_change?: components['schemas']['GroupChangeDetails'] | null;
     };
+    /**
+     * IncomingTransferOut
+     * @description What the seller's owner sees: the buyer's ranch name, sale date and note, and which of
+     *     their own animals it is about. Nothing else about the buyer.
+     */
+    IncomingTransferOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Ranch Name */
+      ranch_name: string | null;
+      /**
+       * Sale Date
+       * Format: date
+       */
+      sale_date: string;
+      /** Note */
+      note: string | null;
+      /**
+       * Animal Id
+       * Format: uuid
+       */
+      animal_id: string;
+      /** Animal Control Id */
+      animal_control_id: string;
+      animal_kind: components['schemas']['AnimalKind'];
+      /** Siniiga */
+      siniiga: string;
+    };
     /** InvitationCreate */
     InvitationCreate: {
       /** Email */
@@ -3542,6 +3639,12 @@ export interface components {
      */
     Sex: 'MACHO' | 'HEMBRA';
     /**
+     * SiniigaTransferStatus
+     * @description PENDING and ESCALATED are open: the seller can still answer.
+     * @enum {string}
+     */
+    SiniigaTransferStatus: 'PENDING' | 'ESCALATED' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED';
+    /**
      * Step
      * @description How long each point of a trend is.
      * @enum {string}
@@ -3649,7 +3752,9 @@ export interface components {
       | 'HEIFER_TO_REGISTER'
       | 'VACCINE_DUE'
       | 'DELETION_REVIEW'
-      | 'MISSING_SINIIGA';
+      | 'MISSING_SINIIGA'
+      | 'SINIIGA_TRANSFER'
+      | 'SINIIGA_TRANSFER_UPDATE';
     /**
      * TaskList
      * @description A page of `GET /tasks`. `next_cursor` is opaque: pass it back as `cursor` (with the same
@@ -3730,6 +3835,63 @@ export interface components {
       assignee_user_id?: string | null;
       /** Notes */
       notes?: string | null;
+    };
+    /** TransferConfirm */
+    TransferConfirm: {
+      /** Sale Date */
+      sale_date?: string | null;
+    };
+    /**
+     * TransferCreate
+     * @description The number, the sale, and the buyer's animal: a new one to register without its number, or
+     *     the id of one already registered without it.
+     */
+    TransferCreate: {
+      /** Siniiga */
+      siniiga: string;
+      /**
+       * Sale Date
+       * Format: date
+       */
+      sale_date: string;
+      /** Note */
+      note?: string | null;
+      /** Ranch Name */
+      ranch_name?: string | null;
+      animal?: components['schemas']['AnimalCreate'] | null;
+      /** Animal Id */
+      animal_id?: string | null;
+    };
+    /** TransferCreated */
+    TransferCreated: {
+      request: components['schemas']['TransferOut'];
+      animal: components['schemas']['AnimalCreated'] | null;
+    };
+    /**
+     * TransferOut
+     * @description What the buyer sees: their own request. Nothing here may describe the seller.
+     */
+    TransferOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Siniiga */
+      siniiga: string;
+      /**
+       * Animal Id
+       * Format: uuid
+       */
+      animal_id: string;
+      /**
+       * Sale Date
+       * Format: date
+       */
+      sale_date: string;
+      /** Note */
+      note: string | null;
+      status: components['schemas']['SiniigaTransferStatus'];
     };
     /** Treatment */
     Treatment: {
@@ -6421,6 +6583,166 @@ export interface operations {
           'application/pdf': string;
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string;
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listSiniigaTransfers: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['IncomingTransferOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  createSiniigaTransfer: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransferCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TransferCreated'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  confirmSiniigaTransfer: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransferConfirm'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request_not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request_closed (already answered) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  declineSiniigaTransfer: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request_not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request_closed (already answered) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {
