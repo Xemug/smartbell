@@ -95,8 +95,10 @@ right after merging.
 - `app/web/src/features/billing/`: `billing.ts` (the only file that touches the SDK), `useCheckout.ts`
   (from the prices to the API saying Pro) and `money.ts`. `PlanCard.tsx` draws each state.
 - **Never charged twice:** before the checkout opens, both the API and RevenueCat are asked again
-  whether the owner has Pro. After any checkout that ends in an error, RevenueCat is asked whether the
-  payment went through; if it can't say, the prices stay hidden behind "Revisar mi pago".
+  whether the owner has Pro. The SDK reports a checkout closed in the middle of a payment as cancelled,
+  and may never answer if the signal drops right after paying. So any end that isn't a clear yes is
+  followed by about 10 seconds of asking RevenueCat, and only then by a message. A payment that can't
+  be confirmed hides the prices for 2 minutes, also after a reload or in another tab (`attempt.ts`).
 - **Audit:** the files and the premise hold. RevenueCat still has no web app, the `default` offering's
   packages hold only store products, and both webhooks exist. OXXO is still not a payment method.
 
@@ -104,7 +106,11 @@ Assumed:
 
 - A test purchase doesn't count as Pro in the build with the live key, as in the API. Otherwise the
   founder, after testing on staging, couldn't make the real purchase of step 7.
-- Someone who isn't the ranch's owner sees that only the owner can buy, not the plans.
+- Someone who isn't the ranch's owner sees that only the owner can buy, not the plans. If they own
+  another ranch, a button switches to it.
+- A closed checkout never says that nothing was charged, since the SDK can't tell.
+- For the real purchase of step 7, use an account without an active test purchase: RevenueCat could
+  otherwise point `Pro` at the test one, which production ignores.
 - Choosing WhatsApp on the one-time offer still ends it. Closing the checkout doesn't.
 - RevenueCat's analytics and UTM collection are off.
 - The payments SDK (about 1 MB) isn't stored for offline use.

@@ -32,12 +32,21 @@ export interface Shop {
 
 /**
  * - `paid`: RevenueCat holds Pro for them. The API may not know yet.
- * - `closed`: they closed the checkout, and RevenueCat holds nothing.
- * - `failed`: the payment didn't go through, and RevenueCat holds nothing.
+ * - `closed`: they closed the checkout, and RevenueCat still held nothing a while later.
+ * - `failed`: RevenueCat said the payment didn't go through, and holds nothing.
  * - `unconfirmed`: it can't be told whether they paid. Never offer to pay again from here.
  * - `notStarted`: the checkout never opened.
  */
 export type BuyResult = 'paid' | 'closed' | 'failed' | 'unconfirmed' | 'notStarted';
+
+/** Tests shorten them. */
+export const settling = {
+  /** A payment sent just before the checkout ended takes a few seconds to reach RevenueCat. */
+  wait: 10_000,
+  every: 2000,
+  /** How long the SDK may take to answer once its checkout has gone from the page. */
+  answer: 10_000,
+};
 
 const PRO = 'Pro'; // RevenueCat's entitlement, as in the API's services/plans.py.
 const OFFERING = 'default';
@@ -108,14 +117,75 @@ export async function openShop(uid: string): Promise<Shop> {
       return null;
     }),
   ]);
-  return { ...record, prices: pricesOf(offering) };
+  const prices = pricesOf(offering);
+  if (offering && !prices)
+    console.warn(`billing: the offering "${OFFERING}" lacks a monthly or yearly web product`);
+  return { ...record, prices };
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Asks RevenueCat until it holds Pro or `settling.wait` is over. Null when the last try got no
+ * answer. */
+async function settle(purchases: Purchases): Promise<boolean | null> {
+  const until = Date.now() + settling.wait;
+  for (;;) {
+    let holdsPro: boolean | null = null;
+    try {
+      ({ holdsPro } = await readRecord(purchases));
+    } catch (error) {
+      console.warn('billing: could not read the record', error);
+    }
+    if (holdsPro || Date.now() >= until) return holdsPro;
+    await pause(settling.every);
+  }
+}
+
+/** Where the SDK draws its checkout: it takes the element with this id, and empties it to close. */
+function checkoutRoot(): HTMLElement {
+  const root = document.createElement('div');
+  root.id = 'rcb-ui-root';
+  root.className = 'rcb-ui-root';
+  document.body.append(root);
+  return root;
+}
+
+/** Resolves when the checkout has been gone for `settling.answer`. After a payment the SDK closes it,
+ * reads the customer once more and, if that read fails, never answers. */
+async function abandoned(root: HTMLElement, over: () => boolean): Promise<void> {
+  let drawn = false;
+  let goneAt: number | null = null;
+  while (!over()) {
+    if (root.childElementCount > 0) {
+      drawn = true;
+      goneAt = null;
+    } else if (drawn) {
+      goneAt ??= Date.now();
+      if (Date.now() - goneAt >= settling.answer) return;
+    }
+    await pause(Math.min(500, settling.answer));
+  }
 }
 
 /** Opens RevenueCat's checkout over the page and says what came of it. Never throws. */
 export async function buy(
   uid: string,
   plan: Plan,
-  { email, language, termsUrl }: { email?: string; language: string; termsUrl?: string },
+  {
+    email,
+    language,
+    termsUrl,
+    onOpen,
+    onChecking,
+  }: {
+    email?: string;
+    language: string;
+    termsUrl?: string;
+    /** The checkout is about to open: from here on they may pay. */
+    onOpen?: () => void;
+    /** The checkout ended without a clear yes, and RevenueCat is being asked. */
+    onChecking?: () => void;
+  },
 ): Promise<BuyResult> {
   let purchases: Purchases;
   let rcPackage: Package | null;
@@ -128,43 +198,64 @@ export async function buy(
     console.warn('billing: could not open the checkout', error);
     return 'notStarted';
   }
-  if (!rcPackage) return 'notStarted';
+  if (!rcPackage) {
+    console.warn(`billing: the offering "${OFFERING}" has no ${plan} web product`);
+    return 'notStarted';
+  }
 
+  onOpen?.();
+  const root = checkoutRoot();
+  let over = false;
   try {
-    await purchases.purchase({
-      rcPackage,
-      customerEmail: email || undefined,
-      selectedLocale: language,
-      defaultLocale: 'es',
-      termsAndConditionsUrl: termsUrl || undefined,
-      // The page says what happened, once the API has given Pro.
-      skipSuccessPage: true,
-    });
-    return 'paid';
-  } catch (error) {
-    return outcomeOf(purchases, error);
+    const answer = await Promise.race([
+      purchases
+        .purchase({
+          rcPackage,
+          customerEmail: email || undefined,
+          selectedLocale: language,
+          defaultLocale: 'es',
+          termsAndConditionsUrl: termsUrl || undefined,
+          // The page says what happened, once the API has given Pro.
+          skipSuccessPage: true,
+        })
+        .then(
+          () => 'paid' as const,
+          (error: unknown) => ({ error }),
+        ),
+      abandoned(root, () => over).then(() => ({ error: new Error('the SDK never answered') })),
+    ]);
+    if (answer === 'paid') return 'paid';
+    onChecking?.();
+    return await outcomeOf(purchases, answer.error);
+  } finally {
+    over = true;
+    root.remove();
   }
 }
 
-/** A checkout that ended in an error may still have charged the card, so RevenueCat is asked. */
+/** A checkout that ended in an error, or was closed while the bank was still answering, may have
+ * charged the card. So RevenueCat is asked, for a while, before saying anything. */
 async function outcomeOf(purchases: Purchases, error: unknown): Promise<BuyResult> {
   const { ErrorCode, PurchasesError } = await loadSdk();
   const code = error instanceof PurchasesError ? error.errorCode : null;
   if (code !== ErrorCode.UserCancelledError) console.warn('billing: the checkout failed', error);
   if (code === ErrorCode.ProductAlreadyPurchasedError) return 'paid';
-  try {
-    if ((await readRecord(purchases)).holdsPro) return 'paid';
-  } catch {
-    return 'unconfirmed';
-  }
+  const holdsPro = await settle(purchases);
+  if (holdsPro) return 'paid';
+  if (holdsPro === null) return 'unconfirmed';
   switch (code) {
+    // Closing is all this says: the SDK sends it even while a payment is being processed.
     case ErrorCode.UserCancelledError:
       return 'closed';
-    // The bank or Stripe said no, or the plan can't be sold: nothing was charged.
+    // PaymentPending, despite its name, is what the SDK sends when RevenueCat reports the charge as
+    // failed. A card refused inside Stripe's form stays in the form and never gets here. The others
+    // mean the payment couldn't be set up.
+    case ErrorCode.PaymentPendingError:
     case ErrorCode.StoreProblemError:
     case ErrorCode.PurchaseNotAllowedError:
     case ErrorCode.PurchaseInvalidError:
     case ErrorCode.ProductNotAvailableForPurchaseError:
+    case ErrorCode.InvalidCredentialsError:
     case ErrorCode.InvalidEmailError:
     case ErrorCode.IneligibleError:
     case ErrorCode.ConfigurationError:

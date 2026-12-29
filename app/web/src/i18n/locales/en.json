@@ -2608,7 +2608,7 @@
       "howCard": "Choose your plan and pay by card.",
       "renews": "Taxes included. It renews automatically every month or every year, depending on your plan. You can cancel at any time.",
       "otherPayment": "Pay another way on WhatsApp",
-      "ownerOnly": "Only the owner of {{ranch}} can buy the membership. Ask them to sign in with their account.",
+      "ownerOnly": "Only the owner of {{ranch}} can buy its membership.",
       "yours": "Your membership",
       "received": "We received your payment",
       "activating": "We're activating your membership. It takes a few seconds.",
@@ -2616,13 +2616,17 @@
       "activated": "All set! Your membership is active.",
       "active": "Your membership is active.",
       "manage": "Manage or cancel my membership",
-      "unconfirmed": "We couldn't confirm whether your payment went through. Check here before paying again.",
-      "check": "Check my payment",
+      "unconfirmed": "We couldn't confirm whether your payment went through. We're checking: don't pay again yet.",
       "notice": {
-        "closed": "You closed the payment and nothing was charged. You can try again whenever you like.",
-        "failed": "The payment didn't go through and nothing was charged. Try another card or message us on WhatsApp.",
-        "notStarted": "We couldn't open the payment and nothing was charged. Check your signal and try again."
-      }
+        "closed": "You closed the payment. If you had already confirmed it, don't pay again: your membership will activate on its own.",
+        "failed": "The payment wasn't completed. Try again or message us on WhatsApp.",
+        "notStarted": "We couldn't open the payment and nothing was charged. Check your signal and try again.",
+        "notFound": "We didn't find any payment. You can try again now."
+      },
+      "checking": "Checking your payment… Wait a few seconds.",
+      "ownerHasIt": "The membership of {{ranch}} is already active.",
+      "ownRanch": "The membership for your own ranches is bought from {{ranch}}.",
+      "goToRanch": "Switch to {{ranch}}"
     }
   }
 }

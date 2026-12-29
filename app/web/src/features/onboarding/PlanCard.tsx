@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useSupportLinks } from '../../app/support';
-import { useActiveRanch } from '../../app/useActiveRanch';
+import { useActiveRanch, type Ranch } from '../../app/useActiveRanch';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { buttonClass } from '../../ui/buttonStyles';
@@ -29,7 +29,7 @@ export function PlanCard({
   onWhatsApp?: () => void;
 }) {
   const { t } = useTranslation();
-  const { activeRanch } = useActiveRanch();
+  const { activeRanch, setActiveRanch } = useActiveRanch();
   const { phase, paidHere, notice } = checkout;
 
   const body = ((): ReactNode => {
@@ -48,21 +48,33 @@ export function PlanCard({
         return <WhatsAppPlans onChoose={onWhatsApp} />;
       case 'notOwner':
         return (
-          <p className="type-body-md">
-            {t('onboarding.membership.ownerOnly', { ranch: activeRanch.name })}
-          </p>
+          <>
+            <p className="type-body-md">
+              {t(`onboarding.membership.${phase.hasPro ? 'ownerHasIt' : 'ownerOnly'}`, {
+                ranch: activeRanch.name,
+              })}
+            </p>
+            {phase.own && <OwnRanch ranch={phase.own} onGo={setActiveRanch} />}
+          </>
         );
       case 'ready':
         return <CardPlans prices={phase.prices} checkout={checkout} />;
+      case 'checking':
+        return (
+          <div role="status" className="flex flex-col items-center gap-3">
+            <Spinner size={32} />
+            <p className="type-body-md">{t('onboarding.membership.checking')}</p>
+          </div>
+        );
       case 'unconfirmed':
         return (
           <>
             <Banner tone="warning" className="text-left">
               {t('onboarding.membership.unconfirmed')}
             </Banner>
-            <Button size="lg" fullWidth onClick={checkout.check}>
-              {t('onboarding.membership.check')}
-            </Button>
+            <div className="flex justify-center">
+              <Spinner size={32} />
+            </div>
             <SupportLink />
           </>
         );
@@ -100,15 +112,31 @@ export function PlanCard({
   return (
     <Card className="text-center">
       <h2 className="text-primary ramp-card-title">{t('onboarding.membership.plan')}</h2>
-      {notice && phase.kind !== 'pro' && phase.kind !== 'activating' && (
-        <Banner tone={notice === 'closed' ? 'info' : 'warning'} className="text-left">
-          <span role={notice === 'closed' ? 'status' : undefined}>
+      {notice && (phase.kind === 'ready' || phase.kind === 'whatsapp') && (
+        <Banner
+          tone={notice === 'closed' || notice === 'notFound' ? 'info' : 'warning'}
+          className="text-left"
+        >
+          <span role={notice === 'closed' || notice === 'notFound' ? 'status' : undefined}>
             {t(`onboarding.membership.notice.${notice}`)}
           </span>
         </Banner>
       )}
       {body}
     </Card>
+  );
+}
+
+/** They own another ranch, so the membership is theirs to buy there. */
+function OwnRanch({ ranch, onGo }: { ranch: Ranch; onGo: (id: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p className="type-body-md">{t('onboarding.membership.ownRanch', { ranch: ranch.name })}</p>
+      <Button size="lg" fullWidth onClick={() => onGo(ranch.id)}>
+        {t('onboarding.membership.goToRanch', { ranch: ranch.name })}
+      </Button>
+    </>
   );
 }
 

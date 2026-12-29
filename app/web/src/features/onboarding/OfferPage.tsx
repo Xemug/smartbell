@@ -50,7 +50,8 @@ export function OfferPage() {
       </div>
     );
   }
-  if (status.data?.step !== 'OFFER') {
+  // While a checkout is open the page stays: the API may know of the payment before the SDK answers.
+  if (status.data?.step !== 'OFFER' && checkout.buying === null) {
     // Only the server's own answer ends the offer. Unread, it says so: nothing leads back here.
     if (status.isFetchedAfterMount && status.isSuccess) return <Navigate to={HOME_PATH} replace />;
     return (
@@ -95,14 +96,7 @@ export function OfferPage() {
       )}
       <PlanBenefits />
       <Illustration name="happy-cows" alt="" className="mx-auto h-28 w-auto" />
-      <Button
-        variant="ghost"
-        size="lg"
-        fullWidth
-        className="underline"
-        onClick={leave}
-        disabled={checkout.buying !== null}
-      >
+      <Button variant="ghost" size="lg" fullWidth className="underline" onClick={leave}>
         {t('onboarding.offer.skip')}
       </Button>
     </div>

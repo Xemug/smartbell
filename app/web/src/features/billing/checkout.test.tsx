@@ -4,11 +4,17 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ActiveRanchContext, type ActiveRanchApi, type Role } from '../../app/useActiveRanch';
+import {
+  ActiveRanchContext,
+  type ActiveRanchApi,
+  type Ranch,
+  type Role,
+} from '../../app/useActiveRanch';
 import { AuthContext, type AuthApi } from '../auth/useAuth';
 import { MembershipPage } from '../onboarding/MembershipPage';
 import { OfferPage } from '../onboarding/OfferPage';
-import { activation } from './useCheckout';
+import { settling } from './billing';
+import { activation, doubt } from './useCheckout';
 
 const env = vi.hoisted(() => ({ key: 'rcb_test' }));
 
@@ -37,6 +43,7 @@ const rc = vi.hoisted(() => {
     currency: 'MXN',
     prices: null as [number, number] | null,
     recordFails: false,
+    recordReads: 0,
     purchases: [] as Record<string, unknown>[],
     purchase: async (): Promise<void> => {},
   };
@@ -55,6 +62,7 @@ vi.mock('@revenuecat/purchases-js', () => {
     },
     isSandbox: () => rc.sandbox,
     getCustomerInfo: async () => {
+      rc.recordReads += 1;
       if (rc.recordFails) throw new rc.PurchasesError(10);
       return {
         entitlements: { active: rc.pro ? { Pro: rc.pro } : {} },
@@ -83,6 +91,7 @@ vi.mock('@revenuecat/purchases-js', () => {
       StoreProblemError: 2,
       ProductAlreadyPurchasedError: 6,
       NetworkError: 10,
+      PaymentPendingError: 20,
     },
     Purchases: {
       isConfigured: () => rc.configured !== null,
@@ -106,12 +115,14 @@ const refreshAccount = vi.fn(async () => {});
 
 const user = userEvent.setup();
 
-function renderPage(at = '/membresia', role: Role = 'DUENO') {
+const setActiveRanch = vi.fn();
+
+function renderPage(at = '/membresia', role: Role = 'DUENO', others: Ranch[] = []) {
   const ranch = { id: 'r-1', name: 'La Esperanza', role };
   const ranches: ActiveRanchApi = {
-    ranches: [ranch],
+    ranches: [ranch, ...others],
     activeRanch: ranch,
-    setActiveRanch: vi.fn(),
+    setActiveRanch,
     can: () => true,
     unreadCount: 0,
     userName: 'Ana',
@@ -143,7 +154,7 @@ function renderPage(at = '/membresia', role: Role = 'DUENO') {
 const priceButton = (name: string) => screen.findByRole('button', { name });
 const pay = async () => user.click(await priceButton('$99 MXN Mensual'));
 
-const timing = { ...activation };
+const timing = { activation: { ...activation }, settling: { ...settling }, doubt: { ...doubt } };
 
 beforeEach(() => {
   Object.assign(rc, {
@@ -169,7 +180,11 @@ beforeEach(() => {
   offerAnswers = 0;
   uid = 'firebase-uid';
   refreshAccount.mockClear();
+  localStorage.clear();
+  setActiveRanch.mockClear();
   Object.assign(activation, { every: 20, slowAfter: 5000, everyWhenSlow: 20 });
+  Object.assign(settling, { wait: 60, every: 10, answer: 60 });
+  Object.assign(doubt, { every: 20, lasts: 5000 });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.stubGlobal('fetch', async (request: Request) => {
     const path = new URL(request.url).pathname;
@@ -195,7 +210,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  Object.assign(activation, timing);
+  Object.assign(activation, timing.activation);
+  Object.assign(settling, timing.settling);
+  Object.assign(doubt, timing.doubt);
   onlineManager.setOnline(true);
   vi.restoreAllMocks();
 });
@@ -303,36 +320,63 @@ describe('paying', () => {
     expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
   });
 
-  it('says a closed checkout charged nothing, and lets them try again', async () => {
+  it('after a reload, does not offer WhatsApp to someone who paid when the plan is unreadable', async () => {
+    rc.pro = { isSandbox: true };
+    planFails = true;
+    renderPage();
+
+    expect(await screen.findByText('Recibimos tu pago')).toBeInTheDocument();
+  });
+
+  it('says the checkout was closed, and lets them try again', async () => {
     rc.purchase = async () => {
       throw new rc.PurchasesError(1);
     };
     renderPage();
     await pay();
 
-    expect(await screen.findByText(/Cerraste el pago.*ningún cargo/)).toBeInTheDocument();
-    expect(await priceButton('$99 MXN Mensual')).toBeEnabled();
-  });
-
-  it('says a declined card charged nothing', async () => {
-    rc.purchase = async () => {
-      throw new rc.PurchasesError(2);
-    };
-    renderPage();
+    expect(await screen.findByText(/Cerraste el pago.*no pagues otra vez/)).toBeInTheDocument();
+    // Closing doesn't prove that nothing was charged, so it isn't said.
+    expect(screen.queryByText(/ningún cargo/)).not.toBeInTheDocument();
     await pay();
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('El pago no pasó');
-    expect(await priceButton('$99 MXN Mensual')).toBeEnabled();
+    await waitFor(() => expect(rc.purchases).toHaveLength(2));
   });
 
   it.each([
     ['closed', 1],
     ['cut off', 10],
-    ['refused as already bought', 6],
-  ])('takes a checkout that was %s after paying as paid', async (_, code) => {
+    ['reported as failed', 20],
+  ])('finds a payment that lands just after the checkout was %s', async (_, code) => {
+    Object.assign(settling, { wait: 5000 });
     rc.purchase = async () => {
-      if (code !== 6) rc.pro = { isSandbox: true };
       throw new rc.PurchasesError(code);
+    };
+    renderPage();
+    await pay();
+
+    expect(await screen.findByText(/Revisando tu pago/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
+    rc.pro = { isSandbox: true };
+    expect(await screen.findByText('Recibimos tu pago')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the charge failed', 20],
+    ['the payment could not be set up', 2],
+  ])('says the payment was not completed when %s', async (_, code) => {
+    rc.purchase = async () => {
+      throw new rc.PurchasesError(code);
+    };
+    renderPage();
+    await pay();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('El pago no se completó');
+    expect(await priceButton('$99 MXN Mensual')).toBeEnabled();
+  });
+
+  it('takes a plan RevenueCat says they already have as paid', async () => {
+    rc.purchase = async () => {
+      throw new rc.PurchasesError(6);
     };
     renderPage();
     await pay();
@@ -341,25 +385,110 @@ describe('paying', () => {
   });
 
   it.each([
-    ['the connection dropped', 10, false],
-    ['RevenueCat cannot be asked', 1, true],
-  ])('holds the prices back when %s, until it is checked', async (_, code, recordFails) => {
+    ['holds the payment', true, 'Recibimos tu pago'],
+    ['does not', false, /No pudimos confirmar si tu pago/],
+  ])(
+    'does not wait forever for an SDK that closed and never answered, when RevenueCat %s',
+    async (_, landed, said) => {
+      rc.purchase = async () => {
+        const root = document.getElementById('rcb-ui-root');
+        root?.append(document.createElement('form'));
+        setTimeout(() => {
+          root?.replaceChildren();
+          if (landed) rc.pro = { isSandbox: true };
+        }, 100);
+        await new Promise(() => {});
+      };
+      renderPage();
+      await pay();
+
+      expect(await screen.findByText(said, {}, { timeout: 3000 })).toBeInTheDocument();
+      expect(document.getElementById('rcb-ui-root')).toBeNull();
+    },
+  );
+
+  it('leaves an open checkout alone however long the card takes', async () => {
+    Object.assign(settling, { answer: 20 });
     rc.purchase = async () => {
-      rc.recordFails = recordFails;
-      throw new rc.PurchasesError(code);
+      document.getElementById('rcb-ui-root')?.append(document.createElement('form'));
+      await new Promise(() => {});
     };
     renderPage();
     await pay();
+    await waitFor(() => expect(rc.purchases).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 200));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos confirmar si tu pago');
-    expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
+    expect(document.querySelector('#rcb-ui-root form')).toBeInTheDocument();
+    expect(screen.queryByText(/Revisando|No pudimos/)).not.toBeInTheDocument();
+  });
 
-    // It had gone through.
-    rc.recordFails = false;
-    rc.pro = { isSandbox: true };
-    await user.click(screen.getByRole('button', { name: 'Revisar mi pago' }));
-    expect(await screen.findByText('Recibimos tu pago')).toBeInTheDocument();
-    expect(rc.purchases).toHaveLength(1);
+  describe('that could not be confirmed', () => {
+    beforeEach(() => {
+      rc.purchase = async () => {
+        throw new rc.PurchasesError(10);
+      };
+    });
+    const doubted = () => screen.findByText(/No pudimos confirmar si tu pago/);
+
+    it('keeps the prices back until RevenueCat holds it', async () => {
+      renderPage();
+      await pay();
+      await doubted();
+      const reads = rc.recordReads;
+      // Several clean "not yet" answers don't bring the prices back.
+      await waitFor(() => expect(rc.recordReads).toBeGreaterThan(reads + 2));
+      expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
+
+      rc.pro = { isSandbox: true };
+      expect(await screen.findByText('Recibimos tu pago')).toBeInTheDocument();
+      expect(rc.purchases).toHaveLength(1);
+    });
+
+    it('is still in doubt after a reload', async () => {
+      const page = renderPage();
+      await pay();
+      await doubted();
+      page.unmount();
+      renderPage();
+
+      expect(await doubted()).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
+    });
+
+    it('says so when none is found in the end', async () => {
+      Object.assign(doubt, { lasts: 200 });
+      renderPage();
+      await pay();
+      await doubted();
+
+      expect(await screen.findByText(/No encontramos ningún pago/)).toBeInTheDocument();
+      expect(await priceButton('$99 MXN Mensual')).toBeEnabled();
+    });
+
+    it('waits on, when RevenueCat cannot be asked', async () => {
+      Object.assign(doubt, { lasts: 50 });
+      rc.purchase = async () => {
+        rc.recordFails = true;
+        throw new rc.PurchasesError(1);
+      };
+      renderPage();
+      await pay();
+      await doubted();
+      const reads = rc.recordReads;
+      await waitFor(() => expect(rc.recordReads).toBeGreaterThan(reads + 4));
+
+      expect(await doubted()).toBeInTheDocument();
+    });
+  });
+
+  it('does not open a second checkout while another tab has one', async () => {
+    renderPage();
+    await priceButton('$99 MXN Mensual');
+    localStorage.setItem('smartbell.payment.firebase-uid', String(Date.now()));
+    await pay();
+
+    expect(await screen.findByText(/No pudimos confirmar si tu pago/)).toBeInTheDocument();
+    expect(rc.purchases).toEqual([]);
   });
 
   it('opens one checkout however many times a price is tapped', async () => {
@@ -435,6 +564,22 @@ describe('who can buy', () => {
     expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Anual' })).not.toBeInTheDocument();
     expect(rc.configured).toBeNull();
+  });
+
+  it('an owner looking at someone else’s ranch, from their own', async () => {
+    renderPage('/membresia', 'ADMINISTRADOR', [{ id: 'r-2', name: 'Mi rancho', role: 'DUENO' }]);
+    await user.click(await screen.findByRole('button', { name: 'Cambiar a Mi rancho' }));
+
+    expect(setActiveRanch).toHaveBeenCalledWith('r-2');
+  });
+
+  it('nobody else, when the ranch already has it', async () => {
+    apiPro = true;
+    renderPage('/membresia', 'ADMINISTRADOR');
+
+    expect(
+      await screen.findByText('La membresía de La Esperanza ya está activa.'),
+    ).toBeInTheDocument();
   });
 
   it('a tester with a test purchase, for real, with the live key', async () => {

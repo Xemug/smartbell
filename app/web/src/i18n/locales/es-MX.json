@@ -2608,7 +2608,7 @@
       "howCard": "Elige tu plan y paga con tarjeta.",
       "renews": "Precio con impuestos incluidos. Se renueva de forma automática cada mes o cada año, según tu plan. Puedes cancelar cuando quieras.",
       "otherPayment": "Usar otro método de pago por WhatsApp",
-      "ownerOnly": "Solo el dueño de {{ranch}} puede contratar la membresía. Pídele que entre con su cuenta.",
+      "ownerOnly": "Solo el dueño de {{ranch}} puede contratar su membresía.",
       "yours": "Tu membresía",
       "received": "Recibimos tu pago",
       "activating": "Estamos activando tu membresía. Tarda unos segundos.",
@@ -2616,13 +2616,17 @@
       "activated": "¡Listo! Tu membresía está activa.",
       "active": "Tu membresía está activa.",
       "manage": "Administrar o cancelar mi membresía",
-      "unconfirmed": "No pudimos confirmar si tu pago pasó. Revísalo aquí antes de pagar otra vez.",
-      "check": "Revisar mi pago",
+      "unconfirmed": "No pudimos confirmar si tu pago pasó. Lo estamos revisando: no pagues otra vez todavía.",
       "notice": {
-        "closed": "Cerraste el pago y no se hizo ningún cargo. Puedes intentarlo cuando quieras.",
-        "failed": "El pago no pasó y no se hizo ningún cargo. Intenta con otra tarjeta o escríbenos por WhatsApp.",
-        "notStarted": "No pudimos abrir el pago y no se hizo ningún cargo. Revisa tu señal e intenta de nuevo."
-      }
+        "closed": "Cerraste el pago. Si alcanzaste a confirmarlo, no pagues otra vez: tu membresía se activará sola.",
+        "failed": "El pago no se completó. Intenta de nuevo o escríbenos por WhatsApp.",
+        "notStarted": "No pudimos abrir el pago y no se hizo ningún cargo. Revisa tu señal e intenta de nuevo.",
+        "notFound": "No encontramos ningún pago. Ya puedes intentarlo de nuevo."
+      },
+      "checking": "Revisando tu pago… Espera unos segundos.",
+      "ownerHasIt": "La membresía de {{ranch}} ya está activa.",
+      "ownRanch": "La membresía de tus ranchos se contrata desde {{ranch}}.",
+      "goToRanch": "Cambiar a {{ranch}}"
     }
   }
 }
