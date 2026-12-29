@@ -178,12 +178,13 @@ describe('the tasks home', () => {
     const user = userEvent.setup();
     renderAt('/tareas');
 
-    expect(await screen.findByText('$4,200')).toBeInTheDocument();
-    expect(screen.getByText('$105,000')).toBeInTheDocument();
+    expect(await screen.findByText('$350')).toBeInTheDocument();
+    expect(screen.getByText('$8,750')).toBeInTheDocument();
+    expect(screen.getByText('Total estimado extra al mes')).toBeInTheDocument();
     expect(screen.getByText('002')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Cerrar' }));
-    expect(screen.queryByText('$105,000')).toBeNull();
+    expect(screen.queryByText('$8,750')).toBeNull();
   });
 
   it('opens the heat form from the automatic heat task, which then leaves the list', async () => {

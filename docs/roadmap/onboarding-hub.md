@@ -62,6 +62,7 @@ The first build followed the V4 frames, which dropped the questions the live app
 - **Data:** cows go to `ranch_settings.target_cow_count` (nothing in the new app sets it today, so new accounts never see the banner), the price to `milk_prices`, and the litres to **one new column, approved by the founder**, in this card's migration. The litres are what the farmer says, not a day's milk log, so they never enter reports.
 - **Left out of the live flow:** choosing a goal, creating a first task, and comparing one cow with the herd.
 - **The money compares with the next level up (founder, 2026-12-29):** a ranch at 18 L sees what reaching 23 is worth, one at 25 what reaching 30 is worth. The formula is the live one with that level in place of 25.
+- **The Tareas banner keeps its money, per month (founder, 2026-12-29):** the $2,100 per cow a year shows as $175 a month, with "al mes" on both figures, because farmers think in cash flow. Felicidades still shows no money.
 - **At 30 L or more there is no money (founder, 2026-12-29):** a message encourages them to keep up the good work and their standards.
 
 ### Assumed
@@ -73,7 +74,6 @@ The first build followed the V4 frames, which dropped the questions the live app
   - The declared herd can be corrected later in Datos Rancho; otherwise a typing mistake would stay on the progress banner for good.
   - The price starts empty instead of the live app's 10.50, so a price nobody typed never enters the ranch's finances.
   - Below 3 L or above 60 L a cow, the result asks to check the numbers instead of showing money: the likeliest mistake is giving one cow's litres as the herd's.
-  - The progress banner in Tareas keeps its own $2,100 per cow estimate; only Felicidades dropped it.
   - The offer is one per person, kept on the user, and only for a ranch's owner without a plan. Skipping and choosing a price both end it. Leaving without answering doesn't: `/primera-vaca` resumes there.
   - "Contratar" is the two price buttons, as drawn. Each opens WhatsApp with the plan typed in and leaves the farmer at home (founder, 2026-12-28: keep the paywall, skip the second screen). `/membresia` shows the same plans at any time; nothing links to it until `plans-billing` does.
   - The frames' "Pago electrónico… se acredita en menos de 1 hora" is left out: there is no electronic payment yet. The support agent's photo is left out too.

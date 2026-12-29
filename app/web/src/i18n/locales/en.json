@@ -2253,8 +2253,8 @@
       "title": "Finish registering your cows to improve your profitability",
       "registered": "Cows registered",
       "progress": "Cows registered of {{declared}} declared",
-      "current": "Current estimate",
-      "total": "Total extra estimate",
+      "current": "Current estimate a month",
+      "total": "Total extra estimate a month",
       "close": "Close"
     },
     "form": {

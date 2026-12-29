@@ -200,7 +200,7 @@ The DIET_CHANGE payload adds diet_type, daily_kg and daily_cost. The profile sho
 - `preg_recheck_days` = [90, 180] ⚙: PREG_CONFIRM re-checks after a positive diagnosis.
 - `close_up_days_before_calving` = 21 ⚙: CLOSE_UP ("Reto") task and the move to the close-up group.
 - `heat_window_days`: the V4 profile shows a 7-day window ("entre los días 12 al 18") ⚙. The 4–5 day windows of §3.3 need a decision.
-- `value_per_registered_cow_mxn` = 2,100 drives the home banner (registered × value; declared × value).
+- `value_per_registered_cow_mxn` = 2,100 a year drives the home banner (registered × value; declared × value), shown per month: $175 a cow (founder, 2026-12-29).
 - Ranch: auto-created at sign-up ⚙ ("Mi rancho", editable).
 - Membership: one basic plan ⚙ (pricing open, see the reconciliation §4.5).
 

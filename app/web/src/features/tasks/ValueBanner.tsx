@@ -21,8 +21,8 @@ function readDismissed(ranchId: string): boolean {
 }
 
 /**
- * The registration progress banner (v4 §1.9, 3049-9523): registered cows × $2,100 MXN against the
- * declared herd × $2,100. Shown until the declared herd is registered; hidden when none was
+ * The registration progress banner (v4 §1.9, 3049-9523): registered cows × $175 MXN a month against the
+ * declared herd × $175. Shown until the declared herd is registered; hidden when none was
  * declared, since the total can't be worked out.
  */
 export function ValueBanner() {

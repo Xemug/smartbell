@@ -16,8 +16,9 @@ export const DELETION_REQUESTS_PATH = '/solicitudes';
 /** Where a ranch answers who bought its animals (features/siniigaTransfers). */
 export const SINIIGA_TRANSFERS_PATH = '/solicitudes-siniiga';
 
-/** $2,100 MXN of extra profit per registered cow per year (domain-model §7.5). */
-export const VALUE_PER_COW_MXN = 2100;
+/** $175 MXN of extra profit per registered cow a month: the $2,100 a year of domain-model §7.5,
+ * shown monthly because that is how a farmer sees cash flow (founder, 2026-12-29). */
+export const VALUE_PER_COW_MONTHLY_MXN = 2100 / 12;
 
 // --- Views ---------------------------------------------------------------------------------------
 
@@ -201,8 +202,8 @@ export function bannerValues(registered: number, declared: number | null): Banne
   return {
     registered,
     declared,
-    current: registered * VALUE_PER_COW_MXN,
-    total: declared * VALUE_PER_COW_MXN,
+    current: registered * VALUE_PER_COW_MONTHLY_MXN,
+    total: declared * VALUE_PER_COW_MONTHLY_MXN,
   };
 }
 

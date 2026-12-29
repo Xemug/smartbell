@@ -168,12 +168,12 @@ describe('what a tap does', () => {
 });
 
 describe('the value banner', () => {
-  it('values registered and declared cows at $2,100 MXN', () => {
+  it('values registered and declared cows at $175 MXN a month', () => {
     expect(bannerValues(2, 50)).toEqual({
       registered: 2,
       declared: 50,
-      current: 4200,
-      total: 105000,
+      current: 350,
+      total: 8750,
     });
     expect(formatMxn(105000)).toBe('$105,000');
   });
