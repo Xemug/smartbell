@@ -11,8 +11,8 @@ import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { FormField } from '../../ui/FormField';
+import { NumberField } from '../../ui/NumberField';
 import { Spinner } from '../../ui/Spinner';
-import { sanitizeNumber } from '../../ui/sanitize';
 import { TextField } from '../../ui/TextField';
 import { MAX_HERD_LITERS, MAX_PRICE } from '../milk/format';
 import { useOnboarding, useSaveRanch, type OnboardingStatus } from './api';
@@ -26,12 +26,6 @@ const MAX_COWS = 100_000;
 /** The name sign-up gives every ranch (services/ranches.py): not one the farmer chose. */
 const DEFAULT_NAME = 'Mi rancho';
 
-/** Read once it is all typed: "1,440" is 1440 and "180,5" is 180.5. Cleaned at every key, as
- * NumberField does, the first would turn into 1.44. */
-const toNumber = (text: string) => Number(sanitizeNumber(text, 2));
-
-const keepNumeric = (text: string) => text.replace(/[^\d.,]/g, '');
-
 /** Where each later step is. */
 const NEXT: Partial<Record<OnboardingStatus['step'], string>> = {
   FIRST_COW: FIRST_COW_PATH,
@@ -43,13 +37,13 @@ const amount = (max: number) =>
   z
     .string()
     .min(1, 'validation.required')
-    .refine((value) => toNumber(value) > 0, 'validation.positive')
-    .refine((value) => toNumber(value) <= max, 'onboarding.ranch.tooMuch');
+    .refine((value) => Number(value) > 0, 'validation.positive')
+    .refine((value) => Number(value) <= max, 'onboarding.ranch.tooMuch');
 
 const schema = z.object({
   name: z.string().trim().min(1, 'validation.required').max(120),
   cows: amount(MAX_COWS).refine(
-    (value) => Number.isInteger(toNumber(value)),
+    (value) => Number.isInteger(Number(value)),
     'onboarding.ranch.wholeCows',
   ),
   liters: amount(MAX_HERD_LITERS),
@@ -114,17 +108,17 @@ function RanchQuestions({ currentName }: { currentName: string }) {
     save.mutate(
       {
         name: values.name,
-        cows: toNumber(values.cows),
-        liters_per_day: toNumber(values.liters),
-        price_per_liter: toNumber(values.price),
+        cows: Number(values.cows),
+        liters_per_day: Number(values.liters),
+        price_per_liter: Number(values.price),
       },
       {
         onSuccess: () => {
           setResult(
             ranchResult({
-              cows: toNumber(values.cows),
-              litersPerDay: toNumber(values.liters),
-              pricePerLiter: toNumber(values.price),
+              cows: Number(values.cows),
+              litersPerDay: Number(values.liters),
+              pricePerLiter: Number(values.price),
             }),
           );
         },
@@ -160,13 +154,13 @@ function RanchQuestions({ currentName }: { currentName: string }) {
           control={control}
           name="cows"
           render={(field) => (
-            <TextField
+            <NumberField
               {...field}
-              onChange={(event) => field.onChange(keepNumeric(event.target.value))}
-              inputMode="decimal"
+              // Whole cows only, but a typed "80.5" has to get an error rather than turn into 805.
+              decimals={2}
               label={t('onboarding.ranch.cows')}
               placeholder={t('onboarding.ranch.example', { value: '80' })}
-              suffix={t('onboarding.ranch.cowsUnit')}
+              unit={t('onboarding.ranch.cowsUnit')}
               required
             />
           )}
@@ -175,14 +169,13 @@ function RanchQuestions({ currentName }: { currentName: string }) {
           control={control}
           name="liters"
           render={(field) => (
-            <TextField
+            <NumberField
               {...field}
-              onChange={(event) => field.onChange(keepNumeric(event.target.value))}
-              inputMode="decimal"
+              decimals={2}
               label={t('onboarding.ranch.liters')}
               hint={t('onboarding.ranch.litersHint')}
-              placeholder={t('onboarding.ranch.example', { value: '1440' })}
-              suffix={t('onboarding.ranch.litersUnit')}
+              placeholder={t('onboarding.ranch.example', { value: '1,440' })}
+              unit={t('onboarding.ranch.litersUnit')}
               required
             />
           )}
@@ -191,13 +184,12 @@ function RanchQuestions({ currentName }: { currentName: string }) {
           control={control}
           name="price"
           render={(field) => (
-            <TextField
+            <NumberField
               {...field}
-              onChange={(event) => field.onChange(keepNumeric(event.target.value))}
-              inputMode="decimal"
+              decimals={2}
               label={t('onboarding.ranch.price')}
               placeholder={t('onboarding.ranch.example', { value: '10.50' })}
-              suffix={t('onboarding.ranch.priceUnit')}
+              unit={t('onboarding.ranch.priceUnit')}
               required
             />
           )}
