@@ -77,7 +77,7 @@ The premise held: every file named above exists, and none of steps 1 to 5 had be
 - [x] `.github/dependabot.yml` exists and CI runs a dependency audit that fails on high or critical findings. No high or critical findings remain, or each one left is listed in the PR with a reason.
 - [ ] API responses carry the headers above. The web app on staging sends them, and its CSP enforces with no console violations on sign-in, Tareas, an animal profile, Leche and Reportes.
 - [ ] On staging, sign in, open an animal, record an event and download a report, and nothing is blocked (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
 
 ## Verify
 
