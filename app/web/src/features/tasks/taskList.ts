@@ -13,6 +13,8 @@ export const TASK_ROUTE = '/tareas/:id';
 export const taskPath = (id: string) => `/tareas/${id}`;
 /** The deletion requests a review task opens (features/deletionRequests). */
 export const DELETION_REQUESTS_PATH = '/solicitudes';
+/** Where a ranch answers who bought its animals (features/siniigaTransfers). */
+export const SINIIGA_TRANSFERS_PATH = '/solicitudes-siniiga';
 
 /** $2,100 MXN of extra profit per registered cow per year (domain-model §7.5). */
 export const VALUE_PER_COW_MXN = 2100;
@@ -127,7 +129,7 @@ export const TASK_EVENTS: Partial<Record<TaskKind, EventKind>> = {
 
 /**
  * Kinds that close on a condition, not a click (the API refuses "Completada" on them). A deletion
- * review closes when its request is approved or rejected.
+ * review closes when its request is approved or rejected, a SINIIGA transfer when it is answered.
  */
 export const RULE_KINDS: ReadonlySet<TaskKind> = new Set([
   'REGISTER_ANIMALS',
@@ -135,6 +137,7 @@ export const RULE_KINDS: ReadonlySet<TaskKind> = new Set([
   'FIRST_EVENT',
   'DELETION_REVIEW',
   'MISSING_SINIIGA',
+  'SINIIGA_TRANSFER',
 ]);
 
 export type TaskAction =
@@ -166,6 +169,8 @@ export function taskAction(
       return { type: 'plan' };
     case 'DELETION_REVIEW':
       return { type: 'navigate', to: DELETION_REQUESTS_PATH };
+    case 'SINIIGA_TRANSFER':
+      return { type: 'navigate', to: SINIIGA_TRANSFERS_PATH };
     case 'FIRST_EVENT':
     case 'HEIFER_TO_REGISTER':
       if (task.animal_id) return { type: 'navigate', to: paths.profile(task.animal_id) };

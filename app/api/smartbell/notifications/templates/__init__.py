@@ -19,7 +19,11 @@ Template = Callable[[dict[str, Any]], Rendered]
 
 
 def render(template: str, variables: dict[str, Any]) -> Rendered:
-    from smartbell.notifications.templates import daily_digest
+    from smartbell.notifications.templates import daily_digest, daily_push, siniiga_escalated
 
-    templates: dict[str, Template] = {daily_digest.NAME: daily_digest.render}
+    templates: dict[str, Template] = {
+        daily_digest.NAME: daily_digest.render,
+        daily_push.NAME: daily_push.render,
+        siniiga_escalated.NAME: siniiga_escalated.render,
+    }
     return templates[template](variables)

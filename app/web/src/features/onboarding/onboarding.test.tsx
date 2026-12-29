@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { shellRoute } from '../../app/routes';
 import { ActiveRanchContext, type ActiveRanchApi } from '../../app/useActiveRanch';
+import { AuthContext, type AuthApi } from '../auth/useAuth';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { FirstCowPage } from './FirstCowPage';
 import { MembershipPage } from './MembershipPage';
@@ -30,6 +31,8 @@ let held: Promise<void> | null;
 let paymentMessage: string | null;
 let allowed: boolean;
 
+const refreshAccount = vi.fn(async () => {});
+
 const activeRanch = (id: string): ActiveRanchApi => ({
   ranches: [{ id, name: 'Mi rancho' }],
   activeRanch: { id, name: 'Mi rancho' },
@@ -43,19 +46,21 @@ function renderPage(at = '/primera-vaca') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const page = (id: string) => (
     <QueryClientProvider client={client}>
-      <ActiveRanchContext.Provider value={activeRanch(id)}>
-        <SnackbarProvider>
-          <MemoryRouter initialEntries={[at]}>
-            <Routes>
-              <Route path="/" element={<p>inicio</p>} />
-              <Route path="/tu-rancho" element={<RanchPage />} />
-              <Route path="/primera-vaca" element={<FirstCowPage />} />
-              <Route path="/oferta" element={<OfferPage />} />
-              <Route path="/membresia" element={<MembershipPage />} />
-            </Routes>
-          </MemoryRouter>
-        </SnackbarProvider>
-      </ActiveRanchContext.Provider>
+      <AuthContext.Provider value={{ refreshAccount } as unknown as AuthApi}>
+        <ActiveRanchContext.Provider value={activeRanch(id)}>
+          <SnackbarProvider>
+            <MemoryRouter initialEntries={[at]}>
+              <Routes>
+                <Route path="/" element={<p>inicio</p>} />
+                <Route path="/tu-rancho" element={<RanchPage />} />
+                <Route path="/primera-vaca" element={<FirstCowPage />} />
+                <Route path="/oferta" element={<OfferPage />} />
+                <Route path="/membresia" element={<MembershipPage />} />
+              </Routes>
+            </MemoryRouter>
+          </SnackbarProvider>
+        </ActiveRanchContext.Provider>
+      </AuthContext.Provider>
     </QueryClientProvider>
   );
   const view = render(page('r-1'));
@@ -74,6 +79,7 @@ beforeEach(() => {
   current = 'r-1';
   patches = [];
   answers = [];
+  refreshAccount.mockClear();
   statusReads = 0;
   refuse = false;
   unreadable = false;
@@ -161,6 +167,7 @@ describe('the questions about the ranch', () => {
     expect(answers).toEqual([
       { name: 'La Esperanza', cows: 80, liters_per_day: 1440, price_per_liter: 10.5 },
     ]);
+    expect(refreshAccount).toHaveBeenCalled(); // The header shows the new name.
     expect(screen.getAllByText('18 L')).toHaveLength(2);
     expect(screen.getByText(/llega a 23 L al día/)).toHaveTextContent('podrías estar vendiendo');
     expect(screen.getByText('$126,000')).toBeInTheDocument(); // (23 - 18) x 10.5 x 30 x 80

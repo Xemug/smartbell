@@ -433,6 +433,20 @@ class TaskKind(_Name):
     VACCINE_DUE = auto()
     DELETION_REVIEW = auto()  # A deletion request waits for someone with ANIMALS_DELETE.
     MISSING_SINIIGA = auto()  # The ranch said it has the numbers and some animals lack theirs.
+    SINIIGA_TRANSFER = (
+        auto()
+    )  # A buyer asks for a number this ranch still holds; its owner answers.
+    SINIIGA_TRANSFER_UPDATE = auto()  # Tells the buyer's ranch how its request went.
+
+
+class SiniigaTransferStatus(_Name):
+    """PENDING and ESCALATED are open: the seller can still answer."""
+
+    PENDING = auto()
+    ESCALATED = auto()  # No answer in 14 days: support was told.
+    CONFIRMED = auto()  # The seller's animal let go of the number and the buyer's has it.
+    DECLINED = auto()  # The seller said no, or the number was retired.
+    CANCELLED = auto()  # The buyer's animal is gone or has another number.
 
 
 class TaskFrequency(_Name):

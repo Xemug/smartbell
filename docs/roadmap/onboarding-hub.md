@@ -41,7 +41,7 @@ Per v4-onboarding-dashboard-tasks.md §1.6–1.8 and §3.5. The first-cow form r
 
 - **Prices are RevenueCat's, not the frames'.** Live for Mexico: App Store $99 a month and $999 a year (shown); Google Play $89 and $889. They are fixed text until `plans-billing` reads them live.
 - **Support will not honour `50Primero`,** and neither store has a discount set up, so the 50% and its code are not shown. The offer stays as a one-time membership screen.
-- **Migration 0020 is approved.**
+- **The migration is approved** (now `0022`, after #105 and #107).
 - **The offer lists what the membership includes and has "Agenda un demo"**, as the live app's onboarding paywall does. The demo opens the live app's booking page and doesn't end the offer. Two live lines are left out because they aren't true here yet: production drops per group (there is no milk per group) and automatic renewal (WhatsApp sales don't renew).
 - **Card payments on the web are their own card:** `card-payments-on-the-web-stripe-through-revenuecat`.
 
@@ -66,7 +66,7 @@ The first build followed the V4 frames, which dropped the questions the live app
 
 ### Assumed
 
-- **Assumed (planner, 2026-12-29):** only EMAIL (plus IN_APP) is on by default. Push, its permission prompt and the install prompt belong to `web-push-pwa`; a TODO in `FirstCowPage.tsx` marks where the "Activar notificaciones" step goes, between Felicidades and the offer.
+- **Assumed (planner, 2026-12-29):** only EMAIL (plus IN_APP) is on by default. Push, its permission prompt and the install prompt belong to `web-push-pwa`, which landed as a card on Tareas, so onboarding has no step for it.
 - **Assumed by the builder:**
   - Below 18 L the next level is 18, and between the references (26 to 29 L) it is 30.
   - The questions live at `/tu-rancho`, only for the ranch's owner, and can be skipped: "Omitir por ahora" goes on to the first cow. Nothing asks them again later except opening that address, and only until the first animal is registered.

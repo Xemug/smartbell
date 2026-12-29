@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { useSupportLinks } from '../../app/support';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { DataAsOf } from '../../offline/DataAsOf';
 import { NotOnDevice } from '../../offline/NotOnDevice';
@@ -42,6 +43,7 @@ export function TaskDetailPage() {
   const snackbar = useSnackbar();
   const { can } = useActiveRanch();
   const task = useTask(id);
+  const links = useSupportLinks();
   const complete = useCompleteTask();
   const remove = useDeleteTask();
   const members = useMembers({
@@ -139,6 +141,16 @@ export function TaskDetailPage() {
         )}
       </dl>
       {open && row.kind === 'MISSING_SINIIGA' && <MissingSiniigaList />}
+      {row.kind === 'SINIIGA_TRANSFER_UPDATE' && (
+        <a
+          href={links.support}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="self-start text-primary underline type-body-md"
+        >
+          {t('siniiga.transfer.support')}
+        </a>
+      )}
       {(deletable || completable) && (
         <div className="grid auto-cols-fr grid-flow-col gap-3">
           {deletable && (

@@ -1096,6 +1096,47 @@ describe('her SINIIGA', () => {
     expect(await within(dialog).findByText(shown)).toBeInTheDocument();
   });
 
+  it('asks for a number another ranch still has active', async () => {
+    renderAt(`/vacas/${ID}`);
+    await screen.findByText('Sin SINIIGA');
+    let body: unknown;
+    const usual = globalThis.fetch as unknown as (request: Request) => Promise<Response>;
+    vi.stubGlobal('fetch', async (request: Request) => {
+      if (request.method === 'PATCH') {
+        const refusal = {
+          loc: ['body', 'siniiga'],
+          type: 'siniiga_taken',
+          msg: 'Este número SINIIGA ya está registrado',
+          ctx: { transfer: 'available' },
+        };
+        return Response.json({ detail: [refusal] }, { status: 409 });
+      }
+      if (request.url.endsWith('/api/siniiga-transfers')) {
+        body = await request.json();
+        return Response.json({ request: { id: 'r-1' }, animal: null }, { status: 201 });
+      }
+      return usual(request);
+    });
+
+    await type('1412345678');
+    await userEvent.click(await screen.findByRole('button', { name: 'Compré este animal' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Compré este animal' });
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: /Fecha de venta/ }),
+      '20102025',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Enviar solicitud' }));
+
+    expect(await screen.findByText(/Solicitud enviada/)).toBeInTheDocument();
+    expect(body).toEqual({
+      siniiga: '1412345678',
+      sale_date: '2025-10-20',
+      note: null,
+      ranch_name: null,
+      animal_id: ID,
+    });
+  });
+
   it('is read-only without the permission to edit animals', async () => {
     renderAt(`/vacas/${ID}`, ['ANIMALS_VIEW']);
     expect(await screen.findByText('Sin SINIIGA')).toBeInTheDocument();

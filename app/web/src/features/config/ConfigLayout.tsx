@@ -7,6 +7,7 @@ import { cx, focusRing } from '../../ui/cx';
 const tabs = [
   { key: 'account', path: '/config/perfil' },
   { key: 'ranch', path: '/config/ranchos' },
+  { key: 'notifications', path: '/config/notificaciones' },
   // Vacunación y Desarrollo joins with `vaccination-plan`.
 ] as const;
 

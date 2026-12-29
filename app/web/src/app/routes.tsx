@@ -32,6 +32,7 @@ import {
 import { NewBullGroupPage } from '../features/groups/NewBullGroupPage';
 import { NewGroupPage } from '../features/groups/NewGroupPage';
 import { AccountPage } from '../features/config/account/AccountPage';
+import { NotificationsPage } from '../features/config/notifications/NotificationsPage';
 import { RanchPage } from '../features/config/ranch/RanchPage';
 import { EditUserPage, NewUserPage } from '../features/config/users/UserFormPage';
 import { UsersPage } from '../features/config/users/UsersPage';
@@ -48,11 +49,13 @@ import {
   RANCH_PATH,
 } from '../features/onboarding/paths';
 import { RanchPage as OnboardingRanchPage } from '../features/onboarding/RanchPage';
+import { SiniigaTransfersPage } from '../features/siniigaTransfers/SiniigaTransfersPage';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
 import {
   DELETION_REQUESTS_PATH,
   NEW_TASK_PATH,
+  SINIIGA_TRANSFERS_PATH,
   TASK_ROUTE,
   TASKS_PATH,
 } from '../features/tasks/taskList';
@@ -70,6 +73,7 @@ export const shellRoute: RouteObject = {
     { path: TASK_ROUTE, element: <TaskDetailPage /> },
     { path: DELETION_REQUESTS_PATH, element: <DeletionRequestsPage /> },
     { path: RANCH_PATH, element: <OnboardingRanchPage /> },
+    { path: SINIIGA_TRANSFERS_PATH, element: <SiniigaTransfersPage /> },
     { path: FIRST_COW_PATH, element: <FirstCowPage /> },
     { path: OFFER_PATH, element: <OfferPage /> },
     { path: MEMBERSHIP_PATH, element: <MembershipPage /> },
@@ -93,6 +97,7 @@ export const shellRoute: RouteObject = {
     { path: '/usuarios', element: <Navigate to="/config/usuarios" replace /> },
     { path: '/config/perfil', element: <AccountPage /> },
     { path: '/config/ranchos', element: <RanchPage /> },
+    { path: '/config/notificaciones', element: <NotificationsPage /> },
     { path: '/config/mensajes', element: <PlaceholderPage titleKey="config.messages" /> },
     { path: '/config/usuarios', element: <UsersPage /> },
     { path: '/config/usuarios/nuevo', element: <NewUserPage /> },

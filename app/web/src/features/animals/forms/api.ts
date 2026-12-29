@@ -8,10 +8,12 @@ import type { AnimalCreate, Sex } from './formModel';
 export type AnimalCreated = components['schemas']['AnimalCreated'];
 type Animal = components['schemas']['AnimalOut'];
 
-interface Refusal {
+export interface Refusal {
   loc: unknown[];
   msg: string;
   type: string;
+  /** Facts the client acts on, such as `transfer` on a taken SINIIGA. */
+  ctx?: Record<string, unknown>;
 }
 
 /** A refused create: field refusals when the API named fields, else its error code. */

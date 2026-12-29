@@ -17,6 +17,7 @@ UI copy is Spanish (MX). Code and API names are English; Spanish labels live in 
 | **Membership** (user↔ranch) | user_id, ranch_id, role (DUENO, ADMINISTRADOR, MEDICO, NUTRIOLOGO, TECNICO_CAMPO), permissions (set of codes) | Role presets fill permissions, which can then be customised. Deleting a user keeps their history |
 | **Permission** (code enum) | Groups: Ganado, Usuarios, Dispositivos, Salud, Reportes, Finanzas. Codes as in mobile-core.md §Role permission matrix (e.g. `cows.create`, `cows.delete`, `groups.delete`, `users.create`, `alerts.repro.confirm`, `reports.export`, …) | Ships with the role-preset matrix; Dueño has all |
 | **NotificationPreference** | user_id, ranch_id, channels ⊆ {IN_APP, EMAIL, WEB_PUSH, MOBILE_PUSH, SMS, WHATSAPP} | At least one channel; SMS and WhatsApp are plan-gated |
+| **PushSubscription** | user_id, endpoint (unique), p256dh, auth, user_agent, last_ok_at | One per device, owned by whoever is signed in on it; deleted on sign-out or when the push service says it is gone |
 | **RanchSettings** | gestation_days ⚙283, heat_cycle_days ⚙21, heat_window_days ⚙±2 (renders as a 4–5 day window), vwp_days 45, preg_check_min_days ⚙35, preg_check_max_days ⚙45, dry_off_days_before_calving 60, fresh_cow_dim 45, abortion_min_days 42, abortion_max_days 260, heifer_heat_alert_from_months 13, heifer_heat_alert_until_months 18, heifer_breeding_unlock_months 12, herd_type (DAIRY / BEEF; beef shows days open instead of DIM) | Seeded with defaults |
 
 ### Animals and groups
@@ -233,7 +234,7 @@ Source: the SINIIGA technical manual (rev. 4.0, 2016) §XI.1. This overrides the
 - **Unique nationally, not per ranch:** the manual says each animal has a unique, permanent number across the country. A duplicate in any ranch is refused, and the refusal reveals nothing about the other ranch.
 - **The number stays with the animal for life,** including after a sale (user, 2026-10-31):
   - **Sold to another ranch (removal reason VENTA_OTRO_RANCHO):** the buyer registers the same number. One ACTIVE animal holds it at a time.
-  - **Seller hasn't recorded the sale yet:** the number is refused, and the buyer can send a transfer request. See `siniiga-transfer`.
+  - **Seller hasn't recorded the sale yet:** the number is refused, and the buyer can send a transfer request (`SiniigaTransferRequest`: siniiga, buyer's ranch and animal, seller's ranch and animal, sale_date, note, status PENDING, ESCALATED, CONFIRMED, DECLINED or CANCELLED). One open request per number. The seller's Dueño answers from a SINIIGA_TRANSFER task; the buyer hears the outcome in a SINIIGA_TRANSFER_UPDATE task. The number goes to the buyer's animal as soon as nobody holds it, whether the seller confirms the request or records the sale the usual way. After 14 days without an answer the request is ESCALATED: Soporte gets an email, and the seller can still answer. See `siniiga-transfer`.
   - **Dead or sold for slaughter (removal reasons MUERTE, VENTA_RASTRO):** the number is retired and refused forever.
   - **ERROR_REGISTRO:** the row is deleted, so the number was never really used and is free.
   - **Privacy:** nothing moves between ranches except the number. The seller's history stays with the seller. In a transfer request, the seller sees the buyer's ranch name, sale date and note, and the buyer sees nothing about the seller.

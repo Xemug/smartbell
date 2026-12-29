@@ -101,9 +101,7 @@ function FirstCow({ ranchId }: { ranchId: string }) {
       </Link>
       <CongratsModal
         animal={created}
-        // TODO(web-push-pwa): the "Activar notificaciones" step goes here, between Felicidades and
-        // the offer. New accounts get IN_APP and EMAIL by default (notifications/preferences.py);
-        // push is never turned on without that step.
+        // Notifications are offered later, by the card on Tareas (push/PushCards.tsx).
         onContinue={() => navigate(OFFER_PATH, { replace: true })}
       />
     </div>

@@ -2,6 +2,7 @@ import { Outlet, ScrollRestoration } from 'react-router-dom';
 
 import { EventLauncherProvider } from '../features/events/EventLauncher';
 import { OfflineRefresh } from '../offline/OfflineRefresh';
+import { PushSync } from '../push/PushSync';
 import { cx } from '../ui/cx';
 import { ActiveRanchProvider } from './ActiveRanchProvider';
 import { MobileHeader, MobileTabBar } from './MobileShell';
@@ -18,6 +19,7 @@ export function AppShell() {
       <EventLauncherProvider>
         <ScrollRestoration />
         <OfflineRefresh />
+        <PushSync />
         <div className="flex min-h-dvh flex-col bg-primary-background">
           {isDesktop ? <WebHeader /> : <MobileHeader />}
           <main
