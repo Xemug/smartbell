@@ -88,8 +88,9 @@ Do this together, one step at a time. The founder does the parts that need their
 
 ### Set up (2026-12-29)
 
-Steps 1 to 5 are done, with the founder's OK on the products and prices. What is left of the setup is
-`VITE_REVENUECAT_WEB_KEY` in `web-build-env`, for staging and production.
+Steps 1 to 5 are done, with the founder's OK on the products and prices. `VITE_REVENUECAT_WEB_KEY` is in
+`web-build-env`: the test key on staging (version 3), the live key on production (version 2). Each
+environment's next deploy turns card payments on.
 
 - Web app "Smartbell web" (`app35884617d4`, default currency USD), on the Stripe account Smartbell,
   which is Mexican and has payouts on.
@@ -101,9 +102,8 @@ Steps 1 to 5 are done, with the founder's OK on the products and prices. What is
 
 ### Built (2026-12-29)
 
-Without `VITE_REVENUECAT_WEB_KEY` the plans open
-WhatsApp, as before, but with no price, since prices are never fixed text. So do the setup before or
-right after merging.
+Without `VITE_REVENUECAT_WEB_KEY` the plans open WhatsApp, as before, but with no price, since prices are
+never fixed text.
 
 - `app/web/src/features/billing/`: `billing.ts` (the only file that touches the SDK), `useCheckout.ts`
   (from the prices to the API saying Pro) and `money.ts`. `PlanCard.tsx` draws each state.
