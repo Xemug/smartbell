@@ -97,4 +97,4 @@ M.
 - [x] The declared herd turns on the progress banner, and Felicidades says "Llevas 1 de N vacas".
 - [x] A ranch at or above the reference sees a result that makes sense, never $0 or a negative.
 - [x] A first cow added after skipping still leads to Felicidades and the offer.
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
