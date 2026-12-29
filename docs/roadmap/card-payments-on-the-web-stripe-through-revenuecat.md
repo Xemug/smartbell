@@ -32,7 +32,7 @@ The web app is the first version farmers will use, before the Capacitor build. R
 
 Do this together, one step at a time. The founder does the parts that need their identity or login; the agent does the rest and checks each step through the RevenueCat connector.
 
-1. **Founder:** open a Stripe account for Mexico, or say which existing one to use, and complete the business and bank details Stripe asks for. Never paste keys or bank details into a chat.
+1. **Founder:** use the existing Stripe account named Smartbell (decided 2026-12-29) and complete the business and bank details Stripe asks for. Never paste keys or bank details into a chat.
 2. **Founder:** in RevenueCat, **Account settings**, choose **Connect Stripe account**, and install the RevenueCat app in Stripe. Only the owner of the RevenueCat project can do this.
 3. **Agent:** create the RevenueCat Billing web app (type `rc_billing`).
 4. **Founder, with the agent's exact values:** in RevenueCat's **Product catalog**, create the two products below. They are made in RevenueCat, **not in Stripe**. Most fields lock after saving, so read them back before saving.
@@ -62,11 +62,23 @@ Do this together, one step at a time. The founder does the parts that need their
 - The lifetime plan, plan limits and extra-user prices (`plans-billing`).
 - Purchases in the iPhone and Android builds, which stay store purchases (`mobile-store-release`). Those builds must not show the web checkout.
 
-### Open questions for the founder
+### Founder decisions (2026-12-29)
 
-- **Facturas:** RevenueCat's tax page says it supports consumer sales only, with no tax IDs or business invoices. Ask an accountant how farmers will get a CFDI and how IVA is reported.
-- **IVA:** outside the USA and Canada RevenueCat treats the price as tax-included, so $99 and $999 would be what the farmer pays. Its automatic tax calculation is optional and costs extra.
-- **Price:** assumed the same as the App Store in Mexico. Google Play charges $89 and $889.
+- **IVA:** prices include IVA, so $99 and $999 are what the farmer pays. RevenueCat's paid automatic tax
+  calculation is not turned on.
+- **Facturas:** issued by hand to clients who ask. Other income is declared under the generic RFC.
+  Facturas don't block this card, and the app doesn't collect tax IDs.
+- **Stripe account:** reuse the existing Stripe account named Smartbell. Step 1 means connecting that
+  account and completing anything Stripe still asks for, not opening a new one.
+
+- **Price:** $99 MXN a month and $999 MXN a year on the web, IVA included. The app reads the prices
+  live from RevenueCat (the offering's packages), never from fixed text. That includes the onboarding
+  offer and `/membresia`, which today show the prices as fixed text from #104.
+- **Prices outside Mexico (2026-12-29):** USD $4.99 a month and $49.99 a year for farmers outside
+  Mexico. RevenueCat Billing doesn't convert currencies. Each product has one fixed price per currency,
+  chosen by the customer's location, and a saved price can't be edited
+  ([multi-currency](https://www.revenuecat.com/docs/web/web-billing/multi-currency-support)). So set the
+  MXN and USD prices on each product when it's created, and show whatever price RevenueCat returns.
 
 ### Checked (2026-12-28)
 
