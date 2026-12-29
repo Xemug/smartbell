@@ -1,18 +1,34 @@
 # Weekly pull requests for outdated packages. Alerts for vulnerable ones are a repository setting:
 # Settings > Advanced Security > Dependabot alerts.
+#
+# Majors are held (`ignore`): each needs a person to try it. Security updates still open a pull
+# request, major or not.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /app/api
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
+      # No update-types: with them, a type stub's release (3.1.5.20261220 to 3.1.5.20261223) counts as
+      # neither minor nor patch and gets its own pull request. Majors are ignored above.
       api:
-        update-types: [minor, patch]
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /app/web
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # 0.14 and later fail the typecheck. Delete this when its Backlog card is done.
+      - dependency-name: openapi-fetch
+        update-types: ["version-update:semver-minor"]
     groups:
       web:
         update-types: [minor, patch]
@@ -22,6 +38,10 @@ updates:
       - /legacy/firebase/functions
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       legacy:
         update-types: [minor, patch]
@@ -29,6 +49,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         update-types: [minor, patch]
