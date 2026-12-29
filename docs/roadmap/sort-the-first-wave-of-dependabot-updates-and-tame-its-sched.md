@@ -39,7 +39,9 @@ on high findings, so stale updates will eventually block unrelated PRs.
    - Ignore `version-update:semver-major` for every ecosystem. Dependabot security updates still open
      PRs for majors that fix an advisory.
    - Set `open-pull-requests-limit: 3` per ecosystem.
-   - Put the type-stub packages (`types-*`) in the api group.
+   - Put the type-stub packages (`types-*`) in the api group. A `types-*` pattern alone doesn't do it:
+     with `update-types` set, a release that only changes the fourth part of the version is never
+     grouped. So the api group drops `update-types`; `ignore` already holds majors.
 2. **Sort the wave.**
    - Rebase and merge the groups and stubs (#119, #120, #122, #123) once CI is green, in one combined
      PR if that's simpler, so it costs one deploy.
@@ -58,13 +60,33 @@ on high findings, so stale updates will eventually block unrelated PRs.
 - `@fontsource/open-sans` 6 counts as visual, so it's merged only if a 375 px screenshot shows no
   change.
 
+**Assumed (builder, 2026-12-29):**
+- One combined PR holds the merge commits of the accepted Dependabot PRs. It must land as a merge
+  commit, not a squash, so GitHub marks those PRs merged and there is one deploy.
+- `openapi-fetch` stays at 0.13: 0.17 fails the typecheck. Its minors are ignored until its card is done,
+  or the web group would fail every week.
+
+## Outcome
+
+| PRs | Result |
+| --- | --- |
+| #109–#113 (actions), #119, #120, #122 (api), #123 (web, without `openapi-fetch`), #126 (open-sans 6) | In the combined PR |
+| #124 plugin-react 6 | Closed, card: needs Vite 8 |
+| #125 jest-dom 8 | Closed, card: needs vitest 5 |
+| #127 eslint 10 | Closed, card: 34 errors from the hooks plugin it needs |
+| #114–#118, #121 (`legacy/firebase`) | Closed: read-only tooling that works, and CI doesn't need them |
+
+Two updates needed code. Radix now reports an outside press after the click, so closing a snackbar
+also closed the dialog under it; the marker moved onto the snackbar itself. mypy 2.5 needed one
+annotation.
+
 ## Effort
 
 S. Mostly CI runs and closing PRs. Only majors that break get their own cards.
 
 ## Acceptance
 
-- [ ] `dependabot.yml` ignores semver-major, limits open PRs, and groups the type stubs.
+- [x] `dependabot.yml` ignores semver-major, limits open PRs, and groups the type stubs.
 - [ ] #109–#127 are each merged or closed, and every one closed has a card or a stated reason in the
       summary PR.
 - [ ] Main's CI is green afterwards, including the audit step.
