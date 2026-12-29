@@ -112,6 +112,22 @@
       "loadError": "We couldn't load the ranch data.",
       "retry": "Retry",
       "deleteMismatch": "The name doesn't match the ranch's."
+    },
+    "notifications": {
+      "tab": "Notifications",
+      "intro": "Choose how we tell you what is pending on your ranch.",
+      "ranch": "Alerts for {{name}}",
+      "loadError": "We couldn't load your alerts.",
+      "retry": "Try again",
+      "saveError": "We couldn't save the change. Try again.",
+      "EMAIL": {
+        "label": "Daily email",
+        "hint": "A summary at 6:00 in the morning with the day's tasks."
+      },
+      "WEB_PUSH": {
+        "label": "Notifications",
+        "hint": "One a day, at 6:00 in the morning, if anything is pending. It covers all your ranches with this alert on."
+      }
     }
   },
   "support": {
@@ -2471,5 +2487,32 @@
       "unnamed": "another ranch",
       "boughtUnnamed": "Another ranch says it bought it on {{date}}"
     }
+  },
+  "push": {
+    "activate": {
+      "title": "Know in time",
+      "body": "Every morning we tell you on this device if there are heats, calvings or tasks pending. Just one notification a day.",
+      "cta": "Turn on notifications"
+    },
+    "install": {
+      "title": "Install Smartbell",
+      "body": "Open it from your home screen, like any other app. It takes almost no space.",
+      "cta": "Install Smartbell"
+    },
+    "ios": {
+      "title": "Get alerts on your iPhone or iPad",
+      "body": "To get notifications, first add Smartbell to your Home Screen (iOS 16.4 or later).",
+      "share": "Tap Share in your browser",
+      "add": "Choose “Add to Home Screen”",
+      "open": "Open Smartbell from its icon and turn on notifications"
+    },
+    "notNow": "Not now",
+    "gotIt": "Got it",
+    "on": "Notifications are on",
+    "onHere": "This device gets the notifications.",
+    "offHere": "This device doesn't get notifications.",
+    "blocked": "Notifications are blocked for Smartbell. Allow them in your browser's settings.",
+    "unsupported": "This browser can't show notifications.",
+    "error": "We couldn't turn on notifications. Try again."
   }
 }

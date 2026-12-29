@@ -10,6 +10,7 @@ import { DataAsOf } from '../../offline/DataAsOf';
 import { NotOnDevice } from '../../offline/NotOnDevice';
 import { SignalButton } from '../../offline/SignalButton';
 import { useOnline } from '../../offline/useOnline';
+import { PushCards } from '../../push/PushCards';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { Calendar } from '../../ui/Calendar';
@@ -148,6 +149,7 @@ export function TasksHomePage() {
         {desktop && <Actions className="ml-auto" />}
       </div>
 
+      <PushCards />
       <ValueBanner />
 
       {pages.notOnDevice ? (
