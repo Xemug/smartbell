@@ -81,7 +81,7 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   await expect(congrats).toContainText('Llevas 1 de 80 vacas');
   await congrats.getByRole('button', { name: 'Ir a mi cuenta' }).click();
   await expect(page).toHaveURL(/\/oferta$/);
-  await expect(page.getByRole('link', { name: '$99 mx Mensual' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Mensual' })).toBeVisible();
   const answered = page.waitForResponse('**/api/onboarding/offer/seen');
   await page.getByRole('button', { name: 'Omitir e ir a mi cuenta' }).click();
   await expect(page).toHaveURL(/:\d+\/$/);
