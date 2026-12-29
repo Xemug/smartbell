@@ -58,6 +58,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
+      # Without it, pushes would arrive and phones would show nothing.
+      - name: The built service worker loads the push handlers
+        run: test -f dist/push-sw.js && grep -q 'importScripts("push-sw.js")' dist/sw.js
 
   # The golden path (app/web/e2e/golden-path.spec.ts) against the whole stack: scripts/dev.sh on
   # this Postgres, with the Auth emulator and the API's test-only clock (TEST_CLOCK_ENABLED).

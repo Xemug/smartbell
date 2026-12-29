@@ -119,6 +119,8 @@ let key: string | null;
 let channels: string[];
 /** What the API answers to the device's calls. */
 let deviceStatus: number;
+/** Another ranch already has push on: activating then leaves every ranch as it was. */
+let onInAnotherRanch: boolean;
 
 const devices = (method: string) =>
   calls.filter((call) => call.what === `${method} /api/push/subscriptions`);
@@ -142,7 +144,8 @@ async function answer(request: Request): Promise<Response> {
   }
   if (path === '/api/push/key') return Response.json({ public_key: key });
   if (path === '/api/push/subscriptions') {
-    if (deviceStatus === 204 && body?.activate) channels = [...new Set([...channels, 'WEB_PUSH'])];
+    if (deviceStatus === 204 && body?.activate && !onInAnotherRanch)
+      channels = [...new Set([...channels, 'WEB_PUSH'])];
     return new Response(null, { status: deviceStatus });
   }
   if (path === '/api/ranch/notification-preferences') {
@@ -162,6 +165,7 @@ beforeEach(() => {
   key = KEY;
   channels = ['IN_APP', 'EMAIL'];
   deviceStatus = 204;
+  onInAnotherRanch = false;
   pushTiming.leave = 200;
   localStorage.clear();
   sessionStorage.clear();
@@ -311,6 +315,18 @@ describe('Notificaciones in Configuración', () => {
     expect(saves().map((call) => [call.ranch, call.body])).toEqual([
       ['r1', { channels: ['IN_APP', 'EMAIL'] }],
     ]);
+  });
+
+  it('turns this ranch on from a second device, where activating changes no ranch', async () => {
+    onInAnotherRanch = true;
+    browser.install();
+    open('/config/notificaciones');
+    await user.click(await screen.findByRole('button', activateButton));
+    expect(await screen.findByText('Notificaciones activadas')).toBeInTheDocument();
+    expect(saves().map((call) => [call.ranch, call.body])).toEqual([
+      ['r1', { channels: ['IN_APP', 'EMAIL', 'WEB_PUSH'] }],
+    ]);
+    expect(await screen.findByRole('switch', { name: 'Notificaciones' })).toBeChecked();
   });
 
   it('keeps the device on when only the ranch’s switch could not be read', async () => {
