@@ -22,15 +22,19 @@ from smartbell.enums import (
     TaskKind,
     TaskStatus,
 )
-from smartbell.jobs.daily import run_all
+from smartbell.jobs import digest
+from smartbell.jobs.daily import run_all, start_scheduler
 from smartbell.jobs.digest import run_digest
-from smartbell.models import Animal, Event, HistoryEntry, Ranch, SiniigaTransferRequest, Task
+from smartbell.models import Animal, Event, HistoryEntry, Ranch, SiniigaTransferRequest, Task, User
 from smartbell.notifications.channels import Message
 from smartbell.notifications.digest import DigestConfig
 from smartbell.notifications.templates import siniiga_escalated
 from smartbell.routes.animals import get_today
+from smartbell.security.permissions import Permission
+from smartbell.security.ranch import RanchContext
 from smartbell.services import siniiga_transfers
 from smartbell.services.animals import RANCH_TIMEZONE
+from smartbell.settings import get_settings
 from tests.conftest import Account, add_member, sign_up
 
 TODAY = dt.date(2026, 11, 3)
@@ -330,6 +334,8 @@ async def test_only_the_holding_ranchs_owner_can_answer(
             json={},
         )
         assert as_admin.status_code == 403
+    listed = await tenant_api.get("/api/siniiga-transfers", headers=admin.headers(seller.ranch_id))
+    assert listed.status_code == 403
     in_list = {}
     for who in (seller, admin):
         listed = await tenant_api.get("/api/tasks", headers=who.headers(seller.ranch_id))
@@ -384,6 +390,43 @@ async def test_a_refused_confirm_changes_nothing(
     assert error(response) == (422, ["body", "sale_date"], "date_in_future")
     assert (await animal(tenant_db, held)).status is AnimalStatus.ACTIVE
     assert (await the_request(tenant_db)).status is Status.PENDING
+
+
+async def test_a_confirm_that_fails_halfway_leaves_the_sellers_animal(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    held: str,
+    seller: Account,
+    buyer: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = await asked(tenant_api, buyer)
+
+    async def broken(*_: object) -> None:
+        raise RuntimeError("halfway")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(siniiga_transfers, "_tell_buyer", broken)
+        with pytest.raises(RuntimeError, match="halfway"):
+            await answer(tenant_api, seller, body["request"]["id"], "confirm")
+    await tenant_db.rollback()  # SQLite's tests share one connection.
+
+    assert (await animal(tenant_db, held)).status is AnimalStatus.ACTIVE
+    assert (await animal(tenant_db, body["animal"]["id"])).siniiga is None
+
+
+async def test_a_confirm_that_cannot_give_the_number_keeps_the_sellers_animal(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, held: str, seller: Account, buyer: Account
+) -> None:
+    body = await asked(tenant_api, buyer)
+    mine = await animal(tenant_db, body["animal"]["id"])
+    mine.siniiga = "MX-00-14-0000-0001"  # Not through the API, which would cancel the request.
+    await tenant_db.commit()
+
+    response = await answer(tenant_api, seller, body["request"]["id"], "confirm")
+
+    assert (response.status_code, response.json()["detail"]) == (409, "request_closed")
+    assert (await animal(tenant_db, held)).status is AnimalStatus.ACTIVE
 
 
 async def test_declining_changes_neither_animal_and_sends_the_buyer_to_support(
@@ -444,6 +487,49 @@ async def test_the_buyer_never_sees_anything_about_the_seller(
         select(HistoryEntry).where(HistoryEntry.ranch_id == buyer.ranch_id)
     ):
         assert entry.user_id in (None, buyer.user_id)
+
+
+@pytest.mark.parametrize("ending", ["open", "confirm", "decline", "cancelled"])
+async def test_the_seller_never_sees_more_of_the_buyer_than_they_shared(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    held: str,
+    seller: Account,
+    buyer: Account,
+    ending: str,
+) -> None:
+    body = await asked(tenant_api, buyer)
+    mine = body["animal"]["id"]
+    if ending == "cancelled":
+        gone = await tenant_api.post(
+            f"/api/animals/{mine}/removal", headers=buyer.headers(), json={"reason": "MUERTE"}
+        )
+        assert gone.is_success
+    elif ending != "open":
+        done = await answer(tenant_api, seller, body["request"]["id"], ending)
+        assert done.status_code == 204
+    [task] = await tasks_of(tenant_db, TaskKind.SINIIGA_TRANSFER)
+    pages = {}
+    for path in (
+        f"/api/tasks/{task.id}",
+        "/api/tasks",
+        "/api/history",
+        f"/api/animals/{held}",
+        f"/api/animals/{held}/events",
+        "/api/siniiga-transfers",
+    ):
+        page = await tenant_api.get(path, headers=seller.headers())
+        # A cancelled request's task is deleted, like any other.
+        assert page.status_code == 200 or ending == "cancelled", (path, page.text)
+        pages[path] = page.text
+
+    everything = "\n".join(pages.values())
+    for secret in ("Nueva", mine, str(buyer.ranch_id), str(buyer.user_id), buyer.uid):
+        assert secret not in everything
+    # What they shared is on the request alone, which only the owner can open.
+    del pages["/api/siniiga-transfers"]
+    assert "Comprador" not in str(pages) and "Lote de octubre" not in str(pages)
+    assert task.completed_by in (None, seller.user_id)
 
 
 # --- The number is released, or lost, some other way ---------------------------------------------
@@ -601,10 +687,61 @@ async def test_support_is_told_the_next_day_if_email_was_off(
 
     await run_digest(sessions, None, _now(), support_emails=["staff@example.com"])
     assert "email is off" in caplog.text
+    await run_all(sessions, _now())  # Says so even where the digest job isn't deployed.
+    assert "support hasn't been told about" in caplog.text
+    assert "Ya avisamos" not in ((await news(tenant_db)).notes or "")
     config = DigestConfig(outbox, "https://app.test", "secret")
     await run_digest(sessions, config, _now(), support_emails=["staff@example.com"])
 
     assert [m.to for m in outbox.sent if "sin liberar" in m.subject] == ["staff@example.com"]
+
+
+async def test_a_failed_support_email_is_tried_again(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    schema: AsyncEngine,
+    held: str,
+    buyer: Account,
+) -> None:
+    class Failing(Outbox):
+        async def send(self, message: Message) -> None:
+            raise RuntimeError("down")
+
+    await sign_up(tenant_api, "staff")
+    await asked(tenant_api, buyer)
+    await _age(tenant_db, 14)
+    sessions, outbox = make_sessionmaker(schema), Outbox()
+    await run_all(sessions, _now())
+
+    for channel in (Failing(), outbox):
+        assert (await the_request(tenant_db)).support_notified_at is None
+        config = DigestConfig(channel, "https://app.test", "secret")
+        await run_digest(sessions, config, _now(), support_emails=["staff@example.com"])
+
+    assert (await the_request(tenant_db)).support_notified_at is not None
+    assert len([m for m in outbox.sent if "sin liberar" in m.subject]) == 1
+
+
+async def test_both_ways_to_run_the_digest_pass_the_staff_addresses(
+    schema: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    staff = ["staff@example.com"]
+    scheduler = start_scheduler(make_sessionmaker(schema), None, staff)
+    try:
+        assert scheduler.get_job("daily-digest").kwargs == {"support_emails": staff}
+    finally:
+        scheduler.shutdown(wait=False)
+
+    seen: list[object] = []
+
+    async def fake(*_: object, support_emails: object) -> None:
+        seen.append(support_emails)
+
+    settings = get_settings().model_copy(update={"admin_emails": staff})
+    monkeypatch.setattr("smartbell.settings.get_settings", lambda: settings)
+    monkeypatch.setattr(digest, "run_digest", fake)
+    await digest._main()
+    assert seen == [staff]
 
 
 def test_the_support_email_escapes_what_ranches_typed() -> None:
@@ -625,6 +762,7 @@ def test_the_support_email_escapes_what_ranches_typed() -> None:
 # --- At the same moment (Postgres row locks) -----------------------------------------------------
 
 
+@pytest.mark.parametrize("reason", ["VENTA_OTRO_RANCHO", "MUERTE", "ERROR_REGISTRO"])
 async def test_answers_and_requests_at_once_leave_one_outcome(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
@@ -632,6 +770,7 @@ async def test_answers_and_requests_at_once_leave_one_outcome(
     held: str,
     seller: Account,
     buyer: Account,
+    reason: str,
 ) -> None:
     if db_backend == "sqlite":
         pytest.skip("SQLite here shares one connection")
@@ -646,11 +785,54 @@ async def test_answers_and_requests_at_once_leave_one_outcome(
         tenant_api.post(
             f"/api/animals/{held}/removal",
             headers=seller.headers(),
-            json={"reason": "VENTA_OTRO_RANCHO"},
+            json={"reason": reason},
         ),
     )
     assert all(r.status_code < 500 for r in ends), [r.text for r in ends]
     holders = await tenant_db.scalars(
         select(Animal).where(Animal.siniiga == STORED, Animal.status == AnimalStatus.ACTIVE)
     )
-    assert len(holders.all()) <= 1
+    active = len(holders.all())
+    retired = await tenant_db.scalars(
+        select(Animal).where(Animal.siniiga == STORED, Animal.removed_reason == "MUERTE")
+    )
+    # Never both on the buyer's animal and retired with the seller's.
+    assert active + len(retired.all()) <= 1
+    removals = await tenant_db.scalars(select(Event).where(Event.type == EventType.REMOVAL))
+    assert len(removals.all()) <= 1
+
+
+async def test_a_removal_waits_for_a_confirmation_under_way(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    schema: AsyncEngine,
+    db_backend: str,
+    held: str,
+    seller: Account,
+    buyer: Account,
+) -> None:
+    if db_backend == "sqlite":
+        pytest.skip("SQLite here shares one connection")
+    body = await asked(tenant_api, buyer)
+    async with make_sessionmaker(schema)() as other:
+        user = await other.get_one(User, seller.user_id)
+        ctx = RanchContext(
+            ranch_id=seller.ranch_id,
+            user=user,
+            role=Role.DUENO,
+            permissions=frozenset(Permission),
+        )
+        request_id = uuid.UUID(body["request"]["id"])
+        await siniiga_transfers.confirm(other, ctx, request_id, None, TODAY)
+        died = asyncio.create_task(
+            tenant_api.post(
+                f"/api/animals/{held}/removal", headers=seller.headers(), json={"reason": "MUERTE"}
+            )
+        )
+        await asyncio.sleep(0.5)
+        assert not died.done()
+        await other.commit()
+
+    assert (await died).status_code == 409
+    assert (await animal(tenant_db, held)).removed_reason is RemovalReason.VENTA_OTRO_RANCHO
+    assert (await animal(tenant_db, body["animal"]["id"])).siniiga == STORED

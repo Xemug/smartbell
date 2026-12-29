@@ -53,7 +53,7 @@ Settled while building (2026-12-28). All are assumed, none was asked:
 - **The request follows the number.** If the seller records the sale the usual way, deletes the animal as an error or corrects its number, the buyer gets the number without a confirmation. If the seller records a death or a slaughter sale, the request ends DECLINED. If the buyer's animal is removed or gets another number, it ends CANCELLED and the seller's task goes away.
 - **ESCALATED is still open:** the seller can answer late, and nobody else can ask for the number meanwhile.
 - **Limits:** 20 requests per ranch in 30 days, whatever became of them. A ranch can't ask again for a number the same seller declined.
-- **"Notifies support" is an email** to the `ADMIN_EMAILS` people who have a verified account, naming both ranches and their owners' contacts. The 06:00 digest job sends it, an hour after the 05:00 job escalates, because only that job has an email channel. With email off it logs an error and tries again the next day.
+- **"Notifies support" is an email** to the `ADMIN_EMAILS` people who have a verified account, naming both ranches and their owners' contacts. The 06:00 digest job sends it, an hour after the 05:00 job escalates, because only that job has an email channel. With email off it logs an error and tries again the next day, and the 05:00 job logs one for as long as support hasn't been told, even where the digest job isn't deployed. The buyer's task doesn't claim Soporte knows: it asks them to write.
 - **The buyer hears through a task**, and the "not released" and "no answer" ones link to Soporte on WhatsApp.
 - **The buyer can infer** that some ranch has the number active, because the offer itself says so. Nothing identifies which.
 
@@ -72,4 +72,4 @@ S.
 - [x] A second open request for a number is refused, and the per-ranch limit applies.
 - [x] A retired number offers no request.
 - [ ] Copy approved (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.

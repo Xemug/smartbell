@@ -671,6 +671,47 @@ describe('a SINIIGA another ranch still has active', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it("never sends one dam's status with another dam", async () => {
+    createResponse = () =>
+      refuse({
+        loc: ['body', 'siniiga'],
+        type: 'siniiga_taken',
+        msg: TAKEN,
+        ctx: { transfer: 'available' },
+      });
+    const chooseDam = async (opener: string | RegExp, id: string) => {
+      await user().click(screen.getByRole('button', { name: opener }));
+      const dialog = await screen.findByRole('dialog', { name: 'Datos de la vaca madre' });
+      await user().type(
+        within(dialog).getByRole('textbox', { name: /Nombre o Número interno/ }),
+        id,
+      );
+      await user().type(
+        within(dialog).getByRole('textbox', { name: /Fecha nacimiento/ }),
+        '23052017',
+      );
+      await user().click(within(dialog).getByRole('button', { name: 'Registrar' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    };
+    renderAt('/vacas/nueva', ['ANIMALS_VIEW', 'ANIMALS_CREATE', 'ANIMALS_DELETE']);
+    await fillRequired('VQ-1', '15012026');
+    await user().click(screen.getByRole('button', { name: 'Tengo más datos de mi animal' }));
+    await user().type(screen.getByRole('textbox', { name: /ID SINIIGA/ }), '1412345678');
+    await chooseDam('Madre', 'Sold');
+    await user().click(screen.getByRole('button', { name: 'Registrar' }));
+    const status = await screen.findByRole('dialog', { name: 'Estatus vaca madre' });
+    await choose('Estatus', 'Vendida al rastro', within(status));
+    await user().click(within(status).getByRole('button', { name: 'Registrar' }));
+    const offer = { name: 'Compré este animal' };
+    expect(await screen.findByRole('button', offer)).toBeInTheDocument();
+
+    await chooseDam(/^Madre: Sold/, 'Kept');
+
+    expect(screen.queryByRole('button', offer)).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Registrar' }));
+    expect(await screen.findByRole('dialog', { name: 'Estatus vaca madre' })).toBeInTheDocument();
+  });
+
   it('offers nothing for a retired number, nor once the number is changed', async () => {
     await submitTaken();
     const offer = () => screen.queryByRole('button', { name: 'Compré este animal' });

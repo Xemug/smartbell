@@ -520,6 +520,8 @@ async def create_animal(
     if dam is not None and body.dam is None:
         await _link_pending_calf(session, settings, dam, animal, today)
     reason = DAM_REMOVAL.get(body.dam_status) if body.dam_status else None
+    if dam is not None and reason is not None:
+        dam = await get_animal(session, ctx.ranch_id, dam.id, lock=True)
     if dam is not None and reason is not None and dam.status is AnimalStatus.ACTIVE:
         await _retire(session, ctx, settings, dam, reason, today, today)
     return Created(animal, projection, created)
@@ -777,7 +779,8 @@ async def remove_animal(
     today: dt.date,
 ) -> Animal | None:
     """Baja. Returns the removed animal, or None when ERROR_REGISTRO deleted it."""
-    animal = await get_animal(session, ctx.ranch_id, animal_id)
+    # Locked, so a removal and a SINIIGA transfer's confirmation can't both take it out.
+    animal = await get_animal(session, ctx.ranch_id, animal_id, lock=True)
     if animal.status is AnimalStatus.REMOVED:
         raise AnimalRemoved
     if body.reason is RemovalReason.ERROR_REGISTRO:

@@ -61,8 +61,9 @@ UPDATES = {
     ),
     Status.ESCALATED: (
         "Sin respuesta sobre el SINIIGA de {animal}",
-        "Pasaron 14 días sin respuesta a tu solicitud del número {siniiga}. Ya avisamos a "
-        "Soporte para que te ayude a resolverlo.",
+        # Doesn't say Soporte knows: its email goes out later, and may fail.
+        "Pasaron 14 días sin respuesta a tu solicitud del número {siniiga}. Escríbenos a "
+        "Soporte y te ayudamos a resolverlo.",
     ),
 }
 MESSAGES = {
@@ -449,8 +450,21 @@ async def _tell_buyer(
 async def run_daily(sessionmaker: async_sessionmaker[AsyncSession], today: dt.date) -> int:
     """Settles requests whose number was released without passing through this module (a deleted
     ranch), then escalates those unanswered for 14 days. Each in its own transaction, so one that
-    fails is logged and the rest go on. Returns how many were escalated."""
+    fails is logged and the rest go on. Returns how many were escalated.
+
+    Logs an error while support hasn't been told of an earlier escalation: the job that emails it
+    (`notifications.siniiga_escalation`) may not be deployed, so it can't be the one to say so."""
     async with sessionmaker() as session:
+        untold = await session.scalar(
+            select(func.count())
+            .select_from(SiniigaTransferRequest)
+            .where(
+                SiniigaTransferRequest.status == Status.ESCALATED,
+                SiniigaTransferRequest.support_notified_at.is_(None),
+            )
+        )
+        if untold:
+            log.error("%d escalated SINIIGA transfers support hasn't been told about", untold)
         ids = list(
             await session.scalars(
                 select(SiniigaTransferRequest.id).where(

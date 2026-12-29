@@ -170,6 +170,10 @@ export function AnimalForm({
     if (!male && generalId && !getValues('groupId')) setValue('groupId', generalId);
   }, [male, generalId, groupIds, getValues, setValue]);
 
+  // The offer carries the dam's answer: another dam, or an animal it doesn't apply to, needs a new
+  // one, so "Registrar" asks again.
+  const { dam } = parents;
+  useEffect(() => setOffer(null), [dam, sex, stage, birthDate, reproStage]);
   // Only while the refused number is still the one typed.
   const offered = offer !== null && offer.siniiga === siniiga;
   const repro = detailed && showsRepro(sex, stage, birthDate);
