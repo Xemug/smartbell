@@ -16,7 +16,7 @@ Every ranch, once a day at 05:00 ranch time:
    state, including events entered late. Upserts per ranch and day;
 6. re-check the onboarding and promo task rules (`tasks.sync_ranch_rules`).
 
-The email digest of what this leaves open goes out an hour later (`jobs.digest`, 06:00).
+The email digest and push of what this leaves open go out an hour later (`jobs.digest`, 06:00).
 
 Every step is idempotent, so a second run on the same day changes nothing, and a ranch that
 fails is logged and skipped without stopping the others.
@@ -47,6 +47,7 @@ from smartbell.services.projection import animal_facts, event_fact, repro_settin
 
 if TYPE_CHECKING:
     from smartbell.notifications.digest import DigestConfig
+    from smartbell.notifications.push import PushConfig
 
 log = logging.getLogger(__name__)
 
@@ -132,11 +133,13 @@ async def run_all(
 
 
 def start_scheduler(
-    sessionmaker: async_sessionmaker[AsyncSession], email: "DigestConfig | None" = None
+    sessionmaker: async_sessionmaker[AsyncSession],
+    email: "DigestConfig | None" = None,
+    push: "PushConfig | None" = None,
 ) -> AsyncIOScheduler:
-    """Run `run_all` every day at 05:00 ranch time and the email digest at 06:00, in the running
-    event loop. The digest job only logs that it skipped while email is off (`email` None)."""
-    from smartbell.jobs.digest import DIGEST_AT_HOUR, run_digest
+    """Run `run_all` every day at 05:00 ranch time and the digest (email and push) at 06:00, in
+    the running event loop. While email or push is off (None), the job only logs that it skipped."""
+    from smartbell.jobs.digest import DIGEST_AT_HOUR, run_both
 
     scheduler = AsyncIOScheduler(timezone=RANCH_TIMEZONE)
     scheduler.add_job(
@@ -150,9 +153,9 @@ def start_scheduler(
         replace_existing=True,
     )
     scheduler.add_job(
-        run_digest,
+        run_both,
         CronTrigger(hour=DIGEST_AT_HOUR, minute=0, timezone=RANCH_TIMEZONE),
-        args=[sessionmaker, email],
+        args=[sessionmaker, email, push],
         id="daily-digest",
         coalesce=True,
         max_instances=1,

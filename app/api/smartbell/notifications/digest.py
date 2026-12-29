@@ -19,7 +19,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from smartbell.enums import (
@@ -97,10 +97,12 @@ def ranch_link(base_url: str, ranch_id: uuid.UUID, path: str = "/") -> str:
     return f"{base_url}{path}?rancho={ranch_id}"
 
 
-async def email_ranches(session: AsyncSession) -> dict[uuid.UUID, list[uuid.UUID]]:
-    """Who gets the digest, and for which ranches: every membership whose channels (stored, or
-    the default when there is no row) include EMAIL, of a person whose address is confirmed and
-    who may see the ranch's animals (the digest lists them, as the task list does)."""
+async def ranches_wanting(
+    session: AsyncSession, channel: NotificationChannel, *people: ColumnElement[bool]
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Who gets the day's tasks on `channel`, and for which ranches: every membership whose
+    channels (stored, or the default when there is no row) include it, of a person who meets
+    `people` and may see the ranch's animals (the message is about them, as the task list is)."""
     rows = await session.execute(
         select(Membership, NotificationPreference)
         .join(User, User.id == Membership.user_id)
@@ -110,22 +112,32 @@ async def email_ranches(session: AsyncSession) -> dict[uuid.UUID, list[uuid.UUID
             (NotificationPreference.user_id == Membership.user_id)
             & (NotificationPreference.ranch_id == Membership.ranch_id),
         )
-        .where(User.email_verified_at.is_not(None))
+        .where(*people)
         .order_by(Ranch.name, Ranch.id)
     )
     wanted: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
     for membership, pref in rows:
         if Permission.ANIMALS_VIEW not in effective(membership.role, membership.permissions):
             continue
-        if NotificationChannel.EMAIL in preferences.effective(pref):
+        if channel in preferences.effective(pref):
             wanted[membership.user_id].append(membership.ranch_id)
     return dict(wanted)
 
 
-async def sections(
-    session: AsyncSession, ranch_ids: list[uuid.UUID], today: dt.date, base_url: str
-) -> list[dict[str, Any]]:
-    """The digest's sections for these ranches, in template order, empty ones left out."""
+@dataclass(frozen=True)
+class Pending:
+    """One line of the day's list: an animal in a section, or a task under OTRAS."""
+
+    key: str
+    task: Task
+    animal: Animal
+    ranch_name: str
+
+
+async def pending(
+    session: AsyncSession, ranch_ids: list[uuid.UUID], today: dt.date
+) -> list[Pending]:
+    """The day's open automatic tasks in these ranches, for the email and the push alike."""
     rows = await session.execute(
         select(Task, Animal, Ranch.name)
         .join(Animal, Animal.id == Task.animal_id)
@@ -141,7 +153,7 @@ async def sections(
         )
         .order_by(Ranch.name, Ranch.id, Animal.control_id, Task.due_date, Task.id)
     )
-    found: dict[str, list[dict[str, str]]] = defaultdict(list)
+    found: list[Pending] = []
     seen: set[tuple[str, uuid.UUID]] = set()
     for task, animal, ranch_name in rows:
         key = SECTION_OF.get(task.kind, OTHER)
@@ -149,11 +161,21 @@ async def sections(
             if (key, animal.id) in seen:  # A cow sick twice is listed once.
                 continue
             seen.add((key, animal.id))
-        found[key].append(
+        found.append(Pending(key, task, animal, ranch_name))
+    return found
+
+
+async def sections(
+    session: AsyncSession, ranch_ids: list[uuid.UUID], today: dt.date, base_url: str
+) -> list[dict[str, Any]]:
+    """The digest's sections for these ranches, in template order, empty ones left out."""
+    found: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for item in await pending(session, ranch_ids, today):
+        found[item.key].append(
             {
-                "label": animal_label(animal) if key != OTHER else task.title,
-                "ranch": ranch_name,
-                "link": ranch_link(base_url, task.ranch_id, f"/vacas/{animal.id}"),
+                "label": animal_label(item.animal) if item.key != OTHER else item.task.title,
+                "ranch": item.ranch_name,
+                "link": ranch_link(base_url, item.task.ranch_id, f"/vacas/{item.animal.id}"),
             }
         )
     return [
@@ -251,7 +273,9 @@ async def send_all(
 ) -> DigestRun:
     """Every opted-in person's digest for `today`, each in its own session, within the quota."""
     async with sessionmaker() as session:
-        wanted = await email_ranches(session)
+        wanted = await ranches_wanting(
+            session, NotificationChannel.EMAIL, User.email_verified_at.is_not(None)
+        )
         # The provider counts by its own clock, as our rows are stamped: the real UTC day.
         quota = await Quota.load(session, config.limits)
     quota.report()

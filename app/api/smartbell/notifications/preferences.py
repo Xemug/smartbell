@@ -17,10 +17,12 @@ DEFAULT_CHANNELS: tuple[NotificationChannel, ...] = (
     NotificationChannel.IN_APP,
     NotificationChannel.EMAIL,
 )
-# What a person may pick today; push, SMS and WhatsApp join once they are built.
+# What a person may pick today; SMS and WhatsApp join once they are built. Push is never a default:
+# it is on only once someone turns it on (`notifications.subscriptions`).
 AVAILABLE_CHANNELS: tuple[NotificationChannel, ...] = (
     NotificationChannel.IN_APP,
     NotificationChannel.EMAIL,
+    NotificationChannel.WEB_PUSH,
 )
 
 

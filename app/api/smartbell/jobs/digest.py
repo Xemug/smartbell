@@ -1,8 +1,9 @@
-"""The daily email digest job (docs/roadmap/email-digest.md), at 06:00 ranch time.
+"""The daily digest job, at 06:00 ranch time: the email (docs/roadmap/email-digest.md) and the push
+notification (docs/roadmap/web-push-pwa.md).
 
 An hour after the daily alert job (`jobs.daily`, 05:00), so the tasks it lists are that day's.
-Sends nothing, and logs so, while EMAIL_PROVIDER is unset. A second run on the same day sends
-nothing new: each digest is keyed by its day.
+Each is skipped, and the log says so, while its settings are unset (EMAIL_PROVIDER, the VAPID_*
+keys). A second run on the same day sends nothing new: each message is keyed by its day.
 
 Ways to run it:
 - in the API process, when `DAILY_JOB_ENABLED` is set (`jobs.daily.start_scheduler`);
@@ -19,7 +20,9 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from smartbell.jobs.daily import ranch_today
+from smartbell.notifications import push as daily_push
 from smartbell.notifications.digest import DigestConfig, DigestRun, digest_config, send_all
+from smartbell.notifications.push import PushConfig, PushRun, push_config
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +41,33 @@ async def run_digest(
     return await send_all(sessionmaker, today, email)
 
 
+async def run_push(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    push: PushConfig | None,
+    now: dt.datetime | None = None,
+) -> PushRun | None:
+    today = ranch_today(now)
+    if push is None:
+        log.info("daily push for %s skipped: web push is off", today)
+        return None
+    return await daily_push.send_all(sessionmaker, today, push)
+
+
+async def run_both(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    email: DigestConfig | None,
+    push: PushConfig | None,
+    now: dt.datetime | None = None,
+) -> tuple[DigestRun | None, PushRun | None]:
+    """The 06:00 run. The push goes first, since it is quick and email is paced; if it breaks, the
+    email still goes out, and then the error is raised."""
+    try:
+        pushed = await run_push(sessionmaker, push, now)
+    finally:
+        emailed = await run_digest(sessionmaker, email, now)
+    return emailed, pushed
+
+
 async def _main() -> None:
     from smartbell.db import make_engine, make_sessionmaker
     from smartbell.settings import get_settings
@@ -45,8 +75,12 @@ async def _main() -> None:
     settings = get_settings()
     engine = make_engine(settings.database_url)
     try:
-        run = await run_digest(make_sessionmaker(engine), digest_config(settings))
-        print(run or "email off: EMAIL_PROVIDER is not set")
+        sessions = make_sessionmaker(engine)
+        emailed, pushed = await run_both(
+            sessions, digest_config(settings), push_config(settings, sessions)
+        )
+        print(emailed or "email off: EMAIL_PROVIDER is not set")
+        print(pushed or "push off: the VAPID keys are not set, or are not a pair")
     finally:
         await engine.dispose()
 

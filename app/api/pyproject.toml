@@ -16,6 +16,7 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "reportlab>=5.2.0",
     "openpyxl>=3.1.5",
+    "pywebpush>=2.5.0",
 ]
 
 [dependency-groups]
@@ -83,5 +84,5 @@ plugins = ["pydantic.mypy"]
 files = ["smartbell", "migrations", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["apscheduler.*"]
+module = ["apscheduler.*", "http_ece", "py_vapid.*", "pywebpush.*"]
 ignore_missing_imports = true
