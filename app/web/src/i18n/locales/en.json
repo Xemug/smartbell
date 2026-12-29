@@ -458,6 +458,7 @@
         "invitation_used": "This invitation was already used.",
         "email_mismatch": "This invitation is for {{email}}. Sign in with that email to accept it.",
         "generic": "We couldn't open the invitation. Try again.",
+        "http_429": "Too many tries. Wait a minute and try again.",
         "invitation_revoked": "This invitation is no longer valid. Ask for a new one.",
         "plan_required": "This ranch no longer has the Pro plan. Ask the owner to renew it.",
         "email_unverified": "To accept, confirm tu correo: ask for the confirmation link, open it and come back here.",
@@ -2086,6 +2087,7 @@
       "done": "Report downloaded",
       "denied": "You no longer have permission to download this ranch's reports.",
       "error": "We couldn't download your report. Try again.",
+      "tooMany": "Too many downloads in a row. Wait a minute and try again.",
       "needsSignal": "You need a signal to download the report."
     },
     "errors": {

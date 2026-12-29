@@ -1,0 +1,34 @@
+# Weekly pull requests for outdated packages. Alerts for vulnerable ones are a repository setting:
+# Settings > Advanced Security > Dependabot alerts.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /app/api
+    schedule:
+      interval: weekly
+    groups:
+      api:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /app/web
+    schedule:
+      interval: weekly
+    groups:
+      web:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directories:
+      - /legacy/firebase
+      - /legacy/firebase/functions
+    schedule:
+      interval: weekly
+    groups:
+      legacy:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]

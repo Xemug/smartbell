@@ -36,6 +36,9 @@ from smartbell.routes import (
     webhooks,
 )
 from smartbell.security import FirebaseTokenVerifier
+from smartbell.security.headers import add_security_headers
+from smartbell.security.ranch import RANCH_HEADER
+from smartbell.security.rate_limit import RateLimits
 from smartbell.settings import Settings, get_settings
 
 
@@ -65,13 +68,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Smartbell API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.token_verifier = FirebaseTokenVerifier(settings)
+    app.state.rate_limits = RateLimits()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        # What the web app sends (app/web/src/api/client.ts).
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", RANCH_HEADER],
     )
+    add_security_headers(app, hsts=settings.env != "dev")
     app.include_router(health.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(ranches.router, prefix="/api")

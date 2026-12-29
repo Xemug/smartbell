@@ -36,6 +36,7 @@ from smartbell.schemas.reports import (
 )
 from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
+from smartbell.security.rate_limit import limit_user
 from smartbell.services import history, report_export, reports
 from smartbell.services.report_export import ReportFormat
 
@@ -123,6 +124,7 @@ async def series(
 @router.get(
     "/basic/export",
     operation_id="exportBasicReport",
+    dependencies=[Depends(limit_user(lambda limits: limits.report_export))],
     response_class=Response,
     responses={
         200: {

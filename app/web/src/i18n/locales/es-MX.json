@@ -458,6 +458,7 @@
         "invitation_used": "Esta invitación ya se usó.",
         "email_mismatch": "Esta invitación es para {{email}}. Entra con ese correo para aceptarla.",
         "generic": "No pudimos abrir la invitación. Intenta de nuevo.",
+        "http_429": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
         "invitation_revoked": "Esta invitación ya no es válida. Pide una nueva.",
         "plan_required": "Este rancho ya no tiene el plan Pro. Pide al dueño que lo renueve.",
         "email_unverified": "Para aceptar, confirma tu correo tu correo: pide el enlace de confirmación, ábrelo y vuelve aquí.",
@@ -2086,6 +2087,7 @@
       "done": "Reporte descargado",
       "denied": "Ya no tienes permiso para descargar los reportes de este rancho.",
       "error": "No pudimos descargar tu reporte. Inténtalo de nuevo.",
+      "tooMany": "Demasiadas descargas seguidas. Espera un minuto y vuelve a intentarlo.",
       "needsSignal": "Necesitas señal para descargar el reporte."
     },
     "errors": {
