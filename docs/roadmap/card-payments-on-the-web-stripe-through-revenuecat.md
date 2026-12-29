@@ -86,9 +86,22 @@ Do this together, one step at a time. The founder does the parts that need their
 - RevenueCat charges nothing extra for web sales beyond its usual 1% in months over $2,500 USD. Stripe Mexico lists 3.6% + $3 MXN per payment with a Mexican card.
 - Sources: [web overview](https://www.revenuecat.com/docs/web/overview), [connect Stripe](https://www.revenuecat.com/docs/web/connect-stripe-account), [products](https://www.revenuecat.com/docs/web/web-billing/product-setup), [web SDK](https://www.revenuecat.com/docs/web/web-billing/web-sdk), [payment methods](https://www.revenuecat.com/docs/web/web-billing/payment-methods), [tax](https://www.revenuecat.com/docs/web/web-billing/tax), [webhook fields](https://www.revenuecat.com/docs/integrations/webhooks/event-types-and-fields), [Stripe Mexico prices](https://stripe.com/mx/pricing).
 
+### Set up (2026-12-29)
+
+Steps 1 to 5 are done, with the founder's OK on the products and prices. What is left of the setup is
+`VITE_REVENUECAT_WEB_KEY` in `web-build-env`, for staging and production.
+
+- Web app "Smartbell web" (`app35884617d4`, default currency USD), on the Stripe account Smartbell,
+  which is Mexican and has payouts on.
+- `smartbell_web_monthly` ($99 MXN / $4.99 USD) and `smartbell_web_yearly` ($999 MXN / $49.99 USD),
+  without a trial. Both unlock `Pro` and are in `$rc_monthly` and `$rc_annual` of `default`.
+- The store products are still in every package, unchanged. Read back through the connector.
+- A test card bought the monthly plan from a local build with the test key. RevenueCat has `Pro` active
+  under that person's Firebase uid.
+
 ### Built (2026-12-29)
 
-The code is done and waits for the setup above: without `VITE_REVENUECAT_WEB_KEY` the plans open
+Without `VITE_REVENUECAT_WEB_KEY` the plans open
 WhatsApp, as before, but with no price, since prices are never fixed text. So do the setup before or
 right after merging.
 
@@ -99,8 +112,8 @@ right after merging.
   and may never answer if the signal drops right after paying. So any end that isn't a clear yes is
   followed by about 10 seconds of asking RevenueCat, and only then by a message. A payment that can't
   be confirmed hides the prices for 2 minutes, also after a reload or in another tab (`attempt.ts`).
-- **Audit:** the files and the premise hold. RevenueCat still has no web app, the `default` offering's
-  packages hold only store products, and both webhooks exist. OXXO is still not a payment method.
+- **Audit, before the setup:** the files and the premise held. RevenueCat had no web app, the `default`
+  offering's packages held only store products, and both webhooks existed. OXXO is still not a payment method.
 
 Assumed:
 
@@ -124,7 +137,7 @@ M. The Pro sync, webhooks and screens exist; the work is the setup, the checkout
 ## Acceptance
 
 - [ ] On staging, a test card buys the monthly and the yearly plan, and the ranch has Pro without a reload (human: needs the setup).
-- [ ] The same person has Pro in RevenueCat under their Firebase uid (human: checked with that purchase).
+- [x] The same person has Pro in RevenueCat under their Firebase uid (checked with a test-card purchase from a local build).
 - [x] A cancelled membership keeps Pro until it ends, then loses it (test).
 - [x] A declined card, a closed checkout and a slow webhook each say what happened, and nobody is charged twice (tests).
 - [x] An owner with Pro, and a member who isn't the owner, can't buy (test).
