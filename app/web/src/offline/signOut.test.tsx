@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setActiveRanchId } from '../api/client';
 import { AuthProvider } from '../features/auth/AuthProvider';
 import { AuthError, type AuthBackend } from '../features/auth/backend';
-import { FIRST_COW_PATH, RequireAuth } from '../features/auth/guards';
+import { RequireAuth } from '../features/auth/guards';
+import { RANCH_PATH } from '../features/onboarding/paths';
 import { LoginPage } from '../features/auth/LoginPage';
 import { OthersRecordsDialog } from '../features/auth/OthersRecordsDialog';
 import { guestRoute } from '../features/auth/routes';
@@ -127,7 +128,7 @@ function openRoutes(backend: FakeBackend, path: string) {
       { path: '/invitacion/:token', element: <InvitationPage /> },
       {
         element: <RequireAuth />,
-        children: ['/', '/vacas', FIRST_COW_PATH].map((path) => ({ path, element: <Screens /> })),
+        children: ['/', '/vacas', RANCH_PATH].map((path) => ({ path, element: <Screens /> })),
       },
     ],
     { initialEntries: [path] },
@@ -669,7 +670,7 @@ describe('the same question, on the real pages', () => {
     expect(visited).toEqual(['/']);
   });
 
-  it('a sign-up goes on to the first-cow step', async () => {
+  it('a sign-up goes on to the questions about the ranch', async () => {
     await anasRecordsHeld();
     created = true;
     const backend = new FakeBackend();
@@ -678,7 +679,7 @@ describe('the same question, on the real pages', () => {
     act(() => backend.set('beto@example.com'));
     await goOn();
     expect(await screen.findByText('Hola beto@example.com')).toBeInTheDocument();
-    expect(at(router)).toBe(FIRST_COW_PATH);
+    expect(at(router)).toBe(RANCH_PATH);
     expect(refusedWrites.list()).toEqual([]);
   });
 

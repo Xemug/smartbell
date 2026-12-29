@@ -1198,6 +1198,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/onboarding/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Status
+     * @description The caller's next step in the active ranch.
+     */
+    get: operations['getOnboardingStatus'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/onboarding/ranch': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Save Ranch
+     * @description Owner only: the ranch's name, its cows, its litres a day and today's price per litre.
+     */
+    put: operations['saveOnboardingRanch'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/onboarding/offer/seen': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Mark Offer Seen
+     * @description The caller skipped the offer or went on to the membership: it is never shown again.
+     */
+    post: operations['markOfferSeen'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/push/key': {
     parameters: {
       query?: never;
@@ -3196,6 +3256,34 @@ export interface components {
      * @enum {string}
      */
     NotificationChannel: 'IN_APP' | 'EMAIL' | 'WEB_PUSH' | 'MOBILE_PUSH' | 'SMS' | 'WHATSAPP';
+    /** OnboardingOut */
+    OnboardingOut: {
+      step: components['schemas']['OnboardingStep'];
+      /** Registered Cows */
+      registered_cows: number;
+      /** Declared Cows */
+      declared_cows: number | null;
+    };
+    /**
+     * OnboardingRanchIn
+     * @description "Cuéntanos de tu rancho". Zero is no answer: the result divides by the cows.
+     */
+    OnboardingRanchIn: {
+      /** Name */
+      name: string;
+      /** Cows */
+      cows: number;
+      /** Liters Per Day */
+      liters_per_day: number | string;
+      /** Price Per Liter */
+      price_per_liter: number | string;
+    };
+    /**
+     * OnboardingStep
+     * @description What a new account does next (`services/onboarding`).
+     * @enum {string}
+     */
+    OnboardingStep: 'RANCH' | 'FIRST_COW' | 'OFFER' | 'DONE';
     /**
      * ParentCreate
      * @description A dam or sire registered inline. Its sex comes from the slot it fills.
@@ -3533,6 +3621,8 @@ export interface components {
       longitude?: number | null;
       /** Has Siniiga Numbers */
       has_siniiga_numbers?: boolean | null;
+      /** Target Cow Count */
+      target_cow_count?: number | null;
     };
     /** Reevaluated */
     Reevaluated: {
@@ -6959,6 +7049,88 @@ export interface operations {
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
         };
+      };
+    };
+  };
+  getOnboardingStatus: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OnboardingOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  saveOnboardingRanch: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OnboardingRanchIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  markOfferSeen: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

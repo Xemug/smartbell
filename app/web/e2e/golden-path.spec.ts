@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { signUp } from './support/auth';
+import { describeRanch, signUp } from './support/auth';
 
 /**
  * The v1 golden path (docs/roadmap/golden-path-e2e.md): one new account takes one cow through a
@@ -58,27 +58,47 @@ test('a new account takes its first cow from sign-up through heat, pregnancy, ca
   const cow = `GP-${info.project.name}`;
   const banners = page.getByTestId('profile-banners');
 
-  // 1 March 2027: sign up, land on the first-cow step, register her (calved New Year's Day).
+  // 1 March 2027: sign up, answer for the ranch, register her (calved New Year's Day).
   await startClock(page, '2027-03-01');
   await signUp(page);
+  await describeRanch(page);
   await expect(page.getByRole('heading', { name: 'Registra tu primera vaca' })).toBeVisible();
   // The SINIIGA question comes first; left unticked, it saves "no" and goes on to the form.
   await expect(
     page.getByRole('checkbox', { name: 'Tengo los números SINIIGA de mis vacas' }),
   ).not.toBeChecked();
   await page.getByRole('button', { name: 'Continuar' }).click();
-  await expect(page).toHaveURL(/\/vacas\/nueva$/);
   await page.getByLabel('Nombre o Número interno').fill(cow);
   await page.getByLabel('Fecha nacimiento').fill('15/01/2023');
   await page.getByRole('button', { name: 'Tengo más datos de mi animal' }).click();
   await page.getByLabel('Último parto').fill('01/01/2027');
   await page.getByLabel('Ciclo de lactancia').fill('1');
   await page.getByRole('button', { name: 'Registrar' }).click();
-  await expect(page.getByText(`Felicidades, el animal ${cow} quedó registrado`)).toBeVisible();
 
-  // Tareas lists today's onboarding tasks.
+  // Felicidades with how far the herd is, then the one-time offer; skipping it ends at the home for good.
+  const congrats = page.getByRole('dialog', { name: '¡Felicidades!' });
+  await expect(congrats).toContainText('acabas de agregar tu primera vaca');
+  await expect(congrats).toContainText('Llevas 1 de 80 vacas');
+  await congrats.getByRole('button', { name: 'Ir a mi cuenta' }).click();
+  await expect(page).toHaveURL(/\/oferta$/);
+  await expect(page.getByRole('link', { name: '$99 mx Mensual' })).toBeVisible();
+  const answered = page.waitForResponse('**/api/onboarding/offer/seen');
+  await page.getByRole('button', { name: 'Omitir e ir a mi cuenta' }).click();
+  await expect(page).toHaveURL(/:\d+\/$/);
+  expect((await answered).status()).toBe(204);
+  for (const path of ['/oferta', '/tu-rancho', '/primera-vaca']) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/:\d+\/$/);
+  }
+
+  // Tareas lists today's onboarding tasks, her first event among them.
   await page.goto('/tareas');
+  await expect(
+    page.getByRole('button', { name: `Registrar primer evento de mi primer vaca - ${cow}` }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Contratar mi plan' })).toBeVisible();
+  // The declared herd turns on the progress banner.
+  await expect(page.getByRole('progressbar', { name: /de 80 declaradas/ })).toBeVisible();
 
   // Her first heat is due three cycles after calving, 2 to 8 March: not open yet.
   await openProfile(page, cow);

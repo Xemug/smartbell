@@ -58,7 +58,10 @@ interface ApiCall {
   body: unknown;
 }
 
-function account(created: boolean, ranches = [{ id: 'r1', name: 'Mi rancho', role: 'DUENO' }]) {
+function account(
+  created: boolean,
+  ranches = [{ id: 'r1', name: 'Mi rancho', role: 'DUENO', permissions: ['ANIMALS_CREATE'] }],
+) {
   return {
     user: {
       id: 'u1',
@@ -163,8 +166,8 @@ describe('auth', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' }));
     await user.click(screen.getByRole('button', { name: 'Crear Cuenta' }));
 
-    expect(await screen.findByRole('heading', { name: 'Registra tu primera vaca' })).toBeVisible();
-    expect(router.state.location.pathname).toBe('/primera-vaca');
+    expect(await screen.findByRole('heading', { name: 'Cuéntanos de tu rancho' })).toBeVisible();
+    expect(router.state.location.pathname).toBe('/tu-rancho');
     expect(backend.signUp).toHaveBeenCalledWith('ana@example.com', PASSWORD, 'Ana Pérez');
     const session = calls.find((call) => call.url === '/api/auth/session');
     expect(session?.authorization).toBe('Bearer token-for-ana@example.com');
@@ -308,7 +311,7 @@ describe('auth', () => {
     await user.type(screen.getByLabelText('Contraseña', { selector: 'input' }), PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Ingresar' }));
 
-    await screen.findByRole('heading', { name: 'Registra tu primera vaca' });
+    await screen.findByRole('heading', { name: 'Cuéntanos de tu rancho' });
     const last = calls.filter((call) => call.url === '/api/auth/session').at(-1);
     expect(last?.authorization).toBe('Bearer token-for-luis@example.com');
     expect(last?.body).toEqual({});
@@ -391,7 +394,11 @@ describe('opening without signal', () => {
   it('opens with the account as last read, then reads it again when the signal returns', async () => {
     await openedBefore();
     const calls = stubApi(() =>
-      Response.json(account(false, [{ id: 'r1', name: 'Rancho renombrado', role: 'DUENO' }])),
+      Response.json(
+        account(false, [
+          { id: 'r1', name: 'Rancho renombrado', role: 'DUENO', permissions: ['ANIMALS_CREATE'] },
+        ]),
+      ),
     );
     onlineManager.setOnline(false);
     renderApp(new FakeBackend('ana@example.com'), '/');

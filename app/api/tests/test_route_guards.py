@@ -55,6 +55,7 @@ USER_ONLY: set[Key] = {
     ("GET", "/api/geocode/reverse"),
     ("GET", "/api/admin/fake-door-taps"),  # Staff only: get_admin_claims.
     ("PUT", "/api/admin/support/config"),
+    ("POST", "/api/onboarding/offer/seen"),  # One offer per person, whatever the ranch.
     ("GET", "/api/push/key"),
     ("POST", "/api/push/subscriptions"),
     ("DELETE", "/api/push/subscriptions"),

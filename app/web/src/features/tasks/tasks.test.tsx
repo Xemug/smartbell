@@ -172,18 +172,18 @@ describe('the tasks home', () => {
     expect([day?.query.get('from'), day?.query.get('to')]).toEqual(['2026-12-24', '2026-12-24']);
   });
 
-  it('shows the value banner until the declared herd is registered', async () => {
+  it('shows the progress banner, with no money, until the declared herd is registered', async () => {
     routes['GET /api/ranch'] = () => Response.json({ animal_count: 2, target_cow_count: 50 });
     routes['GET /api/tasks'] = () => page([]);
     const user = userEvent.setup();
     renderAt('/tareas');
 
-    expect(await screen.findByText('$4,200')).toBeInTheDocument();
-    expect(screen.getByText('$105,000')).toBeInTheDocument();
+    expect(await screen.findByText('Llevas 2 de 50 vacas')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('$');
     expect(screen.getByText('002')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Cerrar' }));
-    expect(screen.queryByText('$105,000')).toBeNull();
+    expect(screen.queryByText('Llevas 2 de 50 vacas')).toBeNull();
   });
 
   it('opens the heat form from the automatic heat task, which then leaves the list', async () => {
