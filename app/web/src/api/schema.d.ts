@@ -2781,7 +2781,7 @@ export interface components {
        */
       id: string;
       /** Ranch Name */
-      ranch_name: string;
+      ranch_name: string | null;
       /**
        * Sale Date
        * Format: date
@@ -3793,6 +3793,8 @@ export interface components {
       sale_date: string;
       /** Note */
       note?: string | null;
+      /** Ranch Name */
+      ranch_name?: string | null;
       animal?: components['schemas']['AnimalCreate'] | null;
       /** Animal Id */
       animal_id?: string | null;

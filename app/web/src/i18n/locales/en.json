@@ -2446,7 +2446,9 @@
       "sent": "Request sent. We'll let you know in your tasks.",
       "sentNew": "{{id}} was registered without a SINIIGA and we sent your request. We'll let you know in your tasks.",
       "error": "It couldn't be sent. Check your connection and try again.",
-      "support": "Message Support on WhatsApp"
+      "support": "Message Support on WhatsApp",
+      "ranchName": "Your ranch's name",
+      "ranchNameHint": "It will be saved as your ranch's name."
     },
     "incoming": {
       "title": "SINIIGA requests",
@@ -2465,7 +2467,9 @@
       "declineYes": "Yes, decline",
       "confirmed": "Sale confirmed. The animal was removed.",
       "declined": "Request declined",
-      "closed": "This request was already answered"
+      "closed": "This request was already answered",
+      "unnamed": "another ranch",
+      "boughtUnnamed": "Another ranch says it bought it on {{date}}"
     }
   }
 }

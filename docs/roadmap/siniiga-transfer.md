@@ -46,7 +46,7 @@ One open request per number, with a limit per ranch, so nobody can pester ranche
 
 ## Decisions and assumptions
 
-Settled while building (2026-12-28). All are assumed, none was asked:
+Settled while building (2026-12-28). All are assumed, none was asked; the Planner accepted them:
 
 - **Who answers:** only the seller's Dueño (`Permission.SINIIGA`, §7.8). The task is hidden from other members and closes only when the request is answered.
 - **Also from the profile:** an animal already saved without a number can ask too, through the same endpoint.
@@ -55,6 +55,7 @@ Settled while building (2026-12-28). All are assumed, none was asked:
 - **Limits:** 20 requests per ranch in 30 days, whatever became of them. A ranch can't ask again for a number the same seller declined.
 - **"Notifies support" is an email** to the `ADMIN_EMAILS` people who have a verified account, naming both ranches and their owners' contacts. The 06:00 digest job sends it, an hour after the 05:00 job escalates, because only that job has an email channel. With email off it logs an error and tries again the next day, and the 05:00 job logs one for as long as support hasn't been told, even where the digest job isn't deployed. The buyer's task doesn't claim Soporte knows: it asks them to write.
 - **The buyer hears through a task**, and the "not released" and "no answer" ones link to Soporte on WhatsApp.
+- **The buyer's ranch needs a name** — assumed (planner, 2026-12-29). While it is still "Mi rancho", the request form asks for "Nombre de tu rancho" (required, starts empty) and saves it as the ranch's name with the request, so the seller never reads "Mi rancho dice que lo compró". Only the Dueño and Administrador may rename a ranch, so other members aren't asked: their request still goes through, and the seller reads "Otro rancho dice que lo compró".
 - **The buyer can infer** that some ranch has the number active, because the offer itself says so. Nothing identifies which.
 
 ## Effort

@@ -34,7 +34,7 @@ from smartbell.schemas.animals import AnimalRemoval
 from smartbell.schemas.history import HistoryRefs
 from smartbell.schemas.siniiga_transfers import TransferCreate
 from smartbell.security.ranch import RanchContext
-from smartbell.services import animals, history
+from smartbell.services import animals, history, ranches
 from smartbell.services.alert_sync import animal_label
 from smartbell.services.animals import RANCH_TIMEZONE, Created, FieldError
 
@@ -72,6 +72,7 @@ MESSAGES = {
     "transfer_limit": "Llegaste al límite de solicitudes de este mes. Escríbenos a Soporte.",
     "siniiga_free": "Este número ya está libre. Guárdalo directamente en tu animal.",
     "animal_has_siniiga": "Este animal ya tiene un SINIIGA",
+    "ranch_name_required": "Escribe el nombre de tu rancho",
 }
 
 
@@ -130,6 +131,7 @@ async def create_request(
             "La fecha no puede ser anterior al nacimiento",
         )
     await _check_limit(session, ctx.ranch_id)
+    await _name_ranch(session, ctx, body.ranch_name)
 
     holders = await animals.siniiga_holders(session, body.siniiga)
     if not holders:
@@ -190,6 +192,21 @@ async def _check_limit(session: AsyncSession, ranch_id: uuid.UUID) -> None:
         raise _refused("transfer_limit")
 
 
+async def _name_ranch(session: AsyncSession, ctx: RanchContext, name: str | None) -> None:
+    """The seller has to recognise who asks, and every ranch starts as "Mi rancho". So whoever may
+    edit the ranch names it with the request. Others can't: the seller sees no name for it
+    (`schemas.IncomingTransferOut`). A ranch that has its own name keeps it."""
+    ranch = await session.get_one(Ranch, ctx.ranch_id, populate_existing=True)
+    default = ranches.FIRST_RANCH_NAME
+    if ctx.role not in ranches.RANCH_EDITORS or not ranches.same_name(ranch.name, default):
+        return
+    if name is None or ranches.same_name(name, default):
+        code = "ranch_name_required"
+        raise FieldError(422, ("ranch_name",), code, MESSAGES[code])
+    ranch.name = name
+    await session.flush()
+
+
 async def _check_earlier(
     session: AsyncSession, ranch_id: uuid.UUID, siniiga: str, holder_ranch_id: uuid.UUID
 ) -> None:
@@ -214,7 +231,7 @@ async def _check_earlier(
 @dataclass(frozen=True)
 class Incoming:
     request: SiniigaTransferRequest
-    ranch_name: str
+    ranch_name: str | None  # None while it still has the name every ranch starts with.
     animal: Animal
 
 
@@ -230,7 +247,11 @@ async def list_incoming(session: AsyncSession, ranch_id: uuid.UUID) -> list[Inco
         )
         .order_by(SiniigaTransferRequest.created_at, SiniigaTransferRequest.id)
     )
-    return [Incoming(request, name, animal) for request, name, animal in rows]
+    default = ranches.FIRST_RANCH_NAME
+    return [
+        Incoming(request, None if ranches.same_name(name, default) else name, animal)
+        for request, name, animal in rows
+    ]
 
 
 async def _incoming(

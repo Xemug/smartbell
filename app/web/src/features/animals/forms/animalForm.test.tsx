@@ -42,6 +42,7 @@ interface Call {
 let calls: Call[];
 let createResponse: () => Response;
 let transferResponse: () => Response;
+let ranchName = 'Rancho San José';
 
 const posts = () => calls.filter((c) => c.method === 'POST' && c.path === '/api/animals');
 const sent = () => posts()[0]?.body;
@@ -63,7 +64,7 @@ function authFor(permissions: Permission[]): AuthApi {
         ranches: [
           {
             id: 'ranch-1',
-            name: 'Rancho San José',
+            name: ranchName,
             address: null,
             latitude: null,
             longitude: null,
@@ -190,6 +191,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  ranchName = 'Rancho San José';
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -636,6 +638,7 @@ describe('a SINIIGA another ranch still has active', () => {
         { status: 201 },
       );
     const dialog = await openDialog();
+    expect(within(dialog).queryByLabelText(/Nombre de tu rancho/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(/El vendedor verá el nombre de tu rancho/)).toBeInTheDocument();
     const send = within(dialog).getByRole('button', { name: 'Enviar solicitud' });
     await user().click(send); // The sale date is required.
@@ -653,6 +656,25 @@ describe('a SINIIGA another ranch still has active', () => {
       animal: { control_id: 'V-100', birth_date: '2022-01-15', siniiga: null },
     });
     expect(await screen.findByText(/V-100 se registró sin SINIIGA/)).toBeInTheDocument();
+  });
+
+  it('asks for the name of a ranch that was never named', async () => {
+    ranchName = 'Mi rancho';
+    transferResponse = () =>
+      Response.json({ request: { id: 'r-1' }, animal: created({}) }, { status: 201 });
+    const dialog = await openDialog();
+    const name = within(dialog).getByRole('textbox', { name: /Nombre de tu rancho/ });
+    expect(name).toHaveValue('');
+    await user().type(within(dialog).getByRole('textbox', { name: /Fecha de venta/ }), '20102026');
+    const send = within(dialog).getByRole('button', { name: 'Enviar solicitud' });
+    await user().click(send);
+    expect(name).toBeInvalid();
+    expect(transfers()).toHaveLength(0);
+
+    await user().type(name, 'Los Encinos');
+    await user().click(send);
+    await waitFor(() => expect(transfers()).toHaveLength(1));
+    expect(transfers()[0]?.body).toMatchObject({ ranch_name: 'Los Encinos' });
   });
 
   it('shows a refused request in the dialog, and a refused animal on the form', async () => {

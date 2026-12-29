@@ -243,7 +243,7 @@ async def test_a_second_open_request_is_refused_from_any_ranch(
     tenant_api: AsyncClient, tenant_db: AsyncSession, held: str, buyer: Account
 ) -> None:
     await asked(tenant_api, buyer)
-    other = await sign_up(tenant_api, "other")
+    other = await _named(tenant_db, await sign_up(tenant_api, "other"), "Otro")
     again = {"control_id": "Otra", "birth_date": BIRTH}
 
     for who in (buyer, other):
@@ -294,6 +294,56 @@ async def test_registering_needs_the_same_permissions_as_the_animal_form(
             "/api/siniiga-transfers", headers=who.headers(buyer.ranch_id), json=sent
         )
         assert response.status_code == 403
+
+
+async def test_a_ranch_never_named_is_named_with_the_request(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, held: str, seller: Account
+) -> None:
+    new = await sign_up(tenant_api, "new")  # Its ranch is "Mi rancho".
+    for sent in ({}, {"ranch_name": "  "}, {"ranch_name": " mi RANCHO "}):
+        response = await ask(tenant_api, new, **sent)
+        assert (response.status_code, response.json()["detail"][0]["loc"]) == (
+            422,
+            ["body", "ranch_name"],
+        )
+
+    await asked(tenant_api, new, ranch_name=" Los Encinos ")
+
+    ranch = await tenant_db.get_one(Ranch, new.ranch_id, populate_existing=True)
+    assert ranch.name == "Los Encinos"
+    listed = await tenant_api.get("/api/siniiga-transfers", headers=seller.headers())
+    assert listed.json()[0]["ranch_name"] == "Los Encinos"
+
+
+async def test_a_ranch_with_its_own_name_keeps_it(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, held: str, buyer: Account
+) -> None:
+    await asked(tenant_api, buyer, ranch_name="Otro")
+    ranch = await tenant_db.get_one(Ranch, buyer.ranch_id, populate_existing=True)
+    assert ranch.name == "El Comprador"
+
+
+async def test_who_cannot_name_the_ranch_still_asks_and_the_seller_sees_no_name(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, held: str, seller: Account
+) -> None:
+    new = await sign_up(tenant_api, "new")
+    tech = await sign_up(tenant_api, "tecnico")
+    await add_member(tenant_db, tech, new.ranch_id, Role.TECNICO_CAMPO)
+    response = await tenant_api.post(
+        "/api/siniiga-transfers",
+        headers=tech.headers(new.ranch_id),
+        json={
+            "siniiga": NUMBER,
+            "sale_date": SOLD_ON,
+            "ranch_name": "No me toca",
+            "animal": {"control_id": "Nueva", "birth_date": BIRTH},
+        },
+    )
+    assert response.status_code == 201, response.text
+    ranch = await tenant_db.get_one(Ranch, new.ranch_id, populate_existing=True)
+    assert ranch.name == "Mi rancho"
+    listed = await tenant_api.get("/api/siniiga-transfers", headers=seller.headers())
+    assert listed.json()[0]["ranch_name"] is None
 
 
 # --- Answering -----------------------------------------------------------------------------------
@@ -774,7 +824,7 @@ async def test_answers_and_requests_at_once_leave_one_outcome(
 ) -> None:
     if db_backend == "sqlite":
         pytest.skip("SQLite here shares one connection")
-    other = await sign_up(tenant_api, "other")
+    other = await _named(tenant_db, await sign_up(tenant_api, "other"), "Otro")
     both = await asyncio.gather(ask(tenant_api, buyer), ask(tenant_api, other))
     assert sorted(r.status_code for r in both) == [201, 409]
     [won] = [r.json()["request"]["id"] for r in both if r.status_code == 201]

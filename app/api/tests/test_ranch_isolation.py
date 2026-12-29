@@ -71,7 +71,7 @@ async def _seed_siniiga_transfers(pair: RanchPair, api: AsyncClient, db: AsyncSe
     asked = await api.post(
         "/api/siniiga-transfers",
         headers=buyer.headers(),
-        json={"siniiga": "1412345678", "sale_date": "2024-01-15", "animal": cow},
+        json={"siniiga": "1412345678", "sale_date": "2024-01-15", "ranch_name": "B", "animal": cow},
     )
     assert asked.status_code == 201, asked.text
     return {asked.json()["request"]["id"]}

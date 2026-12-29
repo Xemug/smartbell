@@ -2446,7 +2446,9 @@
       "sent": "Solicitud enviada. Te avisaremos en tus tareas.",
       "sentNew": "{{id}} se registró sin SINIIGA y enviamos tu solicitud. Te avisaremos en tus tareas.",
       "error": "No se pudo enviar. Revisa tu conexión e intenta de nuevo.",
-      "support": "Escribir a Soporte por WhatsApp"
+      "support": "Escribir a Soporte por WhatsApp",
+      "ranchName": "Nombre de tu rancho",
+      "ranchNameHint": "Se guardará como el nombre de tu rancho."
     },
     "incoming": {
       "title": "Solicitudes de SINIIGA",
@@ -2465,7 +2467,9 @@
       "declineYes": "Sí, rechazar",
       "confirmed": "Venta confirmada. El animal se dio de baja.",
       "declined": "Solicitud rechazada",
-      "closed": "Esta solicitud ya se respondió"
+      "closed": "Esta solicitud ya se respondió",
+      "unnamed": "otro rancho",
+      "boughtUnnamed": "Otro rancho dice que lo compró el {{date}}"
     }
   }
 }

@@ -81,6 +81,16 @@ describe('the SINIIGA requests of the ranch that holds the number', () => {
     expect(within(card).getByText('Nota: Lote de octubre')).toBeInTheDocument();
   });
 
+  it('says "otro rancho" for one that was never named', async () => {
+    routes[LIST] = () => Response.json([{ ...incoming, ranch_name: null }]);
+    renderPage();
+    expect(
+      await screen.findByText('Otro rancho dice que lo compró el 20/10/2026'),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar venta' }));
+    expect(await screen.findByText(/su SINIIGA pasará a otro rancho/)).toBeInTheDocument();
+  });
+
   it('confirms the sale on the date the seller corrects', async () => {
     routes[CONFIRM] = answered;
     renderPage();

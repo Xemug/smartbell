@@ -1132,6 +1132,7 @@ describe('her SINIIGA', () => {
       siniiga: '1412345678',
       sale_date: '2025-10-20',
       note: null,
+      ranch_name: null,
       animal_id: ID,
     });
   });

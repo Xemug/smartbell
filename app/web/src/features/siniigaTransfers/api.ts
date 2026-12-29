@@ -4,6 +4,7 @@ import { api } from '../../api/client';
 import type { components } from '../../api/schema';
 import { CreateError, type Refusal } from '../animals/forms/api';
 import { animalKeys, ApiError } from '../animals/list/api';
+import { useAuth } from '../auth/useAuth';
 import { taskKeys } from '../tasks/api';
 
 export type IncomingTransfer = components['schemas']['IncomingTransferOut'];
@@ -15,6 +16,8 @@ export const transferKeys = { all: ['siniigaTransfers'] as const };
 export interface Sale {
   saleDate: string;
   note: string;
+  /** The buyer's ranch, when it still has the name every ranch starts with. */
+  ranchName: string | null;
 }
 
 /** Whether a refused number can be asked for: the API says so, and nothing about who holds it. */
@@ -23,6 +26,7 @@ export const canTransfer = (refusal: Refusal): boolean => refusal.ctx?.transfer 
 /** Asks for a number another ranch holds, registering the animal without it when it is new. */
 export function useRequestTransfer() {
   const queryClient = useQueryClient();
+  const { refreshAccount } = useAuth();
   return useMutation({
     mutationFn: async (body: TransferCreate) => {
       const { data, error, response } = await api.POST('/api/siniiga-transfers', { body });
@@ -31,7 +35,11 @@ export function useRequestTransfer() {
       if (Array.isArray(detail)) throw new CreateError('invalid', detail as Refusal[]);
       throw new CreateError(typeof detail === 'string' ? detail : `http_${response.status}`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: animalKeys.all }),
+    onSuccess: (_, body) => {
+      // The header shows the ranch's new name. If the re-read fails, the next visit does.
+      if (body.ranch_name) void refreshAccount().catch(() => undefined);
+      return queryClient.invalidateQueries({ queryKey: animalKeys.all });
+    },
   });
 }
 

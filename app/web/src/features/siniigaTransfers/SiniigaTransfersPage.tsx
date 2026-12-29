@@ -79,7 +79,10 @@ export function SiniigaTransfersPage() {
   const animalName = (request: IncomingTransfer) =>
     `${t(`deletionRequests.nouns.${request.animal_kind}`)} ${request.animal_control_id}`;
   const names = asked
-    ? { animal: animalName(asked.request), ranch: asked.request.ranch_name }
+    ? {
+        animal: animalName(asked.request),
+        ranch: asked.request.ranch_name ?? t('siniiga.incoming.unnamed'),
+      }
     : { animal: '', ranch: '' };
   const refused = answer.error instanceof CreateError ? answer.error.fields[0]?.msg : undefined;
 
@@ -119,10 +122,12 @@ export function SiniigaTransfersPage() {
                   {animalName(request)}
                 </Link>
                 <p className="text-primary-text type-body-md">
-                  {t('siniiga.incoming.bought', {
-                    ranch: request.ranch_name,
-                    date: toDisplay(request.sale_date),
-                  })}
+                  {request.ranch_name
+                    ? t('siniiga.incoming.bought', {
+                        ranch: request.ranch_name,
+                        date: toDisplay(request.sale_date),
+                      })
+                    : t('siniiga.incoming.boughtUnnamed', { date: toDisplay(request.sale_date) })}
                 </p>
                 {request.note && (
                   <p className="whitespace-pre-line break-words text-primary-text type-body-md">

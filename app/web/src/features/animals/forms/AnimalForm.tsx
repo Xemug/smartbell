@@ -237,6 +237,7 @@ export function AnimalForm({
             siniiga: number,
             sale_date: sale.saleDate,
             note: sale.note || null,
+            ranch_name: sale.ranchName,
             animal: { ...toCreateBody(values, { ...parents, damStatus }), siniiga: null },
           },
           {

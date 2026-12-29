@@ -35,6 +35,10 @@ class TransferCreate(_Body):
     siniiga: Annotated[str, AfterValidator(normalize_siniiga)]
     sale_date: dt.date
     note: Note = None
+    # The buyer's ranch, when it still has the name every ranch starts with.
+    ranch_name: Annotated[
+        str | None, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+    ] = None
     animal: AnimalCreate | None = None
     animal_id: uuid.UUID | None = None
 
@@ -70,7 +74,7 @@ class IncomingTransferOut(BaseModel):
     their own animals it is about. Nothing else about the buyer."""
 
     id: uuid.UUID
-    ranch_name: str
+    ranch_name: str | None  # None: its ranch was never named ("Mi rancho").
     sale_date: dt.date
     note: str | None
     animal_id: uuid.UUID
