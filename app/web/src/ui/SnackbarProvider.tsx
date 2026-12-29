@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 
 import { Snackbar } from './Snackbar';
-import { snackbarLayer } from './useReturnFocus';
 import {
   registerSnackbar,
   SnackbarContext,
@@ -56,7 +55,6 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
         // whose layer turns off pointer events on the body.
         <div
           aria-live="polite"
-          {...{ [snackbarLayer]: '' }}
           className="pointer-events-none fixed inset-x-4 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+var(--snackbar-lift,0px))] z-50 flex flex-col items-center gap-2"
         >
           {items.map((item) => (

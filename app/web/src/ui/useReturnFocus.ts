@@ -1,6 +1,9 @@
 import { useRef, type RefObject } from 'react';
 
-/** Marks the snackbar layer, which sits above dialogs but outside their React tree. */
+/**
+ * Marks each snackbar: they sit above dialogs but outside their React tree. On the snackbar itself,
+ * not its container, because Radix asks after the click, when a closed snackbar has left the page.
+ */
 export const snackbarLayer = 'data-snackbar-layer';
 
 /** Outside-click check for dialogs: dismissing a snackbar must not close what is under it. */
