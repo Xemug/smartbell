@@ -37,7 +37,8 @@ def title(variables: dict[str, Any]) -> str:
     count = variables["count"]
     what = WHAT.get(variables["key"])
     if what is None:
-        return f"Tienes {count} {'tarea' if count == 1 else 'tareas'} hoy"
+        # Not "hoy": past-due tasks count too, and Tareas lists those apart, under Vencidas.
+        return f"Tienes {count} {'tarea pendiente' if count == 1 else 'tareas pendientes'}"
     singular, plural = variables["noun"]
     return f"Tienes {count} {singular if count == 1 else plural} {what}"
 

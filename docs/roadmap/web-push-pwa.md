@@ -52,7 +52,7 @@ daily milk-log reminder card is built on this one. The pieces already exist:
 
 1. **One push per person per day, beside the digest.** It is sent at 06:00 ranch time, from the same run
    and the same open-task list as the email. It uses the 1.6 templates:
-   - singular or plural ("Tienes 1 vaca en celo" / "Tienes 3 tareas hoy");
+   - singular or plural ("Tienes 1 vaca en celo" / "Tienes 3 tareas pendientes");
    - one ranch or several.
 
    Tapping it opens Tareas (`/tareas?rancho=<id>`) for that ranch. The dedupe key is per person and day, so no one gets a
@@ -83,7 +83,7 @@ and each can be switched off.
 - With several ranches, the push opens the one with the most pending. If all of its tasks are past due,
   it opens on Vencidas.
 - The title names what it counts when everything is of one kind ("Tienes 1 vaca en celo"), and says
-  "Tienes N tareas hoy" otherwise.
+  "Tienes N tareas pendientes" otherwise.
 - Push doesn't need a verified email. It needs permission to see the ranch's animals, like the list.
 - When the same person signs in again on a device, their push comes back without asking.
 - Each environment has its own key pair, so staging's copy of production can't push to real customers.

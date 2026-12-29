@@ -209,7 +209,7 @@ async def test_one_push_covers_several_ranches_and_opens_the_one_with_most(
     await send(schema, service)
 
     [message] = service.to(phone)
-    assert message["title"] == "Tienes 3 tareas hoy"
+    assert message["title"] == "Tienes 3 tareas pendientes"
     assert message["body"] == "En 2 ranchos: Rancho Bravo (2), Rancho Alegre (1)."
     assert message["url"] == f"{BASE}/tareas?rancho={other.ranch_id}"
     assert len(service.sent) == 1  # The other owner has no device.
@@ -434,8 +434,8 @@ async def test_the_job_fails_when_push_is_set_up_wrong(
         (3, "EN_CELO", ["vaquilla", "vaquillas"], "Tienes 3 vaquillas en celo"),
         (2, "POR_PARIR", ["animal", "animales"], "Tienes 2 animales por parir"),
         (1, "ENFERMOS", ["toro", "toros"], "Tienes 1 toro por revisar de salud"),
-        (1, "OTRAS", ["vaca", "vacas"], "Tienes 1 tarea hoy"),
-        (3, "OTRAS", ["animal", "animales"], "Tienes 3 tareas hoy"),
+        (1, "OTRAS", ["vaca", "vacas"], "Tienes 1 tarea pendiente"),
+        (3, "OTRAS", ["animal", "animales"], "Tienes 3 tareas pendientes"),
     ],
 )
 def test_the_title_counts_what_is_pending(
