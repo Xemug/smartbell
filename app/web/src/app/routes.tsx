@@ -33,6 +33,7 @@ import {
 import { NewBullGroupPage } from '../features/groups/NewBullGroupPage';
 import { NewGroupPage } from '../features/groups/NewGroupPage';
 import { AccountPage } from '../features/config/account/AccountPage';
+import { NotificationsPage } from '../features/config/notifications/NotificationsPage';
 import { RanchPage } from '../features/config/ranch/RanchPage';
 import { EditUserPage, NewUserPage } from '../features/config/users/UserFormPage';
 import { UsersPage } from '../features/config/users/UsersPage';
@@ -85,6 +86,7 @@ export const shellRoute: RouteObject = {
     { path: '/usuarios', element: <Navigate to="/config/usuarios" replace /> },
     { path: '/config/perfil', element: <AccountPage /> },
     { path: '/config/ranchos', element: <RanchPage /> },
+    { path: '/config/notificaciones', element: <NotificationsPage /> },
     { path: '/config/mensajes', element: <PlaceholderPage titleKey="config.messages" /> },
     { path: '/config/usuarios', element: <UsersPage /> },
     { path: '/config/usuarios/nuevo', element: <NewUserPage /> },

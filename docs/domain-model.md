@@ -17,6 +17,7 @@ UI copy is Spanish (MX). Code and API names are English; Spanish labels live in 
 | **Membership** (user↔ranch) | user_id, ranch_id, role (DUENO, ADMINISTRADOR, MEDICO, NUTRIOLOGO, TECNICO_CAMPO), permissions (set of codes) | Role presets fill permissions, which can then be customised. Deleting a user keeps their history |
 | **Permission** (code enum) | Groups: Ganado, Usuarios, Dispositivos, Salud, Reportes, Finanzas. Codes as in mobile-core.md §Role permission matrix (e.g. `cows.create`, `cows.delete`, `groups.delete`, `users.create`, `alerts.repro.confirm`, `reports.export`, …) | Ships with the role-preset matrix; Dueño has all |
 | **NotificationPreference** | user_id, ranch_id, channels ⊆ {IN_APP, EMAIL, WEB_PUSH, MOBILE_PUSH, SMS, WHATSAPP} | At least one channel; SMS and WhatsApp are plan-gated |
+| **PushSubscription** | user_id, endpoint (unique), p256dh, auth, user_agent, last_ok_at | One per device, owned by whoever is signed in on it; deleted on sign-out or when the push service says it is gone |
 | **RanchSettings** | gestation_days ⚙283, heat_cycle_days ⚙21, heat_window_days ⚙±2 (renders as a 4–5 day window), vwp_days 45, preg_check_min_days ⚙35, preg_check_max_days ⚙45, dry_off_days_before_calving 60, fresh_cow_dim 45, abortion_min_days 42, abortion_max_days 260, heifer_heat_alert_from_months 13, heifer_heat_alert_until_months 18, heifer_breeding_unlock_months 12, herd_type (DAIRY / BEEF; beef shows days open instead of DIM) | Seeded with defaults |
 
 ### Animals and groups

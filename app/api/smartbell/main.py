@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from smartbell.db import make_engine, make_sessionmaker
 from smartbell.jobs.daily import start_scheduler
 from smartbell.notifications.digest import digest_config
+from smartbell.notifications.push import push_config
 from smartbell.routes import (
     alerts,
     animals,
@@ -24,6 +25,7 @@ from smartbell.routes import (
     invitations,
     milk,
     notifications,
+    push,
     ranches,
     reports,
     siniiga_transfers,
@@ -50,7 +52,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         scheduler = None
         if settings.daily_job_enabled:
             scheduler = start_scheduler(
-                app.state.sessionmaker, digest_config(settings), settings.admin_emails
+                app.state.sessionmaker,
+                digest_config(settings),
+                settings.admin_emails,
+                push_config(settings, app.state.sessionmaker),
             )
         try:
             yield
@@ -93,4 +98,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(webhooks.router, prefix="/api")
     app.include_router(geocode.router, prefix="/api")
     app.include_router(notifications.router, prefix="/api")
+    app.include_router(push.router, prefix="/api")
     return app

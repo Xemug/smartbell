@@ -1,7 +1,8 @@
 """The channels a notification can leave by, all behind `Channel`.
 
 A channel only delivers: it raises when delivery fails, and `service` records the outcome. The
-email ones live in `channels.email`; push, SMS and WhatsApp come later behind the same interface.
+email ones live in `channels.email` and web push in `channels.webpush`; SMS and WhatsApp come later
+behind the same interface.
 """
 
 import asyncio
@@ -22,10 +23,11 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Message:
-    """One rendered message for one recipient: an email address, or a user id for in-app.
+    """One rendered message for one recipient: an email address, or a user id for in-app and push.
 
     `headers` are extra email headers (List-Unsubscribe); `idempotency_key` lets a provider drop
-    a repeat of the same send (a retry after a timeout whose first try did arrive)."""
+    a repeat of the same send (a retry after a timeout whose first try did arrive); `link` is what
+    tapping a push opens."""
 
     to: str
     subject: str
@@ -33,6 +35,7 @@ class Message:
     text: str
     headers: Mapping[str, str] = field(default_factory=dict)
     idempotency_key: str | None = None
+    link: str | None = None
 
 
 class Channel(Protocol):

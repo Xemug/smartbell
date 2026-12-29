@@ -164,6 +164,25 @@ class Notification(Base):
     created_at: Mapped[dt.datetime] = created_at()
 
 
+class PushSubscription(Base):
+    """A browser where someone turned notifications on (web push): what the push service needs to
+    reach it. One row per device; signing out there, or a 404/410 from the service, deletes it."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[UuidPk]
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    # The push service's address for the device. Whoever holds it can be sent to, so never log it.
+    endpoint: Mapped[str] = mapped_column(String(1024), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(100))
+    auth: Mapped[str] = mapped_column(String(32))
+    user_agent: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[dt.datetime] = created_at()
+    last_ok_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Invitation(Base):
     """An invite to join a ranch (`user-admin`). Only a hash of its link token is stored."""
 

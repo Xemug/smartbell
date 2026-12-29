@@ -18,6 +18,7 @@ import { getQueueOwner, setQueueOwner } from '../../offline/owner';
 import { refusedWrites } from '../../offline/refused';
 import { useOthersRecords } from '../../offline/usePendingWrites';
 import { within } from '../../offline/within';
+import { dropPush, leavePush } from '../../push/push';
 import { AuthContext, type AuthApi, type AuthState, type SignUpData } from './useAuth';
 
 // The API's refusals: the account can't be opened, so the Firebase sign-in is undone.
@@ -135,6 +136,8 @@ export function AuthProvider({
       // device for their maker; only the screens go.
       setQueueOwner(null);
       setOpenFor(null);
+      // Whoever uses this device next must not get this person's alerts.
+      void dropPush();
       if (chosen) {
         queryClient.clear();
         refusedWrites.clear();
@@ -209,6 +212,7 @@ export function AuthProvider({
       sendVerificationEmail: () => auth.sendEmailVerification(),
       refreshIdentity: () => auth.refreshIdentity(),
       signOut: async () => {
+        await leavePush(); // While the API still knows who this is.
         // On the session-error screen no one is in yet: what the device holds may be another's.
         deliberate.current = getQueueOwner() !== null;
         try {

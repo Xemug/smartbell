@@ -11,6 +11,9 @@ import '@fontsource/open-sans/600.css';
 import { App } from './App';
 import './i18n';
 import './index.css';
+import { watchInstall } from './push/install';
+
+watchInstall();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root missing from index.html');
