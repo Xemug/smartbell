@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 
-import { useSupportLinks } from '../../../app/support';
 import { Button } from '../../../ui/Button';
 import { cx, focusRing } from '../../../ui/cx';
 import { Modal } from '../../../ui/Modal';
 import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
+import { MEMBERSHIP_PATH } from '../../onboarding/paths';
 import { ApiError, createRanch } from '../api';
 
 /** Agregar Rancho (W 974:41621): a name now; the rest is edited on its Datos Rancho. */
@@ -95,10 +96,7 @@ export function AddRanchDialog({
   );
 }
 
-/**
- * A second owned ranch is a Pro feature (plans-billing). There is no purchase flow yet, so See
- * Plans opens the sales chat with the membership message.
- */
+/** A second owned ranch is a Pro feature (plans-billing): See Plans opens the membership. */
 export function UpsellDialog({
   open,
   onOpenChange,
@@ -107,7 +105,6 @@ export function UpsellDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const links = useSupportLinks();
   return (
     <Modal
       open={open}
@@ -115,17 +112,15 @@ export function UpsellDialog({
       title={t('config.ranch.upsellTitle')}
       description={t('config.ranch.upsellBody')}
     >
-      <a
-        href={links.payment}
-        target="_blank"
-        rel="noopener noreferrer"
+      <Link
+        to={MEMBERSHIP_PATH}
         className={cx(
           'flex h-control-lg items-center justify-center gap-2 rounded-moon-i-xs bg-primary px-5 text-button-text type-label-lg',
           focusRing,
         )}
       >
         {t('config.ranch.upsellCta')}
-      </a>
+      </Link>
     </Modal>
   );
 }

@@ -19,7 +19,8 @@ export default defineConfig({
       workbox: {
         // The push and notificationclick handlers. Not precached: the worker keeps its own copy.
         importScripts: ['push-sw.js'],
-        globIgnores: ['push-sw.js'],
+        // Nor the payments SDK: it is large, only the purchase screens load it, and needs signal.
+        globIgnores: ['push-sw.js', '**/Purchases*.js'],
         // The app is one file of just over 2 MiB, the default limit. Past the limit the build fails,
         // since the app wouldn't open without signal.
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,

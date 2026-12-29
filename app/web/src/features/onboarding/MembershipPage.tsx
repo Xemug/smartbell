@@ -7,23 +7,23 @@ import { buttonClass } from '../../ui/buttonStyles';
 import { Card } from '../../ui/Card';
 import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
+import { useCheckout } from '../billing/useCheckout';
 import { PlanBenefits } from './PlanBenefits';
 import { PlanCard } from './PlanCard';
-import { usePlanLink } from './usePlanLink';
 
-/**
- * /membresia (V 2951-8498), a stub until `plans-billing` decides how farmers pay: each price opens
- * WhatsApp with the plan typed in.
- */
+/** /membresia (V 2951-8498): the plans, paid by card or by WhatsApp, and where to cancel them. */
 export function MembershipPage() {
   const { t } = useTranslation();
   const links = useSupportLinks();
-  const hrefFor = usePlanLink();
+  const checkout = useCheckout();
+  const bought = checkout.phase.kind === 'pro' || checkout.phase.kind === 'activating';
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 text-center">
-      <h1 className="text-primary ramp-page-title">{t('onboarding.membership.title')}</h1>
-      <PlanCard hrefFor={hrefFor} />
+      <h1 className="text-primary ramp-page-title">
+        {t(bought ? 'onboarding.membership.yours' : 'onboarding.membership.title')}
+      </h1>
+      <PlanCard checkout={checkout} />
       <PlanBenefits />
       <Card className="items-center">
         <p className="type-body-md">{t('onboarding.membership.help')}</p>

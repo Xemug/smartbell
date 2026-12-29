@@ -1,27 +1,21 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 
-import { useSupportLinks } from '../../../app/support';
 import { buttonClass } from '../../../ui/buttonStyles';
 import { cx } from '../../../ui/cx';
 import { EmptyState } from '../../../ui/EmptyState';
+import { MEMBERSHIP_PATH } from '../../onboarding/paths';
 
-/**
- * Shown instead of inviting when the ranch has no Pro. `plans-billing` is parked, so there is no
- * purchase flow: "Ver planes" opens the support WhatsApp, as the live app's See Plans door does.
- */
+/** Shown instead of inviting when the ranch has no Pro. "Ver planes" opens the membership. */
 export function UpsellState({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
-  const links = useSupportLinks();
-  const href = links.feature(t('config.users'));
   const cta = (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
+    <Link
+      to={MEMBERSHIP_PATH}
       className={cx(buttonClass('fill'), 'h-control-md gap-2 px-4 type-label-md')}
     >
       {t('users.upsell.cta')}
-    </a>
+    </Link>
   );
   if (compact)
     return (

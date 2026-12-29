@@ -540,3 +540,52 @@ async def test_an_oversized_body_is_refused(hooked_app: FastAPI, tenant_api: Asy
         "/api/webhooks/revenuecat", headers={"Authorization": SECRET}, content=body
     )
     assert response.status_code == 413
+
+
+# --- Card payments on the web --------------------------------------------------------------------
+
+
+def web_subscriber(expires: str, *, cancelled: bool = False) -> Subscriber:
+    """A membership bought with a card in the web app: RevenueCat Billing, over Stripe."""
+    product = "web_monthly"
+    return {
+        "entitlements": {"Pro": {"expires_date": expires, "product_identifier": product}},
+        "subscriptions": {
+            product: {
+                "store": "rc_billing",
+                "is_sandbox": False,
+                "expires_date": expires,
+                "unsubscribe_detected_at": PAST if cancelled else None,
+            }
+        },
+    }
+
+
+async def test_a_web_membership_lasts_until_it_ends_once_cancelled(
+    hooked_app: FastAPI,
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    subscriber_state: dict[str, Any],
+) -> None:
+    owner = await sign_up(tenant_api, "owner")
+
+    async def hook(type_: str, subscriber: Subscriber) -> list[str | None]:
+        subscriber_state["subscriber"] = subscriber
+        body = event_body(type_=type_)
+        body["event"] |= {"store": "RC_BILLING", "environment": "PRODUCTION"}
+        response = await post_hook(tenant_api, body)
+        assert response.status_code == 200, response.text
+        return await owned_plans(tenant_db, owner.user_id)
+
+    async def says_pro() -> bool:
+        response = await tenant_api.get("/api/ranch/plan", headers=owner.headers())
+        answer: bool = response.json()["has_pro"]
+        return answer
+
+    assert await hook("INITIAL_PURCHASE", web_subscriber(FUTURE)) == ["Pro"]
+    assert await says_pro()
+    # Renewal turned off in the customer portal: what was paid for is kept.
+    assert await hook("CANCELLATION", web_subscriber(FUTURE, cancelled=True)) == ["Pro"]
+    assert await says_pro()
+    assert await hook("EXPIRATION", web_subscriber(PAST, cancelled=True)) == [None]
+    assert not await says_pro()

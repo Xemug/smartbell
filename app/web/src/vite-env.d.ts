@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_GEOCODE_VIA_API?: string;
   readonly VITE_WHATSAPP_NUMBER?: string;
   readonly VITE_TERMS_URL?: string;
+  /** RevenueCat's public key for its web app. Unset: no card payments, the plans open WhatsApp. */
+  readonly VITE_REVENUECAT_WEB_KEY?: string;
   readonly VITE_FIREBASE_API_KEY?: string;
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string;
   readonly VITE_FIREBASE_PROJECT_ID?: string;

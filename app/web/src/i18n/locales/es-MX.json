@@ -2317,8 +2317,8 @@
     },
     "plan": {
       "title": "Contratar mi plan",
-      "body": "Escríbenos por WhatsApp para contratar tu membresía.",
-      "cta": "Contactar en WhatsApp"
+      "body": "Conoce los planes y contrata tu membresía.",
+      "cta": "Ver planes"
     },
     "stillOpen": "El evento se guardó, pero la tarea sigue abierta. Ábrela para completarla.",
     "detailLoadError": "No se pudo cargar la tarea"
@@ -2587,11 +2587,9 @@
     "membership": {
       "title": "Contrata tu membresía",
       "plan": "Membresía básica",
-      "monthlyPrice": "$99 mx",
       "monthly": "Mensual",
-      "yearlyPrice": "$999 mx",
       "yearly": "Anual",
-      "saving": "Ahorra $189 mx pagando anualmente",
+      "saving": "Ahorra {{amount}} pagando anualmente",
       "how": "Elige tu plan y te atendemos por WhatsApp para contratarlo.",
       "note": "Plan: {{plan}}.",
       "help": "¿Tienes dudas o quieres otro método de pago?",
@@ -2605,7 +2603,30 @@
         "reports": "Descarga tus reportes en PDF y Excel",
         "support": "Asistencia directa por WhatsApp"
       },
-      "demo": "Agenda un demo"
+      "demo": "Agenda un demo",
+      "loading": "Cargando los planes",
+      "howCard": "Elige tu plan y paga con tarjeta.",
+      "renews": "Precio con impuestos incluidos. Se renueva de forma automática cada mes o cada año, según tu plan. Puedes cancelar cuando quieras.",
+      "otherPayment": "Usar otro método de pago por WhatsApp",
+      "ownerOnly": "Solo el dueño de {{ranch}} puede contratar su membresía.",
+      "yours": "Tu membresía",
+      "received": "Recibimos tu pago",
+      "activating": "Estamos activando tu membresía. Tarda unos segundos.",
+      "slow": "La activación está tardando más de lo normal. No pagues otra vez: tu membresía se activará sola. Si necesitas ayuda, escríbenos.",
+      "activated": "¡Listo! Tu membresía está activa.",
+      "active": "Tu membresía está activa.",
+      "manage": "Administrar o cancelar mi membresía",
+      "unconfirmed": "No pudimos confirmar si tu pago pasó. Lo estamos revisando: no pagues otra vez todavía.",
+      "notice": {
+        "closed": "Cerraste el pago. Si alcanzaste a confirmarlo, no pagues otra vez: tu membresía se activará sola.",
+        "failed": "El pago no se completó. Intenta de nuevo o escríbenos por WhatsApp.",
+        "notStarted": "No pudimos abrir el pago y no se hizo ningún cargo. Revisa tu señal e intenta de nuevo.",
+        "notFound": "No encontramos ningún pago. Ya puedes intentarlo de nuevo."
+      },
+      "checking": "Revisando tu pago… Espera unos segundos.",
+      "ownerHasIt": "La membresía de {{ranch}} ya está activa.",
+      "ownRanch": "La membresía de tus ranchos se contrata desde {{ranch}}.",
+      "goToRanch": "Cambiar a {{ranch}}"
     }
   }
 }

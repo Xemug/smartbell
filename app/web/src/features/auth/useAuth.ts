@@ -38,6 +38,8 @@ export interface AuthApi {
   refreshAccount(): Promise<void>;
   /** Swaps in a profile the API just returned, without another round trip. */
   setUser(user: Account['user']): void;
+  /** The Firebase uid, which is also who the user is in RevenueCat. */
+  uid(): string | null;
   canChangePassword(): boolean;
   changePassword(current: string, next: string): Promise<void>;
 }
