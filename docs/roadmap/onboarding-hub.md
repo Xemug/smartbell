@@ -56,8 +56,8 @@ M.
 
 ## Acceptance
 
-- [ ] A new account goes sign-up → first cow → Felicidades → OTO → dashboard home (`/`).
-- [ ] Skipping the OTO never shows it again.
-- [ ] The first cow appears in Vacas and creates a FIRST_EVENT task.
+- [x] A new account goes sign-up → first cow → Felicidades → OTO → dashboard home (`/`).
+- [x] Skipping the OTO never shows it again.
+- [x] The first cow appears in Vacas and creates a FIRST_EVENT task.
 - [ ] Matches V 2901-5972, V 2901-5613 and V 2901-6385 (human).
 - [ ] Tests for the new code pass in CI.

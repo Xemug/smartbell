@@ -96,6 +96,7 @@ async def test_answering_the_offer_again_keeps_the_first_time(
 async def test_the_answer_is_the_callers_alone(tenant_api: AsyncClient, owner: Account) -> None:
     other = await sign_up(tenant_api, "other")
     await register(tenant_api, owner)
+    assert (await status_of(tenant_api, other))["step"] == "FIRST_COW"  # Not the owner's herd.
     await register(tenant_api, other)
 
     await tenant_api.post(SEEN, headers=other.headers())

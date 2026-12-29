@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { shellRoute } from '../../app/routes';
 import { ActiveRanchContext, type ActiveRanchApi } from '../../app/useActiveRanch';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { FirstCowPage } from './FirstCowPage';
@@ -21,6 +22,9 @@ let onboarding: { step: string; registered_cows: number; estimated_value_mxn: nu
 let statusFails: boolean;
 let bornKind: string;
 let offerAnswers: number;
+let answerFails: number;
+let held: Promise<void> | null;
+let paymentMessage: string | null;
 let allowed: boolean;
 
 const activeRanch = (id: string): ActiveRanchApi => ({
@@ -71,21 +75,30 @@ beforeEach(() => {
   statusFails = false;
   bornKind = 'VACA';
   offerAnswers = 0;
+  answerFails = 0;
+  held = null;
+  paymentMessage = null;
   allowed = true;
   vi.stubGlobal('fetch', async (request: Request) => {
     const path = new URL(request.url).pathname;
     if (path === '/api/onboarding/status') {
+      await held;
       return statusFails
         ? Response.json({ detail: 'boom' }, { status: 500 })
         : Response.json(onboarding);
     }
     if (path === '/api/onboarding/offer/seen') {
       offerAnswers += 1;
+      if (offerAnswers <= answerFails) return Response.json({ detail: 'boom' }, { status: 500 });
       onboarding = { ...onboarding, step: 'DONE' };
       return new Response(null, { status: 204 });
     }
     if (path === '/api/groups') return Response.json([]);
-    if (path === '/api/support/config') return Response.json({}, { status: 500 });
+    if (path === '/api/support/config') {
+      return paymentMessage
+        ? Response.json({ whatsapp_number: '5211111111', payment_message: paymentMessage })
+        : Response.json({}, { status: 500 });
+    }
     if (path === '/api/animals' && request.method === 'POST') {
       const cows = bornKind === 'VACA' ? 1 : 0;
       onboarding = { step: 'OFFER', registered_cows: cows, estimated_value_mxn: cows * 2100 };
@@ -259,6 +272,35 @@ describe('the flow after the first cow', () => {
     expect(await screen.findByText('50Primero')).toBeInTheDocument();
   });
 
+  it('waits for a slow answer instead of trusting the one from before the first cow', async () => {
+    renderPage();
+    await next();
+    let release = () => {};
+    held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await userEvent.type(await screen.findByLabelText(/Nombre o Número interno/), '123');
+    await userEvent.type(screen.getByLabelText(/Fecha nacimiento/), '15/01/2020');
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Ir a mi cuenta' }));
+    expect(screen.queryByText('inicio')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    act(() => release());
+    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+  });
+
+  it('saves a skip again when the first try fails', async () => {
+    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    answerFails = 1;
+    renderPage('/oferta');
+    await userEvent.click(await screen.findByRole('button', { name: 'Omitir e ir a mi cuenta' }));
+
+    expect(await screen.findByText('inicio')).toBeInTheDocument();
+    await waitFor(() => expect(offerAnswers).toBe(2), { timeout: 3000 });
+    expect(onboarding.step).toBe('DONE');
+  });
+
   it('never takes an unread step for "no offer"', async () => {
     onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
     statusFails = true;
@@ -314,6 +356,19 @@ describe('the membership screen', () => {
     expect(messageOf(/Anual/)).toMatch(/membresía.*Plan: Anual\. Código: 50Primero\.$/);
     await waitFor(() => expect(offerAnswers).toBe(1));
     expect(screen.getByRole('link', { name: 'Regresar a mi cuenta' })).toHaveAttribute('href', '/');
+  });
+
+  it("adds the plan to support's own message", async () => {
+    paymentMessage = 'Quiero pagar de otra forma.';
+    renderPage('/membresia');
+
+    await waitFor(() =>
+      expect(messageOf(/Anual/)).toBe('Quiero pagar de otra forma. Plan: Anual.'),
+    );
+  });
+
+  it.each(['/oferta', '/membresia', '/primera-vaca'])('is a page of the app at %s', (path) => {
+    expect(shellRoute.children?.map((route) => route.path)).toContain(path);
   });
 
   it('shows no code to anyone else', () => {
