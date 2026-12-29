@@ -43,7 +43,7 @@ Tests:
 - `1,440.5` gives `1440.5`;
 - `12.5` stays `12.5`;
 - a pasted `1,440` gives `1440`;
-- integer fields are unchanged.
+- integer fields are unchanged, except a pasted `12,5` (see Build notes).
 
 ## Effort
 
@@ -53,7 +53,7 @@ S. One function and its tests.
 
 - [x] Typing `1,440` key by key in a decimal field gives 1440. A test covers it in `TextField.test.tsx`.
 - [x] `1,440.5` gives 1440.5, and `12.5` stays 12.5. Unit tests in `sanitize.test.ts`.
-- [ ] CI is green.
+- [x] CI is green.
 
 ## Verify
 
