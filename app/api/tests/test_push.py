@@ -1,5 +1,6 @@
 """Web push: devices, the daily push and its channel (docs/roadmap/web-push-pwa.md)."""
 
+import asyncio
 import base64
 import datetime as dt
 import json
@@ -13,6 +14,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import http_ece
 import pytest
@@ -26,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from smartbell.db import make_sessionmaker
 from smartbell.enums import NotificationChannel, NotificationStatus, Role, TaskKind
+from smartbell.jobs import digest as digest_job
 from smartbell.jobs.digest import DIGEST_AT_HOUR, run_both
 from smartbell.models import Membership, Notification, PushSubscription
 from smartbell.notifications import push, vapid
@@ -370,6 +373,57 @@ async def test_the_6_am_run_sends_the_email_and_the_push_each_on_its_own(
     assert len(outbox.sent) == 1  # The email went out all the same.
 
 
+async def test_a_push_that_hangs_leaves_the_email_its_time(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    schema: AsyncEngine,
+    owner: Account,
+    service: Service,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cow = await new_cow(tenant_api, owner, "0100")
+    await add_task(tenant_db, owner.ranch_id, cow, TaskKind.HEAT_OBSERVE)
+    sessions = make_sessionmaker(schema)
+
+    async def hangs(*_: Any) -> PushRun:
+        await asyncio.sleep(60)
+        return PushRun()
+
+    monkeypatch.setattr(push, "send_all", hangs)
+    monkeypatch.setattr(digest_job, "PUSH_LIMIT_SECONDS", 0.05)
+    outbox = Outbox()
+    at_six = dt.datetime.combine(TODAY, dt.time(DIGEST_AT_HOUR), tzinfo=RANCH_TIMEZONE)
+    config = PushConfig(WebPushChannel(sessions, service.post), BASE)
+    with pytest.raises(TimeoutError):
+        await run_both(sessions, DigestConfig(outbox, BASE, SECRET), config, at_six)
+    assert len(outbox.sent) == 1
+
+
+@pytest.mark.parametrize("subject", ["mailto:hola@smartbell.test", "hola@smartbell.test"])
+async def test_the_job_fails_when_push_is_set_up_wrong(
+    schema: AsyncEngine, monkeypatch: pytest.MonkeyPatch, subject: str
+) -> None:
+    settings = settings_with(
+        vapid_public_key=PUBLIC, vapid_private_key=PRIVATE, vapid_subject=subject
+    )
+    ran: list[Any] = []
+
+    async def both(_: Any, email: Any, config: PushConfig | None) -> tuple[None, PushRun | None]:
+        ran.append(config)
+        return None, None if config is None else PushRun()
+
+    monkeypatch.setattr("smartbell.settings.get_settings", lambda: settings)
+    monkeypatch.setattr("smartbell.db.make_engine", lambda _: AsyncMock())
+    monkeypatch.setattr("smartbell.db.make_sessionmaker", lambda _: make_sessionmaker(schema))
+    monkeypatch.setattr(digest_job, "run_both", both)
+    if subject.startswith("mailto:"):
+        await digest_job._main()
+    else:
+        with pytest.raises(SystemExit, match="settings are wrong"):
+            await digest_job._main()
+    assert len(ran) == 1  # Only after the run, so the email is never held up.
+
+
 # --- The wording ----------------------------------------------------------------------------
 
 
@@ -630,16 +684,18 @@ def test_push_is_off_without_a_working_key_pair(
     assert isinstance(config.channel, WebPushChannel)
     assert not caplog.records
 
-    for broken in ({"vapid_public_key": vapid.generate()[0]}, {"vapid_private_key": "nope"}):
+    for broken in (
+        {"vapid_public_key": vapid.generate()[0]},
+        {"vapid_public_key": ""},
+        {"vapid_private_key": "nope"},
+        {"vapid_subject": ""},
+        {"vapid_subject": "hola@smartbell.test"},
+    ):
         caplog.clear()
         assert web_push_channel(settings_with(**(keys | broken)), sessions) is None
         assert [r.levelno for r in caplog.records] == [logging.ERROR]
         assert PRIVATE not in caplog.text
 
-    with pytest.raises(ValueError, match="VAPID_SUBJECT"):
-        settings_with(**(keys | {"vapid_subject": ""}))
-    with pytest.raises(ValueError, match="mailto"):
-        settings_with(**(keys | {"vapid_subject": "hola@smartbell.test"}))
     prod = keys | {
         "env": "prod",
         "database_url": "postgresql+asyncpg://x/y",

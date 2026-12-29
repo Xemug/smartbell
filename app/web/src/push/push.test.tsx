@@ -313,6 +313,25 @@ describe('Notificaciones in Configuración', () => {
     ]);
   });
 
+  it('keeps the device on when only the ranch’s switch could not be read', async () => {
+    browser.install();
+    open('/config/notificaciones');
+    const button = await screen.findByRole('button', activateButton);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) =>
+        request.url.endsWith('/notification-preferences')
+          ? new Response('{}', { status: 500 })
+          : answer(request),
+      ),
+    );
+    await user.click(button);
+    expect(await screen.findByText(/No pudimos guardar el cambio/)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Este dispositivo recibe las notificaciones.'),
+    ).toBeInTheDocument();
+  });
+
   it('puts the switch back when the change is not saved', async () => {
     browser.install();
     open('/config/notificaciones');
@@ -397,6 +416,43 @@ describe('whose device it is', () => {
     act(() => backend.set('ana'));
     await waitFor(() => expect(devices('POST')).toHaveLength(before + 1));
     expect(devices('POST').at(-1)).toMatchObject({ as: 'ana', body: { activate: false } });
+  });
+
+  it('a prompt answered after signing out signs nobody up', async () => {
+    let answerPrompt: (value: NotificationPermission) => void = () => {};
+    browser.requestPermission.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerPrompt = (value) => resolve((browser.permission = value));
+        }),
+    );
+    browser.install();
+    const { backend } = open('/tareas');
+    await user.click(await screen.findByRole('button', activateButton));
+    act(() => backend.set(null));
+    await waitFor(() => expect(screen.queryByRole('button', activateButton)).toBeNull());
+    act(() => backend.set('luis'));
+    await waitFor(() =>
+      expect(calls.some((c) => c.what === 'POST /api/auth/session' && c.as === 'luis')).toBe(true),
+    );
+    await act(async () => {
+      answerPrompt('granted');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(browser.subscribe).not.toHaveBeenCalled();
+    expect(devices('POST')).toHaveLength(0);
+  });
+
+  it('says it is off when the server did not save the renewed device', async () => {
+    const { backend, close } = await turnOn();
+    act(() => backend.set(null));
+    await waitFor(() => expect(browser.subscription).toBeNull());
+    close();
+    deviceStatus = 500;
+    open('/config/notificaciones');
+    await waitFor(() => expect(devices('POST')).toHaveLength(2));
+    expect(await screen.findByRole('button', activateButton)).toBeInTheDocument();
+    expect(screen.queryByText('Este dispositivo recibe las notificaciones.')).toBeNull();
   });
 
   it('drops a subscription somebody else left behind', async () => {

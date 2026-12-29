@@ -1,7 +1,7 @@
 import { api } from '../api/client';
 import { within } from '../offline/within';
 import { pushSupport } from './device';
-import { remember, remembered } from './remember';
+import { recall, remember, remembered } from './remember';
 
 /**
  * This device's push subscription. It belongs to whoever is signed in:
@@ -16,6 +16,8 @@ import { remember, remembered } from './remember';
 export const pushTiming = {
   /** How long the service worker may take to be ready: on a first visit it is still installing. */
   worker: 10_000,
+  /** How long the browser may take to subscribe. */
+  subscribe: 30_000,
   /** How long the server may take to save the device. */
   save: 15_000,
   /** How long signing out waits for the server to forget the device. */
@@ -24,6 +26,16 @@ export const pushTiming = {
 
 /** This person turned push on in this device, and hasn't since lost it to anyone. */
 const onKey = (userId: string) => `smartbell.push.on.${userId}`;
+
+/** The endpoint the server last saved: a subscription it never got brings no push. */
+const SAVED_KEY = 'smartbell.push.saved';
+
+// Aborted when the person signs out: a prompt answered after that must not sign up the next one.
+let session = new AbortController();
+function endSession() {
+  session.abort();
+  session = new AbortController();
+}
 
 const listeners = new Set<() => void>();
 /** Calls `listener` whenever this device's subscription may have changed. */
@@ -59,7 +71,7 @@ function sameKey(used: ArrayBuffer | null, wanted: Uint8Array): boolean {
   return bytes.length === wanted.length && bytes.every((byte, i) => byte === wanted[i]);
 }
 
-async function subscribe(key: string, activate: boolean, signal?: AbortSignal) {
+async function subscribe(key: string, activate: boolean, signal: AbortSignal) {
   const wanted = keyBytes(key);
   const { pushManager } = await within(navigator.serviceWorker.ready, pushTiming.worker);
   let subscription = await pushManager.getSubscription();
@@ -68,11 +80,11 @@ async function subscribe(key: string, activate: boolean, signal?: AbortSignal) {
     await subscription.unsubscribe();
     subscription = null;
   }
-  subscription ??= await pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: wanted,
-  });
-  if (signal?.aborted) return;
+  subscription ??= await within(
+    pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted }),
+    pushTiming.subscribe,
+  );
+  if (signal.aborted) return;
   const { endpoint, keys } = subscription.toJSON();
   const { response } = await within(
     api.POST('/api/push/subscriptions', {
@@ -86,26 +98,27 @@ async function subscribe(key: string, activate: boolean, signal?: AbortSignal) {
     pushTiming.save,
   );
   if (!response.ok) throw new Error(`push subscription refused: ${response.status}`);
+  remember(SAVED_KEY, endpoint);
 }
 
 /** Whether this person gets push on this device. */
 export async function isPushOn(userId: string): Promise<boolean> {
-  return (
-    remembered(onKey(userId)) &&
-    Notification.permission === 'granted' &&
-    (await current().catch(() => null)) !== null
-  );
+  if (!remembered(onKey(userId)) || Notification.permission !== 'granted') return false;
+  const subscription = await current().catch(() => null);
+  return subscription !== null && subscription.endpoint === recall(SAVED_KEY);
 }
 
 export type Activation = 'on' | 'denied' | 'dismissed';
 
 /** Asks for permission and subscribes. Call it straight from a tap: Safari refuses it otherwise. */
 export async function activatePush(userId: string, key: string): Promise<Activation> {
+  const { signal } = session;
   const permission = await Notification.requestPermission();
   if (permission === 'denied') return 'denied';
   if (permission !== 'granted') return 'dismissed';
   await inTurn(async () => {
-    await subscribe(key, true);
+    if (!signal.aborted) await subscribe(key, true, signal);
+    if (signal.aborted) throw new Error('signed out while turning push on');
     remember(onKey(userId));
   });
   return 'on';
@@ -131,6 +144,7 @@ export async function syncPush(
 /** Before signing out, while the server still knows who this is. Never throws, never takes long:
  * if the server can't be told, the ended subscription makes it forget the device by itself. */
 export async function leavePush(): Promise<void> {
+  endSession();
   if (pushSupport() !== 'ready') return;
   const leaving = inTurn(async () => {
     const subscription = await current();
@@ -151,6 +165,7 @@ export async function leavePush(): Promise<void> {
 
 /** Nobody is signed in any more, and nobody chose it (a revoked session). */
 export async function dropPush(): Promise<void> {
+  endSession();
   if (pushSupport() !== 'ready') return;
   await inTurn(async () => (await current())?.unsubscribe()).catch(() => undefined);
 }

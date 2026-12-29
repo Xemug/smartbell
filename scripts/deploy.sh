@@ -30,8 +30,18 @@ api_sa="smartbell-api@$project.iam.gserviceaccount.com"
 sql="$project:$region:smartbell-db"
 step() { printf '\n== %s\n' "$*"; }
 # Checked by reading the value (discarded): the deploy account may read secrets but not describe
-# them, and a failed describe would silently drop the optional ones below.
-has_secret() { gcloud secrets versions access latest --secret="$1" --project="$project" >/dev/null 2>&1; }
+# them, and a failed describe would silently drop the optional ones below. Only a secret that isn't
+# there, or is switched off, is a no: any other failure stops the deploy, which would otherwise go
+# out without a live feature's settings (the digest's email, push).
+has_secret() {
+  local error
+  error="$(gcloud secrets versions access latest --secret="$1" --project="$project" 2>&1 >/dev/null)" && return 0
+  case "$error" in
+    *NOT_FOUND* | *"not found"* | *FAILED_PRECONDITION*) return 1 ;;
+  esac
+  echo "deploy: can't read secret $1: $error" >&2
+  exit 1
+}
 
 # Production must never fall back to OpenStreetMap's free servers or the local disk.
 for name in database-url secret-key maps-server-key web-build-env; do
@@ -56,10 +66,16 @@ done
 # Web push (docs/roadmap/web-push-pwa.md): on once all three secrets exist. The API only hands out
 # the public key; the 06:00 job signs with the private one. Each environment has its own pair, so
 # staging's copy of production's database can't push to real customers' phones.
-push=""
-if has_secret vapid-public-key && has_secret vapid-private-key && has_secret vapid-subject; then
-  push=1
+push=1
+push_missing=""
+for name in vapid-public-key vapid-private-key vapid-subject; do
+  has_secret "$name" || { push=""; push_missing+=" $name"; }
+done
+if [[ -n "$push" ]]; then
+  echo "web push: on"
   secrets+=",VAPID_PUBLIC_KEY=vapid-public-key:latest"
+else
+  echo "web push: off (no secret:$push_missing)"
 fi
 env_file="$(mktemp)"
 trap 'rm -f "$env_file"' EXIT
@@ -163,7 +179,11 @@ if [[ -n "$digest_held" && -z "$push" ]]; then
     echo "digest: paused the smartbell-digest schedule"
   fi
 elif [[ -n "$digest_email" || -n "$push" ]]; then
-  [[ -n "$digest_held" ]] && echo "digest: push only on staging (no usable email-allowlist secret, so no email)"
+  if [[ -n "$digest_held" ]]; then
+    echo "digest: push only on staging (no usable email-allowlist secret, so no email)"
+  elif [[ -z "$digest_email" ]]; then
+    echo "digest: push only (no resend-api-key)"
+  fi
   digest_env="$(mktemp)"
   trap 'rm -f "$env_file" "$digest_env"' EXIT
   cp "$env_file" "$digest_env"

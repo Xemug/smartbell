@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 
 import { api } from '../api/client';
 import { useOptionalAuth } from '../features/auth/useAuth';
+import { preferencesKeys } from '../features/config/notifications/api';
 import { pushSupport, type PushSupport } from './device';
 import { activatePush, isPushOn, onPushChange, type Activation } from './push';
 
@@ -61,10 +62,14 @@ export function usePush(): Push {
     };
   }, [userId, support]);
 
+  const queryClient = useQueryClient();
   const activate = useCallback(async () => {
     if (!userId || !key) throw new Error('push is not offered');
-    return activatePush(userId, key);
-  }, [userId, key]);
+    const answer = await activatePush(userId, key);
+    // It may have turned the channel on in every ranch.
+    if (answer === 'on') void queryClient.invalidateQueries({ queryKey: preferencesKeys.all });
+    return answer;
+  }, [userId, key, queryClient]);
 
   return {
     offered: key !== null && userId !== null,

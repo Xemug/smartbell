@@ -121,12 +121,6 @@ class Settings(BaseSettings):
             EmailAllowlist.parse(self.email_allowlist)  # Refuses an entry that is neither.
         if self.email_provider == "resend" and not self.resend_api_key:
             raise ValueError("RESEND_API_KEY must be set when EMAIL_PROVIDER=resend")
-        if self.vapid_private_key and not (self.vapid_public_key and self.vapid_subject):
-            raise ValueError(
-                "VAPID_PUBLIC_KEY and VAPID_SUBJECT must be set when VAPID_PRIVATE_KEY is"
-            )
-        if self.vapid_subject and not self.vapid_subject.startswith(("mailto:", "https://")):
-            raise ValueError("VAPID_SUBJECT must start with mailto: or https://")
         self.app_base_url = self.app_base_url.rstrip("/")
         if self.env == "prod" and self.email_provider and self.app_base_url == DEV_APP_BASE_URL:
             raise ValueError("APP_BASE_URL must be set when ENV=prod and EMAIL_PROVIDER is set")

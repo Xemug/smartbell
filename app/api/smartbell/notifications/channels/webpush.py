@@ -157,7 +157,7 @@ class WebPushChannel:
 def web_push_channel(
     settings: Settings, sessionmaker: async_sessionmaker[AsyncSession]
 ) -> Channel | None:
-    """The push channel, or None when push is off. A bad key pair is logged and also turns it off:
+    """The push channel, or None when push is off. Bad settings are logged and also turn it off:
     every push would be refused, and the email sent by the same job must still go out."""
     if not settings.vapid_private_key:
         return None
@@ -167,6 +167,9 @@ def web_push_channel(
         matches = False
     if not matches:
         log.error("web push is off: VAPID_PRIVATE_KEY is not valid or not VAPID_PUBLIC_KEY's pair")
+        return None
+    if not settings.vapid_subject.startswith(("mailto:", "https://")):
+        log.error("web push is off: VAPID_SUBJECT must start with mailto: or https://")
         return None
     return WebPushChannel(
         sessionmaker, vapid_post(settings.vapid_private_key, settings.vapid_subject)

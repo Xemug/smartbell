@@ -77,10 +77,11 @@ function Channels({ ranchId, preferences }: { ranchId: string; preferences: Pref
     // Turning it on covers every ranch the first time. On a later device it leaves the ranches
     // as they were, but whoever taps it here means this one.
     const fresh = await getPreferences(ranchId);
-    if (!fresh.channels.includes('WEB_PUSH')) {
-      await putPreferences(ranchId, withChannel(fresh.channels, 'WEB_PUSH', true));
-    }
-    await queryClient.invalidateQueries({ queryKey: preferencesKeys.all });
+    const saved = fresh.channels.includes('WEB_PUSH')
+      ? fresh
+      : await putPreferences(ranchId, withChannel(fresh.channels, 'WEB_PUSH', true));
+    await queryClient.cancelQueries({ queryKey: preferencesKeys.of(ranchId) });
+    queryClient.setQueryData(preferencesKeys.of(ranchId), saved);
   };
 
   const row = (channel: 'EMAIL' | 'WEB_PUSH') => (
@@ -140,13 +141,17 @@ function ThisDevice({ push, onActivated }: { push: Push; onActivated: () => Prom
 
   const turnOn = async () => {
     setBusy(true);
+    let on = false;
     try {
-      if ((await push.activate()) === 'on') {
+      on = (await push.activate()) === 'on';
+      if (on) {
         await onActivated();
         snackbar.show({ kind: 'success', message: t('push.on') });
       }
     } catch {
-      snackbar.show({ kind: 'error', message: t('push.error') });
+      // Once the device is on, what failed is this ranch's switch.
+      const message = t(on ? 'config.notifications.saveError' : 'push.error');
+      snackbar.show({ kind: 'error', message });
     } finally {
       setBusy(false);
     }

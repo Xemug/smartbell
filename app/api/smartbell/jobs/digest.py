@@ -27,6 +27,9 @@ from smartbell.notifications.push import PushConfig, PushRun, push_config
 log = logging.getLogger(__name__)
 
 DIGEST_AT_HOUR = 6  # 06:00 ranch time.
+# The most the push may take, so a push service that hangs leaves the email its time (the Cloud Run
+# job stops at 30 minutes, scripts/deploy.sh).
+PUSH_LIMIT_SECONDS = 5 * 60
 
 
 async def run_digest(
@@ -59,10 +62,11 @@ async def run_both(
     push: PushConfig | None,
     now: dt.datetime | None = None,
 ) -> tuple[DigestRun | None, PushRun | None]:
-    """The 06:00 run. The push goes first, since it is quick and email is paced; if it breaks, the
-    email still goes out, and then the error is raised."""
+    """The 06:00 run. The push goes first, since it is quick and email is paced; if it breaks or
+    hangs, the email still goes out, and then the error is raised."""
     try:
-        pushed = await run_push(sessionmaker, push, now)
+        async with asyncio.timeout(PUSH_LIMIT_SECONDS):
+            pushed = await run_push(sessionmaker, push, now)
     finally:
         emailed = await run_digest(sessionmaker, email, now)
     return emailed, pushed
@@ -80,7 +84,10 @@ async def _main() -> None:
             sessions, digest_config(settings), push_config(settings, sessions)
         )
         print(emailed or "email off: EMAIL_PROVIDER is not set")
-        print(pushed or "push off: the VAPID keys are not set, or are not a pair")
+        print(pushed or "push off: no usable VAPID settings")
+        if settings.vapid_private_key and pushed is None:
+            # The app offers push, but none can be sent: the job must show as failed.
+            raise SystemExit("push is set up but its settings are wrong (see the error above)")
     finally:
         await engine.dispose()
 
