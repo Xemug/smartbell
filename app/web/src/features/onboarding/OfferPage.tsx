@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 import { HOME_PATH } from '../../app/navigation';
+import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
+import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
 import { Spinner } from '../../ui/Spinner';
 import { useMarkOfferSeen, useOnboarding } from './api';
@@ -25,7 +27,26 @@ export function OfferPage() {
       </div>
     );
   }
-  if (status.data?.step !== 'OFFER') return <Navigate to={HOME_PATH} replace />;
+  if (status.data?.step !== 'OFFER') {
+    // Only the server's own answer ends the offer. Unread, it says so: nothing leads back here.
+    if (status.isFetchedAfterMount && status.isSuccess) return <Navigate to={HOME_PATH} replace />;
+    return (
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 text-center">
+        <Banner tone="error">
+          {t(status.isPaused ? 'onboarding.offer.needsSignal' : 'onboarding.offer.loadError')}{' '}
+          <button type="button" className="underline" onClick={() => void status.refetch()}>
+            {t('auth.retry')}
+          </button>
+        </Banner>
+        <Link
+          to={HOME_PATH}
+          className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
+        >
+          {t('onboarding.congrats.continue')}
+        </Link>
+      </div>
+    );
+  }
 
   // The farmer moves on at once; the answer is saved behind them.
   const leave = (to: string) => {

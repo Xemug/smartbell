@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -247,6 +247,41 @@ describe('the flow after the first cow', () => {
 
     expect(await screen.findByText('inicio')).toBeInTheDocument();
     expect(screen.queryByText('50Primero')).not.toBeInTheDocument();
+  });
+
+  it('keeps the offer read during Felicidades if the next read fails', async () => {
+    renderPage();
+    await registerFirst();
+    await screen.findByRole('dialog', { name: '¡Felicidades!' });
+    statusFails = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Ir a mi cuenta' }));
+    // The step was read while Felicidades was open, so the offer still shows.
+    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+  });
+
+  it('never takes an unread step for "no offer"', async () => {
+    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    statusFails = true;
+    renderPage('/oferta');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar tu oferta');
+    expect(screen.getByRole('link', { name: 'Ir a mi cuenta' })).toHaveAttribute('href', '/');
+
+    statusFails = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+    expect(offerAnswers).toBe(0);
+  });
+
+  it('waits for the signal, and then opens the offer', async () => {
+    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    onlineManager.setOnline(false);
+    try {
+      renderPage('/oferta');
+      expect(await screen.findByText(/en cuanto vuelva la señal/)).toBeInTheDocument();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    expect(await screen.findByText('50Primero')).toBeInTheDocument();
   });
 
   it('still registers when the step cannot be read', async () => {

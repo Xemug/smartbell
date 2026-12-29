@@ -2455,7 +2455,9 @@
       "title": "Get your membership at 50% off",
       "lead": "Get your membership now with 50% off your first year, using this code:",
       "tail": "and start making your ranch more profitable today",
-      "skip": "Skip and go to my account"
+      "skip": "Skip and go to my account",
+      "loadError": "We couldn't load your welcome offer.",
+      "needsSignal": "Your welcome offer opens as soon as the signal is back."
     },
     "membership": {
       "title": "Get your membership",

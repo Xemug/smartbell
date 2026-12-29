@@ -2455,7 +2455,9 @@
       "title": "Contrata tu membresía con 50% de descuento",
       "lead": "Contrata tu membresía ahora con un 50% de descuento en tu primer año usando el siguiente código:",
       "tail": "y comienza a mejorar la rentabilidad de tu rancho desde hoy",
-      "skip": "Omitir e ir a mi cuenta"
+      "skip": "Omitir e ir a mi cuenta",
+      "loadError": "No pudimos cargar tu oferta de bienvenida.",
+      "needsSignal": "Tu oferta de bienvenida se abre en cuanto vuelva la señal."
     },
     "membership": {
       "title": "Contrata tu membresía",
