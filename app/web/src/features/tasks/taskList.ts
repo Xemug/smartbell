@@ -16,10 +16,6 @@ export const DELETION_REQUESTS_PATH = '/solicitudes';
 /** Where a ranch answers who bought its animals (features/siniigaTransfers). */
 export const SINIIGA_TRANSFERS_PATH = '/solicitudes-siniiga';
 
-/** $175 MXN of extra profit per registered cow a month: the $2,100 a year of domain-model §7.5,
- * shown monthly because that is how a farmer sees cash flow (founder, 2026-12-29). */
-export const VALUE_PER_COW_MONTHLY_MXN = 2100 / 12;
-
 // --- Views ---------------------------------------------------------------------------------------
 
 /** What the tasks page lists: today then later days, the past-due tasks, or one picked day. */
@@ -187,24 +183,17 @@ export function canComplete(task: Task, canRecord: boolean): boolean {
   return task.alert_id === null || canRecord;
 }
 
-// --- The value banner ----------------------------------------------------------------------------
+// --- The progress banner --------------------------------------------------------------------------
 
 export interface BannerValues {
   registered: number;
   declared: number;
-  current: number;
-  total: number;
 }
 
 /** Shown while fewer cows are registered than were declared; hidden with no declared herd. */
 export function bannerValues(registered: number, declared: number | null): BannerValues | null {
   if (!declared || registered >= declared) return null;
-  return {
-    registered,
-    declared,
-    current: registered * VALUE_PER_COW_MONTHLY_MXN,
-    total: declared * VALUE_PER_COW_MONTHLY_MXN,
-  };
+  return { registered, declared };
 }
 
 export const formatMxn = (amount: number): string =>

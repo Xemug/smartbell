@@ -62,7 +62,7 @@ The first build followed the V4 frames, which dropped the questions the live app
 - **Data:** cows go to `ranch_settings.target_cow_count` (nothing in the new app sets it today, so new accounts never see the banner), the price to `milk_prices`, and the litres to **one new column, approved by the founder**, in this card's migration. The litres are what the farmer says, not a day's milk log, so they never enter reports.
 - **Left out of the live flow:** choosing a goal, creating a first task, and comparing one cow with the herd.
 - **The money compares with the next level up (founder, 2026-12-29):** a ranch at 18 L sees what reaching 23 is worth, one at 25 what reaching 30 is worth. The formula is the live one with that level in place of 25.
-- **The Tareas banner keeps its money, per month (founder, 2026-12-29):** the $2,100 per cow a year shows as $175 a month, with "al mes" on both figures, because farmers think in cash flow. Felicidades still shows no money.
+- **Extra milk sales are the only money estimate (founder, 2026-12-29):** the $2,100 per cow of extra profit is gone from the Tareas banner too, because profit varies with each farmer's feed cost, taxes and accounting. The banner says "Llevas 1 de 80 vacas". `value_per_registered_cow_mxn` stays in the database, unused.
 - **At 30 L or more there is no money (founder, 2026-12-29):** a message encourages them to keep up the good work and their standards.
 
 ### Assumed

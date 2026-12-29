@@ -2253,8 +2253,8 @@
       "title": "Termina el registro de tus vacas para lograr mejorar tu rentabilidad",
       "registered": "Vacas registradas",
       "progress": "Vacas registradas de {{declared}} declaradas",
-      "current": "Estimado actual al mes",
-      "total": "Total estimado extra al mes",
+      "count_one": "Llevas {{registered}} de {{count}} vaca",
+      "count_other": "Llevas {{registered}} de {{count}} vacas",
       "close": "Cerrar"
     },
     "form": {
