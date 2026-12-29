@@ -60,4 +60,4 @@ M.
 - [x] Skipping the OTO never shows it again.
 - [x] The first cow appears in Vacas and creates a FIRST_EVENT task.
 - [ ] Matches V 2901-5972, V 2901-5613 and V 2901-6385 (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
