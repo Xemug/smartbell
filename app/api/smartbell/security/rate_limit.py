@@ -68,9 +68,10 @@ class RateLimits:
         self.session = Limiter(30)
         self.report_export = Limiter(10)
         self.fake_door = Limiter(30)
-        # The invite link, preview and accept together. See `limit_invitations`.
+        # The invite link: its public preview by address (`limit_preview`), accepting by person,
+        # so that no anonymous traffic can keep a signed-in invitee out.
         self.invitations = Limiter(10)
-        self.invitations_per_hop = Limiter(300)
+        self.invitations_per_hop = Limiter(1000)
 
 
 def get_rate_limits(request: Request) -> RateLimits:
@@ -140,9 +141,10 @@ def client_address(request: Request) -> str:
     return _network(request.headers.get("fastly-client-ip")) or _network(peer) or last_hop(request)
 
 
-async def limit_invitations(request: Request, limits: Limits) -> None:
-    """Per address, since the preview is public. Someone who forges a new address for each call
-    still meets the wider limit on the hop they can't forge."""
+async def limit_preview(request: Request, limits: Limits) -> None:
+    """The public side of the invite link, per address. Someone who forges a new address for each
+    call still meets the wider limit on the hop they can't forge. Past it, everyone on that hop is
+    refused, so it is set far above what people do."""
     hop = last_hop(request)
     # Asked first, so forged addresses past the wider limit aren't kept; counted last, so one
     # address over its own limit doesn't use up the hop it shares with others.

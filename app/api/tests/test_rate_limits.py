@@ -1,4 +1,4 @@
-"""The shared rate limits (`smartbell.security.rate_limit`). Geocode's are in test_geocode.py."""
+"""The shared rate limits (`smartbell.security.rate_limit`)."""
 
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
@@ -45,17 +45,20 @@ async def _tap(api: AsyncClient, who: Account) -> Response:
     )
 
 
+async def _geocode(api: AsyncClient, who: Account) -> Response:
+    # A blank search asks no geocoder.
+    return await api.get("/api/geocode/search?q=%20", headers=who.headers())
+
+
 @pytest.mark.parametrize(
-    ("name", "call"),
-    [("session", _session), ("report_export", _export), ("fake_door", _tap)],
+    ("call", "allowed"), [(_session, 30), (_export, 10), (_tap, 30), (_geocode, 30)]
 )
 async def test_each_person_is_limited_and_let_back_in(
-    name: str, call: Call, limits: RateLimits, clock: list[float], tenant_api: AsyncClient
+    call: Call, allowed: int, limits: RateLimits, clock: list[float], tenant_api: AsyncClient
 ) -> None:
     first = await sign_up(tenant_api, "first")
     second = await sign_up(tenant_api, "second")
     clock[0] += 60  # Past the calls that signed them up.
-    allowed = getattr(limits, name).per_minute
 
     codes = [(await call(tenant_api, first)).status_code for _ in range(allowed)]
     refused = await call(tenant_api, first)
@@ -71,30 +74,43 @@ async def test_each_person_is_limited_and_let_back_in(
     assert later.status_code < 300
 
 
-async def test_the_invite_link_is_limited_by_address(
+async def test_the_invite_preview_is_limited_by_address(
     limits: RateLimits, clock: list[float], tenant_api: AsyncClient
 ) -> None:
-    account = await sign_up(tenant_api, "invitee")
-
     def look(address: str) -> Awaitable[Response]:
         return tenant_api.get("/api/invitations/nope", headers={"Fastly-Client-IP": address})
 
-    def accept(address: str) -> Awaitable[Response]:
-        return tenant_api.post(
-            "/api/invitations/nope/accept",
-            headers=account.headers() | {"Fastly-Client-IP": address},
-        )
-
-    codes = [(await look("203.0.113.7")).status_code for _ in range(6)]
-    codes += [(await accept("203.0.113.7")).status_code for _ in range(4)]
-    refused = [await look("203.0.113.7"), await accept("203.0.113.7")]
+    codes = [(await look("203.0.113.7")).status_code for _ in range(10)]
+    refused = await look("203.0.113.7")
     other = await look("203.0.113.8")
     clock[0] += 60
     later = await look("203.0.113.7")
 
     assert codes == [404] * 10
-    assert [r.status_code for r in refused] == [429, 429]
-    assert refused[0].json()["detail"]["message"] == TOO_MANY_REQUESTS
+    assert refused.status_code == 429
+    assert refused.json()["detail"]["message"] == TOO_MANY_REQUESTS
+    assert other.status_code == later.status_code == 404
+
+
+async def test_accepting_is_limited_by_person_whatever_strangers_do(
+    limits: RateLimits, clock: list[float], tenant_api: AsyncClient
+) -> None:
+    limits.invitations_per_hop = Limiter(0)  # Anonymous traffic has used up the whole hop.
+    first = await sign_up(tenant_api, "first")
+    second = await sign_up(tenant_api, "second")
+
+    async def accept(who: Account) -> Response:
+        return await tenant_api.post("/api/invitations/nope/accept", headers=who.headers())
+
+    codes = [(await accept(first)).status_code for _ in range(10)]
+    refused = await accept(first)
+    other = await accept(second)
+    clock[0] += 60
+    later = await accept(first)
+
+    assert codes == [404] * 10
+    assert refused.status_code == 429
+    assert refused.json()["detail"]["message"] == TOO_MANY_REQUESTS
     assert other.status_code == later.status_code == 404
 
 

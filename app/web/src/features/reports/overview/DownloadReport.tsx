@@ -20,7 +20,9 @@ export function DownloadReport({ report }: { report: BasicReport | undefined }) 
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<ReportFormat>('xls');
 
-  const denied = download.error instanceof ApiError && download.error.code === 'permission_denied';
+  const code = download.error instanceof ApiError ? download.error.code : null;
+  const message =
+    code === 'permission_denied' ? 'denied' : code === 'too_many_requests' ? 'tooMany' : 'error';
 
   const openChange = (next: boolean) => {
     // A download under way ends in the modal, so its failure is seen.
@@ -84,11 +86,7 @@ export function DownloadReport({ report }: { report: BasicReport | undefined }) 
             description: t(`reports.download.formats.${value}.description`),
           }))}
         />
-        {download.isError && (
-          <Banner tone="error">
-            {t(denied ? 'reports.download.denied' : 'reports.download.error')}
-          </Banner>
-        )}
+        {download.isError && <Banner tone="error">{t(`reports.download.${message}`)}</Banner>}
       </Modal>
     </>
   );

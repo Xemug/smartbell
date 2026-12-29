@@ -33,15 +33,15 @@ def fetch(vuln_id: str) -> dict[str, Any]:
 
 
 def severity(ids: list[str], fetch: Fetch = fetch) -> str:
-    """The worst severity any of a vulnerability's ids has. Only GitHub's (GHSA) records say."""
-    order = ("LOW", "MODERATE", "HIGH", "CRITICAL")
+    """The worst severity any of a vulnerability's ids has. Only GitHub's (GHSA) records say, and
+    one of those that doesn't counts as the worst."""
+    order = ("LOW", "MODERATE", "HIGH", "CRITICAL", "UNKNOWN")
     found = [
-        str(fetch(vuln_id).get("database_specific", {}).get("severity", ""))
+        str(fetch(vuln_id).get("database_specific", {}).get("severity"))
         for vuln_id in ids
         if vuln_id.startswith("GHSA-")
     ]
-    known = [level for level in found if level in order]
-    return max(known, key=order.index) if known else "UNKNOWN"
+    return max((f if f in order else "UNKNOWN" for f in found), key=order.index, default="UNKNOWN")
 
 
 def judge(report: dict[str, Any], fetch: Fetch = fetch) -> tuple[list[str], bool]:
@@ -64,7 +64,7 @@ def judge(report: dict[str, Any], fetch: Fetch = fetch) -> tuple[list[str], bool
 
 def main() -> int:
     export = ["uv", "export", "--locked", "--no-emit-project", "--format", "requirements-txt"]
-    locked = subprocess.run(export, check=True, capture_output=True, text=True).stdout  # noqa: S603
+    locked = subprocess.run(export, check=True, stdout=subprocess.PIPE, text=True).stdout  # noqa: S603
     audit = ["uvx", PIP_AUDIT, "-r", "/dev/stdin", "--disable-pip", "-s", "osv", "-f", "json"]
     # Exit code 1 means it found something; with no report, it failed to run.
     done = subprocess.run(audit, input=locked, capture_output=True, text=True)  # noqa: S603

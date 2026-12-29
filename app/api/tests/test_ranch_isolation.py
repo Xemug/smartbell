@@ -243,6 +243,53 @@ async def test_another_ranchs_record_is_not_found_by_its_id(
         nobodys = {k: str(uuid.uuid4()) if k.endswith("_id") else v for k, v in ids.items()}
         assert (await call(who, ranch, nobodys)).json() == theirs.json()
 
-    # The same call from ranch A works, so the 404s weren't about the request, and nothing changed.
+    # The same call from ranch A works, so the 404s weren't about the request, and a
+    # refused delete deleted nothing.
     own = await call(ranch_pair.owner, ranch_pair.ranch_a, ids)
     assert own.status_code < 300, own.text
+
+
+@pytest.mark.usefixtures("pinned_today")
+@pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+async def test_an_event_is_not_found_through_another_animal(
+    method: str, ranch_pair: RanchPair, tenant_api: AsyncClient, tenant_db: AsyncSession
+) -> None:
+    """The test above stops at the animal. Here the animal is the caller's own, so the 404 is the
+    event's: ranch B's cow, and then another cow of ranch A."""
+    ids = await _seed_records(ranch_pair, tenant_api, tenant_db)
+    cow = {"control_id": "0200", "birth_date": "2022-01-15"}
+    body = {"comments": "Otra báscula"} if method == "PATCH" else None
+
+    for ranch in (ranch_pair.ranch_b, ranch_pair.ranch_a):
+        headers = ranch_pair.owner.headers(ranch)
+        created = await tenant_api.post("/api/animals", headers=headers, json=cow)
+        assert created.status_code == 201, created.text
+        response = await tenant_api.request(
+            method,
+            f"/api/animals/{created.json()['id']}/events/{ids['event_id']}",
+            headers=headers,
+            json=body,
+        )
+        assert (response.status_code, response.json()) == (404, {"detail": "event_not_found"})
+
+
+@pytest.mark.usefixtures("pinned_today")
+async def test_an_animal_cant_join_another_ranchs_group(
+    ranch_pair: RanchPair, tenant_api: AsyncClient, tenant_db: AsyncSession
+) -> None:
+    ids = await _seed_records(ranch_pair, tenant_api, tenant_db)
+    headers = ranch_pair.owner.headers(ranch_pair.ranch_b)
+    group = ids["manual_group_id"]
+    cow = {"control_id": "0200", "birth_date": "2022-01-15"}
+
+    born_in = await tenant_api.post("/api/animals", headers=headers, json=cow | {"group_id": group})
+    animal = (await tenant_api.post("/api/animals", headers=headers, json=cow)).json()["id"]
+    moved = await tenant_api.post(
+        f"/api/animals/{animal}/events",
+        headers=headers,
+        json={"occurred_on": DAY, "payload": {"type": "GROUP_CHANGE", "to_group_id": group}},
+    )
+
+    for response in (born_in, moved):
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"][0]["type"] == "group_not_found"

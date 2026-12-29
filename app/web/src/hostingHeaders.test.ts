@@ -39,6 +39,11 @@ describe('the headers Firebase Hosting sends with every page', () => {
     );
     expect(rules.get('default-src')).toEqual(["'self'"]);
     expect(rules.get('script-src')).toEqual(["'self'", 'https://apis.google.com']);
+    expect(rules.get('font-src')).toEqual(["'self'", 'data:']);
+    // Firebase sign-in: its two APIs, and the page its popup talks through.
+    expect(rules.get('connect-src')).toContain('https://identitytoolkit.googleapis.com');
+    expect(rules.get('connect-src')).toContain('https://securetoken.googleapis.com');
+    expect(rules.get('frame-src')).toEqual(['https://smartbell-app-2025.firebaseapp.com']);
     expect(rules.get('object-src')).toEqual(["'none'"]);
     expect(rules.get('frame-ancestors')).toEqual(["'none'"]);
   });

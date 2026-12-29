@@ -44,6 +44,19 @@ async def test_a_route_keeps_the_header_it_sets_itself(
     assert response.headers.get_list("referrer-policy") == ["no-referrer"]
 
 
+async def test_an_unhandled_error_carries_the_headers(tenant_app: FastAPI) -> None:
+    @tenant_app.get("/broken")
+    async def broken() -> None:
+        raise RuntimeError("secret detail")
+
+    transport = ASGITransport(app=tenant_app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as api:
+        response = await api.get("/broken")
+
+    assert (response.status_code, response.text) == (500, "Internal Server Error")
+    assert_secure(dict(response.headers))
+
+
 async def test_dev_has_no_hsts(settings: Settings) -> None:
     app = create_app(settings.model_copy(update={"env": "dev"}))
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as api:

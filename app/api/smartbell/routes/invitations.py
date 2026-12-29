@@ -19,7 +19,7 @@ from smartbell.routes.ranches import MemberRole
 from smartbell.security import TokenClaims, get_current_user, get_token_claims
 from smartbell.security.permissions import Permission, preset
 from smartbell.security.ranch import RanchContext, get_ranch_context, require
-from smartbell.security.rate_limit import limit_invitations
+from smartbell.security.rate_limit import limit_preview, limit_user
 from smartbell.services import invitations, plans
 from smartbell.services.ranches import MembershipRefused
 
@@ -163,7 +163,7 @@ async def revoke_invitation(
 @router.get(
     "/invitations/{token}",
     operation_id="previewInvitation",
-    dependencies=[Depends(limit_invitations)],
+    dependencies=[Depends(limit_preview)],
 )
 async def preview_invitation(
     token: str, session: Annotated[AsyncSession, Depends(get_session)]
@@ -178,7 +178,7 @@ async def preview_invitation(
 @router.post(
     "/invitations/{token}/accept",
     operation_id="acceptInvitation",
-    dependencies=[Depends(limit_invitations)],
+    dependencies=[Depends(limit_user(lambda limits: limits.invitations))],
 )
 async def accept_invitation(
     token: str,
