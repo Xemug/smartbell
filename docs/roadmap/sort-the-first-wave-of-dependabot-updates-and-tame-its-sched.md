@@ -76,6 +76,11 @@ on high findings, so stale updates will eventually block unrelated PRs.
 | #127 eslint 10 | Closed, card: 34 errors from the hooks plugin it needs |
 | #114–#118, #121 (`legacy/firebase`) | Closed: read-only tooling that works, and CI doesn't need them |
 
+These 19 were not every pending major: Dependabot stops at 5 open PRs per ecosystem by default, and the
+actions and web lists both hit that. About 20 web majors (react 19, firebase 13, tailwindcss 4…) and two
+actions (`google-github-actions/auth`, `actions/upload-artifact`) were never offered, and are now held.
+Two cards cover them.
+
 Two updates needed code. Radix now reports an outside press after the click, so closing a snackbar
 also closed the dialog under it; the marker moved onto the snackbar itself. mypy 2.5 needed one
 annotation.
