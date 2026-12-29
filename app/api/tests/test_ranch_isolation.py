@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import GroupType
 from smartbell.models import Group, Ranch
-from tests.conftest import RanchPair
+from tests.conftest import RanchPair, sign_up
 
 Seed = Callable[[RanchPair, AsyncClient, AsyncSession], Awaitable[set[str]]]
 
@@ -58,10 +58,30 @@ async def _seed_groups(pair: RanchPair, api: AsyncClient, db: AsyncSession) -> s
     return {str(group.id)}
 
 
+async def _seed_siniiga_transfers(pair: RanchPair, api: AsyncClient, db: AsyncSession) -> set[str]:
+    """Ranch A holds the number; a third ranch asks for it."""
+    buyer = await sign_up(api, "buyer")
+    cow = {"control_id": "1", "birth_date": "2022-01-15"}
+    held = await api.post(
+        "/api/animals",
+        headers=pair.owner.headers(pair.ranch_a),
+        json=cow | {"siniiga": "1412345678"},
+    )
+    assert held.status_code == 201, held.text
+    asked = await api.post(
+        "/api/siniiga-transfers",
+        headers=buyer.headers(),
+        json={"siniiga": "1412345678", "sale_date": "2024-01-15", "animal": cow},
+    )
+    assert asked.status_code == 201, asked.text
+    return {asked.json()["request"]["id"]}
+
+
 LIST_ENDPOINTS = [
     ListEndpoint("/api/ranch/members", _seed_members, id_key="user_id"),
     ListEndpoint("/api/ranch/invitations", _seed_invitations),
     ListEndpoint("/api/groups", _seed_groups),
+    ListEndpoint("/api/siniiga-transfers", _seed_siniiga_transfers),
 ]
 
 

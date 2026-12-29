@@ -49,6 +49,11 @@ router = APIRouter(tags=["tasks"])
 Session = Annotated[AsyncSession, Depends(get_session)]
 Member = Annotated[RanchContext, Depends(require(Permission.ANIMALS_VIEW))]
 
+REVIEWERS = {
+    TaskKind.DELETION_REVIEW: Permission.ANIMALS_DELETE,
+    TaskKind.SINIIGA_TRANSFER: Permission.SINIIGA,  # The Dueño's alone (§7.8).
+}
+
 
 def _out(task: Task, control_ids: dict[uuid.UUID, str]) -> TaskOut:
     return TaskOut(
@@ -174,10 +179,8 @@ async def list_tasks(
         newest_first=overdue,
         after=after,
         limit=limit,
-        # Only those who may delete events can decide a deletion request.
-        hidden_kinds=()
-        if Permission.ANIMALS_DELETE in ctx.permissions
-        else (TaskKind.DELETION_REVIEW,),
+        # A review shows only to those who can answer it.
+        hidden_kinds=[kind for kind, needed in REVIEWERS.items() if needed not in ctx.permissions],
     )
     next_cursor = (
         _encode_cursor(tasks.position(page.rows[-1], newest_first=overdue), newest_first=overdue)

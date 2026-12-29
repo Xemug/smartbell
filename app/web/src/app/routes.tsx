@@ -40,11 +40,13 @@ import { DeletionRequestsPage } from '../features/deletionRequests/DeletionReque
 import { HISTORY_PATH } from '../features/history/api';
 import { HistoryPage } from '../features/history/HistoryPage';
 import { FirstCowPage } from '../features/onboarding/FirstCowPage';
+import { SiniigaTransfersPage } from '../features/siniigaTransfers/SiniigaTransfersPage';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
 import {
   DELETION_REQUESTS_PATH,
   NEW_TASK_PATH,
+  SINIIGA_TRANSFERS_PATH,
   TASK_ROUTE,
   TASKS_PATH,
 } from '../features/tasks/taskList';
@@ -61,6 +63,7 @@ export const shellRoute: RouteObject = {
     { path: NEW_TASK_PATH, element: <NewTaskPage /> },
     { path: TASK_ROUTE, element: <TaskDetailPage /> },
     { path: DELETION_REQUESTS_PATH, element: <DeletionRequestsPage /> },
+    { path: SINIIGA_TRANSFERS_PATH, element: <SiniigaTransfersPage /> },
     { path: FIRST_COW_PATH, element: <FirstCowPage /> },
     { path: ANIMALS_PATH, element: <AnimalListPage /> },
     { path: NEW_ANIMAL_PATH, element: <NewAnimalPage /> },

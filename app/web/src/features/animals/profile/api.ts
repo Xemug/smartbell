@@ -2,6 +2,8 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 
 import { api } from '../../../api/client';
 import type { components } from '../../../api/schema';
+import { canTransfer } from '../../siniigaTransfers/api';
+import type { Refusal } from '../forms/api';
 import { animalKeys, ApiError } from '../list/api';
 import { useHerdAnimal } from '../list/herd';
 import type { Removal } from '../reproCull';
@@ -172,7 +174,15 @@ export function useRemoveAnimal(animalId: string) {
 }
 
 /** A refused number, with the API's own message ("Este número SINIIGA ya está registrado"). */
-export class SiniigaRefused extends Error {}
+export class SiniigaRefused extends Error {
+  constructor(
+    message: string,
+    /** Another ranch still has it active: the buyer can ask for it. */
+    readonly transferable = false,
+  ) {
+    super(message);
+  }
+}
 
 /** Adds, corrects or clears (null) the animal's SINIIGA. The API checks the number. */
 export function useSetSiniiga(animalId: string) {
@@ -185,10 +195,11 @@ export function useSetSiniiga(animalId: string) {
       });
       if (data) return data;
       const detail = (error as { detail?: unknown } | undefined)?.detail;
-      const message = Array.isArray(detail) ? (detail[0] as { msg?: unknown }).msg : null;
+      const refusal = Array.isArray(detail) ? (detail[0] as Refusal) : null;
+      const message = refusal?.msg;
       // Pydantic puts "Value error, " before the validator's own text.
-      if (typeof message === 'string')
-        throw new SiniigaRefused(message.replace(/^Value error, /, ''));
+      if (refusal && typeof message === 'string')
+        throw new SiniigaRefused(message.replace(/^Value error, /, ''), canTransfer(refusal));
       fail(error, response);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: animalKeys.all }),
