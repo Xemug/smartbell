@@ -58,8 +58,8 @@ def _stream(client: ReadOnlyClient, collection: str) -> Iterable[Snapshot]:
     if "/" in collection:  # A subcollection: every parent's, in one query.
         stream: Iterable[Snapshot] = client.collection_group(collection.rsplit("/", 1)[-1]).stream()
         return stream
-    stream = client.collection(collection).stream()
-    return stream
+    documents: Iterable[Snapshot] = client.collection(collection).stream()
+    return documents
 
 
 def _iso(moment: Any) -> str | None:

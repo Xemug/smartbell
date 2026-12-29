@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { cx, focusRing } from './cx';
 import { iconXCircle, type Glyph } from './icons/glyphs';
 import { Icon } from './icons/Icon';
+import { snackbarLayer } from './useReturnFocus';
 
 /** The three cases of event-flows.md §1.11. */
 export type SnackbarKind = 'success' | 'deleted' | 'error';
@@ -45,6 +46,7 @@ export function Snackbar({
 
   return (
     <div
+      {...{ [snackbarLayer]: '' }}
       role={kind === 'error' ? 'alert' : 'status'}
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
