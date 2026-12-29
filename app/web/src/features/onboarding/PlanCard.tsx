@@ -7,7 +7,8 @@ import { cx } from '../../ui/cx';
 
 export type Plan = 'monthly' | 'yearly';
 
-/** The basic membership and its two prices. They are buttons, or links where `hrefFor` is given. */
+/** The basic membership and its two prices: the App Store's in Mexico, as RevenueCat reads them
+ * (2026-12-28). They are typed into the catalog until `plans-billing` reads them live. They are buttons, or links where `hrefFor` is given. */
 export function PlanCard({
   onChoose,
   hrefFor,

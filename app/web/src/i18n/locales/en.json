@@ -2452,25 +2452,22 @@
       "continue": "Go to my account"
     },
     "offer": {
-      "title": "Get your membership at 50% off",
-      "lead": "Get your membership now with 50% off your first year, using this code:",
-      "tail": "and start making your ranch more profitable today",
+      "title": "Get your membership",
+      "lead": "Get your membership and start making your ranch more profitable today.",
       "skip": "Skip and go to my account",
-      "loadError": "We couldn't load your welcome offer.",
-      "needsSignal": "Your welcome offer opens as soon as the signal is back."
+      "loadError": "We couldn't load the plans.",
+      "needsSignal": "The plans open as soon as the signal is back."
     },
     "membership": {
       "title": "Get your membership",
       "plan": "Basic membership",
-      "monthlyPrice": "$250 MXN",
+      "monthlyPrice": "$99 MXN",
       "monthly": "Monthly",
-      "yearlyPrice": "$2,500 MXN",
+      "yearlyPrice": "$999 MXN",
       "yearly": "Yearly",
-      "saving": "Save $500 MXN by paying yearly",
+      "saving": "Save $189 MXN by paying yearly",
       "how": "Choose your plan and we'll set it up with you on WhatsApp.",
-      "code": "Your code for 50% off the first year:",
       "note": "Plan: {{plan}}.",
-      "noteCode": "Plan: {{plan}}. Code: {{code}}.",
       "help": "Questions, or need another way to pay?",
       "whatsapp": "Message us on WhatsApp",
       "back": "Back to my account"

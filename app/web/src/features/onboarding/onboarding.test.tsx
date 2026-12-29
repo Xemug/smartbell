@@ -202,6 +202,8 @@ async function registerFirst() {
   await userEvent.click(screen.getByRole('button', { name: 'Registrar' }));
 }
 
+const OFFER = /comienza a mejorar la rentabilidad/;
+
 describe('the flow after the first cow', () => {
   it('goes Felicidades, offer, home when the offer is skipped', async () => {
     renderPage();
@@ -212,7 +214,11 @@ describe('the flow after the first cow', () => {
     expect(await screen.findByText(/te genere \$2,100 MXN extras/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Ir a mi cuenta' }));
 
-    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+    expect(await screen.findByText(OFFER)).toBeInTheDocument();
+    // The store's prices, and no discount that nobody honours.
+    expect(screen.getByRole('button', { name: '$99 mx Mensual' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '$999 mx Anual' })).toBeInTheDocument();
+    expect(screen.queryByText(/50|descuento/)).not.toBeInTheDocument();
     expect(offerAnswers).toBe(0);
     await userEvent.click(screen.getByRole('button', { name: 'Omitir e ir a mi cuenta' }));
 
@@ -236,7 +242,7 @@ describe('the flow after the first cow', () => {
     await screen.findByRole('dialog', { name: '¡Felicidades!' });
     await userEvent.keyboard('{Escape}');
 
-    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+    expect(await screen.findByText(OFFER)).toBeInTheDocument();
   });
 
   it('lets the first cow wait', async () => {
@@ -251,7 +257,7 @@ describe('the flow after the first cow', () => {
     onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
     renderPage();
 
-    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+    expect(await screen.findByText(OFFER)).toBeInTheDocument();
   });
 
   it.each(['/primera-vaca', '/oferta'])('never shows an answered offer again at %s', async (at) => {
@@ -259,7 +265,7 @@ describe('the flow after the first cow', () => {
     renderPage(at);
 
     expect(await screen.findByText('inicio')).toBeInTheDocument();
-    expect(screen.queryByText('50Primero')).not.toBeInTheDocument();
+    expect(screen.queryByText(OFFER)).not.toBeInTheDocument();
   });
 
   it('keeps the offer read during Felicidades if the next read fails', async () => {
@@ -269,7 +275,7 @@ describe('the flow after the first cow', () => {
     statusFails = true;
     await userEvent.click(screen.getByRole('button', { name: 'Ir a mi cuenta' }));
     // The step was read while Felicidades was open, so the offer still shows.
-    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+    expect(await screen.findByText(OFFER)).toBeInTheDocument();
   });
 
   it('waits for a slow answer instead of trusting the one from before the first cow', async () => {
@@ -287,7 +293,7 @@ describe('the flow after the first cow', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     act(() => release());
-    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+    expect(await screen.findByText(OFFER)).toBeInTheDocument();
   });
 
   it('saves a skip again when the first try fails', async () => {
@@ -305,12 +311,12 @@ describe('the flow after the first cow', () => {
     onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
     statusFails = true;
     renderPage('/oferta');
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar tu oferta');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar los planes');
     expect(screen.getByRole('link', { name: 'Ir a mi cuenta' })).toHaveAttribute('href', '/');
 
     statusFails = false;
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+    expect(await screen.findByText(OFFER)).toBeInTheDocument();
     expect(offerAnswers).toBe(0);
   });
 
@@ -323,7 +329,7 @@ describe('the flow after the first cow', () => {
     } finally {
       act(() => onlineManager.setOnline(true));
     }
-    expect(await screen.findByText('50Primero')).toBeInTheDocument();
+    expect(await screen.findByText(OFFER)).toBeInTheDocument();
   });
 
   it('still registers when the step cannot be read', async () => {
@@ -346,14 +352,14 @@ describe('the membership screen', () => {
   const messageOf = (name: RegExp) =>
     new URL(screen.getByRole<HTMLAnchorElement>('link', { name }).href).searchParams.get('text');
 
-  it('keeps the code of whoever takes the offer, and ends it', async () => {
+  it('opens from a price on the offer, and ends it', async () => {
     onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
     renderPage('/oferta');
     await userEvent.click(await screen.findByRole('button', { name: /Anual/ }));
 
     expect(await screen.findByRole('heading', { name: 'Contrata tu membresía' })).toBeVisible();
-    expect(screen.getByText('50Primero')).toBeInTheDocument();
-    expect(messageOf(/Anual/)).toMatch(/membresía.*Plan: Anual\. Código: 50Primero\.$/);
+    expect(screen.queryByText(/50/)).not.toBeInTheDocument();
+    expect(messageOf(/Anual/)).toMatch(/membresía.*Plan: Anual\.$/);
     await waitFor(() => expect(offerAnswers).toBe(1));
     expect(screen.getByRole('link', { name: 'Regresar a mi cuenta' })).toHaveAttribute('href', '/');
   });
@@ -371,10 +377,9 @@ describe('the membership screen', () => {
     expect(shellRoute.children?.map((route) => route.path)).toContain(path);
   });
 
-  it('shows no code to anyone else', () => {
+  it('types the monthly plan into the message', () => {
     renderPage('/membresia');
 
-    expect(screen.queryByText('50Primero')).not.toBeInTheDocument();
     expect(messageOf(/Mensual/)).toMatch(/Plan: Mensual\.$/);
   });
 });

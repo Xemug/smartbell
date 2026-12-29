@@ -38,7 +38,7 @@ export function useSupportLinks() {
   return {
     support: link(data?.support_message || t('shell.supportPrefill')),
     payment: link(data?.payment_message || t('support.paymentPrefill')),
-    /** The payment message with what the farmer chose (the plan, a discount code) after it. */
+    /** The payment message with what the farmer chose (the plan) after it. */
     paymentFor: (choice: string) =>
       link(
         `${(data?.payment_message || t('support.paymentPrefill')).trim().replace(/\.$/, '')}. ${choice}`,

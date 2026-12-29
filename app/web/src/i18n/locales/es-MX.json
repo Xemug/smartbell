@@ -2452,25 +2452,22 @@
       "continue": "Ir a mi cuenta"
     },
     "offer": {
-      "title": "Contrata tu membresía con 50% de descuento",
-      "lead": "Contrata tu membresía ahora con un 50% de descuento en tu primer año usando el siguiente código:",
-      "tail": "y comienza a mejorar la rentabilidad de tu rancho desde hoy",
+      "title": "Contrata tu membresía",
+      "lead": "Contrata tu membresía y comienza a mejorar la rentabilidad de tu rancho desde hoy.",
       "skip": "Omitir e ir a mi cuenta",
-      "loadError": "No pudimos cargar tu oferta de bienvenida.",
-      "needsSignal": "Tu oferta de bienvenida se abre en cuanto vuelva la señal."
+      "loadError": "No pudimos cargar los planes.",
+      "needsSignal": "Los planes se abren en cuanto vuelva la señal."
     },
     "membership": {
       "title": "Contrata tu membresía",
       "plan": "Membresía básica",
-      "monthlyPrice": "$250 mx",
+      "monthlyPrice": "$99 mx",
       "monthly": "Mensual",
-      "yearlyPrice": "$2,500 mx",
+      "yearlyPrice": "$999 mx",
       "yearly": "Anual",
-      "saving": "Ahorra $500 mx pagando anualmente",
+      "saving": "Ahorra $189 mx pagando anualmente",
       "how": "Elige tu plan y te atendemos por WhatsApp para contratarlo.",
-      "code": "Tu código de 50% de descuento en el primer año:",
       "note": "Plan: {{plan}}.",
-      "noteCode": "Plan: {{plan}}. Código: {{code}}.",
       "help": "¿Tienes dudas o quieres otro método de pago?",
       "whatsapp": "Escríbenos por WhatsApp",
       "back": "Regresar a mi cuenta"

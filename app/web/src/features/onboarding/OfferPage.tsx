@@ -8,11 +8,11 @@ import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
 import { Spinner } from '../../ui/Spinner';
 import { useMarkOfferSeen, useOnboarding } from './api';
-import { MEMBERSHIP_WITH_OFFER, OFFER_CODE } from './paths';
+import { MEMBERSHIP_PATH } from './paths';
 import { PlanCard } from './PlanCard';
 
-/** /oferta (V 2901-6385): half off the first year, shown once after the first cow. Whoever has
- * answered it, or has nothing to be offered, goes home. */
+/** /oferta (V 2901-6385): the membership, offered once after the first cow. The frame's 50% off and
+ * its code are left out: nobody honours them. Whoever has answered, or has a plan, goes home. */
 export function OfferPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -56,13 +56,9 @@ export function OfferPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 text-center">
-      <h1 className="sr-only">{t('onboarding.offer.title')}</h1>
-      <p className="text-primary type-body-md">
-        {t('onboarding.offer.lead')}
-        <strong className="block py-1 ramp-page-title">{OFFER_CODE}</strong>
-        {t('onboarding.offer.tail')}
-      </p>
-      <PlanCard onChoose={() => leave(MEMBERSHIP_WITH_OFFER)} />
+      <h1 className="text-primary ramp-page-title">{t('onboarding.offer.title')}</h1>
+      <p className="text-primary type-body-md">{t('onboarding.offer.lead')}</p>
+      <PlanCard onChoose={() => leave(MEMBERSHIP_PATH)} />
       <Illustration name="happy-cows" alt="" className="mx-auto h-28 w-auto" />
       <Button
         variant="ghost"
