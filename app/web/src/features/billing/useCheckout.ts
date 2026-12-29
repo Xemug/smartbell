@@ -86,7 +86,9 @@ export function useCheckout({ onPaid }: { onPaid?: () => void } = {}): Checkout 
         if (!current) return;
         setShop(read);
         if (doubtSince === null) return;
-        const believed = Date.now() - doubtSince >= doubt.lasts;
+        // Another tab goes on saying it while its checkout is open, so the latest word counts.
+        const latest = Math.max(doubtSince, attempt.since(uid) ?? 0);
+        const believed = Date.now() - latest >= doubt.lasts;
         if (!read.holdsPro && !believed) return;
         attempt.end(uid);
         setDoubtSince(null);

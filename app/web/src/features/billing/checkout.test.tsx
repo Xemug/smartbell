@@ -514,6 +514,26 @@ describe('paying', () => {
     await waitFor(() => expect(localStorage).toHaveLength(0));
   });
 
+  it('holds the prices back for as long as another tab has its checkout open', async () => {
+    Object.assign(doubt, { lasts: 200 });
+    const otherTab = () =>
+      localStorage.setItem('smartbell.payment.firebase-uid', String(Date.now()));
+    otherTab();
+    const stillOpen = setInterval(otherTab, 20);
+    try {
+      renderPage();
+      await screen.findByText(/No pudimos confirmar si tu pago/);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+
+      expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
+      expect(localStorage.getItem('smartbell.payment.firebase-uid')).not.toBeNull();
+    } finally {
+      clearInterval(stillOpen);
+    }
+    // Closed over there: the prices come back here.
+    expect(await priceButton('$99 MXN Mensual')).toBeEnabled();
+  });
+
   it('counts for real with the live key', async () => {
     rc.sandbox = false;
     rc.pro = { isSandbox: false };
