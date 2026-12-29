@@ -74,6 +74,11 @@ Do this together, one step at a time. The founder does the parts that need their
 - **Price:** $99 MXN a month and $999 MXN a year on the web, IVA included. The app reads the prices
   live from RevenueCat (the offering's packages), never from fixed text. That includes the onboarding
   offer and `/membresia`, which today show the prices as fixed text from #104.
+- **Prices outside Mexico (2026-12-29):** USD $4.99 a month and $49.99 a year for farmers outside
+  Mexico. RevenueCat Billing doesn't convert currencies. Each product has one fixed price per currency,
+  chosen by the customer's location, and a saved price can't be edited
+  ([multi-currency](https://www.revenuecat.com/docs/web/web-billing/multi-currency-support)). So set the
+  MXN and USD prices on each product when it's created, and show whatever price RevenueCat returns.
 
 ### Checked (2026-12-28)
 
