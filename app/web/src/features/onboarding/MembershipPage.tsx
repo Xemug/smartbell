@@ -7,7 +7,8 @@ import { buttonClass } from '../../ui/buttonStyles';
 import { Card } from '../../ui/Card';
 import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
-import { PlanCard, type Plan } from './PlanCard';
+import { PlanCard } from './PlanCard';
+import { usePlanLink } from './usePlanLink';
 
 /**
  * /membresia (V 2951-8498), a stub until `plans-billing` decides how farmers pay: each price opens
@@ -16,9 +17,7 @@ import { PlanCard, type Plan } from './PlanCard';
 export function MembershipPage() {
   const { t } = useTranslation();
   const links = useSupportLinks();
-
-  const hrefFor = (plan: Plan) =>
-    links.paymentFor(t('onboarding.membership.note', { plan: t(`onboarding.membership.${plan}`) }));
+  const hrefFor = usePlanLink();
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 text-center">

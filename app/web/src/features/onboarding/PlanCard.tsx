@@ -8,13 +8,14 @@ import { cx } from '../../ui/cx';
 export type Plan = 'monthly' | 'yearly';
 
 /** The basic membership and its two prices: the App Store's in Mexico, as RevenueCat reads them
- * (2026-12-28). They are typed into the catalog until `plans-billing` reads them live. They are buttons, or links where `hrefFor` is given. */
+ * (2026-12-28). They are typed into the catalog until `plans-billing` reads them live. Each is a link. */
 export function PlanCard({
   onChoose,
   hrefFor,
 }: {
+  /** Runs as the link opens. */
   onChoose?: () => void;
-  hrefFor?: (plan: Plan) => string;
+  hrefFor: (plan: Plan) => string;
 }) {
   const { t } = useTranslation();
   const option = (plan: Plan): ReactNode => {
@@ -28,14 +29,16 @@ export function PlanCard({
         {t(`onboarding.membership.${plan}`)}
       </>
     );
-    return hrefFor ? (
-      <a href={hrefFor(plan)} target="_blank" rel="noreferrer" className={className}>
+    return (
+      <a
+        href={hrefFor(plan)}
+        target="_blank"
+        rel="noreferrer"
+        onClick={onChoose}
+        className={className}
+      >
         {text}
       </a>
-    ) : (
-      <button type="button" onClick={onChoose} className={className}>
-        {text}
-      </button>
     );
   };
   return (

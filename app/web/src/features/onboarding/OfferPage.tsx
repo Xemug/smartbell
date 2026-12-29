@@ -8,8 +8,8 @@ import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
 import { Spinner } from '../../ui/Spinner';
 import { useMarkOfferSeen, useOnboarding } from './api';
-import { MEMBERSHIP_PATH } from './paths';
 import { PlanCard } from './PlanCard';
+import { usePlanLink } from './usePlanLink';
 
 /** /oferta (V 2901-6385): the membership, offered once after the first cow. The frame's 50% off and
  * its code are left out: nobody honours them. Whoever has answered, or has a plan, goes home. */
@@ -18,6 +18,7 @@ export function OfferPage() {
   const navigate = useNavigate();
   const status = useOnboarding();
   const seen = useMarkOfferSeen();
+  const hrefFor = usePlanLink();
 
   // A kept answer may be from before the first cow: wait for the server's.
   if (!status.isFetchedAfterMount && !status.isPaused) {
@@ -49,8 +50,8 @@ export function OfferPage() {
   }
 
   // The farmer moves on at once; the answer is saved behind them.
-  const leave = (to: string) => {
-    navigate(to, { replace: true });
+  const leave = () => {
+    navigate(HOME_PATH, { replace: true });
     seen.mutate();
   };
 
@@ -58,15 +59,9 @@ export function OfferPage() {
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 text-center">
       <h1 className="text-primary ramp-page-title">{t('onboarding.offer.title')}</h1>
       <p className="text-primary type-body-md">{t('onboarding.offer.lead')}</p>
-      <PlanCard onChoose={() => leave(MEMBERSHIP_PATH)} />
+      <PlanCard hrefFor={hrefFor} onChoose={leave} />
       <Illustration name="happy-cows" alt="" className="mx-auto h-28 w-auto" />
-      <Button
-        variant="ghost"
-        size="lg"
-        fullWidth
-        className="underline"
-        onClick={() => leave(HOME_PATH)}
-      >
+      <Button variant="ghost" size="lg" fullWidth className="underline" onClick={leave}>
         {t('onboarding.offer.skip')}
       </Button>
     </div>

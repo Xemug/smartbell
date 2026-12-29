@@ -48,7 +48,7 @@ Per v4-onboarding-dashboard-tasks.md §1.6–1.8 and §3.5. The first-cow form r
 - **Assumed (planner, 2026-12-29):** only EMAIL (plus IN_APP) is on by default. Push, its permission prompt and the install prompt belong to `web-push-pwa`; a TODO in `FirstCowPage.tsx` marks where the "Activar notificaciones" step goes, between Felicidades and the offer.
 - **Assumed by the builder:**
   - The offer is one per person, kept on the user, and only for a ranch's owner without a plan. Skipping and choosing a price both end it. Leaving without answering doesn't: `/primera-vaca` resumes there.
-  - "Contratar" is the two price buttons, as drawn. They open `/membresia`, which types the plan into the WhatsApp message.
+  - "Contratar" is the two price buttons, as drawn. Each opens WhatsApp with the plan typed in and leaves the farmer at home (founder, 2026-12-28: keep the paywall, skip the second screen). `/membresia` shows the same plans at any time; nothing links to it until `plans-billing` does.
   - The frames' "Pago electrónico… se acredita en menos de 1 hora" is left out: there is no electronic payment yet. The support agent's photo is left out too.
   - The App Store's price is the one shown, since the web app can show only one and the stores differ.
   - A first animal that isn't a cow is congratulated by its kind, with no estimate: only cows count.

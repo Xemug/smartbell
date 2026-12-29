@@ -216,8 +216,8 @@ describe('the flow after the first cow', () => {
 
     expect(await screen.findByText(OFFER)).toBeInTheDocument();
     // The store's prices, and no discount that nobody honours.
-    expect(screen.getByRole('button', { name: '$99 mx Mensual' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '$999 mx Anual' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '$99 mx Mensual' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '$999 mx Anual' })).toBeInTheDocument();
     expect(screen.queryByText(/50|descuento/)).not.toBeInTheDocument();
     expect(offerAnswers).toBe(0);
     await userEvent.click(screen.getByRole('button', { name: 'Omitir e ir a mi cuenta' }));
@@ -352,16 +352,16 @@ describe('the membership screen', () => {
   const messageOf = (name: RegExp) =>
     new URL(screen.getByRole<HTMLAnchorElement>('link', { name }).href).searchParams.get('text');
 
-  it('opens from a price on the offer, and ends it', async () => {
+  it('opens WhatsApp with the plan from the offer, which ends', async () => {
     onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
     renderPage('/oferta');
-    await userEvent.click(await screen.findByRole('button', { name: /Anual/ }));
-
-    expect(await screen.findByRole('heading', { name: 'Contrata tu membresía' })).toBeVisible();
-    expect(screen.queryByText(/50/)).not.toBeInTheDocument();
+    const yearly = await screen.findByRole('link', { name: /Anual/ });
     expect(messageOf(/Anual/)).toMatch(/membresía.*Plan: Anual\.$/);
+    expect(yearly).toHaveAttribute('target', '_blank');
+    await userEvent.click(yearly);
+
+    expect(await screen.findByText('inicio')).toBeInTheDocument();
     await waitFor(() => expect(offerAnswers).toBe(1));
-    expect(screen.getByRole('link', { name: 'Regresar a mi cuenta' })).toHaveAttribute('href', '/');
   });
 
   it("adds the plan to support's own message", async () => {
