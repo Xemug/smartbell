@@ -119,7 +119,7 @@ on web.
       activate button.
 - [x] Turning WEB_PUSH off in preferences stops the push (test).
 - [ ] Tested on a real Android phone and on an iPhone with the app installed. (human)
-- [ ] CI is green.
+- [x] CI is green.
 - [ ] The migration is approved by the founder before merge. (human)
 - [ ] The VAPID secrets exist on staging and production (`docs/hosting.md`). (human)
 
