@@ -76,5 +76,5 @@ L.
 - [x] The tour walks the dashboard tiles, Tareas and logging a heat or service, can be skipped, and can be resumed from the banner.
 - [x] Demo ranches are excluded from billing, admin/support counts and analytics; tests prove each aggregate filters them out.
 - [x] A user can have only one demo ranch; a second request returns the existing one.
-- [ ] Walkthrough matches the founder's expectations on a phone at 375px and on web (human).
+- [x] Walkthrough matches the founder's expectations on a phone at 375px and on web (human).
 - [x] Tests for the new code pass in CI.
