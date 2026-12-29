@@ -67,10 +67,30 @@ async def _seed_groups(pair: RanchPair, api: AsyncClient, db: AsyncSession) -> s
     return {str(group.id)}
 
 
+async def _seed_siniiga_transfers(pair: RanchPair, api: AsyncClient, db: AsyncSession) -> set[str]:
+    """Ranch A holds the number; a third ranch asks for it."""
+    buyer = await sign_up(api, "buyer")
+    cow = {"control_id": "1", "birth_date": "2022-01-15"}
+    held = await api.post(
+        "/api/animals",
+        headers=pair.owner.headers(pair.ranch_a),
+        json=cow | {"siniiga": "1412345678"},
+    )
+    assert held.status_code == 201, held.text
+    asked = await api.post(
+        "/api/siniiga-transfers",
+        headers=buyer.headers(),
+        json={"siniiga": "1412345678", "sale_date": "2024-01-15", "ranch_name": "B", "animal": cow},
+    )
+    assert asked.status_code == 201, asked.text
+    return {asked.json()["request"]["id"]}
+
+
 LIST_ENDPOINTS = [
     ListEndpoint("/api/ranch/members", _seed_members, id_key="user_id"),
     ListEndpoint("/api/ranch/invitations", _seed_invitations),
     ListEndpoint("/api/groups", _seed_groups),
+    ListEndpoint("/api/siniiga-transfers", _seed_siniiga_transfers),
 ]
 
 
@@ -149,6 +169,7 @@ async def _seed_records(pair: RanchPair, api: AsyncClient, db: AsyncSession) -> 
     price = await post("/api/milk/prices", {"effective_on": DAY, "price_per_liter": 9})
     task = await post("/api/tasks", {"title": "Revisar cerca", "due_date": DAY})
     [invitation] = await _seed_invitations(pair, api, db)
+    [transfer] = await _seed_siniiga_transfers(pair, api, db)
     alerts = (await api.get("/api/alerts", headers=headers)).json()
     return {
         "animal_id": animal,
@@ -161,6 +182,7 @@ async def _seed_records(pair: RanchPair, api: AsyncClient, db: AsyncSession) -> 
         "price_id": price["id"],
         "task_id": task["id"],
         "invitation_id": invitation,
+        "transfer_id": transfer,
         "alert_id": next(a["id"] for a in alerts if a["status"] == "PENDING"),
         "user_id": str(pair.member_a.user_id),
     }
@@ -181,6 +203,8 @@ BY_ID: dict[tuple[str, str], Any] = {
     ("GET", "/api/animals/{animal_id}/services"): None,
     ("POST", "/api/deletion-requests/{request_id}/approve"): None,
     ("POST", "/api/deletion-requests/{request_id}/reject"): None,
+    ("POST", "/api/siniiga-transfers/{request_id}/confirm"): {},
+    ("POST", "/api/siniiga-transfers/{request_id}/decline"): None,
     ("GET", "/api/groups/{group_id}"): None,
     ("PATCH", "/api/groups/{group_id}"): {"name": "Lote Z"},
     ("DELETE", "/api/groups/{group_id}"): None,
@@ -226,6 +250,8 @@ async def test_another_ranchs_record_is_not_found_by_its_id(
     method, path = key
     if path.endswith("/{group_id}/animals"):
         ids["group_id"] = ids["manual_group_id"]  # An AUTO group picks its own cows.
+    if path.startswith("/api/siniiga-transfers/"):
+        ids["request_id"] = ids["transfer_id"]  # The other request_id is a deletion request.
     body = _fill(BY_ID[key], ids)
     stranger = await sign_up(tenant_api, "stranger")
 

@@ -84,10 +84,10 @@ Today = Annotated[dt.date, Depends(get_today)]
 
 
 def _field_error(error: FieldError) -> HTTPException:
-    return HTTPException(
-        error.status,
-        detail=[{"loc": ["body", *error.loc], "type": error.code, "msg": error.msg}],
-    )
+    detail: dict[str, object] = {"loc": ["body", *error.loc], "type": error.code, "msg": error.msg}
+    if error.ctx is not None:
+        detail["ctx"] = error.ctx
+    return HTTPException(error.status, detail=[detail])
 
 
 def _not_found() -> HTTPException:
@@ -100,7 +100,7 @@ def _removed() -> HTTPException:
 
 
 @asynccontextmanager
-async def _writing(session: AsyncSession) -> AsyncIterator[None]:
+async def writing(session: AsyncSession) -> AsyncIterator[None]:
     """One transaction per request; domain refusals become HTTP errors and roll it back."""
     try:
         yield
@@ -159,7 +159,7 @@ async def create_animal(
     retires_dam = body.dam_status not in (None, DamStatus.VIVA)
     if retires_dam and Permission.ANIMALS_DELETE not in ctx.permissions:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="permission_denied")
-    async with _writing(session):
+    async with writing(session):
         created = await animals.create_animal(session, ctx, body, today)
     detail = animal_detail(created.animal, created.projection)
     return AnimalCreated(**detail.model_dump(), created_ids=[a.id for a in created.created])
@@ -253,7 +253,7 @@ async def update_animal(
     session: Session,
     today: Today,
 ) -> AnimalDetail:
-    async with _writing(session):
+    async with writing(session):
         animal, projection = await animals.update_animal(session, ctx, animal_id, body, today)
     return animal_detail(animal, projection)
 
@@ -273,7 +273,7 @@ async def remove_animal(
 ) -> AnimalOut | Response:
     """Baja. ERROR_REGISTRO deletes the animal and its events (204); any other reason keeps
     them and marks the animal REMOVED (200)."""
-    async with _writing(session):
+    async with writing(session):
         animal = await animals.remove_animal(session, ctx, animal_id, body, today)
     if animal is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -177,10 +177,29 @@ async def _check_control_id(
 
 
 async def _check_siniiga(
-    session: AsyncSession, siniiga: str, loc: tuple[str, ...], *, exclude: uuid.UUID | None = None
+    session: AsyncSession,
+    ranch_id: uuid.UUID,
+    siniiga: str,
+    loc: tuple[str, ...],
+    *,
+    exclude: uuid.UUID | None = None,
 ) -> None:
-    """§7.7, across every ranch: held by an ACTIVE animal, or retired by death or slaughter."""
-    query = select(Animal.id).where(
+    """§7.7, across every ranch: held by an ACTIVE animal, or retired by death or slaughter.
+
+    When the buyer can ask for the number (`services.siniiga_transfers`), the refusal carries
+    `ctx: {"transfer": "available"}`. Not on an inline parent: a request is for one animal."""
+    holders = await siniiga_holders(session, siniiga, exclude=exclude)
+    if holders:
+        can_ask = not loc and transferable(holders, ranch_id)
+        ctx = {"transfer": "available"} if can_ask else None
+        raise FieldError(409, (*loc, "siniiga"), "siniiga_taken", ctx=ctx)
+
+
+async def siniiga_holders(
+    session: AsyncSession, siniiga: str, *, exclude: uuid.UUID | None = None
+) -> list[Animal]:
+    """Every animal, in any ranch, that keeps this number from being registered."""
+    query = select(Animal).where(
         Animal.siniiga == siniiga,
         or_(
             Animal.status == AnimalStatus.ACTIVE,
@@ -189,8 +208,14 @@ async def _check_siniiga(
     )
     if exclude is not None:
         query = query.where(Animal.id != exclude)
-    if await session.scalar(query.limit(1)) is not None:
-        raise FieldError(409, (*loc, "siniiga"), "siniiga_taken")
+    return list(await session.scalars(query))
+
+
+def transferable(holders: Sequence[Animal], ranch_id: uuid.UUID) -> bool:
+    """Held only by another ranch's ACTIVE animal: not retired, and not this ranch's own."""
+    return bool(holders) and all(
+        holder.status is AnimalStatus.ACTIVE and holder.ranch_id != ranch_id for holder in holders
+    )
 
 
 async def _check_bull_name(
@@ -380,7 +405,7 @@ async def _register(
     _check_stage(reg.sex, body.development_stage, loc)
     await _check_control_id(session, ctx.ranch_id, body.control_id, loc)
     if body.siniiga is not None:
-        await _check_siniiga(session, body.siniiga, loc)
+        await _check_siniiga(session, ctx.ranch_id, body.siniiga, loc)
     if body.name is not None and reg.sex is Sex.MACHO:
         await _check_bull_name(session, ctx.ranch_id, body.name, loc)
 
@@ -495,6 +520,8 @@ async def create_animal(
     if dam is not None and body.dam is None:
         await _link_pending_calf(session, settings, dam, animal, today)
     reason = DAM_REMOVAL.get(body.dam_status) if body.dam_status else None
+    if dam is not None and reason is not None:
+        dam = await get_animal(session, ctx.ranch_id, dam.id, lock=True)
     if dam is not None and reason is not None and dam.status is AnimalStatus.ACTIVE:
         await _retire(session, ctx, settings, dam, reason, today, today)
     return Created(animal, projection, created)
@@ -573,7 +600,7 @@ async def update_animal(
     if "control_id" in changes and changes["control_id"] != animal.control_id:
         await _check_control_id(session, ctx.ranch_id, changes["control_id"], (), exclude=animal.id)
     if changes.get("siniiga") not in (None, animal.siniiga):
-        await _check_siniiga(session, changes["siniiga"], (), exclude=animal.id)
+        await _check_siniiga(session, ctx.ranch_id, changes["siniiga"], (), exclude=animal.id)
     if animal.sex is Sex.MACHO and changes.get("name") not in (None, animal.name):
         await _check_bull_name(session, ctx.ranch_id, changes["name"], (), exclude=animal.id)
     availability = changes.get("bull_availability", animal.bull_availability)
@@ -630,6 +657,7 @@ async def update_animal(
     if availability is BullAvailability.SEMEN and animal.group_id is not None:
         await move_to_group(session, ctx.ranch_id, ctx.user.id, animal, None, today)
         to_group = None
+    old_siniiga = animal.siniiga
     for name, value in changes.items():
         setattr(animal, name, value)
     if to_group != animal.group_id and (to_group is not None or animal.kind is AnimalKind.TORO):
@@ -647,6 +675,8 @@ async def update_animal(
         HistoryRefs(animal_ids=[animal.id]),
     )
     await session.flush()
+    if animal.siniiga != old_siniiga:
+        await _settle_transfers(session, ctx, animal.id, old_siniiga, today)
     return animal, projection
 
 
@@ -724,6 +754,21 @@ async def _retire(
         REMOVAL_HISTORY[reason],
         HistoryRefs(animal_ids=[animal.id]),
     )
+    await _settle_transfers(session, ctx, animal.id, animal.siniiga, today)
+
+
+async def _settle_transfers(
+    session: AsyncSession,
+    ctx: RanchContext,
+    animal_id: uuid.UUID,
+    siniiga: str | None,
+    today: dt.date,
+) -> None:
+    """An animal left or let go of `siniiga`: any open transfer request it was part of follows."""
+    from smartbell.services import siniiga_transfers  # it imports this module
+
+    requests = await siniiga_transfers.lock_about(session, animal_id, siniiga)
+    await siniiga_transfers.after_change(session, requests, ctx.user.id, today)
 
 
 async def remove_animal(
@@ -734,7 +779,8 @@ async def remove_animal(
     today: dt.date,
 ) -> Animal | None:
     """Baja. Returns the removed animal, or None when ERROR_REGISTRO deleted it."""
-    animal = await get_animal(session, ctx.ranch_id, animal_id)
+    # Locked, so a removal and a SINIIGA transfer's confirmation can't both take it out.
+    animal = await get_animal(session, ctx.ranch_id, animal_id, lock=True)
     if animal.status is AnimalStatus.REMOVED:
         raise AnimalRemoved
     if body.reason is RemovalReason.ERROR_REGISTRO:
@@ -779,14 +825,18 @@ async def remove_animal(
             .values(event_id=None)
         )
         await session.execute(delete(Event).where(Event.animal_id == animal.id))
+        from smartbell.services import siniiga_transfers  # it imports this module
+
+        requests = await siniiga_transfers.lock_about(session, animal.id, animal.siniiga)
         await session.delete(animal)
         await history.record(
             session,
             ctx.ranch_id,
             ctx.user.id,
             HistoryKey.ANIMALS_REMOVED_ERROR,
-            HistoryRefs(animal_ids=[animal.id]),
+            HistoryRefs(animal_ids=[animal_id]),
         )
+        await siniiga_transfers.after_change(session, requests, ctx.user.id, today)
         return None
     on = body.removed_on or today
     _check_past(on, today, (), "removed_on")

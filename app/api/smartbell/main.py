@@ -26,6 +26,7 @@ from smartbell.routes import (
     notifications,
     ranches,
     reports,
+    siniiga_transfers,
     support,
     tasks,
     users,
@@ -48,7 +49,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sessionmaker = make_sessionmaker(engine)
         scheduler = None
         if settings.daily_job_enabled:
-            scheduler = start_scheduler(app.state.sessionmaker, digest_config(settings))
+            scheduler = start_scheduler(
+                app.state.sessionmaker, digest_config(settings), settings.admin_emails
+            )
         try:
             yield
         finally:
@@ -85,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dashboard.router, prefix="/api")
     app.include_router(diet.router, prefix="/api")
     app.include_router(reports.router, prefix="/api")
+    app.include_router(siniiga_transfers.router, prefix="/api")
     app.include_router(users.router, prefix="/api")
     app.include_router(webhooks.router, prefix="/api")
     app.include_router(geocode.router, prefix="/api")

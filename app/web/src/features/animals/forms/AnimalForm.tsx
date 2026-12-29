@@ -20,6 +20,8 @@ import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { movableGroups } from '../../groups/labels';
 import { useGroups } from '../list/api';
+import { canTransfer, useRequestTransfer, type Sale } from '../../siniigaTransfers/api';
+import { TransferDialog } from '../../siniigaTransfers/TransferDialog';
 import { CreateError, useCreateAnimal, type AnimalCreated } from './api';
 import { BullSection } from './BullSection';
 import { DamStatusDialog } from './DamStatusDialog';
@@ -97,7 +99,8 @@ export function AnimalForm({
   const { can } = useActiveRanch();
   const groups = useGroups();
   const create = useCreateAnimal();
-  const saving = create.isPending;
+  const transfer = useRequestTransfer();
+  const saving = create.isPending || transfer.isPending;
   useEffect(() => {
     onSavingChange?.(saving);
   }, [saving, onSavingChange]);
@@ -114,6 +117,9 @@ export function AnimalForm({
   const [dialog, setDialog] = useState<Slot | null>(null);
   const [pending, setPending] = useState<AnimalValues | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  // A refused number the buyer can ask for, with the dam's answer given when it was sent.
+  const [offer, setOffer] = useState<{ siniiga: string; damStatus: DamStatus | null } | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const { control, handleSubmit, setValue, setError, getValues, formState } = useForm<AnimalValues>(
     {
@@ -137,7 +143,7 @@ export function AnimalForm({
     // Keyed on the id: the caller builds a new object on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSireId]);
-  const [sex, level, stage, birthDate, reproStage, bullAvailability] = useWatch({
+  const [sex, level, stage, birthDate, reproStage, bullAvailability, siniiga] = useWatch({
     control,
     name: [
       'sex',
@@ -146,6 +152,7 @@ export function AnimalForm({
       'birthDate',
       'reproStage',
       'bullAvailability',
+      'siniiga',
     ],
   });
 
@@ -163,6 +170,12 @@ export function AnimalForm({
     if (!male && generalId && !getValues('groupId')) setValue('groupId', generalId);
   }, [male, generalId, groupIds, getValues, setValue]);
 
+  // The offer carries the dam's answer: another dam, or an animal it doesn't apply to, needs a new
+  // one, so "Registrar" asks again.
+  const { dam } = parents;
+  useEffect(() => setOffer(null), [dam, sex, stage, birthDate, reproStage]);
+  // Only while the refused number is still the one typed.
+  const offered = offer !== null && offer.siniiga === siniiga;
   const repro = detailed && showsRepro(sex, stage, birthDate);
 
   const send = (values: AnimalValues, damStatus: DamStatus | null) => {
@@ -182,32 +195,82 @@ export function AnimalForm({
       },
       onError: (error) => {
         setPending(null);
-        if (!(error instanceof CreateError) || error.fields.length === 0) {
-          const code = error instanceof CreateError ? error.code : 'generic';
-          setFormError(
-            t(`animalForm.errors.${code}`, { defaultValue: t('animalForm.errors.generic') }),
-          );
-          return;
-        }
-        let first = true;
-        for (const refusal of error.fields) {
-          const where = fieldRefusal(refusal.loc, refusal.msg);
-          const parent = where.parent;
-          if (parent) {
-            setDetailed(true);
-            setParentErrors((current) => ({ ...current, [parent]: where.message }));
-          } else if (where.field) {
-            if (DETAILED_FIELDS.has(where.field)) setDetailed(true);
-            setError(where.field, { message: where.message }, { shouldFocus: first });
-            first = false;
-          } else {
-            setFormError(where.message);
-          }
-        }
-        snackbar.show({ kind: 'error', message: t('animalForm.fixErrors') });
+        const offered = error instanceof CreateError && error.fields.some(canTransfer);
+        setOffer(offered ? { siniiga: values.siniiga, damStatus } : null);
+        refuse(error);
       },
     });
   };
+
+  const refuse = (error: unknown) => {
+    if (!(error instanceof CreateError) || error.fields.length === 0) {
+      const code = error instanceof CreateError ? error.code : 'generic';
+      setFormError(
+        t(`animalForm.errors.${code}`, { defaultValue: t('animalForm.errors.generic') }),
+      );
+      return;
+    }
+    let first = true;
+    for (const refusal of error.fields) {
+      const where = fieldRefusal(refusal.loc, refusal.msg);
+      const parent = where.parent;
+      if (parent) {
+        setDetailed(true);
+        setParentErrors((current) => ({ ...current, [parent]: where.message }));
+      } else if (where.field) {
+        if (DETAILED_FIELDS.has(where.field)) setDetailed(true);
+        setError(where.field, { message: where.message }, { shouldFocus: first });
+        first = false;
+      } else {
+        setFormError(where.message);
+      }
+    }
+    snackbar.show({ kind: 'error', message: t('animalForm.fixErrors') });
+  };
+
+  /** "Compré este animal": registers the animal without its number and asks for it. */
+  const askFor = (number: string, damStatus: DamStatus | null, sale: Sale) =>
+    handleSubmit(
+      (values) =>
+        transfer.mutate(
+          {
+            siniiga: number,
+            sale_date: sale.saleDate,
+            note: sale.note || null,
+            ranch_name: sale.ranchName,
+            animal: { ...toCreateBody(values, { ...parents, damStatus }), siniiga: null },
+          },
+          {
+            onSuccess: ({ animal }) => {
+              setAsking(false);
+              if (!animal) return;
+              // Shown even when the host announces the animal itself: this is about the number.
+              snackbar.show({
+                kind: 'success',
+                message: t('siniiga.transfer.sentNew', { id: animal.control_id }),
+              });
+              onCreated(animal);
+            },
+            onError: (error) => {
+              // What is wrong with the animal is shown on the form; the rest, in the dialog.
+              if (!(error instanceof CreateError)) return;
+              const about = error.fields.filter((refusal) => refusal.loc[1] === 'animal');
+              if (about.length === 0) return;
+              setAsking(false);
+              refuse(
+                new CreateError(
+                  error.code,
+                  about.map((refusal) => ({ ...refusal, loc: ['body', ...refusal.loc.slice(2)] })),
+                ),
+              );
+            },
+          },
+        ),
+      () => {
+        setAsking(false);
+        snackbar.show({ kind: 'error', message: t('animalForm.fillRequired') });
+      },
+    )();
 
   const submit = handleSubmit(
     (values) => {
@@ -403,6 +466,20 @@ export function AnimalForm({
           />
         )}
       />
+      {offered && (
+        <SignalButton
+          type="button"
+          variant="outline"
+          fullWidth
+          className="col-span-2"
+          onClick={() => {
+            transfer.reset();
+            setAsking(true);
+          }}
+        >
+          {t('siniiga.transfer.offer')}
+        </SignalButton>
+      )}
       {sex === 'MACHO' && <BullSection control={control} />}
       {parentButton('sire')}
       {parentButton('dam')}
@@ -546,6 +623,14 @@ export function AnimalForm({
           onSave={(choice) => saveParent(slot, choice)}
         />
       ))}
+      <TransferDialog
+        open={asking && offer !== null}
+        siniiga={offer?.siniiga ?? ''}
+        saving={transfer.isPending}
+        error={transfer.error}
+        onClose={() => setAsking(false)}
+        onSubmit={(sale) => offer && void askFor(offer.siniiga, offer.damStatus, sale)}
+      />
       <DamStatusDialog
         open={pending !== null}
         damId={parents.dam ? parentLabel(parents.dam) : ''}
