@@ -2470,7 +2470,16 @@
       "note": "Plan: {{plan}}.",
       "help": "Questions, or need another way to pay?",
       "whatsapp": "Message us on WhatsApp",
-      "back": "Back to my account"
+      "back": "Back to my account",
+      "includes": "What's included",
+      "benefits": {
+        "team": "Add as many collaborators as you need",
+        "ranches": "Register more than one ranch",
+        "reminders": "Daily reminders of events and tasks",
+        "reports": "Download your reports in PDF and Excel",
+        "support": "Direct support on WhatsApp"
+      },
+      "demo": "Book a demo"
     }
   }
 }

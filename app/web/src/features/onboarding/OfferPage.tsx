@@ -8,6 +8,7 @@ import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
 import { Spinner } from '../../ui/Spinner';
 import { useMarkOfferSeen, useOnboarding } from './api';
+import { PlanBenefits } from './PlanBenefits';
 import { PlanCard } from './PlanCard';
 import { usePlanLink } from './usePlanLink';
 
@@ -60,6 +61,7 @@ export function OfferPage() {
       <h1 className="text-primary ramp-page-title">{t('onboarding.offer.title')}</h1>
       <p className="text-primary type-body-md">{t('onboarding.offer.lead')}</p>
       <PlanCard hrefFor={hrefFor} onChoose={leave} />
+      <PlanBenefits />
       <Illustration name="happy-cows" alt="" className="mx-auto h-28 w-auto" />
       <Button variant="ghost" size="lg" fullWidth className="underline" onClick={leave}>
         {t('onboarding.offer.skip')}

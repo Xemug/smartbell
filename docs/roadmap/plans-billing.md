@@ -12,7 +12,7 @@ Monetisation is designed but not needed to prove the product.
 
 ## Why
 
-Parked until the core loop ships; needs a payment provider decision.
+Parked until the core loop ships. Paying by card on the web is its own card, `card-payments-on-the-web-stripe-through-revenuecat` (founder, 2026-12-28).
 
 **Depends on:** `user-admin`.
 

@@ -7,6 +7,7 @@ import { buttonClass } from '../../ui/buttonStyles';
 import { Card } from '../../ui/Card';
 import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
+import { PlanBenefits } from './PlanBenefits';
 import { PlanCard } from './PlanCard';
 import { usePlanLink } from './usePlanLink';
 
@@ -23,6 +24,7 @@ export function MembershipPage() {
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 text-center">
       <h1 className="text-primary ramp-page-title">{t('onboarding.membership.title')}</h1>
       <PlanCard hrefFor={hrefFor} />
+      <PlanBenefits />
       <Card className="items-center">
         <p className="type-body-md">{t('onboarding.membership.help')}</p>
         <a

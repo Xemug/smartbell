@@ -373,6 +373,26 @@ describe('the membership screen', () => {
     );
   });
 
+  it.each(['/oferta', '/membresia'])('lists what is included, and a demo, at %s', async (at) => {
+    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    renderPage(at);
+
+    expect(await screen.findByText('Agrega los colaboradores que necesites')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(5);
+    const demo = screen.getByRole('link', { name: 'Agenda un demo' });
+    expect(demo).toHaveAttribute('href', expect.stringContaining('calendar.app.google'));
+    expect(demo).toHaveAttribute('target', '_blank');
+  });
+
+  it('keeps the offer open for whoever books a demo', async () => {
+    onboarding = { step: 'OFFER', registered_cows: 1, estimated_value_mxn: 2100 };
+    renderPage('/oferta');
+    await userEvent.click(await screen.findByRole('link', { name: 'Agenda un demo' }));
+
+    expect(screen.getByRole('link', { name: '$99 mx Mensual' })).toBeInTheDocument();
+    expect(offerAnswers).toBe(0);
+  });
+
   it.each(['/oferta', '/membresia', '/primera-vaca'])('is a page of the app at %s', (path) => {
     expect(shellRoute.children?.map((route) => route.path)).toContain(path);
   });

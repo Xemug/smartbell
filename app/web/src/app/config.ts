@@ -7,3 +7,6 @@ export const whatsappNumber =
 
 // The T&C page has no URL yet; until VITE_TERMS_URL is set, sign-up shows the words unlinked.
 export const termsUrl = import.meta.env.VITE_TERMS_URL || '';
+
+// The booking page the live app's paywall opens ("Agenda un demo").
+export const demoUrl = 'https://calendar.app.google/VjaGk2H8YDHUiyzSA';
