@@ -130,7 +130,7 @@ M. The Pro sync, webhooks and screens exist; the work is the setup, the checkout
 - [x] An owner with Pro, and a member who isn't the owner, can't buy (test).
 - [ ] The live app still shows its store products after the offering changes (human).
 - [ ] One real purchase and refund on production (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
 
 ## Verify
 
