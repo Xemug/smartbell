@@ -9,6 +9,7 @@ from smartbell.db import get_session
 from smartbell.models import User
 from smartbell.routes.ranches import RanchOut, my_ranches
 from smartbell.security import TokenClaims, get_current_user, get_token_claims, is_admin
+from smartbell.security.rate_limit import limit_session
 from smartbell.services import accounts
 from smartbell.services.plans import RanchCreation, ranch_creation
 
@@ -62,7 +63,7 @@ async def _account(
     )
 
 
-@router.post("/session", operation_id="openSession")
+@router.post("/session", operation_id="openSession", dependencies=[Depends(limit_session)])
 async def open_session(
     request: Request,
     claims: Annotated[TokenClaims, Depends(get_token_claims)],

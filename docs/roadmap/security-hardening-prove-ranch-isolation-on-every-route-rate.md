@@ -58,15 +58,27 @@ This is the card that protects farmers' data before more ranches come on. Each l
 
 M. The route walk and cross-ranch tests are the bulk of it, because there are about 20 route files. Limits, headers and Dependabot are small.
 
+## What was built, and the assumptions behind it (2026-12-28)
+
+The premise held: every file named above exists, and none of steps 1 to 5 had been started.
+
+- **Isolation.** `tests/test_route_guards.py` sorts every route into the three groups and calls every ranch route as a non-member. `tests/test_ranch_isolation.py` calls all 31 ranch routes with something in their path from another ranch, and fails if a new one is left out. No leak was found, so no query changed. Event routes, which take two ids, and group ids sent in a body have their own tests there.
+- **Limits, per minute** (`security/rate_limit.py`): invite preview 10 per address, accepting an invite 10 per person; opening a session 30, report export 10, fake-door taps 30 and geocode 30, each per person. The only "support tap" route is the fake-door one. `GET /support/config` and the webhook aren't in step 3's list and have no limit. The 429's `detail` is `{code, message}`; the invite and report screens now say to wait a minute.
+- **The caller's address can be forged.** uvicorn trusts the whole `X-Forwarded-For` here, and behind Hosting the one entry a caller can't write is Hosting's own server. So the invite preview also has a limit of 1,000 a minute on that last hop. Past it, everyone on that hop is refused the preview until the flood stops; accepting isn't affected. Which header Hosting really sends (`Fastly-Client-IP` is assumed) can only be checked on staging.
+- **Audit.** `pip-audit` doesn't report severities, so `app/api/tools/audit.py` reads them from OSV. `npm audit` runs in the `web` job. `legacy/firebase` has weekly Dependabot updates but no CI audit, as in step 4: its remaining findings are in test tools pinned to the live app's versions.
+- **Bundle size.** React Router 7 adds about 31 KB, which took the app's one file just past the 2 MiB the service worker keeps by default. The limit is now 3 MiB (`app/web/vite.config.ts`). Splitting the file is a separate job.
+- **CSP.** The app hosts its own fonts and calls neither Google Fonts nor RevenueCat, so neither is allowed. The map (Google tiles) and Google profile photos are, which the list in step 5 left out. Fonts are partly inlined, hence `font-src data:`. Zod's `new Function` is turned off (`app/web/src/zodSetup.ts`) rather than allowed.
+- **The CSP ships as report-only.** Staging deploys only from `main`, so staging can't be checked from this PR. To enforce it, rename the header in `app/firebase.json` to `Content-Security-Policy` in a follow-up once staging's console is clean.
+
 ## Acceptance
 
-- [ ] A test fails if any route in `app.routes` isn't classified as public, user-only or ranch-scoped. A deliberately unguarded test route makes it fail.
-- [ ] For every ranch-scoped route that takes an id, a member of ranch B gets 404 on ranch A's record for read, edit and delete. A non-member naming a ranch gets 403 on every ranch-scoped route.
-- [ ] The listed routes answer 429 past their limit, with a Spanish message, and work again after the window. `geocode` uses the shared limiter.
-- [ ] `.github/dependabot.yml` exists and CI runs a dependency audit that fails on high or critical findings. No high or critical findings remain, or each one left is listed in the PR with a reason.
+- [x] A test fails if any route in `app.routes` isn't classified as public, user-only or ranch-scoped. A deliberately unguarded test route makes it fail.
+- [x] For every ranch-scoped route that takes an id, a member of ranch B gets 404 on ranch A's record for read, edit and delete. A non-member naming a ranch gets 403 on every ranch-scoped route.
+- [x] The listed routes answer 429 past their limit, with a Spanish message, and work again after the window. `geocode` uses the shared limiter.
+- [x] `.github/dependabot.yml` exists and CI runs a dependency audit that fails on high or critical findings. No high or critical findings remain, or each one left is listed in the PR with a reason.
 - [ ] API responses carry the headers above. The web app on staging sends them, and its CSP enforces with no console violations on sign-in, Tareas, an animal profile, Leche and Reportes.
 - [ ] On staging, sign in, open an animal, record an event and download a report, and nothing is blocked (human).
-- [ ] Tests for the new code pass in CI.
+- [x] Tests for the new code pass in CI.
 
 ## Verify
 

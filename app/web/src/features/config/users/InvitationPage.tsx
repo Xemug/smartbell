@@ -94,7 +94,8 @@ export function InvitationPage() {
         <span className="sr-only">{t('users.invite.loading')}</span>
       </div>
     );
-  } else if (preview.isError) {
+  } else if (!preview.data) {
+    // Only without an answer to show: looking again when the tab gets focus may fail.
     body = (
       <>
         <Banner tone="error">{errorText(errorCode(preview.error))}</Banner>
