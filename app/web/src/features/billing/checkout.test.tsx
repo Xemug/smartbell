@@ -214,7 +214,9 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // A checkout left open goes on writing its marker, which would hold back the next test's.
+  await waitFor(() => expect(document.getElementById('rcb-ui-root')).toBeNull());
   Object.assign(activation, timing.activation);
   Object.assign(settling, timing.settling);
   Object.assign(doubt, timing.doubt);
@@ -414,9 +416,12 @@ describe('paying', () => {
 
   it('leaves an open checkout alone however long the card takes', async () => {
     Object.assign(settling, { answer: 20 });
+    let finish = () => {};
     rc.purchase = async () => {
       document.getElementById('rcb-ui-root')?.append(document.createElement('form'));
-      await new Promise(() => {});
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
     };
     renderPage();
     await pay();
@@ -425,6 +430,8 @@ describe('paying', () => {
 
     expect(document.querySelector('#rcb-ui-root form')).toBeInTheDocument();
     expect(screen.queryByText(/Revisando|No pudimos/)).not.toBeInTheDocument();
+    finish();
+    await waitFor(() => expect(document.getElementById('rcb-ui-root')).toBeNull());
   });
 
   describe('that could not be confirmed', () => {
