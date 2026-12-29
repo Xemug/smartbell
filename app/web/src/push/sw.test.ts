@@ -79,6 +79,15 @@ describe('the push worker', () => {
     expect(openWindow).not.toHaveBeenCalled();
   });
 
+  it('moves the open tab even if it cannot be raised', async () => {
+    const behind = client();
+    behind.focus.mockRejectedValue(new Error('not allowed'));
+    windows = [behind];
+    await tap(`${ORIGIN}/tareas?rancho=r1`);
+    expect(behind.navigate).toHaveBeenCalledWith(`${ORIGIN}/tareas?rancho=r1`);
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
   it('opens a window if the open tab cannot be moved', async () => {
     const stuck = client();
     stuck.navigate.mockRejectedValue(new TypeError('not controlled'));

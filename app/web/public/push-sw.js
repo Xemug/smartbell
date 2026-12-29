@@ -39,9 +39,9 @@ async function open(link) {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const client = windows.find((one) => one.focused) || windows[0];
   if (client) {
+    // First, as the tap allows it only for a moment. A window that can't be raised still moves.
+    await client.focus().catch(() => undefined);
     try {
-      // Focus first: the tap allows it only for a moment.
-      await client.focus();
       if (await client.navigate(url.href)) return;
     } catch {
       // Not this worker's window, or the browser can't: open one.
