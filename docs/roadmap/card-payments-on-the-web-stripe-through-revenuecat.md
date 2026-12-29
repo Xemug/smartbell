@@ -71,9 +71,9 @@ Do this together, one step at a time. The founder does the parts that need their
 - **Stripe account:** reuse the existing Stripe account named Smartbell. Step 1 means connecting that
   account and completing anything Stripe still asks for, not opening a new one.
 
-### Still open
-
-- **Price:** assumed the same as the App Store in Mexico. Google Play charges $89 and $889.
+- **Price:** $99 MXN a month and $999 MXN a year on the web, IVA included. The app reads the prices
+  live from RevenueCat (the offering's packages), never from fixed text. That includes the onboarding
+  offer and `/membresia`, which today show the prices as fixed text from #104.
 
 ### Checked (2026-12-28)
 
