@@ -12,13 +12,15 @@ interface TaskRowProps {
   /** The tutorial task's checkbox ("Desaparece al momento de dar click en el check box"). */
   onCheck?: (task: Task) => void;
   busy?: boolean;
+  /** The stop of the demo ranch's tour that outlines it. */
+  tour?: string;
 }
 
 /**
  * One task (component "Cows in Heat", v4 §1.9, §3.2): a cow icon when it is about an animal, a
  * user icon when it is assigned, and the red Smartbell border, with no icon, for promo tasks.
  */
-export function TaskRow({ task, onOpen, onCheck, busy = false }: TaskRowProps) {
+export function TaskRow({ task, onOpen, onCheck, busy = false, tour }: TaskRowProps) {
   const { t } = useTranslation();
   return (
     <li
@@ -27,6 +29,7 @@ export function TaskRow({ task, onOpen, onCheck, busy = false }: TaskRowProps) {
         task.promo ? 'border-error' : 'border-secondary',
       )}
       data-testid="task-row"
+      data-tour={tour}
     >
       <button
         type="button"

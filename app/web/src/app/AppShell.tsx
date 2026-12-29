@@ -1,6 +1,7 @@
 import { Outlet, ScrollRestoration } from 'react-router-dom';
 
 import { EventLauncherProvider } from '../features/events/EventLauncher';
+import { Tour } from '../features/onboarding/tour/Tour';
 import { OfflineRefresh } from '../offline/OfflineRefresh';
 import { PushSync } from '../push/PushSync';
 import { cx } from '../ui/cx';
@@ -37,6 +38,7 @@ export function AppShell() {
               </div>
             )}
             <Outlet />
+            <Tour />
           </main>
           {!isDesktop && <MobileTabBar />}
         </div>

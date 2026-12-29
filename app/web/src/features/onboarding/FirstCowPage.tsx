@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 
 import { HOME_PATH } from '../../app/navigation';
 import { useActiveRanch } from '../../app/useActiveRanch';
@@ -15,6 +15,7 @@ import { AnimalForm } from '../animals/forms/AnimalForm';
 import { getRanch, ranchKey, updateRanch, type RanchDetail } from '../config/api';
 import { onboardingKey, useOnboarding } from './api';
 import { CongratsModal } from './CongratsModal';
+import { SkipChoice } from './demo/SkipChoice';
 import { OFFER_PATH } from './paths';
 
 /**
@@ -40,6 +41,7 @@ function FirstCow({ ranchId }: { ranchId: string }) {
     enabled: Boolean(ranchId),
   });
   const [asked, setAsked] = useState(false);
+  const [skipping, setSkipping] = useState(false);
   const [created, setCreated] = useState<AnimalCreated | null>(null);
 
   // Judged on arrival only: registering the first cow moves the step on, and Felicidades is next.
@@ -49,6 +51,9 @@ function FirstCow({ ranchId }: { ranchId: string }) {
   }
   // If the step can't be read, the page goes on without it.
   const waiting = !status.isFetchedAfterMount && !status.isPaused && status.failureCount === 0;
+
+  // Leaving the first cow for later: offered the demo ranch before an empty one.
+  if (skipping) return <SkipChoice onRegister={() => setSkipping(false)} />;
 
   const toForm = () => setAsked(true);
   let step;
@@ -92,13 +97,13 @@ function FirstCow({ ranchId }: { ranchId: string }) {
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4">
       <h1 className="text-center text-primary ramp-page-title">{t('auth.firstCow')}</h1>
       {step}
-      {/* The demo ranch is offered from here (demo-ranch-walkthrough-…). */}
-      <Link
-        to={HOME_PATH}
+      <button
+        type="button"
+        onClick={() => setSkipping(true)}
         className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
       >
         {t('onboarding.skip')}
-      </Link>
+      </button>
       <CongratsModal
         animal={created}
         // Notifications are offered later, by the card on Tareas (push/PushCards.tsx).

@@ -1,0 +1,78 @@
+import { useSyncExternalStore } from 'react';
+
+import { HOME_PATH } from '../../../app/navigation';
+import { recall, remember } from '../../../push/remember';
+import { TASKS_PATH } from '../../tasks/taskList';
+
+/**
+ * The stops, in order (founder, 2026-12-23): Inicio (three of its parts), Tareas, and recording an
+ * event. The part of the screen a stop is about carries `data-tour="<its id>"`.
+ */
+export const STOPS = [
+  { id: 'heats', path: HOME_PATH },
+  { id: 'pregnancies', path: HOME_PATH },
+  { id: 'herd', path: HOME_PATH, desktopOnly: true }, // The donut, which phones don't have.
+  { id: 'tasks', path: TASKS_PATH },
+  { id: 'event', path: TASKS_PATH },
+] as const;
+
+export type StopId = (typeof STOPS)[number]['id'];
+
+export interface Tour {
+  /** `done` once the last stop is behind; `idle` if this device never started it. */
+  status: 'idle' | 'running' | 'paused' | 'done';
+  stop: StopId;
+}
+
+// Kept per demo ranch on the device: a reload goes on where it was. The map stands in for a
+// storage that is missing or refuses.
+const kept = new Map<string, string>();
+const listeners = new Set<() => void>();
+const keyOf = (ranchId: string) => `smartbell.tour.${ranchId}`;
+
+const read = (ranchId: string) => kept.get(ranchId) ?? recall(keyOf(ranchId)) ?? '';
+
+function write(ranchId: string, { status, stop }: Tour) {
+  const value = `${status}:${stop}`;
+  kept.set(ranchId, value);
+  remember(keyOf(ranchId), value);
+  listeners.forEach((listener) => listener());
+}
+
+function parse(value: string): Tour {
+  const [status, id] = value.split(':');
+  const stop = STOPS.find((each) => each.id === id)?.id;
+  if (!stop || (status !== 'running' && status !== 'paused' && status !== 'done')) {
+    return { status: 'idle', stop: STOPS[0].id };
+  }
+  return { status, stop };
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useTour(ranchId: string): Tour {
+  return parse(useSyncExternalStore(subscribe, () => read(ranchId)));
+}
+
+export const goToStop = (ranchId: string, stop: StopId) =>
+  write(ranchId, { status: 'running', stop });
+
+export const startTour = (ranchId: string) => goToStop(ranchId, STOPS[0].id);
+
+export const pauseTour = (ranchId: string) =>
+  write(ranchId, { ...parse(read(ranchId)), status: 'paused' });
+
+export const finishTour = (ranchId: string) => write(ranchId, { status: 'done', stop: 'event' });
+
+/** Goes on where it was left, or starts over once done. Returns the screen it goes on at. */
+export function resumeTour(ranchId: string): string {
+  const { status, stop } = parse(read(ranchId));
+  const next = status === 'done' ? STOPS[0].id : stop;
+  goToStop(ranchId, next);
+  return STOPS.find((each) => each.id === next)?.path ?? HOME_PATH;
+}

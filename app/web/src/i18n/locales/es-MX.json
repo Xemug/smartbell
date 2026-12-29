@@ -438,7 +438,8 @@
       "member_not_found": "Este usuario ya no está en tu rancho.",
       "generic": "Algo salió mal. Intenta de nuevo.",
       "invitation_not_found": "Esta invitación ya no existe.",
-      "invitation_pending": "Ya hay una invitación pendiente para este correo."
+      "invitation_pending": "Ya hay una invitación pendiente para este correo.",
+      "demo_ranch": "El rancho de ejemplo es sólo tuyo. Invita a tu equipo desde tu rancho."
     },
     "invite": {
       "title": "Te invitaron a Smartbell",
@@ -2606,6 +2607,73 @@
         "support": "Asistencia directa por WhatsApp"
       },
       "demo": "Agenda un demo"
+    }
+  },
+  "demo": {
+    "open": "Ver un rancho de ejemplo",
+    "openError": "No pudimos abrir el rancho de ejemplo. Revisa tu señal e intenta de nuevo.",
+    "choice": {
+      "title": "¿Cómo quieres empezar?",
+      "body": "Tu rancho todavía está vacío. Mira cómo funciona Smartbell en un rancho de ejemplo, con vacas y tareas ya registradas, o registra tu primera vaca.",
+      "register": "Registrar mi primera vaca",
+      "home": "Ir a mi rancho vacío"
+    },
+    "banner": {
+      "label": "Rancho de ejemplo",
+      "text": "Estás viendo un rancho de ejemplo",
+      "leave": "Ir a mi rancho",
+      "options": "Opciones del rancho de ejemplo",
+      "tour": "Ver el recorrido",
+      "resume": "Seguir el recorrido"
+    },
+    "config": {
+      "title": "Rancho de ejemplo",
+      "body": "Un rancho con animales inventados para practicar. No cuenta en tu plan ni se mezcla con tu rancho."
+    },
+    "delete": {
+      "action": "Borrar rancho de ejemplo",
+      "title": "¿Borrar el rancho de ejemplo?",
+      "body": "Se borra con todo lo que registraste en él. Tu rancho no cambia, y puedes volver a abrir uno nuevo desde Configuración.",
+      "bodyFirst": "Ya tienes tu primer animal en tu rancho. Puedes borrar el de ejemplo o conservarlo para seguir practicando.",
+      "confirm": "Borrar",
+      "keep": "Conservar",
+      "done": "El rancho de ejemplo se borró",
+      "error": "No pudimos borrar el rancho de ejemplo. Intenta de nuevo."
+    },
+    "tour": {
+      "label": "Recorrido del rancho de ejemplo",
+      "count": "{{n}} de {{total}}",
+      "skip": "Omitir",
+      "next": "Siguiente",
+      "finish": "Terminar",
+      "away": "Tu recorrido está en pausa",
+      "back": "Volver al recorrido",
+      "heats": {
+        "title": "Los celos de hoy",
+        "body": "\"A revisar hoy\" te dice cuántas vacas pueden entrar en celo hoy. Toca el número para ver cuáles son."
+      },
+      "pregnancies": {
+        "title": "Seguimiento preñez",
+        "body": "Aquí están tus vacas preñadas y cuánto le falta a cada una para parir."
+      },
+      "herd": {
+        "title": "Distribución del hato",
+        "body": "De un vistazo: cuántas vacas están preñadas, servidas y abiertas. Toca una para ver la lista."
+      },
+      "tasks": {
+        "title": "Las tareas del día",
+        "body": "Smartbell crea estas tareas solo, con lo que registras: celos por observar, preñeces por confirmar y partos por vigilar."
+      },
+      "event": {
+        "title": "Registra un celo",
+        "body": "Practica con la tarea de celo de la lista: registra si la viste en celo o si la inseminaste, y la tarea se cierra sola.",
+        "action": "Registrar celo"
+      },
+      "end": {
+        "title": "¡Listo! Así se trabaja en Smartbell",
+        "body": "La tarea salió de la lista y el evento quedó en el historial de la vaca. Sigue practicando o empieza con tu rancho.",
+        "stay": "Seguir practicando"
+      }
     }
   }
 }

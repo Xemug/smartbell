@@ -67,3 +67,19 @@
     background: rgb(var(--herd-slice));
   }
 }
+
+/* The demo ranch's tour (features/onboarding/tour) outlines the part of the page its card is about. */
+@layer components {
+  [data-tour-stop='heats'] [data-tour='heats'],
+  [data-tour-stop='pregnancies'] [data-tour='pregnancies'],
+  [data-tour-stop='herd'] [data-tour='herd'],
+  [data-tour-stop='tasks'] [data-tour='tasks'],
+  [data-tour-stop='event'] [data-tour='event'] {
+    outline: 3px solid rgb(var(--color-warning));
+    outline-offset: 3px;
+  }
+  /* Clear of the sticky top bar and the demo banner. */
+  [data-tour] {
+    scroll-margin-top: 8rem;
+  }
+}

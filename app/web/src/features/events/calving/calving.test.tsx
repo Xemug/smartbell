@@ -38,6 +38,7 @@ function auth(): AuthApi {
             permissions: ['ANIMALS_VIEW', 'ANIMALS_CREATE', 'EVENTS_RECORD'],
             is_owner: true,
             can_edit: true,
+            is_demo: false,
           },
         ],
         ranch_creation: 'upsell',

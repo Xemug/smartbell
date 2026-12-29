@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -24,14 +23,13 @@ import { LoadMore } from '../../ui/LoadMore';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
 import { NEW_ANIMAL_PATH } from '../animals/list/AnimalListPage';
-import { useEventLauncher } from '../events/launcherContext';
-import { completeTask, fetchTask, taskKeys, useCompleteTask, useTaskPages, type Task } from './api';
+import { useCompleteTask, useTaskPages, type Task } from './api';
 import { TaskRow } from './TaskRow';
 import {
   NEW_TASK_PATH,
-  RULE_KINDS,
   dayLabel,
   groupTasks,
+  isHeatTask,
   monthLabel,
   taskAction,
   taskPath,
@@ -39,6 +37,7 @@ import {
   viewParams,
   type TaskView,
 } from './taskList';
+import { useTaskEvent } from './useTaskEvent';
 import { ValueBanner } from './ValueBanner';
 
 const profilePath = (id: string) => `/vacas/${id}`;
@@ -52,11 +51,10 @@ export function TasksHomePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const desktop = useIsDesktop();
-  const queryClient = useQueryClient();
   const snackbar = useSnackbar();
   const online = useOnline();
-  const { can } = useActiveRanch();
-  const { openEvent } = useEventLauncher();
+  const { activeRanch, can } = useActiveRanch();
+  const recordFor = useTaskEvent();
   const [params, setParams] = useSearchParams();
   const view = viewFromParams(params);
   const today = todayIso();
@@ -68,6 +66,7 @@ export function TasksHomePage() {
 
   const tasks = pages.tasks;
   const groups = useMemo(() => groupTasks(tasks), [tasks]);
+  const firstHeat = tasks.find(isHeatTask);
 
   const setView = (next: TaskView) => setParams(viewParams(next));
 
@@ -84,24 +83,9 @@ export function TasksHomePage() {
       canRecord,
     );
     switch (action.type) {
-      case 'event': {
-        const recorded = await openEvent(action.animalId, action.kind, task.id);
-        if (!recorded) return;
-        // Queued offline: the queue's snackbar has said so, and the server closes the task when
-        // the event syncs. Asking for the task now would only fail and say it is still open.
-        if (recorded === 'queued') return;
-        // The event usually closes the task through its alert. If it is still open (an event
-        // the alert doesn't match), the user did the task: close it by hand.
-        try {
-          const fresh = await fetchTask(task.id);
-          if (fresh.status === 'OPEN' && !RULE_KINDS.has(fresh.kind)) await completeTask(task.id);
-        } catch {
-          // The event is in; say so, or the user may record it twice.
-          snackbar.show({ kind: 'error', message: t('tasks.stillOpen') });
-        }
-        await queryClient.invalidateQueries({ queryKey: taskKeys.all });
+      case 'event':
+        await recordFor(task, action.animalId, action.kind);
         return;
-      }
       case 'complete':
         if (!online) snackbar.show({ kind: 'error', message: t('offline.needsSignal') });
         else if (!complete.isPending) markDone(task);
@@ -149,7 +133,8 @@ export function TasksHomePage() {
         {desktop && <Actions className="ml-auto" />}
       </div>
 
-      <PushCards />
+      {/* The demo ranch never notifies: its tour has the room instead. */}
+      {!activeRanch.is_demo && <PushCards />}
       <ValueBanner />
 
       {pages.notOnDevice ? (
@@ -183,8 +168,9 @@ export function TasksHomePage() {
         </p>
       )}
 
-      {groups.map((month) => (
+      {groups.map((month, index) => (
         <section
+          data-tour={index === 0 ? 'tasks' : undefined}
           key={month.month}
           aria-label={t('tasks.monthBar', { month: monthLabel(month.month) })}
         >
@@ -203,6 +189,7 @@ export function TasksHomePage() {
                     <TaskRow
                       key={task.id}
                       task={task}
+                      tour={task === firstHeat ? 'event' : undefined}
                       onOpen={(row) => void open(row)}
                       onCheck={task.kind === 'ONBOARDING_TUTORIAL' ? markDone : undefined}
                       busy={complete.isPending || !online}

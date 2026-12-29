@@ -79,6 +79,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/ranches/demo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Open Demo Ranch
+     * @description The caller's "Rancho de ejemplo", filled with a sample herd. One per person: asking again
+     *     returns the one they have.
+     */
+    post: operations['openDemoRanch'];
+    /**
+     * Delete Demo Ranch
+     * @description The caller's own demo ranch and everything in it. It names no ranch, so it can reach no
+     *     real one.
+     */
+    delete: operations['deleteDemoRanch'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/ranch': {
     parameters: {
       query?: never;
@@ -3576,6 +3602,8 @@ export interface components {
       is_owner: boolean;
       /** Can Edit */
       can_edit: boolean;
+      /** Is Demo */
+      is_demo: boolean;
       /** Animal Count */
       animal_count: number;
       /** Target Cow Count */
@@ -3605,6 +3633,8 @@ export interface components {
       is_owner: boolean;
       /** Can Edit */
       can_edit: boolean;
+      /** Is Demo */
+      is_demo: boolean;
     };
     /**
      * RanchUpdate
@@ -4299,6 +4329,53 @@ export interface operations {
       };
     };
   };
+  openDemoRanch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RanchOut'];
+        };
+      };
+      /** @description Made now, with its herd */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RanchOut'];
+        };
+      };
+    };
+  };
+  deleteDemoRanch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   getRanch: {
     parameters: {
       query?: never;
@@ -4730,7 +4807,9 @@ export interface operations {
   recordFakeDoorTap: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'x-ranch-id'?: string | null;
+      };
       path?: never;
       cookie?: never;
     };

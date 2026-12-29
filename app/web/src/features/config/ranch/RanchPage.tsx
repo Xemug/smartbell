@@ -14,6 +14,7 @@ import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { useAuth } from '../../auth/useAuth';
 import { getRanch, ranchKey, updateRanch, type RanchCreation, type RanchDetail } from '../api';
+import { DemoSection } from '../../onboarding/demo/DemoSection';
 import { ConfigLayout } from '../ConfigLayout';
 import { AddRanchDialog, UpsellDialog } from './AddRanchDialog';
 import { DeleteRanchDialog } from './DeleteRanchDialog';
@@ -208,8 +209,10 @@ function RanchForm({ ranch }: { ranch: RanchDetail }) {
     );
   };
 
+  const isDemo = ranches.some((r) => r.id === ranch.id && r.is_demo);
   const openAdd = () => setDialog(creation === 'allowed' ? 'add' : 'upsell');
-  const others = ranches.filter((r) => r.id !== ranch.id);
+  const real = ranches.filter((r) => !r.is_demo);
+  const others = real.filter((r) => r.id !== ranch.id);
   const fallback = others[0]; // Where the app goes once this ranch is deleted.
 
   return (
@@ -229,7 +232,7 @@ function RanchForm({ ranch }: { ranch: RanchDetail }) {
         </Button>
         <p className="text-secondary-text type-label-md">
           {t('config.ranch.ranchCount')} |{' '}
-          <span className="text-primary">{counter(ranches.length)}</span>
+          <span className="text-primary">{counter(real.length)}</span>
         </p>
       </div>
       {creation === 'limit' && (
@@ -330,10 +333,15 @@ function RanchForm({ ranch }: { ranch: RanchDetail }) {
         )}
       </form>
 
-      <HerdSize ranch={ranch} />
-      <SiniigaAnswer ranch={ranch} />
+      {/* The demo ranch has no herd to count towards, holds no SINIIGA, and is deleted below. */}
+      {!isDemo && (
+        <>
+          <HerdSize ranch={ranch} />
+          <SiniigaAnswer ranch={ranch} />
+        </>
+      )}
 
-      {ranch.is_owner && (
+      {ranch.is_owner && !isDemo && (
         <div className="flex flex-col items-start gap-1 border-t pt-4">
           <Button
             type="button"
@@ -349,6 +357,8 @@ function RanchForm({ ranch }: { ranch: RanchDetail }) {
           )}
         </div>
       )}
+
+      <DemoSection />
 
       <AddRanchDialog
         open={dialog === 'add'}

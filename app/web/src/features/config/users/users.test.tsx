@@ -132,6 +132,7 @@ function authFor(role: Role, permissions: Permission[], userId = 'u-owner'): Aut
             permissions,
             is_owner: role === 'DUENO',
             can_edit: role === 'DUENO' || role === 'ADMINISTRADOR',
+            is_demo: false,
           },
         ],
         ranch_creation: 'upsell',

@@ -11,6 +11,8 @@ export interface Ranch {
   /** The user's role and permission codes there (domain-model §7.8); absent in the shell stubs. */
   role?: Role;
   permissions?: Permission[];
+  /** "Rancho de ejemplo": sample cows to practise on (features/onboarding/demo). */
+  is_demo?: boolean;
 }
 
 export interface ActiveRanchApi {

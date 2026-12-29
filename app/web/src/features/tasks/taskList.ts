@@ -124,6 +124,10 @@ export const TASK_EVENTS: Partial<Record<TaskKind, EventKind>> = {
   DIET_CHANGE: 'DIET_CHANGE',
 };
 
+/** A heat to watch for: what the demo ranch's tour records. */
+export const isHeatTask = (task: Task): boolean =>
+  task.source === 'AUTOMATIC' && task.animal_id !== null && TASK_EVENTS[task.kind] === 'HEAT';
+
 /**
  * Kinds that close on a condition, not a click (the API refuses "Completada" on them). A deletion
  * review closes when its request is approved or rejected, a SINIIGA transfer when it is answered.

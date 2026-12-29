@@ -130,6 +130,7 @@ const ranch = (id: string, name: string) => ({
   permissions: ALL,
   is_owner: true,
   can_edit: true,
+  is_demo: false,
 });
 const AUTH = {
   state: {

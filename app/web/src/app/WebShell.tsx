@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { DemoBanner } from '../features/onboarding/demo/DemoBanner';
 import { OfflineRibbon } from '../offline/OfflineRibbon';
 import { PendingWritesChip } from '../offline/PendingWritesChip';
 import { cx } from '../ui/cx';
@@ -49,6 +50,7 @@ export function WebHeader() {
         <AvatarMenu />
       </header>
       <OfflineRibbon />
+      <DemoBanner />
     </div>
   );
 }

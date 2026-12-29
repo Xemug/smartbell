@@ -15,16 +15,19 @@ interface BoardRowProps {
   label: string;
   icon: ReactNode;
   tone: keyof typeof tones;
+  /** The stop of the demo ranch's tour that outlines it. */
+  tour?: string;
   /** One `BoardRowButton` per count. */
   children: ReactNode;
 }
 
 /** The phone board's count row: the icon's block, then what is counted. */
-export function BoardRow({ label, icon, tone, children }: BoardRowProps) {
+export function BoardRow({ label, icon, tone, tour, children }: BoardRowProps) {
   return (
     <div
       role="group"
       aria-label={label}
+      data-tour={tour}
       className="flex overflow-hidden rounded-moon-i-xs bg-neutral-1 text-primary-dark shadow-moon-sm"
     >
       <span className={cx('flex w-16 shrink-0 items-center justify-center', tones[tone])}>
@@ -64,16 +67,19 @@ export function BoardRowButton({ value, onClick, children }: BoardRowButtonProps
 export function BoardCard({
   label,
   icon,
+  tour,
   children,
 }: {
   label: string;
   icon: Glyph;
+  tour?: string;
   children: ReactNode;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
+      data-tour={tour}
       className="flex flex-1 flex-col overflow-hidden rounded-moon-i-sm bg-neutral-1 text-primary-text shadow-moon-sm"
     >
       <span className="bg-heat px-3 py-2 text-center text-button-text type-label-md">{label}</span>
