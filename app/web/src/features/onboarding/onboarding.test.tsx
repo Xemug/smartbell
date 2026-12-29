@@ -205,11 +205,14 @@ describe('the questions about the ranch', () => {
   });
 
   it.each([
-    ['180.5', 180.5],
-    ['180,5', 180.5],
-    ['1,440.5', 1440.5],
-  ])('reads %s litres as typed', async (typed, liters) => {
+    ['180.5', '180.5', 180.5],
+    ['1440', '1,440', 1440],
+    ['1,440.5', '1,440.5', 1440.5],
+  ])('shows %s litres as %s and saves that amount', async (typed, shown, liters) => {
     renderPage('/tu-rancho');
+    const field = await screen.findByLabelText(/Litros de leche al día/);
+    await userEvent.type(field, typed);
+    expect(field).toHaveValue(shown);
     await answer('40', typed);
 
     expect(answers).toEqual([expect.objectContaining({ liters_per_day: liters })]);
