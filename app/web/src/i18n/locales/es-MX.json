@@ -2611,7 +2611,7 @@
   },
   "demo": {
     "open": "Ver un rancho de ejemplo",
-    "openError": "No pudimos abrir el rancho de ejemplo. Revisa tu señal e intenta de nuevo.",
+    "openError": "No pudimos abrir el rancho de ejemplo. Intenta de nuevo en un momento.",
     "choice": {
       "title": "¿Cómo quieres empezar?",
       "body": "Tu rancho todavía está vacío. Mira cómo funciona Smartbell en un rancho de ejemplo, con vacas y tareas ya registradas, o registra tu primera vaca.",
@@ -2671,7 +2671,8 @@
       },
       "end": {
         "title": "¡Listo! Así se trabaja en Smartbell",
-        "body": "La tarea de hoy se cerró y el evento quedó en el historial de la vaca. Sigue practicando o empieza con tu rancho.",
+        "body": "El evento quedó en el historial de la vaca y sus próximas tareas se calculan solas. Sigue practicando o empieza con tu rancho.",
+        "queued": "El celo se enviará en cuanto vuelva la señal. Sigue practicando o empieza con tu rancho.",
         "stay": "Seguir practicando"
       }
     }

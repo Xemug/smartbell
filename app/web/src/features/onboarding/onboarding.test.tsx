@@ -414,12 +414,16 @@ describe('the flow after the first cow', () => {
     expect(offerAnswers).toBe(0);
   });
 
-  it('goes back to the first cow from the choice', async () => {
+  it('goes back to the first cow from the choice, with what was typed', async () => {
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Omitir por ahora' }));
+    await next();
+    await userEvent.type(await screen.findByLabelText(/Nombre o Número interno/), '123');
+    await userEvent.click(screen.getByRole('button', { name: 'Omitir por ahora' }));
+    expect(screen.queryByRole('button', { name: 'Registrar' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Registrar mi primera vaca' }));
 
-    expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registrar' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nombre o Número interno/)).toHaveValue('123');
   });
 
   it('resumes at the offer an account that left before answering it', async () => {

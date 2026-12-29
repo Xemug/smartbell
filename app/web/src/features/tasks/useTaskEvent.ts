@@ -1,11 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
+import { useActiveRanch } from '../../app/useActiveRanch';
 import { useSnackbar } from '../../ui/useSnackbar';
 import type { EventKind } from '../events/eventTypes';
 import { useEventLauncher, type EventOutcome } from '../events/launcherContext';
+import { heatRecorded } from '../onboarding/tour/tourState';
 import { completeTask, fetchTask, taskKeys, type Task } from './api';
-import { RULE_KINDS } from './taskList';
+import { isHeatTask, RULE_KINDS } from './taskList';
 
 /** Opens the event form an automatic task asks for, and sees that the task closes with it. */
 export function useTaskEvent() {
@@ -13,8 +15,10 @@ export function useTaskEvent() {
   const queryClient = useQueryClient();
   const snackbar = useSnackbar();
   const { openEvent } = useEventLauncher();
+  const { activeRanch } = useActiveRanch();
   return async (task: Task, animalId: string, kind: EventKind): Promise<EventOutcome> => {
     const recorded = await openEvent(animalId, kind, task.id);
+    if (recorded && activeRanch.is_demo && isHeatTask(task)) heatRecorded(activeRanch.id, recorded);
     // Queued offline: the queue's snackbar has said so, and the server closes the task when
     // the event syncs. Asking for the task now would only fail and say it is still open.
     if (!recorded || recorded === 'queued') return recorded;

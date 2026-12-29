@@ -1,6 +1,6 @@
 """The demo ranch: "Rancho de ejemplo", a herd of made-up animals beside the farmer's own ranch.
 
-For whoever skips their first cow, so they see the app at work before typing anything. It is an
+For whoever skips their first cow (or opens it from Configuración), to see the app at work. It is an
 ordinary ranch, fully editable, with `Ranch.is_demo` set. That flag keeps it out of everything that
 counts or contacts real ranches: the plan and its ranch limit, the daily email and push, fake-door
 taps, the onboarding and promo tasks. It also holds no SINIIGA and no other members, so nothing done
@@ -42,7 +42,7 @@ async def open_demo(session: AsyncSession, user: User, today: dt.date) -> Opened
     created = ranch is None
     if ranch is None:
         ranch = await ranches.create_ranch(session, user, DEMO_RANCH_NAME, demo=True)
-        ranch.has_siniiga_numbers = False  # No list flags them as missing.
+        ranch.has_siniiga_numbers = False  # The question is answered.
         await session.flush()
         settings = await session.get_one(RanchSettings, ranch.id)
         await seed_sample_herd(session, settings, user.id, today)

@@ -65,7 +65,7 @@ describe('the milk withdrawal banner', () => {
   });
 });
 
-// The fixture herd's prototype cows (seed/fixture_herd.py), as their projections come back.
+// The fixture herd's prototype cows (seed/sample_herd.py), as their projections come back.
 describe('profileBanners for the fixture cows', () => {
   const heat = { start: '2026-11-26', end: '2026-12-02' };
   it('00001: sick for 5 days, then her heat window', () => {

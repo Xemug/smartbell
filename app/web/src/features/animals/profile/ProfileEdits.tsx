@@ -15,6 +15,7 @@ import { useGroupList, type GroupOut } from '../../groups/api';
 import { groupName, movableGroups } from '../../groups/labels';
 import { useRequestTransfer } from '../../siniigaTransfers/api';
 import { TransferDialog } from '../../siniigaTransfers/TransferDialog';
+import { useActiveRanch } from '../../../app/useActiveRanch';
 import { lacksSiniiga } from '../list/animalFacts';
 import {
   SiniigaRefused,
@@ -277,6 +278,7 @@ export function AvailabilityFact({
 export function SiniigaFact({ animal, editable }: { animal: AnimalDetail; editable: boolean }) {
   const { t } = useTranslation();
   const snackbar = useSnackbar();
+  const { activeRanch } = useActiveRanch(); // The demo ranch holds no numbers.
   const save = useSetSiniiga(animal.id);
   const current = animal.siniiga ?? '';
   const [open, setOpen] = useState(false);
@@ -313,8 +315,15 @@ export function SiniigaFact({ animal, editable }: { animal: AnimalDetail; editab
     <>
       <Fact
         label={t('siniiga.edit.label')}
-        value={animal.siniiga ?? (lacksSiniiga(animal) ? t('siniiga.missing') : t('animals.none'))}
-        action={editable ? { label: t('siniiga.edit.change'), onClick: openDialog } : undefined}
+        value={
+          animal.siniiga ??
+          (!activeRanch.is_demo && lacksSiniiga(animal) ? t('siniiga.missing') : t('animals.none'))
+        }
+        action={
+          editable && !activeRanch.is_demo
+            ? { label: t('siniiga.edit.change'), onClick: openDialog }
+            : undefined
+        }
       />
       <Modal
         open={open}

@@ -138,7 +138,7 @@ async def delete_ranch(session: AsyncSession, ctx: RanchContext, typed_name: str
 
 async def delete_with_everything(session: AsyncSession, ranch: Ranch) -> None:
     """The ranch and all it holds (CASCADE). The caller commits."""
-    # Members for whom this was the only ranch get a fresh "Mi rancho", as at sign-up, so no
+    # Members for whom this was the only real ranch get a fresh "Mi rancho", as at sign-up, so no
     # account is left with nowhere to land.
     member_ids = (
         await session.scalars(select(Membership.user_id).where(Membership.ranch_id == ranch.id))

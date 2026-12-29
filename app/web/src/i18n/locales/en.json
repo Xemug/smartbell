@@ -2611,7 +2611,7 @@
   },
   "demo": {
     "open": "See a sample ranch",
-    "openError": "We couldn't open the sample ranch. Check your signal and try again.",
+    "openError": "We couldn't open the sample ranch. Try again in a moment.",
     "choice": {
       "title": "How do you want to start?",
       "body": "Your ranch is still empty. See how Smartbell works in a sample ranch, with cows and tasks already in it, or register your first cow.",
@@ -2671,7 +2671,8 @@
       },
       "end": {
         "title": "Done! That's how you work in Smartbell",
-        "body": "Today's task is closed and the event is in the cow's history. Keep practising, or start with your own ranch.",
+        "body": "The event is in the cow's history and her next tasks are worked out for you. Keep practising, or start with your own ranch.",
+        "queued": "The heat will be sent as soon as the signal is back. Keep practising, or start with your own ranch.",
         "stay": "Keep practising"
       }
     }

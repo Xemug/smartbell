@@ -54,7 +54,7 @@ The first build followed the V4 frames, which dropped the questions the live app
 3. **"Así se ve tu rancho hoy":** litres per cow against the references below, and what the difference is worth a month.
 4. **First cow,** with the SINIIGA question moved here from the start.
 5. **Felicidades** with "Llevas 1 de N vacas", then the offer, then home, where the existing progress banner now shows.
-6. **Skipping the cow** asks "¿Quieres ver un rancho de ejemplo con datos?". That question ships with `demo-ranch-walkthrough-for-farmers-who-skip-their-first-cow`, the next card. Until then skipping goes home. Whoever adds a first cow later sees Felicidades and the offer then.
+6. **Skipping the cow** asks "¿Cómo quieres empezar?", with "Ver un rancho de ejemplo" (`demo-ranch-walkthrough-for-farmers-who-skip-their-first-cow`). Whoever adds a first cow later sees Felicidades and the offer then.
 
 - **References (founder):** 18 to 22 L a cow a day is the regional level of small farms; 23 to 25 L is above it but still underperforming; high performers reach 30 to 33 L (Danone's Margarita project). So 23 to 25 is not called an average or a goal reached. The figures are the founder's and weren't checked against a published source.
 - **The money is unsold milk, not a loss:** the live formula is `(25 - litres per cow) x price x 30 x cows`, with no feed cost. Say "leche que podrías estar vendiendo", never "pérdida".
@@ -79,7 +79,7 @@ The first build followed the V4 frames, which dropped the questions the live app
   - The frames' "Pago electrónico… se acredita en menos de 1 hora" is left out: there is no electronic payment yet. The support agent's photo is left out too.
   - The App Store's price is the one shown, since the web app can show only one and the stores differ.
   - A first animal that isn't a cow is congratulated by its kind, with no progress towards the herd: only cows count.
-  - "Omitir por ahora" on the first cow goes home; the demo ranch card adds its choice there.
+  - "Omitir por ahora" on the first cow opens the choice the demo ranch card added.
   - The screens keep the app's header and tabs, as V 2913-12490 draws, instead of the logo.
   - The "Contratar mi plan" task keeps its own WhatsApp modal; pointing it at `/membresia` is for `plans-billing`.
 

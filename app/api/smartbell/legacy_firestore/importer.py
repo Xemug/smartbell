@@ -1559,7 +1559,9 @@ class Importer:
         }
         plans_now: dict[uuid.UUID, set[str | None]] = defaultdict(set)
         for owner_id, plan in await self.session.execute(
-            select(Ranch.owner_user_id, Ranch.plan_id).where(Ranch.owner_user_id.in_(list(uids)))
+            select(Ranch.owner_user_id, Ranch.plan_id).where(
+                Ranch.owner_user_id.in_(list(uids)), Ranch.is_demo.is_(False)
+            )
         ):
             plans_now[owner_id].add(plan or None)
         fetch = self.fetch_subscriber

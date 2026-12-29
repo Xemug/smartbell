@@ -52,9 +52,6 @@ function FirstCow({ ranchId }: { ranchId: string }) {
   // If the step can't be read, the page goes on without it.
   const waiting = !status.isFetchedAfterMount && !status.isPaused && status.failureCount === 0;
 
-  // Leaving the first cow for later: offered the demo ranch before an empty one.
-  if (skipping) return <SkipChoice onRegister={() => setSkipping(false)} />;
-
   const toForm = () => setAsked(true);
   let step;
   if (asked) {
@@ -94,22 +91,29 @@ function FirstCow({ ranchId }: { ranchId: string }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4">
-      <h1 className="text-center text-primary ramp-page-title">{t('auth.firstCow')}</h1>
-      {step}
-      <button
-        type="button"
-        onClick={() => setSkipping(true)}
-        className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
-      >
-        {t('onboarding.skip')}
-      </button>
+    <>
+      {/* Leaving the first cow for later: offered the demo ranch before an empty one. */}
+      {skipping && <SkipChoice onRegister={() => setSkipping(false)} />}
+      {/* Only hidden meanwhile: coming back finds what was typed, and a save still ends. */}
+      <div hidden={skipping}>
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4">
+          <h1 className="text-center text-primary ramp-page-title">{t('auth.firstCow')}</h1>
+          {step}
+          <button
+            type="button"
+            onClick={() => setSkipping(true)}
+            className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
+          >
+            {t('onboarding.skip')}
+          </button>
+        </div>
+      </div>
       <CongratsModal
         animal={created}
         // Notifications are offered later, by the card on Tareas (push/PushCards.tsx).
         onContinue={() => navigate(OFFER_PATH, { replace: true })}
       />
-    </div>
+    </>
   );
 }
 

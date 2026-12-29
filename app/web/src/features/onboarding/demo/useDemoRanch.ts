@@ -6,18 +6,27 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../../api/client';
 import { HOME_PATH } from '../../../app/navigation';
 import { useActiveRanch, type Ranch } from '../../../app/useActiveRanch';
+import { recall, remember } from '../../../push/remember';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { useOptionalAuth } from '../../auth/useAuth';
 import { refusal } from '../../config/api';
 import { startTour } from '../tour/tourState';
 
-/** The "Rancho de ejemplo" among the person's ranches, and the real one it sits beside. */
+const cameFromKey = (demoId: string) => `smartbell.demo.from.${demoId}`;
+
+/**
+ * The "Rancho de ejemplo" among the person's ranches, and the real one to go back to: where they
+ * opened it from, else one of their own. Never just the first: that may be the ranch of whoever
+ * they work for, and their first cow would be registered in it.
+ */
 export function useDemoRanch(): { demo: Ranch | undefined; own: Ranch | undefined } {
   const { ranches } = useActiveRanch();
-  return {
-    demo: ranches.find((ranch) => ranch.is_demo),
-    own: ranches.find((ranch) => !ranch.is_demo),
-  };
+  const demo = ranches.find((ranch) => ranch.is_demo);
+  const real = ranches.filter((ranch) => !ranch.is_demo);
+  const cameFrom = demo && recall(cameFromKey(demo.id));
+  const own =
+    real.find((ranch) => ranch.id === cameFrom) ?? real.find((ranch) => ranch.is_owner) ?? real[0];
+  return { demo, own };
 }
 
 /**
@@ -43,6 +52,7 @@ export function useOpenDemo() {
   useEffect(() => {
     if (!opening || !ranches.some((ranch) => ranch.id === opening)) return;
     if (activeRanch.id !== opening) {
+      remember(cameFromKey(opening), activeRanch.id);
       setActiveRanch(opening);
       startTour(opening);
     }
@@ -74,14 +84,15 @@ export function useDeleteDemo() {
       const { error, response } = await api.DELETE('/api/ranches/demo');
       if (!response.ok) throw refusal(error, response);
     },
-    onSuccess: async () => {
+    onSuccess: () => {
       snackbar.show({ kind: 'deleted', message: t('demo.delete.done') });
       if (activeRanch.is_demo) {
         if (own) setActiveRanch(own.id);
         navigate(HOME_PATH);
       }
-      // It is gone either way: a list that couldn't be read again is only out of date.
-      await auth?.refreshAccount().catch(() => undefined);
+      // It is gone either way: a list that couldn't be read again is only out of date. Not awaited,
+      // so a weak signal doesn't hold the dialog open.
+      void auth?.refreshAccount().catch(() => undefined);
     },
     onError: () => snackbar.show({ kind: 'error', message: t('demo.delete.error') }),
   });

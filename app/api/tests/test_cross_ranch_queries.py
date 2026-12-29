@@ -5,6 +5,9 @@ total. Most queries are about one ranch: their function is handed it (`ranch_id`
 something that belongs to one (`animal`). This file finds the rest by reading the source. Each must
 be in `LEAVES_DEMOS_OUT`, and then its code must name `is_demo`, or in `DEMOS_ARE_FINE`, with the
 reason. A new report, count or job that forgets the flag fails here.
+
+Its blind spot: a function that is handed a ranch and reads others too (`plans.has_pro`). Those need
+their own test, as test_demo_ranch.py has for the ones there are.
 """
 
 import ast
@@ -14,7 +17,8 @@ from pathlib import Path
 from smartbell.db import Base
 
 ROOT = Path(__file__).resolve().parents[1] / "smartbell"
-# The fixture refuses production, and the import runs before any demo ranch exists in its data.
+# seed: the fixture refuses production, and sample_herd fills the one ranch it is given.
+# legacy_firestore: the import, about the ranches it brings. models: no queries across ranches.
 SKIPPED = ("seed", "legacy_firestore", "models")
 
 Function = ast.FunctionDef | ast.AsyncFunctionDef

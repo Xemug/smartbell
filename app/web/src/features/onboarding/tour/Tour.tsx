@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -16,8 +16,8 @@ import { finishTour, goToStop, pauseTour, STOPS, useTour, type StopId } from './
 
 /**
  * The walkthrough of the demo ranch: a card over the page, with the part it talks about outlined
- * (index.css, by `data-tour`). It covers nothing else and traps no focus, so the app stays usable
- * beside it: the last stop is recording a real event.
+ * (index.css, by `data-tour`). It traps no focus, so the app stays usable beside it: the last stop is
+ * recording a real event. On a phone it only takes the place of Tareas' own bar.
  */
 export function Tour() {
   const { activeRanch } = useActiveRanch();
@@ -26,32 +26,15 @@ export function Tour() {
 }
 
 function DemoTour({ ranchId }: { ranchId: string }) {
-  const tour = useTour(ranchId);
-  const [recorded, setRecorded] = useState(false);
-  const running = tour.status === 'running';
-  if (recorded) return <Ending onClose={() => setRecorded(false)} />;
-  if (!running) return null;
-  return (
-    <Stops
-      ranchId={ranchId}
-      saved={tour.stop}
-      onRecorded={() => {
-        finishTour(ranchId);
-        setRecorded(true);
-      }}
-    />
-  );
+  const { status, stop } = useTour(ranchId);
+  if (status === 'running') return <Stops ranchId={ranchId} saved={stop} />;
+  if (status === 'recorded' || status === 'queued') {
+    return <Ending queued={status === 'queued'} onClose={() => finishTour(ranchId)} />;
+  }
+  return null;
 }
 
-function Stops({
-  ranchId,
-  saved,
-  onRecorded,
-}: {
-  ranchId: string;
-  saved: StopId;
-  onRecorded: () => void;
-}) {
+function Stops({ ranchId, saved }: { ranchId: string; saved: StopId }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -117,20 +100,21 @@ function Stops({
           {t('demo.tour.next')}
         </Button>
       ) : (
-        <RecordHeat onRecorded={onRecorded} onFinish={() => finishTour(ranchId)} />
+        <RecordHeat onFinish={() => finishTour(ranchId)} />
       )}
     </Shell>
   );
 }
 
 /** Opens the outlined task's form, as tapping it would. */
-function RecordHeat({ onRecorded, onFinish }: { onRecorded: () => void; onFinish: () => void }) {
+function RecordHeat({ onFinish }: { onFinish: () => void }) {
   const { t } = useTranslation();
   const online = useOnline();
-  const { tasks, isPending } = useTaskPages({ type: 'today' }, todayIso());
+  const { tasks, isPending, isError, refetch } = useTaskPages({ type: 'today' }, todayIso());
   const record = useTaskEvent();
   const task = tasks.find(isHeatTask);
   if (isPending) return <Button loading>{t('demo.tour.event.action')}</Button>;
+  if (isError) return <Button onClick={() => void refetch()}>{t('tasks.retry')}</Button>;
   // A sample herd opened days ago may have no heat left to watch.
   if (!task?.animal_id || !online) {
     return <Button onClick={onFinish}>{t('demo.tour.finish')}</Button>;
@@ -138,27 +122,33 @@ function RecordHeat({ onRecorded, onFinish }: { onRecorded: () => void; onFinish
   const animalId = task.animal_id;
   return (
     <Button
-      onClick={async () => {
-        if (await record(task, animalId, 'HEAT')) onRecorded();
-      }}
+      // `heatRecorded` ends the tour, as it does when the task itself is tapped.
+      onClick={() => void record(task, animalId, 'HEAT')}
     >
       {t('demo.tour.event.action')}
     </Button>
   );
 }
 
-function Ending({ onClose }: { onClose: () => void }) {
+function Ending({ queued, onClose }: { queued: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { setActiveRanch } = useActiveRanch();
   const { own } = useDemoRanch();
+  const online = useOnline();
   return (
-    <Shell title={t('demo.tour.end.title')} body={t('demo.tour.end.body')} step="end">
+    <Shell
+      title={t('demo.tour.end.title')}
+      body={t(queued ? 'demo.tour.end.queued' : 'demo.tour.end.body')}
+      step="end"
+    >
       <Button variant="ghost" onClick={onClose}>
         {t('demo.tour.end.stay')}
       </Button>
       {own && (
         <Button
+          disabled={!online}
+          title={online ? undefined : t('offline.needsSignal')}
           onClick={() => {
             onClose();
             setActiveRanch(own.id);
@@ -184,7 +174,7 @@ function Shell({
   count?: string;
   /** Focus goes to the title at each new one, so a screen reader reads it. */
   step: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);

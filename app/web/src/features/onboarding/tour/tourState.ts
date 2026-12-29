@@ -19,10 +19,13 @@ export const STOPS = [
 export type StopId = (typeof STOPS)[number]['id'];
 
 export interface Tour {
-  /** `done` once the last stop is behind; `idle` if this device never started it. */
-  status: 'idle' | 'running' | 'paused' | 'done';
+  /** `idle`: never started on this device. `recorded` and `queued` (without signal): the heat of the
+   * last stop is in, and the ending shows until it is closed. */
+  status: 'idle' | 'running' | 'paused' | 'recorded' | 'queued' | 'done';
   stop: StopId;
 }
+
+const SAVED = ['running', 'paused', 'recorded', 'queued', 'done'] as const;
 
 // Kept per demo ranch on the device: a reload goes on where it was. The map stands in for a
 // storage that is missing or refuses.
@@ -42,10 +45,8 @@ function write(ranchId: string, { status, stop }: Tour) {
 function parse(value: string): Tour {
   const [status, id] = value.split(':');
   const stop = STOPS.find((each) => each.id === id)?.id;
-  if (!stop || (status !== 'running' && status !== 'paused' && status !== 'done')) {
-    return { status: 'idle', stop: STOPS[0].id };
-  }
-  return { status, stop };
+  const known = SAVED.find((each) => each === status);
+  return stop && known ? { status: known, stop } : { status: 'idle', stop: STOPS[0].id };
 }
 
 function subscribe(listener: () => void) {
@@ -69,10 +70,17 @@ export const pauseTour = (ranchId: string) =>
 
 export const finishTour = (ranchId: string) => write(ranchId, { status: 'done', stop: 'event' });
 
+/** A heat was recorded, from the card or from its task: at the last stop, that ends the tour. */
+export function heatRecorded(ranchId: string, outcome: true | 'queued') {
+  const { status, stop } = parse(read(ranchId));
+  if (status !== 'running' || stop !== 'event') return;
+  write(ranchId, { status: outcome === 'queued' ? 'queued' : 'recorded', stop });
+}
+
 /** Goes on where it was left, or starts over once done. Returns the screen it goes on at. */
 export function resumeTour(ranchId: string): string {
   const { status, stop } = parse(read(ranchId));
-  const next = status === 'done' ? STOPS[0].id : stop;
+  const next = status === 'running' || status === 'paused' ? stop : STOPS[0].id;
   goToStop(ranchId, next);
   return STOPS.find((each) => each.id === next)?.path ?? HOME_PATH;
 }

@@ -27,6 +27,9 @@ vi.mock('../../events/EventWizard', () => ({
       <button type="button" onClick={() => onClose(true, false)}>
         guardar evento
       </button>
+      <button type="button" onClick={() => onClose(true, true)}>
+        guardar sin señal
+      </button>
       <button type="button" onClick={() => onClose(false, false)}>
         cerrar evento
       </button>
@@ -65,6 +68,7 @@ const OWN = ranch('own', 'La Esperanza');
 let demoId: string; // New per test: the tour is remembered by ranch.
 let nth = 0;
 let ranches: ReturnType<typeof ranch>[];
+let others: ReturnType<typeof ranch>[]; // Real ranches besides OWN.
 let failing: string[];
 let calls: { method: string; path: string; ranch: string | null }[];
 let heatOpen: boolean;
@@ -110,7 +114,7 @@ async function answer(request: Request): Promise<Response> {
       return new Response(null, { status: 204 });
     }
     const demo = ranch(demoId, 'Rancho de ejemplo', true);
-    ranches = [OWN, demo];
+    ranches = [OWN, ...others, demo];
     return Response.json(demo, { status: 201 });
   }
   if (path === '/api/onboarding/status') {
@@ -176,6 +180,7 @@ beforeEach(() => {
   nth += 1;
   demoId = `demo-${nth}`;
   ranches = [OWN];
+  others = [];
   failing = [];
   calls = [];
   heatOpen = true;
@@ -208,6 +213,7 @@ describe('opening the demo ranch', () => {
     failing = ['POST /api/ranches/demo'];
     renderAt('/primera-vaca');
     await click('button', 'Omitir por ahora');
+    expect(screen.getByRole('heading', { name: '¿Cómo quieres empezar?' })).toHaveFocus();
     await click('button', 'Ver un rancho de ejemplo');
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos abrir el rancho');
 
@@ -237,6 +243,28 @@ describe('the banner', () => {
     expect(await switcher('La Esperanza')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
     expect(screen.queryByText(/Estás viendo un rancho de ejemplo/)).not.toBeInTheDocument();
+  });
+
+  it("goes back to the farmer's own ranch, not the first they belong to", async () => {
+    const employer = { ...ranch('employer', 'Rancho del patrón'), is_owner: false };
+    ranches = [employer, OWN, ranch(demoId, 'Rancho de ejemplo', true)];
+    localStorage.setItem('smartbell.activeRanch.u1', demoId);
+    renderAt('/');
+    await userEvent.click(within(await banner()).getByRole('button', { name: 'Ir a mi rancho' }));
+
+    expect(await switcher('La Esperanza')).toBeInTheDocument();
+  });
+
+  it('goes back to the ranch the demo was opened from', async () => {
+    const second = ranch('second', 'El Mezquite');
+    ranches = [OWN, second];
+    others = [second];
+    localStorage.setItem('smartbell.activeRanch.u1', 'second');
+    renderAt('/config/ranchos');
+    await click('button', 'Ver un rancho de ejemplo');
+    await userEvent.click(within(await banner()).getByRole('button', { name: 'Ir a mi rancho' }));
+
+    expect(await switcher('El Mezquite')).toBeInTheDocument();
   });
 
   it('deletes the demo ranch, after asking', async () => {
@@ -347,12 +375,38 @@ describe('the tour', () => {
     heatOpen = false;
     await click('button', 'guardar evento');
 
-    expect(await screen.findByText(/La tarea de hoy se cerró/)).toBeInTheDocument();
+    expect(await screen.findByText(/El evento quedó en el historial/)).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByText('Observar el celo de vaca 00023')).not.toBeInTheDocument(),
     );
     await userEvent.click(within(await card()).getByRole('button', { name: 'Ir a mi rancho' }));
     expect(await switcher('La Esperanza')).toBeInTheDocument();
+  });
+
+  const toLastStop = async () => {
+    for (let i = 0; i < 3; i += 1) await click('button', 'Siguiente');
+  };
+
+  it('ends too when the outlined task itself is tapped', async () => {
+    await start();
+    await toLastStop();
+    await click('button', /Observar el celo de vaca 00023/);
+    heatOpen = false;
+    await click('button', 'guardar evento');
+
+    expect(await screen.findByText(/El evento quedó en el historial/)).toBeInTheDocument();
+    await click('button', 'Seguir practicando');
+    expect(screen.queryByRole('region', { name: /Recorrido/ })).not.toBeInTheDocument();
+  });
+
+  it('claims nothing for a heat waiting for the signal', async () => {
+    await start();
+    await toLastStop();
+    await click('button', 'Registrar celo');
+    await click('button', 'guardar sin señal');
+
+    expect(await card()).toHaveTextContent('El celo se enviará en cuanto vuelva la señal');
+    expect(await card()).not.toHaveTextContent('historial');
   });
 
   it('has the donut on the web', async () => {

@@ -52,14 +52,16 @@ The premise holds. What changed since the spec was written:
 1. **Where it is offered:** at the `FirstCowPage` skip only. The `RanchPage` skip leads there, so it needs no offer of its own.
 2. **The choice screen** has a third way out, "Ir a mi rancho vacío".
 3. **Migration `0023`** adds `ranches.is_demo`, a unique index (one demo per owner) and `users.tutorial_used_at` (first time opened, kept after the demo is deleted). Downgrading deletes the demo ranches. **The founder must OK it before merge.**
-4. **No SINIIGA in a demo:** sample animals have none, and typing one, or asking for a transfer, is refused with "El rancho de ejemplo no guarda números SINIIGA. Regístralo en tu rancho."
-5. **Nobody can be invited** to a demo ranch, and it never carries Pro.
+4. **No SINIIGA in a demo:** sample animals have none, and typing one, or asking for a transfer, is refused with "El rancho de ejemplo no guarda números SINIIGA. Regístralo en tu rancho." The "Sin SINIIGA" flags are hidden there.
+5. **Nobody can be invited** to a demo ranch, and Pro is never set on it.
 6. **No emails, push, onboarding or promo tasks** for a demo. The daily job still runs on it, so its tasks stay current.
 7. **Tour:** a card beside the page, not a blocking overlay, because the last stop is a real event. Four steps on a phone (celos, preñez, Tareas, registrar un celo) and five on the web, where the donut is. Without a heat task due (a demo opened days ago), the last step only explains it.
 8. **Configuración:** opened and deleted from the bottom of Datos Rancho, with or without cows of their own. Deleting needs one confirmation, not the typed name.
 9. **First real animal:** the question comes after Felicidades and before the offer, for any kind of animal.
 10. **A demo is no place to be left with:** the last real ranch can't be deleted even if a demo exists.
-11. **The aggregate test** (`tests/test_cross_ranch_queries.py`) reads the source: any function that queries ranch data without being handed one ranch must filter `is_demo` or be listed with the reason it needn't.
+11. **"Ir a mi rancho"** returns to the ranch the demo was opened from, else to one they own: the first on the list may be their employer's.
+12. **The herd builder** moved from `seed/fixture_herd.py` to `seed/sample_herd.py`; the fixture uses it.
+13. **The aggregate test** (`tests/test_cross_ranch_queries.py`) reads the source: any function that queries ranch data without being handed one ranch must filter `is_demo` or be listed with the reason it needn't.
 
 ## Effort
 
