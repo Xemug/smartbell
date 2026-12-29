@@ -45,6 +45,24 @@ Per v4-onboarding-dashboard-tasks.md §1.6–1.8 and §3.5. The first-cow form r
 - **The offer lists what the membership includes and has "Agenda un demo"**, as the live app's onboarding paywall does. The demo opens the live app's booking page and doesn't end the offer. Two live lines are left out because they aren't true here yet: production drops per group (there is no milk per group) and automatic renewal (WhatsApp sales don't renew).
 - **Card payments on the web are their own card:** `card-payments-on-the-web-stripe-through-revenuecat`.
 
+### Revised flow, approved by the founder (2026-12-28), not built yet
+
+The first build followed the V4 frames, which dropped the questions the live app's newer onboarding asks. In Mixpanel (April to December 2026, small numbers, possibly with test accounts) 146 of 175 farmers answered those questions, while 23 of the 65 who opened the first-cow form registered a cow and 29 skipped it. So the questions and their result come first, and the cow after.
+
+1. **Sign up.** "Mi rancho" is still created automatically.
+2. **"Cuéntanos de tu rancho":** ranch name, cows in production, litres a day for the whole ranch, price per litre.
+3. **"Así se ve tu rancho hoy":** litres per cow against the references below, and what the difference is worth a month.
+4. **First cow,** with the SINIIGA question moved here from the start.
+5. **Felicidades** with "Llevas 1 de N vacas", then the offer, then home, where the existing progress banner now shows.
+6. **Skipping the cow** asks "¿Quieres ver un rancho de ejemplo con datos?". That question ships with `demo-ranch-walkthrough-for-farmers-who-skip-their-first-cow`, the next card. Until then skipping goes home. Whoever adds a first cow later sees Felicidades and the offer then.
+
+- **References (founder):** 18 to 22 L a cow a day is the regional level of small farms; 23 to 25 L is above it but still underperforming; high performers reach 30 to 33 L (Danone's Margarita project). So 23 to 25 is not called an average or a goal reached. The figures are the founder's and weren't checked against a published source.
+- **The money is unsold milk, not a loss:** the live formula is `(25 - litres per cow) x price x 30 x cows`, with no feed cost. Say "leche que podrías estar vendiendo", never "pérdida".
+- **One estimate only:** onboarding drops the $2,100 per cow a year from Felicidades, because it contradicts the monthly figure.
+- **Data:** cows go to `ranch_settings.target_cow_count` (nothing in the new app sets it today, so new accounts never see the banner), the price to `milk_prices`, and the litres to **one new column, approved by the founder**, in this card's migration. The litres are what the farmer says, not a day's milk log, so they never enter reports.
+- **Left out of the live flow:** choosing a goal, creating a first task, and comparing one cow with the herd.
+- **To settle while building:** which reference the monthly figure uses (25 L as today, or the next level up from the farmer's own), and what a ranch already at 25 L or more sees, since today's formula gives it $0.
+
 ### Assumed
 
 - **Assumed (planner, 2026-12-29):** only EMAIL (plus IN_APP) is on by default. Push, its permission prompt and the install prompt belong to `web-push-pwa`; a TODO in `FirstCowPage.tsx` marks where the "Activar notificaciones" step goes, between Felicidades and the offer.
@@ -68,4 +86,8 @@ M.
 - [x] Skipping the OTO never shows it again.
 - [x] The first cow appears in Vacas and creates a FIRST_EVENT task.
 - [ ] Matches V 2901-5972, V 2901-5613 and V 2901-6385 (human).
-- [x] Tests for the new code pass in CI.
+- [ ] A new account answers the ranch questions, sees its result, and then registers its first cow.
+- [ ] The declared herd turns on the progress banner, and Felicidades says "Llevas 1 de N vacas".
+- [ ] A ranch at or above the reference sees a result that makes sense, never $0 or a negative.
+- [ ] A first cow added after skipping still leads to Felicidades and the offer.
+- [ ] Tests for the new code pass in CI.
