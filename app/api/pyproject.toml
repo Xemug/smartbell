@@ -80,7 +80,7 @@ forbidden_modules = [
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["smartbell", "migrations", "tests"]
+files = ["smartbell", "migrations", "tests", "tools"]
 
 [[tool.mypy.overrides]]
 module = ["apscheduler.*"]

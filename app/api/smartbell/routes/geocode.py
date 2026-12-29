@@ -4,9 +4,6 @@ Signed-in users only, and each user is held to a small rate, so the paid lookup 
 by a script.
 """
 
-import time
-import uuid
-from collections import defaultdict, deque
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -14,46 +11,19 @@ from pydantic import BaseModel
 
 from smartbell.models import User
 from smartbell.security import get_current_user
+from smartbell.security.rate_limit import Limiter as Limiter
+from smartbell.security.rate_limit import Limits, check
 from smartbell.services import geocoding
 
 router = APIRouter(prefix="/geocode", tags=["geocode"])
-
-# A ranch address takes a handful of lookups (the fallbacks in the web app's `searchesFor`).
-PER_MINUTE = 30
-
-
-class Limiter:
-    """Per-user sliding window, kept in each API instance (up to 3), so it bounds a runaway loop
-    rather than metering exactly."""
-
-    def __init__(self, per_minute: int) -> None:
-        self.per_minute = per_minute
-        self._calls: defaultdict[uuid.UUID, deque[float]] = defaultdict(deque)
-
-    def allow(self, user_id: uuid.UUID) -> bool:
-        now = time.monotonic()
-        calls = self._calls[user_id]
-        while calls and now - calls[0] >= 60:
-            calls.popleft()
-        if not calls:
-            # Forget idle users so the table doesn't grow with everyone who ever looked up.
-            del self._calls[user_id]
-            calls = self._calls[user_id]
-        if len(calls) >= self.per_minute:
-            return False
-        calls.append(now)
-        return True
-
-
-_limiter = Limiter(PER_MINUTE)
 
 
 def get_geocoder(request: Request) -> geocoding.Geocoder:
     return geocoding.geocoder_for(request.app.state.settings.google_maps_api_key)
 
 
-def get_limiter() -> Limiter:
-    return _limiter
+def get_limiter(limits: Limits) -> Limiter:
+    return limits.geocode
 
 
 class PointOut(BaseModel):
@@ -77,8 +47,7 @@ async def _limited(
     user: Annotated[User, Depends(get_current_user)],
     limiter: Annotated[Limiter, Depends(get_limiter)],
 ) -> None:
-    if not limiter.allow(user.id):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="too_many_lookups")
+    check(limiter, user.id)
 
 
 @router.get("/search", operation_id="geocodeSearch", dependencies=[Depends(_limited)])

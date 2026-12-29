@@ -13,6 +13,7 @@ from smartbell.enums import FakeDoorFeature
 from smartbell.models import FakeDoorTap, SupportSettings, User
 from smartbell.models.support import DEFAULT_WHATSAPP_NUMBER, SUPPORT_SETTINGS_ID
 from smartbell.security import TokenClaims, get_admin_claims, get_current_user
+from smartbell.security.rate_limit import limit_user
 
 router = APIRouter(tags=["support"])
 
@@ -116,6 +117,7 @@ async def get_support_config(
 @router.post(
     "/support/fake-door-taps",
     operation_id="recordFakeDoorTap",
+    dependencies=[Depends(limit_user(lambda limits: limits.fake_door))],
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def record_fake_door_tap(
