@@ -103,6 +103,8 @@ step "daily email digest (Cloud Run job, started by Cloud Scheduler at 06:00 Mex
 # email-allowlist secret (EMAIL_ALLOWLIST), and without that secret it is held: nothing deployed,
 # and its schedule paused (docs/roadmap/staging-never-emails-real-customers-email-allowlist.md).
 digest_secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest,RESEND_API_KEY=resend-api-key:latest"
+# Staff to email about SINIIGA requests no one answered (smartbell.notifications.siniiga_escalation).
+has_secret admin-emails && digest_secrets+=",ADMIN_EMAILS=admin-emails:latest"
 # A field of the digest schedule (state: ENABLED or PAUSED; description), or empty when there is
 # none yet. Any other failure to read it stops the deploy, so a schedule that should be paused is
 # never left running.

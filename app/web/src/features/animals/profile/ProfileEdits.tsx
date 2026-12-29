@@ -13,6 +13,8 @@ import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { useGroupList, type GroupOut } from '../../groups/api';
 import { groupName, movableGroups } from '../../groups/labels';
+import { useRequestTransfer } from '../../siniigaTransfers/api';
+import { TransferDialog } from '../../siniigaTransfers/TransferDialog';
 import { lacksSiniiga } from '../list/animalFacts';
 import {
   SiniigaRefused,
@@ -280,9 +282,14 @@ export function SiniigaFact({ animal, editable }: { animal: AnimalDetail; editab
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(current);
   const [error, setError] = useState<string | null>(null);
+  const transfer = useRequestTransfer();
+  // The refused number this ranch can ask for, and whether the dialog that asks is open.
+  const [offer, setOffer] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const openDialog = () => {
     setValue(current);
     setError(null);
+    setOffer(null);
     setOpen(true);
   };
   const typed = value.trim();
@@ -293,8 +300,12 @@ export function SiniigaFact({ animal, editable }: { animal: AnimalDetail; editab
         snackbar.show({ kind: 'success', message: t('siniiga.edit.done') });
         setOpen(false);
       },
-      onError: (failure) =>
-        setError(failure instanceof SiniigaRefused ? failure.message : t('siniiga.edit.error')),
+      onError: (failure) => {
+        const refused = failure instanceof SiniigaRefused;
+        setError(refused ? failure.message : t('siniiga.edit.error'));
+        // An animal that has a number can't ask for another one.
+        setOffer(refused && failure.transferable && !current ? typed : null);
+      },
     });
   };
 
@@ -341,10 +352,48 @@ export function SiniigaFact({ animal, editable }: { animal: AnimalDetail; editab
             onChange={(event) => {
               setValue(event.target.value);
               setError(null);
+              setOffer(null);
             }}
           />
         </form>
+        {offer && (
+          <Button
+            variant="outline"
+            fullWidth
+            onClick={() => {
+              transfer.reset();
+              setOpen(false);
+              setAsking(true);
+            }}
+          >
+            {t('siniiga.transfer.offer')}
+          </Button>
+        )}
       </Modal>
+      <TransferDialog
+        open={asking}
+        siniiga={offer ?? ''}
+        saving={transfer.isPending}
+        error={transfer.error}
+        onClose={() => setAsking(false)}
+        onSubmit={(sale) =>
+          transfer.mutate(
+            {
+              siniiga: offer ?? '',
+              sale_date: sale.saleDate,
+              note: sale.note || null,
+              ranch_name: sale.ranchName,
+              animal_id: animal.id,
+            },
+            {
+              onSuccess: () => {
+                setAsking(false);
+                snackbar.show({ kind: 'success', message: t('siniiga.transfer.sent') });
+              },
+            },
+          )
+        }
+      />
     </>
   );
 }

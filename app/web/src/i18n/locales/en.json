@@ -2434,6 +2434,42 @@
       "none": "All your animals have a SINIIGA",
       "more_one": "and {{count}} more",
       "more_other": "and {{count}} more"
+    },
+    "transfer": {
+      "offer": "I bought this animal",
+      "title": "I bought this animal",
+      "body": "Another ranch still has SINIIGA {{siniiga}} active. We'll ask it to confirm the sale so the number goes to your animal. Meanwhile, your animal is saved without a SINIIGA.",
+      "saleDate": "Sale date",
+      "note": "Note for the seller (optional)",
+      "shared": "The seller will see your ranch's name, the sale date and your note.",
+      "send": "Send request",
+      "sent": "Request sent. We'll let you know in your tasks.",
+      "sentNew": "{{id}} was registered without a SINIIGA and we sent your request. We'll let you know in your tasks.",
+      "error": "It couldn't be sent. Check your connection and try again.",
+      "support": "Message Support on WhatsApp",
+      "ranchName": "Your ranch's name",
+      "ranchNameHint": "It will be saved as your ranch's name."
+    },
+    "incoming": {
+      "title": "SINIIGA requests",
+      "intro": "Other ranches say they bought these animals from you, and you still have them active. If you confirm the sale, the animal is removed and its SINIIGA goes to the buyer.",
+      "empty": "There are no pending requests.",
+      "loadError": "We couldn't load the requests. Try again later.",
+      "bought": "{{ranch}} says it bought it on {{date}}",
+      "note": "Note: {{note}}",
+      "confirm": "Confirm sale",
+      "decline": "I didn't sell it",
+      "confirmTitle": "Confirm sale",
+      "confirmBody": "{{animal}} will be removed as sold to another ranch and its SINIIGA will go to {{ranch}}. Correct the date if it's wrong.",
+      "confirmYes": "Yes, remove it",
+      "declineTitle": "I didn't sell it",
+      "declineBody": "{{animal}} stays on your ranch with its SINIIGA, and we'll tell {{ranch}} the number wasn't released. Continue?",
+      "declineYes": "Yes, decline",
+      "confirmed": "Sale confirmed. The animal was removed.",
+      "declined": "Request declined",
+      "closed": "This request was already answered",
+      "unnamed": "another ranch",
+      "boughtUnnamed": "Another ranch says it bought it on {{date}}"
     }
   }
 }

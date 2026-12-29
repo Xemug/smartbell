@@ -41,6 +41,8 @@ interface Call {
 }
 let calls: Call[];
 let createResponse: () => Response;
+let transferResponse: () => Response;
+let ranchName = 'Rancho San José';
 
 const posts = () => calls.filter((c) => c.method === 'POST' && c.path === '/api/animals');
 const sent = () => posts()[0]?.body;
@@ -62,7 +64,7 @@ function authFor(permissions: Permission[]): AuthApi {
         ranches: [
           {
             id: 'ranch-1',
-            name: 'Rancho San José',
+            name: ranchName,
             address: null,
             latitude: null,
             longitude: null,
@@ -182,12 +184,14 @@ beforeEach(() => {
           page_size: 20,
         });
       if (key === 'POST /api/animals') return createResponse();
+      if (key === 'POST /api/siniiga-transfers') return transferResponse();
       return new Response(null, { status: 404 });
     }),
   );
 });
 
 afterEach(() => {
+  ranchName = 'Rancho San José';
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -601,5 +605,150 @@ describe('form model', () => {
     expect(body).not.toHaveProperty('last_calving_date');
     expect(body).not.toHaveProperty('lactation_number');
     expect(body).not.toHaveProperty('dam_status');
+  });
+});
+
+describe('a SINIIGA another ranch still has active', () => {
+  const TAKEN = 'Este número SINIIGA ya está registrado';
+  const refuse = (refusal: Record<string, unknown>, status = 409) =>
+    Response.json({ detail: [refusal] }, { status });
+  const transfers = () => calls.filter((c) => c.path === '/api/siniiga-transfers');
+
+  async function submitTaken(ctx?: Record<string, string>) {
+    createResponse = () =>
+      refuse({ loc: ['body', 'siniiga'], type: 'siniiga_taken', msg: TAKEN, ...(ctx && { ctx }) });
+    renderAt('/vacas/nueva');
+    await fillRequired('V-100', '15012022');
+    await user().click(screen.getByRole('button', { name: 'Tengo más datos de mi animal' }));
+    await user().type(screen.getByRole('textbox', { name: /ID SINIIGA/ }), '1412345678');
+    await user().click(screen.getByRole('button', { name: 'Registrar' }));
+    expect(await screen.findByText(TAKEN)).toBeInTheDocument();
+  }
+
+  async function openDialog() {
+    await submitTaken({ transfer: 'available' });
+    await user().click(await screen.findByRole('button', { name: 'Compré este animal' }));
+    return screen.findByRole('dialog', { name: 'Compré este animal' });
+  }
+
+  it('registers the animal without the number and asks for it', async () => {
+    transferResponse = () =>
+      Response.json(
+        { request: { id: 'r-1' }, animal: created({ control_id: 'V-100' }) },
+        { status: 201 },
+      );
+    const dialog = await openDialog();
+    expect(within(dialog).queryByLabelText(/Nombre de tu rancho/)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/El vendedor verá el nombre de tu rancho/)).toBeInTheDocument();
+    const send = within(dialog).getByRole('button', { name: 'Enviar solicitud' });
+    await user().click(send); // The sale date is required.
+    expect(transfers()).toHaveLength(0);
+
+    await user().type(within(dialog).getByRole('textbox', { name: /Fecha de venta/ }), '20102026');
+    await user().type(within(dialog).getByRole('textbox', { name: /Nota/ }), 'Lote de octubre');
+    await user().click(send);
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/vacas'));
+    expect(transfers()[0]?.body).toMatchObject({
+      siniiga: '1412345678',
+      sale_date: '2026-10-20',
+      note: 'Lote de octubre',
+      animal: { control_id: 'V-100', birth_date: '2022-01-15', siniiga: null },
+    });
+    expect(await screen.findByText(/V-100 se registró sin SINIIGA/)).toBeInTheDocument();
+  });
+
+  it('asks for the name of a ranch that was never named', async () => {
+    ranchName = 'Mi rancho';
+    transferResponse = () =>
+      Response.json({ request: { id: 'r-1' }, animal: created({}) }, { status: 201 });
+    const dialog = await openDialog();
+    const name = within(dialog).getByRole('textbox', { name: /Nombre de tu rancho/ });
+    expect(name).toHaveValue('');
+    await user().type(within(dialog).getByRole('textbox', { name: /Fecha de venta/ }), '20102026');
+    const send = within(dialog).getByRole('button', { name: 'Enviar solicitud' });
+    await user().click(send);
+    expect(name).toBeInvalid();
+    expect(transfers()).toHaveLength(0);
+
+    await user().type(name, 'Los Encinos');
+    await user().click(send);
+    await waitFor(() => expect(transfers()).toHaveLength(1));
+    expect(transfers()[0]?.body).toMatchObject({ ranch_name: 'Los Encinos' });
+  });
+
+  it('shows a refused request in the dialog, and a refused animal on the form', async () => {
+    const open = 'Ya hay una solicitud abierta para este número';
+    transferResponse = () => refuse({ loc: ['body', 'siniiga'], type: 'transfer_open', msg: open });
+    const dialog = await openDialog();
+    await user().type(within(dialog).getByRole('textbox', { name: /Fecha de venta/ }), '20102026');
+    await user().click(within(dialog).getByRole('button', { name: 'Enviar solicitud' }));
+    expect(await within(dialog).findByText(open)).toBeInTheDocument();
+
+    const repeated = 'El ID ingresado está repetido';
+    transferResponse = () =>
+      refuse({ loc: ['body', 'animal', 'control_id'], type: 'control_id_taken', msg: repeated });
+    await user().click(within(dialog).getByRole('button', { name: 'Enviar solicitud' }));
+    expect(await screen.findByText(repeated)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it("never sends one dam's status with another dam", async () => {
+    createResponse = () =>
+      refuse({
+        loc: ['body', 'siniiga'],
+        type: 'siniiga_taken',
+        msg: TAKEN,
+        ctx: { transfer: 'available' },
+      });
+    const chooseDam = async (opener: string | RegExp, id: string) => {
+      await user().click(screen.getByRole('button', { name: opener }));
+      const dialog = await screen.findByRole('dialog', { name: 'Datos de la vaca madre' });
+      await user().type(
+        within(dialog).getByRole('textbox', { name: /Nombre o Número interno/ }),
+        id,
+      );
+      await user().type(
+        within(dialog).getByRole('textbox', { name: /Fecha nacimiento/ }),
+        '23052017',
+      );
+      await user().click(within(dialog).getByRole('button', { name: 'Registrar' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    };
+    renderAt('/vacas/nueva', ['ANIMALS_VIEW', 'ANIMALS_CREATE', 'ANIMALS_DELETE']);
+    await fillRequired('VQ-1', '15012026');
+    await user().click(screen.getByRole('button', { name: 'Tengo más datos de mi animal' }));
+    await user().type(screen.getByRole('textbox', { name: /ID SINIIGA/ }), '1412345678');
+    await chooseDam('Madre', 'Sold');
+    await user().click(screen.getByRole('button', { name: 'Registrar' }));
+    const status = await screen.findByRole('dialog', { name: 'Estatus vaca madre' });
+    await choose('Estatus', 'Vendida al rastro', within(status));
+    await user().click(within(status).getByRole('button', { name: 'Registrar' }));
+    const offer = { name: 'Compré este animal' };
+    expect(await screen.findByRole('button', offer)).toBeInTheDocument();
+
+    await chooseDam(/^Madre: Sold/, 'Kept');
+
+    expect(screen.queryByRole('button', offer)).not.toBeInTheDocument();
+    await user().click(screen.getByRole('button', { name: 'Registrar' }));
+    expect(await screen.findByRole('dialog', { name: 'Estatus vaca madre' })).toBeInTheDocument();
+  });
+
+  it('offers nothing for a retired number, nor once the number is changed', async () => {
+    await submitTaken();
+    const offer = () => screen.queryByRole('button', { name: 'Compré este animal' });
+    expect(offer()).not.toBeInTheDocument();
+
+    createResponse = () =>
+      refuse({
+        loc: ['body', 'siniiga'],
+        type: 'siniiga_taken',
+        msg: TAKEN,
+        ctx: { transfer: 'available' },
+      });
+    await user().click(screen.getByRole('button', { name: 'Registrar' }));
+    await waitFor(() => expect(offer()).toBeInTheDocument());
+    await user().type(screen.getByRole('textbox', { name: /ID SINIIGA/ }), '{Backspace}');
+    expect(offer()).not.toBeInTheDocument();
   });
 });

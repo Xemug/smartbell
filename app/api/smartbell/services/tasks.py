@@ -64,6 +64,8 @@ _BUCKET: dict[TaskKind, int] = {
     TaskKind.HEIFER_TO_REGISTER: REPRODUCTION,
     TaskKind.DELETION_REVIEW: USER,
     TaskKind.MISSING_SINIIGA: USER,  # Paperwork: after the day's health and reproduction work.
+    TaskKind.SINIIGA_TRANSFER: USER,
+    TaskKind.SINIIGA_TRANSFER_UPDATE: USER,
     TaskKind.BUY_PLAN: PROMO,
 }
 # The order of kinds inside a bucket follows the §3.3 list: heat, pregnancy, dry-off, close-up,
@@ -127,6 +129,10 @@ RULE_KINDS = frozenset(
         TaskKind.MISSING_SINIIGA,
     }
 )
+
+
+# These close when the request behind them is answered.
+REVIEW_KINDS = frozenset({TaskKind.DELETION_REVIEW, TaskKind.SINIIGA_TRANSFER})
 
 
 def siniiga_title(missing: int) -> str:
@@ -568,7 +574,7 @@ async def complete_task(
     - Otherwise the task's alert, if any, is confirmed by hand.
 
     Rule tasks (register animals, buy a plan, first event, missing SINIIGA) close on their
-    condition, not a click, and a deletion review closes when its request is approved or rejected;
+    condition, not a click, and a review task (a deletion, a SINIIGA transfer) on its answer;
     the first-event task closes when the event sent with it is recorded. A recurring manual task
     creates its next instance.
     """
@@ -588,8 +594,8 @@ async def complete_task(
         raise TaskLocked("no_animal")
     if task.kind in RULE_KINDS and event is None:
         raise TaskLocked("closes_on_rule")
-    if task.kind is TaskKind.DELETION_REVIEW:
-        raise TaskLocked("closes_on_review")  # Approving or rejecting the request closes it.
+    if task.kind in REVIEW_KINDS:
+        raise TaskLocked("closes_on_review")  # Answering the request closes it.
     if task.kind is TaskKind.FIRST_EVENT and event is not None:
         if event.payload.type in BOOKKEEPING_EVENTS:
             raise TaskLocked("not_a_first_event")
