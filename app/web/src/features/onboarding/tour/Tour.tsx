@@ -189,10 +189,17 @@ function Shell({
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), [step]);
+  // index.css makes room on a phone: the snackbar goes over the card, the page's own bar goes.
+  useEffect(() => {
+    document.documentElement.dataset.tourCard = '';
+    return () => {
+      delete document.documentElement.dataset.tourCard;
+    };
+  }, []);
   return (
     <>
       {/* Lets the end of the page scroll clear of the card. */}
-      <div aria-hidden className="h-64 lg:h-0" />
+      <div aria-hidden className="h-64" />
       <section
         aria-label={t('demo.tour.label')}
         className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex flex-col gap-2 rounded-moon-i-md border-2 border-primary bg-neutral-1 p-4 text-primary-text shadow-moon-lg lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-96"

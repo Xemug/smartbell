@@ -217,7 +217,7 @@ export function TasksHomePage() {
         <>
           {/* Room for the fixed action bar above the tab bar. */}
           <div aria-hidden className="h-16" />
-          <Actions className="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 justify-between bg-primary-background px-4 py-3" />
+          <Actions className="tour-hides fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 justify-between bg-primary-background px-4 py-3" />
         </>
       )}
 

@@ -78,6 +78,16 @@
     outline: 3px solid rgb(var(--color-warning));
     outline-offset: 3px;
   }
+  /* What the card would half cover: Tareas' own bar on a phone. */
+  [data-tour-card] .tour-hides {
+    visibility: hidden;
+  }
+  /* Over MobileTabBar's own lift, which is an inline style. */
+  @media (max-width: 959px) {
+    [data-tour-card] {
+      --snackbar-lift: 16.5rem !important;
+    }
+  }
   /* Clear of the sticky top bar and the demo banner. */
   [data-tour] {
     scroll-margin-top: 8rem;

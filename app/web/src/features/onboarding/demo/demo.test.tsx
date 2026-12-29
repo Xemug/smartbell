@@ -347,7 +347,7 @@ describe('the tour', () => {
     heatOpen = false;
     await click('button', 'guardar evento');
 
-    expect(await screen.findByText(/La tarea salió de la lista/)).toBeInTheDocument();
+    expect(await screen.findByText(/La tarea de hoy se cerró/)).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByText('Observar el celo de vaca 00023')).not.toBeInTheDocument(),
     );
@@ -408,13 +408,18 @@ describe('the tour', () => {
 
 it('opens and leaves the demo ranch only with signal', async () => {
   inDemo();
-  renderAt('/config/ranchos');
-  await screen.findByRole('button', { name: 'Borrar rancho de ejemplo' });
+  const router = renderAt('/config/ranchos');
+  expect(await screen.findByRole('button', { name: 'Borrar rancho de ejemplo' })).toBeEnabled();
   try {
     act(() => onlineManager.setOnline(false));
     expect(within(await banner()).getByRole('button', { name: 'Ir a mi rancho' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Ver un rancho de ejemplo' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Borrar rancho de ejemplo' })).toBeDisabled();
+    act(() => onlineManager.setOnline(true));
+    await userEvent.click(within(await banner()).getByRole('button', { name: 'Ir a mi rancho' }));
+    await act(() => router.navigate('/config/ranchos'));
+    expect(await screen.findByRole('button', { name: 'Ver un rancho de ejemplo' })).toBeEnabled();
+    act(() => onlineManager.setOnline(false));
+    expect(screen.getByRole('button', { name: 'Ver un rancho de ejemplo' })).toBeDisabled();
   } finally {
     act(() => onlineManager.setOnline(true));
   }

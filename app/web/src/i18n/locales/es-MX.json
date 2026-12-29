@@ -2654,7 +2654,7 @@
       },
       "pregnancies": {
         "title": "Seguimiento preñez",
-        "body": "Aquí están tus vacas preñadas y cuánto le falta a cada una para parir."
+        "body": "Cuántas vacas están preñadas. Toca el número para ver cuánto le falta a cada una para parir."
       },
       "herd": {
         "title": "Distribución del hato",
@@ -2671,7 +2671,7 @@
       },
       "end": {
         "title": "¡Listo! Así se trabaja en Smartbell",
-        "body": "La tarea salió de la lista y el evento quedó en el historial de la vaca. Sigue practicando o empieza con tu rancho.",
+        "body": "La tarea de hoy se cerró y el evento quedó en el historial de la vaca. Sigue practicando o empieza con tu rancho.",
         "stay": "Seguir practicando"
       }
     }

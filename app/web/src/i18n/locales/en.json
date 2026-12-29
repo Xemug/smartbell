@@ -2654,7 +2654,7 @@
       },
       "pregnancies": {
         "title": "Pregnancy tracking",
-        "body": "Your pregnant cows, and how long each one has until she calves."
+        "body": "How many cows are pregnant. Tap the number to see how long each one has until she calves."
       },
       "herd": {
         "title": "The herd at a glance",
@@ -2671,7 +2671,7 @@
       },
       "end": {
         "title": "Done! That's how you work in Smartbell",
-        "body": "The task left the list and the event is in the cow's history. Keep practising, or start with your own ranch.",
+        "body": "Today's task is closed and the event is in the cow's history. Keep practising, or start with your own ranch.",
         "stay": "Keep practising"
       }
     }
