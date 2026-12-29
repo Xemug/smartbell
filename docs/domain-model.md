@@ -17,6 +17,7 @@ UI copy is Spanish (MX). Code and API names are English; Spanish labels live in 
 | **Membership** (user↔ranch) | user_id, ranch_id, role (DUENO, ADMINISTRADOR, MEDICO, NUTRIOLOGO, TECNICO_CAMPO), permissions (set of codes) | Role presets fill permissions, which can then be customised. Deleting a user keeps their history |
 | **Permission** (code enum) | Groups: Ganado, Usuarios, Dispositivos, Salud, Reportes, Finanzas. Codes as in mobile-core.md §Role permission matrix (e.g. `cows.create`, `cows.delete`, `groups.delete`, `users.create`, `alerts.repro.confirm`, `reports.export`, …) | Ships with the role-preset matrix; Dueño has all |
 | **NotificationPreference** | user_id, ranch_id, channels ⊆ {IN_APP, EMAIL, WEB_PUSH, MOBILE_PUSH, SMS, WHATSAPP} | At least one channel; SMS and WhatsApp are plan-gated |
+| **PushSubscription** | user_id, endpoint (unique), p256dh, auth, user_agent, last_ok_at | One per device, owned by whoever is signed in on it; deleted on sign-out or when the push service says it is gone |
 | **RanchSettings** | gestation_days ⚙283, heat_cycle_days ⚙21, heat_window_days ⚙±2 (renders as a 4–5 day window), vwp_days 45, preg_check_min_days ⚙35, preg_check_max_days ⚙45, dry_off_days_before_calving 60, fresh_cow_dim 45, abortion_min_days 42, abortion_max_days 260, heifer_heat_alert_from_months 13, heifer_heat_alert_until_months 18, heifer_breeding_unlock_months 12, herd_type (DAIRY / BEEF; beef shows days open instead of DIM) | Seeded with defaults |
 
 ### Animals and groups
@@ -199,7 +200,7 @@ The DIET_CHANGE payload adds diet_type, daily_kg and daily_cost. The profile sho
 - `preg_recheck_days` = [90, 180] ⚙: PREG_CONFIRM re-checks after a positive diagnosis.
 - `close_up_days_before_calving` = 21 ⚙: CLOSE_UP ("Reto") task and the move to the close-up group.
 - `heat_window_days`: the V4 profile shows a 7-day window ("entre los días 12 al 18") ⚙. The 4–5 day windows of §3.3 need a decision.
-- `value_per_registered_cow_mxn` = 2,100 drives the home banner (registered × value; declared × value).
+- `value_per_registered_cow_mxn` = 2,100 a year is no longer shown: the home banner counts registered against declared cows, with no money (founder, 2026-12-29).
 - Ranch: auto-created at sign-up ⚙ ("Mi rancho", editable).
 - Membership: one basic plan ⚙ (pricing open, see the reconciliation §4.5).
 

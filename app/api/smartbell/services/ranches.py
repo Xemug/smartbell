@@ -4,7 +4,7 @@ import unicodedata
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.enums import AnimalKind, AnimalStatus, HistoryKey, Role
@@ -17,6 +17,7 @@ from smartbell.services.plans import RanchCreation, ranch_creation
 
 # Ranch data (name, address, pin) has no §7.8 code; these roles may edit it.
 RANCH_EDITORS = frozenset({Role.DUENO, Role.ADMINISTRADOR})
+MAX_DECLARED_COWS = 100_000
 FIRST_RANCH_NAME = "Mi rancho"  # domain-model §7: auto-created at sign-up, editable later.
 
 
@@ -78,13 +79,21 @@ async def create_owned_ranch(session: AsyncSession, owner: User, name: str) -> R
 async def update_ranch(
     session: AsyncSession, ctx: RanchContext, changes: dict[str, object]
 ) -> Ranch:
-    """`changes` holds only the fields the caller sent; `None` clears the address or the pin."""
+    """`changes` holds only the fields the caller sent; `None` clears the address or the pin.
+    `target_cow_count` is kept in the ranch's settings, the rest on the ranch."""
     if ctx.role not in RANCH_EDITORS:
         raise MembershipRefused("permission_denied", 403)
     ranch = await session.get(Ranch, ctx.ranch_id)
     assert ranch is not None  # noqa: S101 - the caller's membership's foreign key holds it.
     for name, value in changes.items():
-        setattr(ranch, name, value)
+        if name == "target_cow_count":
+            await session.execute(
+                update(RanchSettings)
+                .where(RanchSettings.ranch_id == ranch.id)
+                .values(target_cow_count=value)
+            )
+        else:
+            setattr(ranch, name, value)
     await session.commit()
     return ranch
 

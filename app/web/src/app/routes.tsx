@@ -14,7 +14,6 @@ import {
   PROFILE_ROUTE,
   RECORDS_ROUTE,
 } from '../features/animals/profile/AnimalProfilePage';
-import { FIRST_COW_PATH } from '../features/auth/guards';
 import { HomePage } from '../features/dashboard/HomePage';
 import { MilkPage } from '../features/milk/MilkPage';
 import { MILK_PATH, PRICES_PATH, TANK_LOG_PATH } from '../features/milk/paths';
@@ -33,6 +32,7 @@ import {
 import { NewBullGroupPage } from '../features/groups/NewBullGroupPage';
 import { NewGroupPage } from '../features/groups/NewGroupPage';
 import { AccountPage } from '../features/config/account/AccountPage';
+import { NotificationsPage } from '../features/config/notifications/NotificationsPage';
 import { RanchPage } from '../features/config/ranch/RanchPage';
 import { EditUserPage, NewUserPage } from '../features/config/users/UserFormPage';
 import { UsersPage } from '../features/config/users/UsersPage';
@@ -40,6 +40,15 @@ import { DeletionRequestsPage } from '../features/deletionRequests/DeletionReque
 import { HISTORY_PATH } from '../features/history/api';
 import { HistoryPage } from '../features/history/HistoryPage';
 import { FirstCowPage } from '../features/onboarding/FirstCowPage';
+import { MembershipPage } from '../features/onboarding/MembershipPage';
+import { OfferPage } from '../features/onboarding/OfferPage';
+import {
+  FIRST_COW_PATH,
+  MEMBERSHIP_PATH,
+  OFFER_PATH,
+  RANCH_PATH,
+} from '../features/onboarding/paths';
+import { RanchPage as OnboardingRanchPage } from '../features/onboarding/RanchPage';
 import { SiniigaTransfersPage } from '../features/siniigaTransfers/SiniigaTransfersPage';
 import { NewTaskPage } from '../features/tasks/NewTaskPage';
 import { TaskDetailPage } from '../features/tasks/TaskDetailPage';
@@ -63,8 +72,11 @@ export const shellRoute: RouteObject = {
     { path: NEW_TASK_PATH, element: <NewTaskPage /> },
     { path: TASK_ROUTE, element: <TaskDetailPage /> },
     { path: DELETION_REQUESTS_PATH, element: <DeletionRequestsPage /> },
+    { path: RANCH_PATH, element: <OnboardingRanchPage /> },
     { path: SINIIGA_TRANSFERS_PATH, element: <SiniigaTransfersPage /> },
     { path: FIRST_COW_PATH, element: <FirstCowPage /> },
+    { path: OFFER_PATH, element: <OfferPage /> },
+    { path: MEMBERSHIP_PATH, element: <MembershipPage /> },
     { path: ANIMALS_PATH, element: <AnimalListPage /> },
     { path: NEW_ANIMAL_PATH, element: <NewAnimalPage /> },
     { path: PROFILE_ROUTE, element: <AnimalProfilePage /> },
@@ -85,6 +97,7 @@ export const shellRoute: RouteObject = {
     { path: '/usuarios', element: <Navigate to="/config/usuarios" replace /> },
     { path: '/config/perfil', element: <AccountPage /> },
     { path: '/config/ranchos', element: <RanchPage /> },
+    { path: '/config/notificaciones', element: <NotificationsPage /> },
     { path: '/config/mensajes', element: <PlaceholderPage titleKey="config.messages" /> },
     { path: '/config/usuarios', element: <UsersPage /> },
     { path: '/config/usuarios/nuevo', element: <NewUserPage /> },

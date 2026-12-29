@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from smartbell.db import make_engine, make_sessionmaker
 from smartbell.jobs.daily import start_scheduler
 from smartbell.notifications.digest import digest_config
+from smartbell.notifications.push import push_config
 from smartbell.routes import (
     alerts,
     animals,
@@ -24,6 +25,8 @@ from smartbell.routes import (
     invitations,
     milk,
     notifications,
+    onboarding,
+    push,
     ranches,
     reports,
     siniiga_transfers,
@@ -33,6 +36,9 @@ from smartbell.routes import (
     webhooks,
 )
 from smartbell.security import FirebaseTokenVerifier
+from smartbell.security.headers import add_security_headers
+from smartbell.security.ranch import RANCH_HEADER
+from smartbell.security.rate_limit import RateLimits
 from smartbell.settings import Settings, get_settings
 
 
@@ -47,7 +53,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         scheduler = None
         if settings.daily_job_enabled:
             scheduler = start_scheduler(
-                app.state.sessionmaker, digest_config(settings), settings.admin_emails
+                app.state.sessionmaker,
+                digest_config(settings),
+                settings.admin_emails,
+                push_config(settings, app.state.sessionmaker),
             )
         try:
             yield
@@ -59,13 +68,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Smartbell API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.token_verifier = FirebaseTokenVerifier(settings)
+    app.state.rate_limits = RateLimits()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        # What the web app sends (app/web/src/api/client.ts).
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", RANCH_HEADER],
     )
+    add_security_headers(app, hsts=settings.env != "dev")
     app.include_router(health.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(ranches.router, prefix="/api")
@@ -87,4 +99,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(webhooks.router, prefix="/api")
     app.include_router(geocode.router, prefix="/api")
     app.include_router(notifications.router, prefix="/api")
+    app.include_router(onboarding.router, prefix="/api")
+    app.include_router(push.router, prefix="/api")
     return app

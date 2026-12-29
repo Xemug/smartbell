@@ -74,6 +74,14 @@ class Settings(BaseSettings):
     resend_api_url: str = "https://api.resend.com"
     # Where links in emails point: the web app's origin, no trailing slash.
     app_base_url: str = DEV_APP_BASE_URL
+    # Web push (`notifications.push`): the key pair this server signs with, base64url, made by
+    # `python -m smartbell.notifications.vapid`, and a contact for the push services (mailto: or
+    # https:). All unset: push is off, and the app doesn't offer it. The API only needs the public
+    # key; the 06:00 job needs all three. Each environment has its own pair, so a copy of another
+    # one's database can't push to its people.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""
     # Test-only: lets an `X-Test-Today: YYYY-MM-DD` header set the ranch's date for that request
     # (`routes.animals.get_today`), so the end-to-end suite (app/web/e2e/golden-path.spec.ts) can
     # walk a cow through months of her cycle. Anyone could move a ranch's clock with it, so it is
@@ -116,6 +124,8 @@ class Settings(BaseSettings):
         self.app_base_url = self.app_base_url.rstrip("/")
         if self.env == "prod" and self.email_provider and self.app_base_url == DEV_APP_BASE_URL:
             raise ValueError("APP_BASE_URL must be set when ENV=prod and EMAIL_PROVIDER is set")
+        if self.env == "prod" and self.vapid_private_key and self.app_base_url == DEV_APP_BASE_URL:
+            raise ValueError("APP_BASE_URL must be set when ENV=prod and VAPID_PRIVATE_KEY is set")
         if self.env == "prod" and self.test_clock_enabled:
             raise ValueError("TEST_CLOCK_ENABLED can't be set when ENV=prod")
         if self.env == "prod" and self.firebase_project_id.startswith("demo-"):

@@ -20,7 +20,7 @@ from smartbell.security import get_current_user
 from smartbell.security.permissions import Permission, effective
 from smartbell.security.ranch import RanchContext, get_ranch_context, require
 from smartbell.services import ranches
-from smartbell.services.ranches import MembershipRefused
+from smartbell.services.ranches import MAX_DECLARED_COWS, MembershipRefused
 
 router = APIRouter(tags=["ranches"])
 
@@ -80,6 +80,8 @@ class RanchUpdate(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     has_siniiga_numbers: bool | None = None
+    # Declared at onboarding (routes/onboarding.py), corrected here.
+    target_cow_count: int | None = Field(default=None, ge=1, le=MAX_DECLARED_COWS)
 
     @model_validator(mode="after")
     def _pin_is_a_pair(self) -> "RanchUpdate":
@@ -92,6 +94,8 @@ class RanchUpdate(BaseModel):
             raise ValueError("name can't be null")
         if "has_siniiga_numbers" in sent and self.has_siniiga_numbers is None:
             raise ValueError("has_siniiga_numbers can't be null")
+        if "target_cow_count" in sent and self.target_cow_count is None:
+            raise ValueError("target_cow_count can't be null")
         return self
 
 

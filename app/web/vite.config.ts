@@ -17,6 +17,12 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'illustrations/*.svg'],
       workbox: {
+        // The push and notificationclick handlers. Not precached: the worker keeps its own copy.
+        importScripts: ['push-sw.js'],
+        globIgnores: ['push-sw.js'],
+        // The app is one file of just over 2 MiB, the default limit. Past the limit the build fails,
+        // since the app wouldn't open without signal.
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         // Also the Latin subset of the self-hosted fonts (es-MX and en need no other), so text
         // keeps its typeface offline.
         globPatterns: ['**/*.{js,css,html}', '**/*-latin-[0-9]*-normal-*.woff2'],

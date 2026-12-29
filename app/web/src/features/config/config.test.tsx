@@ -730,3 +730,29 @@ describe('the SINIIGA answer', () => {
     expect(box).toBeDisabled();
   });
 });
+
+describe('the declared herd', () => {
+  it('is corrected from Datos Rancho, without asking for an address', async () => {
+    fakeApi.ranches = [ranch('r1', 'Mi rancho', { target_cow_count: 800 })];
+    renderAt('/config/ranchos');
+    const field = await screen.findByLabelText(/Vacas en producción/);
+    expect(field).toHaveValue('800');
+    expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument();
+
+    await user.clear(field);
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    await user.type(field, '80');
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(await screen.findByText('Los datos del rancho se guardaron')).toBeInTheDocument();
+    expect(fakeApi.first('PATCH', '/api/ranch').body).toEqual({ target_cow_count: 80 });
+  });
+
+  it('is read-only for someone who may not edit the ranch', async () => {
+    fakeApi.ranches = [
+      ranch('r1', 'Mi rancho', { target_cow_count: 80, can_edit: false, is_owner: false }),
+    ];
+    renderAt('/config/ranchos');
+    expect(await screen.findByLabelText(/Vacas en producción/)).toBeDisabled();
+  });
+});

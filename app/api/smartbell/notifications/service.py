@@ -115,6 +115,7 @@ async def deliver(
             rendered.text,
             headers=headers or {},
             idempotency_key=f"notification-{row.id}",
+            link=deep_link,
         )
         await channel.send(message)
     except Exception:

@@ -18,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-function refusal(error: unknown, response: Response): ApiError {
+export function refusal(error: unknown, response: Response): ApiError {
   const detail = (error as { detail?: unknown } | undefined)?.detail;
   return new ApiError(typeof detail === 'string' ? detail : `http_${response.status}`);
 }

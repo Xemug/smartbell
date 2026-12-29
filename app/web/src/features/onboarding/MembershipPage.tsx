@@ -1,0 +1,48 @@
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+
+import { HOME_PATH } from '../../app/navigation';
+import { useSupportLinks } from '../../app/support';
+import { buttonClass } from '../../ui/buttonStyles';
+import { Card } from '../../ui/Card';
+import { cx, focusRing } from '../../ui/cx';
+import { Illustration } from '../../ui/icons/Illustration';
+import { PlanBenefits } from './PlanBenefits';
+import { PlanCard } from './PlanCard';
+import { usePlanLink } from './usePlanLink';
+
+/**
+ * /membresia (V 2951-8498), a stub until `plans-billing` decides how farmers pay: each price opens
+ * WhatsApp with the plan typed in.
+ */
+export function MembershipPage() {
+  const { t } = useTranslation();
+  const links = useSupportLinks();
+  const hrefFor = usePlanLink();
+
+  return (
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 text-center">
+      <h1 className="text-primary ramp-page-title">{t('onboarding.membership.title')}</h1>
+      <PlanCard hrefFor={hrefFor} />
+      <PlanBenefits />
+      <Card className="items-center">
+        <p className="type-body-md">{t('onboarding.membership.help')}</p>
+        <a
+          href={links.payment}
+          target="_blank"
+          rel="noreferrer"
+          className={cx(buttonClass('success'), 'h-control-lg w-full px-5 type-label-lg')}
+        >
+          {t('onboarding.membership.whatsapp')}
+        </a>
+      </Card>
+      <Illustration name="happy-cows" alt="" className="mx-auto h-28 w-auto" />
+      <Link
+        to={HOME_PATH}
+        className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
+      >
+        {t('onboarding.membership.back')}
+      </Link>
+    </div>
+  );
+}

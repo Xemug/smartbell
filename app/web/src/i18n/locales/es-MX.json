@@ -111,7 +111,24 @@
       "deleteLast": "No puedes borrar tu único rancho.",
       "loadError": "No pudimos cargar los datos del rancho.",
       "retry": "Reintentar",
-      "deleteMismatch": "El nombre no coincide con el del rancho."
+      "deleteMismatch": "El nombre no coincide con el del rancho.",
+      "herdHint": "Con este número medimos cuántas vacas te falta registrar."
+    },
+    "notifications": {
+      "tab": "Notificaciones",
+      "intro": "Elige cómo te avisamos de lo que hay pendiente en tu rancho.",
+      "ranch": "Avisos de {{name}}",
+      "loadError": "No pudimos cargar tus avisos.",
+      "retry": "Reintentar",
+      "saveError": "No pudimos guardar el cambio. Intenta de nuevo.",
+      "EMAIL": {
+        "label": "Correo diario",
+        "hint": "Un resumen a las 6:00 de la mañana con las tareas del día."
+      },
+      "WEB_PUSH": {
+        "label": "Notificaciones",
+        "hint": "Una al día, a las 6:00 de la mañana, si hay algo pendiente. Cubre todos tus ranchos con este aviso encendido."
+      }
     }
   },
   "support": {
@@ -441,6 +458,7 @@
         "invitation_used": "Esta invitación ya se usó.",
         "email_mismatch": "Esta invitación es para {{email}}. Entra con ese correo para aceptarla.",
         "generic": "No pudimos abrir la invitación. Intenta de nuevo.",
+        "http_429": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
         "invitation_revoked": "Esta invitación ya no es válida. Pide una nueva.",
         "plan_required": "Este rancho ya no tiene el plan Pro. Pide al dueño que lo renueve.",
         "email_unverified": "Para aceptar, confirma tu correo tu correo: pide el enlace de confirmación, ábrelo y vuelve aquí.",
@@ -2069,6 +2087,7 @@
       "done": "Reporte descargado",
       "denied": "Ya no tienes permiso para descargar los reportes de este rancho.",
       "error": "No pudimos descargar tu reporte. Inténtalo de nuevo.",
+      "tooMany": "Demasiadas descargas seguidas. Espera un minuto y vuelve a intentarlo.",
       "needsSignal": "Necesitas señal para descargar el reporte."
     },
     "errors": {
@@ -2236,8 +2255,8 @@
       "title": "Termina el registro de tus vacas para lograr mejorar tu rentabilidad",
       "registered": "Vacas registradas",
       "progress": "Vacas registradas de {{declared}} declaradas",
-      "current": "Estimado actual",
-      "total": "Total Estimado extra",
+      "count_one": "Llevas {{registered}} de {{count}} vaca",
+      "count_other": "Llevas {{registered}} de {{count}} vacas",
       "close": "Cerrar"
     },
     "form": {
@@ -2470,6 +2489,123 @@
       "closed": "Esta solicitud ya se respondió",
       "unnamed": "otro rancho",
       "boughtUnnamed": "Otro rancho dice que lo compró el {{date}}"
+    }
+  },
+  "push": {
+    "activate": {
+      "title": "Entérate a tiempo",
+      "body": "Cada mañana te avisamos en este dispositivo si hay celos, partos o tareas pendientes. Una sola notificación al día.",
+      "cta": "Activar notificaciones"
+    },
+    "install": {
+      "title": "Instala Smartbell",
+      "body": "Ábrela desde tu pantalla de inicio, como cualquier otra app. No ocupa casi espacio.",
+      "cta": "Instalar Smartbell"
+    },
+    "ios": {
+      "title": "Recibe avisos en tu iPhone o iPad",
+      "body": "Para recibir notificaciones, primero agrega Smartbell a tu pantalla de inicio (iOS 16.4 o posterior).",
+      "share": "Toca Compartir en tu navegador",
+      "add": "Elige «Agregar a inicio»",
+      "open": "Abre Smartbell desde su ícono y activa las notificaciones"
+    },
+    "notNow": "Ahora no",
+    "gotIt": "Entendido",
+    "on": "Notificaciones activadas",
+    "onHere": "Este dispositivo recibe las notificaciones.",
+    "offHere": "Este dispositivo no recibe notificaciones.",
+    "blocked": "Las notificaciones están bloqueadas para Smartbell. Permítelas en los ajustes de tu navegador.",
+    "unsupported": "Este navegador no puede mostrar notificaciones.",
+    "error": "No pudimos activar las notificaciones. Intenta de nuevo."
+  },
+  "onboarding": {
+    "skip": "Omitir por ahora",
+    "ranch": {
+      "title": "Cuéntanos de tu rancho",
+      "lead": "Con cuatro datos te decimos cómo se ve tu rancho hoy.",
+      "name": "Nombre de tu rancho",
+      "namePlaceholder": "Ej. La Esperanza",
+      "example": "Ej. {{value}}",
+      "cows": "Vacas en producción",
+      "cowsUnit": "vacas",
+      "liters": "Litros de leche al día",
+      "litersHint": "La suma de todas tus vacas en un día, no de una sola.",
+      "litersUnit": "L",
+      "price": "Precio al que vendes el litro",
+      "priceUnit": "MXN",
+      "tooMuch": "Es un número demasiado grande",
+      "saveError": "No pudimos guardar tus datos. Revisa tu señal e intenta de nuevo.",
+      "submit": "Ver mi rancho",
+      "wholeCows": "Escribe un número entero de vacas"
+    },
+    "today": {
+      "title": "Así se ve tu rancho hoy",
+      "liters": "{{liters}} L",
+      "range": "{{from}} a {{to}} L",
+      "perCow": "por vaca al día",
+      "yours": "Tu rancho",
+      "levels": {
+        "regional": "Ranchos pequeños de la región",
+        "above": "Arriba de la región, con margen para crecer",
+        "high": "Ranchos de alto rendimiento"
+      },
+      "next": {
+        "regional": "Si cada vaca llega a {{liters}} L al día, el nivel de los ranchos pequeños de la región, esta es la leche que podrías estar vendiendo:",
+        "above": "Si cada vaca llega a {{liters}} L al día, el siguiente nivel, esta es la leche que podrías estar vendiendo:",
+        "high": "Si cada vaca llega a {{liters}} L al día, el nivel de los ranchos de alto rendimiento, esta es la leche que podrías estar vendiendo:"
+      },
+      "monthly": "más al mes",
+      "estimate": "Es un estimado con tus datos. No descuenta lo que cuesta alimentar a tus vacas.",
+      "highTitle": "¡Tu rancho ya es de alto rendimiento!",
+      "high": "Sigue con el buen trabajo y mantén tus estándares. Smartbell te ayuda a cuidarlos, vaca por vaca.",
+      "unlikely": "Con tus datos salen {{liters}} L por vaca al día, y ese número no parece correcto. Revisa que los litros sean los de todas tus vacas en un día.",
+      "continue": "Registrar mi primera vaca",
+      "continueAnyway": "Continuar así",
+      "correct": "Corregir mis datos"
+    },
+    "congrats": {
+      "title": "¡Felicidades!",
+      "body": "{{name}}, acabas de agregar {{animal}} para hacer tu rancho más rentable.",
+      "animal": {
+        "VACA": "tu primera vaca",
+        "VAQUILLA": "tu primera vaquilla",
+        "TORO": "tu primer toro",
+        "BECERRO": "tu primer becerro",
+        "NOVILLO": "tu primer novillo"
+      },
+      "progress_one": "Llevas {{registered}} de {{count}} vaca",
+      "progress_other": "Llevas {{registered}} de {{count}} vacas",
+      "continue": "Ir a mi cuenta"
+    },
+    "offer": {
+      "title": "Contrata tu membresía",
+      "lead": "Contrata tu membresía y comienza a mejorar la rentabilidad de tu rancho desde hoy.",
+      "skip": "Omitir e ir a mi cuenta",
+      "loadError": "No pudimos cargar los planes.",
+      "needsSignal": "Los planes se abren en cuanto vuelva la señal."
+    },
+    "membership": {
+      "title": "Contrata tu membresía",
+      "plan": "Membresía básica",
+      "monthlyPrice": "$99 mx",
+      "monthly": "Mensual",
+      "yearlyPrice": "$999 mx",
+      "yearly": "Anual",
+      "saving": "Ahorra $189 mx pagando anualmente",
+      "how": "Elige tu plan y te atendemos por WhatsApp para contratarlo.",
+      "note": "Plan: {{plan}}.",
+      "help": "¿Tienes dudas o quieres otro método de pago?",
+      "whatsapp": "Escríbenos por WhatsApp",
+      "back": "Regresar a mi cuenta",
+      "includes": "Lo que incluye",
+      "benefits": {
+        "team": "Agrega los colaboradores que necesites",
+        "ranches": "Registra más de un rancho",
+        "reminders": "Recordatorios diarios de actividades y tareas",
+        "reports": "Descarga tus reportes en PDF y Excel",
+        "support": "Asistencia directa por WhatsApp"
+      },
+      "demo": "Agenda un demo"
     }
   }
 }

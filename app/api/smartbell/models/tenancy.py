@@ -47,6 +47,8 @@ class User(Base):
     photo_url: Mapped[str | None] = mapped_column(String(2048))
     created_at: Mapped[dt.datetime] = created_at()
     last_active_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # When they answered the one-time offer after their first cow (`onboarding-hub`).
+    offer_seen_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Ranch(Base):
@@ -138,6 +140,9 @@ class RanchSettings(Base):
         Numeric(10, 2), default=Decimal(2100), server_default="2100"
     )
     target_cow_count: Mapped[int | None]  # The declared herd of the home banner (§7.5).
+    # The whole herd's litres a day as the owner put it at onboarding. An estimate, never a milk
+    # log: reports must not read it.
+    declared_liters_per_day: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
 
 
 class Notification(Base):
@@ -162,6 +167,25 @@ class Notification(Base):
     sent_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     dedupe_key: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[dt.datetime] = created_at()
+
+
+class PushSubscription(Base):
+    """A browser where someone turned notifications on (web push): what the push service needs to
+    reach it. One row per device; signing out there, or a 404/410 from the service, deletes it."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[UuidPk]
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    # The push service's address for the device. Whoever holds it can be sent to, so never log it.
+    endpoint: Mapped[str] = mapped_column(String(1024), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(100))
+    auth: Mapped[str] = mapped_column(String(32))
+    user_agent: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[dt.datetime] = created_at()
+    last_ok_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Invitation(Base):

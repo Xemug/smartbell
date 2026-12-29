@@ -111,7 +111,24 @@
       "deleteLast": "You can't delete your only ranch.",
       "loadError": "We couldn't load the ranch data.",
       "retry": "Retry",
-      "deleteMismatch": "The name doesn't match the ranch's."
+      "deleteMismatch": "The name doesn't match the ranch's.",
+      "herdHint": "We use this number to show how many cows are left to register."
+    },
+    "notifications": {
+      "tab": "Notifications",
+      "intro": "Choose how we tell you what is pending on your ranch.",
+      "ranch": "Alerts for {{name}}",
+      "loadError": "We couldn't load your alerts.",
+      "retry": "Try again",
+      "saveError": "We couldn't save the change. Try again.",
+      "EMAIL": {
+        "label": "Daily email",
+        "hint": "A summary at 6:00 in the morning with the day's tasks."
+      },
+      "WEB_PUSH": {
+        "label": "Notifications",
+        "hint": "One a day, at 6:00 in the morning, if anything is pending. It covers all your ranches with this alert on."
+      }
     }
   },
   "support": {
@@ -441,6 +458,7 @@
         "invitation_used": "This invitation was already used.",
         "email_mismatch": "This invitation is for {{email}}. Sign in with that email to accept it.",
         "generic": "We couldn't open the invitation. Try again.",
+        "http_429": "Too many tries. Wait a minute and try again.",
         "invitation_revoked": "This invitation is no longer valid. Ask for a new one.",
         "plan_required": "This ranch no longer has the Pro plan. Ask the owner to renew it.",
         "email_unverified": "To accept, confirm tu correo: ask for the confirmation link, open it and come back here.",
@@ -2069,6 +2087,7 @@
       "done": "Report downloaded",
       "denied": "You no longer have permission to download this ranch's reports.",
       "error": "We couldn't download your report. Try again.",
+      "tooMany": "Too many downloads in a row. Wait a minute and try again.",
       "needsSignal": "You need a signal to download the report."
     },
     "errors": {
@@ -2236,8 +2255,8 @@
       "title": "Finish registering your cows to improve your profitability",
       "registered": "Cows registered",
       "progress": "Cows registered of {{declared}} declared",
-      "current": "Current estimate",
-      "total": "Total extra estimate",
+      "count_one": "{{registered}} of {{count}} cow registered",
+      "count_other": "{{registered}} of {{count}} cows registered",
       "close": "Close"
     },
     "form": {
@@ -2470,6 +2489,123 @@
       "closed": "This request was already answered",
       "unnamed": "another ranch",
       "boughtUnnamed": "Another ranch says it bought it on {{date}}"
+    }
+  },
+  "push": {
+    "activate": {
+      "title": "Know in time",
+      "body": "Every morning we tell you on this device if there are heats, calvings or tasks pending. Just one notification a day.",
+      "cta": "Turn on notifications"
+    },
+    "install": {
+      "title": "Install Smartbell",
+      "body": "Open it from your home screen, like any other app. It takes almost no space.",
+      "cta": "Install Smartbell"
+    },
+    "ios": {
+      "title": "Get alerts on your iPhone or iPad",
+      "body": "To get notifications, first add Smartbell to your Home Screen (iOS 16.4 or later).",
+      "share": "Tap Share in your browser",
+      "add": "Choose “Add to Home Screen”",
+      "open": "Open Smartbell from its icon and turn on notifications"
+    },
+    "notNow": "Not now",
+    "gotIt": "Got it",
+    "on": "Notifications are on",
+    "onHere": "This device gets the notifications.",
+    "offHere": "This device doesn't get notifications.",
+    "blocked": "Notifications are blocked for Smartbell. Allow them in your browser's settings.",
+    "unsupported": "This browser can't show notifications.",
+    "error": "We couldn't turn on notifications. Try again."
+  },
+  "onboarding": {
+    "skip": "Skip for now",
+    "ranch": {
+      "title": "Tell us about your ranch",
+      "lead": "With four numbers we can show you how your ranch is doing today.",
+      "name": "Your ranch's name",
+      "namePlaceholder": "E.g. La Esperanza",
+      "example": "E.g. {{value}}",
+      "cows": "Cows in milk",
+      "cowsUnit": "cows",
+      "liters": "Litres of milk a day",
+      "litersHint": "All your cows together in one day, not a single cow.",
+      "litersUnit": "L",
+      "price": "Price you sell a litre for",
+      "priceUnit": "MXN",
+      "tooMuch": "That number is too large",
+      "saveError": "We couldn't save your answers. Check your signal and try again.",
+      "submit": "See my ranch",
+      "wholeCows": "Enter a whole number of cows"
+    },
+    "today": {
+      "title": "Your ranch today",
+      "liters": "{{liters}} L",
+      "range": "{{from}} to {{to}} L",
+      "perCow": "per cow a day",
+      "yours": "Your ranch",
+      "levels": {
+        "regional": "Small ranches in the region",
+        "above": "Above the region, with room to grow",
+        "high": "High-performing ranches"
+      },
+      "next": {
+        "regional": "If each cow reaches {{liters}} L a day, the level of small ranches in the region, this is the milk you could be selling:",
+        "above": "If each cow reaches {{liters}} L a day, the next level, this is the milk you could be selling:",
+        "high": "If each cow reaches {{liters}} L a day, the level of high-performing ranches, this is the milk you could be selling:"
+      },
+      "monthly": "more a month",
+      "estimate": "This is an estimate from your numbers. It doesn't subtract what feeding your cows costs.",
+      "highTitle": "Your ranch is already a high performer!",
+      "high": "Keep up the good work and your standards. Smartbell helps you look after them, cow by cow.",
+      "unlikely": "Your numbers give {{liters}} L per cow a day, which doesn't look right. Check that the litres are for all your cows in one day.",
+      "continue": "Register my first cow",
+      "continueAnyway": "Continue anyway",
+      "correct": "Correct my numbers"
+    },
+    "congrats": {
+      "title": "Congratulations!",
+      "body": "{{name}}, you just added {{animal}} to make your ranch more profitable.",
+      "animal": {
+        "VACA": "your first cow",
+        "VAQUILLA": "your first heifer",
+        "TORO": "your first bull",
+        "BECERRO": "your first bull calf",
+        "NOVILLO": "your first steer"
+      },
+      "progress_one": "{{registered}} of {{count}} cow registered",
+      "progress_other": "{{registered}} of {{count}} cows registered",
+      "continue": "Go to my account"
+    },
+    "offer": {
+      "title": "Get your membership",
+      "lead": "Get your membership and start making your ranch more profitable today.",
+      "skip": "Skip and go to my account",
+      "loadError": "We couldn't load the plans.",
+      "needsSignal": "The plans open as soon as the signal is back."
+    },
+    "membership": {
+      "title": "Get your membership",
+      "plan": "Basic membership",
+      "monthlyPrice": "$99 MXN",
+      "monthly": "Monthly",
+      "yearlyPrice": "$999 MXN",
+      "yearly": "Yearly",
+      "saving": "Save $189 MXN by paying yearly",
+      "how": "Choose your plan and we'll set it up with you on WhatsApp.",
+      "note": "Plan: {{plan}}.",
+      "help": "Questions, or need another way to pay?",
+      "whatsapp": "Message us on WhatsApp",
+      "back": "Back to my account",
+      "includes": "What's included",
+      "benefits": {
+        "team": "Add as many collaborators as you need",
+        "ranches": "Register more than one ranch",
+        "reminders": "Daily reminders of events and tasks",
+        "reports": "Download your reports in PDF and Excel",
+        "support": "Direct support on WhatsApp"
+      },
+      "demo": "Book a demo"
     }
   }
 }

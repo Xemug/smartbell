@@ -7,7 +7,7 @@ import { iconCow, iconX } from '../../ui/icons/glyphs';
 import { Icon } from '../../ui/icons/Icon';
 import { ProgressBar } from '../../ui/ProgressBar';
 import { useRanchDetail } from './api';
-import { bannerValues, formatMxn } from './taskList';
+import { bannerValues } from './taskList';
 
 /** Closing hides it for this session only: it is "persistente al momento de abrir sesión". */
 const dismissedKey = (ranchId: string) => `smartbell.valueBanner.closed.${ranchId}`;
@@ -21,9 +21,9 @@ function readDismissed(ranchId: string): boolean {
 }
 
 /**
- * The registration progress banner (v4 §1.9, 3049-9523): registered cows × $2,100 MXN against the
- * declared herd × $2,100. Shown until the declared herd is registered; hidden when none was
- * declared, since the total can't be worked out.
+ * The registration progress banner (v4 §1.9, 3049-9523): registered cows against the declared herd.
+ * The frame's money is left out, since profit depends on each farmer's costs (founder, 2026-12-29).
+ * Shown until the declared herd is registered; hidden when none was declared.
  */
 export function ValueBanner() {
   const { t } = useTranslation();
@@ -81,16 +81,9 @@ export function ValueBanner() {
         size="md"
         pin
       />
-      <div className="flex justify-between gap-4">
-        <p className="flex flex-col">
-          <strong className="type-label-lg text-primary">{formatMxn(values.current)}</strong>
-          <span className="type-body-sm text-secondary-text">{t('tasks.banner.current')}</span>
-        </p>
-        <p className="flex flex-col text-right">
-          <strong className="type-label-lg text-primary">{formatMxn(values.total)}</strong>
-          <span className="type-body-sm text-secondary-text">{t('tasks.banner.total')}</span>
-        </p>
-      </div>
+      <p className="text-primary type-label-lg">
+        {t('tasks.banner.count', { registered: values.registered, count: values.declared })}
+      </p>
     </section>
   );
 }

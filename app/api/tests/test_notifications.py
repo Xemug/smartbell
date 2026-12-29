@@ -477,7 +477,10 @@ async def test_preferences_default_to_email_on_and_are_per_user_and_ranch(
 
     got = await tenant_api.get(PREFS, headers=owner.headers())
     assert got.status_code == 200
-    assert got.json() == {"channels": ["IN_APP", "EMAIL"], "available": ["IN_APP", "EMAIL"]}
+    assert got.json() == {
+        "channels": ["IN_APP", "EMAIL"],
+        "available": ["IN_APP", "EMAIL", "WEB_PUSH"],
+    }
 
     put = await tenant_api.put(PREFS, headers=owner.headers(), json={"channels": ["IN_APP"]})
     assert put.json()["channels"] == ["IN_APP"]
