@@ -83,6 +83,24 @@ These steps need your accounts. Do them in order; each one says how to check it 
    - In GitHub, open **Settings**, then **Environments**, then **production**.
    - Check that **Required reviewers** includes you.
 
+8. **Phone notifications (web push).**
+   - Ask the agent to create the keys, once for staging and once for production. They must be two different pairs. It runs this for each project, and nothing secret is printed:
+
+     ```bash
+     project=smartbell-2026-staging   # then again with smartbell-2026-production
+     keys="$(mktemp -d)"
+     (cd app/api && uv run python -m smartbell.notifications.vapid "$keys")
+     printf %s "mailto:<an address you read>" > "$keys/vapid-subject"
+     for name in vapid-public-key vapid-private-key vapid-subject; do
+       gcloud secrets create "$name" --replication-policy=automatic --data-file="$keys/$name" --project="$project"
+     done
+     rm -r "$keys"
+     ```
+
+   - The next deploy turns notifications on. Until then the app doesn't offer them.
+   - Don't replace the keys later: every phone stops getting notifications until its owner opens the app again.
+   - Check: on staging, open **Configuración**, then **Notificaciones**, and tap **Activar notificaciones**. The next morning at 06:00 a notification arrives if that ranch has something pending.
+
 ## Old projects
 
 These 2021 projects still have App Engine apps serving and are billed to the same account:

@@ -53,6 +53,14 @@ for pair in REVENUECAT_WEBHOOK_AUTH=revenuecat-webhook-auth REVENUECAT_SECRET_KE
   ADMIN_EMAILS=admin-emails; do
   has_secret "${pair#*=}" && secrets+=",$pair:latest"
 done
+# Web push (docs/roadmap/web-push-pwa.md): on once all three secrets exist. The API only hands out
+# the public key; the 06:00 job signs with the private one. Each environment has its own pair, so
+# staging's copy of production's database can't push to real customers' phones.
+push=""
+if has_secret vapid-public-key && has_secret vapid-private-key && has_secret vapid-subject; then
+  push=1
+  secrets+=",VAPID_PUBLIC_KEY=vapid-public-key:latest"
+fi
 env_file="$(mktemp)"
 trap 'rm -f "$env_file"' EXIT
 cat >"$env_file" <<EOF
@@ -61,6 +69,7 @@ FIREBASE_PROJECT_ID: $live_firebase
 MEDIA_BUCKET: $project-media
 CORS_ORIGINS: '["https://$domain","https://$project.web.app","https://$project.firebaseapp.com"]'
 REVENUECAT_ALLOW_SANDBOX: '$([[ "$env" == staging ]] && echo true || echo false)'
+APP_BASE_URL: https://$domain
 EOF
 
 step "migrations"
@@ -96,13 +105,17 @@ else
   gcloud scheduler jobs create http smartbell-daily "${schedule[@]}" --quiet >/dev/null
 fi
 
-step "daily email digest (Cloud Run job, started by Cloud Scheduler at 06:00 Mexico City)"
+step "daily digest: email and push (Cloud Run job, started by Cloud Scheduler at 06:00 Mexico City)"
 # Created only once the founder has added the resend-api-key secret (docs/roadmap/email-digest.md,
-# "Going live"): without it, the deploy creates nothing new for the digest. Staging's copy of the
-# production data holds real customers, so there the digest only emails the addresses in the
-# email-allowlist secret (EMAIL_ALLOWLIST), and without that secret it is held: nothing deployed,
-# and its schedule paused (docs/roadmap/staging-never-emails-real-customers-email-allowlist.md).
-digest_secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest,RESEND_API_KEY=resend-api-key:latest"
+# "Going live") or the three for web push above: without either, the deploy creates nothing new for
+# the digest. With only push, the job gets no email settings, so it can't email anyone.
+# Staging's copy of the production data holds real customers, so there the digest only emails the
+# addresses in the email-allowlist secret (EMAIL_ALLOWLIST), and without that secret the email is
+# held: nothing deployed and the schedule paused or, with push on, the job deployed without email
+# (docs/roadmap/staging-never-emails-real-customers-email-allowlist.md).
+digest_secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest"
+digest_email=""
+has_secret resend-api-key && digest_email=1
 # A field of the digest schedule (state: ENABLED or PAUSED; description), or empty when there is
 # none yet. Any other failure to read it stops the deploy, so a schedule that should be paused is
 # never left running.
@@ -130,10 +143,16 @@ if [[ "$env" == staging ]]; then
     digest_secrets+=",EMAIL_ALLOWLIST=email-allowlist:latest"
   else
     digest_held=1
+    digest_email=""
   fi
   unset allowlist
 fi
-if [[ -n "$digest_held" ]]; then
+[[ -n "$digest_email" ]] && digest_secrets+=",RESEND_API_KEY=resend-api-key:latest"
+if [[ -n "$push" ]]; then
+  digest_secrets+=",VAPID_PUBLIC_KEY=vapid-public-key:latest,VAPID_PRIVATE_KEY=vapid-private-key:latest"
+  digest_secrets+=",VAPID_SUBJECT=vapid-subject:latest"
+fi
+if [[ -n "$digest_held" && -z "$push" ]]; then
   echo "digest: held on staging (no usable email-allowlist secret, so it could email real customers)"
   state="$(digest_schedule_field state)"
   if [[ "$state" == ENABLED ]]; then
@@ -143,15 +162,17 @@ if [[ -n "$digest_held" ]]; then
       --quiet >/dev/null
     echo "digest: paused the smartbell-digest schedule"
   fi
-elif has_secret resend-api-key; then
+elif [[ -n "$digest_email" || -n "$push" ]]; then
+  [[ -n "$digest_held" ]] && echo "digest: push only on staging (no usable email-allowlist secret, so no email)"
   digest_env="$(mktemp)"
   trap 'rm -f "$env_file" "$digest_env"' EXIT
   cp "$env_file" "$digest_env"
-  cat >>"$digest_env" <<EOF
-APP_BASE_URL: https://$domain
+  if [[ -n "$digest_email" ]]; then
+    cat >>"$digest_env" <<EOF
 EMAIL_PROVIDER: resend
 EMAIL_FROM: Smartbell <alertas@smartbell.farm>
 EOF
+  fi
   gcloud run jobs deploy smartbell-digest --project="$project" --region="$region" \
     --image="$image" --service-account="$api_sa" --set-cloudsql-instances="$sql" \
     --set-secrets="$digest_secrets" \
@@ -160,7 +181,7 @@ EOF
   digest_schedule=(--project="$project" --location="$region" --schedule="0 6 * * *"
     --time-zone=America/Mexico_City --http-method=POST
     --uri="https://run.googleapis.com/v2/projects/$project/locations/$region/jobs/smartbell-digest:run"
-    --oauth-service-account-email="$api_sa" --description="Daily email digest")
+    --oauth-service-account-email="$api_sa" --description="Daily digest: email and push")
   # Read before the update below, which resets the description.
   state="$(digest_schedule_field state)"
   description="$(digest_schedule_field description)"
@@ -179,7 +200,7 @@ EOF
       "resume smartbell-digest --project=$project --location=$region"
   fi
 else
-  echo "digest: skipped (no resend-api-key)"
+  echo "digest: skipped (no resend-api-key and no vapid-* secrets)"
 fi
 
 step "web app (Firebase Hosting)"

@@ -112,6 +112,22 @@
       "loadError": "No pudimos cargar los datos del rancho.",
       "retry": "Reintentar",
       "deleteMismatch": "El nombre no coincide con el del rancho."
+    },
+    "notifications": {
+      "tab": "Notificaciones",
+      "intro": "Elige cómo te avisamos de lo que hay pendiente en tu rancho.",
+      "ranch": "Avisos de {{name}}",
+      "loadError": "No pudimos cargar tus avisos.",
+      "retry": "Reintentar",
+      "saveError": "No pudimos guardar el cambio. Intenta de nuevo.",
+      "EMAIL": {
+        "label": "Correo diario",
+        "hint": "Un resumen a las 6:00 de la mañana con las tareas del día."
+      },
+      "WEB_PUSH": {
+        "label": "Notificaciones",
+        "hint": "Una al día, a las 6:00 de la mañana, si hay algo pendiente. Cubre todos tus ranchos con este aviso encendido."
+      }
     }
   },
   "support": {
@@ -2435,5 +2451,32 @@
       "more_one": "y {{count}} más",
       "more_other": "y {{count}} más"
     }
+  },
+  "push": {
+    "activate": {
+      "title": "Entérate a tiempo",
+      "body": "Cada mañana te avisamos en este dispositivo si hay celos, partos o tareas pendientes. Una sola notificación al día.",
+      "cta": "Activar notificaciones"
+    },
+    "install": {
+      "title": "Instala Smartbell",
+      "body": "Ábrela desde tu pantalla de inicio, como cualquier otra app. No ocupa casi espacio.",
+      "cta": "Instalar Smartbell"
+    },
+    "ios": {
+      "title": "Recibe avisos en tu iPhone o iPad",
+      "body": "Para recibir notificaciones, primero agrega Smartbell a tu pantalla de inicio (iOS 16.4 o posterior).",
+      "share": "Toca Compartir en tu navegador",
+      "add": "Elige «Agregar a inicio»",
+      "open": "Abre Smartbell desde su ícono y activa las notificaciones"
+    },
+    "notNow": "Ahora no",
+    "gotIt": "Entendido",
+    "on": "Notificaciones activadas",
+    "onHere": "Este dispositivo recibe las notificaciones.",
+    "offHere": "Este dispositivo no recibe notificaciones.",
+    "blocked": "Las notificaciones están bloqueadas para Smartbell. Permítelas en los ajustes de tu navegador.",
+    "unsupported": "Este navegador no puede mostrar notificaciones.",
+    "error": "No pudimos activar las notificaciones. Intenta de nuevo."
   }
 }
