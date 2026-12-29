@@ -49,10 +49,23 @@ class User(Base):
     last_active_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     # When they answered the one-time offer after their first cow (`onboarding-hub`).
     offer_seen_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # When they first opened the demo ranch: the only thing recorded about its use. It outlives
+    # the ranch, which they may delete.
+    tutorial_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Ranch(Base):
     __tablename__ = "ranches"
+    # One demo ranch per person, however many requests arrive at once.
+    __table_args__ = (
+        Index(
+            "uq_ranches_owner_user_id_demo",
+            "owner_user_id",
+            unique=True,
+            postgresql_where=text("is_demo"),
+            sqlite_where=text("is_demo"),
+        ),
+    )
 
     id: Mapped[UuidPk]
     name: Mapped[str] = mapped_column(String(120))
@@ -71,6 +84,9 @@ class Ranch(Base):
     )
     # The onboarding question "I have my cows' SINIIGA numbers" (§7.7). NULL: not asked yet.
     has_siniiga_numbers: Mapped[bool | None]
+    # "Rancho de ejemplo" (`services.demo`): made-up animals to practise on. Never counted as a real
+    # ranch: a query across ranches leaves it out, and tests/test_cross_ranch_queries.py checks.
+    is_demo: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     created_at: Mapped[dt.datetime] = created_at()
 
 

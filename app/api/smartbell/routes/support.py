@@ -1,9 +1,10 @@
 """WhatsApp support config and fake-door taps (docs/roadmap/whatsapp-support.md)."""
 
 import datetime as dt
+import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, status
 from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, Field, UrlConstraints
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,7 @@ from smartbell.models import FakeDoorTap, SupportSettings, User
 from smartbell.models.support import DEFAULT_WHATSAPP_NUMBER, SUPPORT_SETTINGS_ID
 from smartbell.security import TokenClaims, get_admin_claims, get_current_user
 from smartbell.security.rate_limit import limit_user
+from smartbell.services import ranches
 
 router = APIRouter(tags=["support"])
 
@@ -124,7 +126,10 @@ async def record_fake_door_tap(
     body: FakeDoorTapIn,
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    x_ranch_id: Annotated[uuid.UUID | None, Header()] = None,
 ) -> None:
+    if x_ranch_id is not None and await ranches.is_demo(session, x_ranch_id):
+        return  # Trying things out in the demo ranch isn't demand.
     recent = await session.scalar(
         select(FakeDoorTap.id)
         .where(

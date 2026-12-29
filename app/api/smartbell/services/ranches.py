@@ -46,9 +46,16 @@ def check_grant(ctx: RanchContext, role: Role, codes: frozenset[Permission]) -> 
         raise MembershipRefused("cannot_grant", 403)
 
 
-async def create_ranch(session: AsyncSession, owner: User, name: str) -> Ranch:
+async def is_demo(session: AsyncSession, ranch_id: uuid.UUID) -> bool:
+    """Whether this is a farmer's "Rancho de ejemplo" (`services.demo`)."""
+    return bool(await session.scalar(select(Ranch.is_demo).where(Ranch.id == ranch_id)))
+
+
+async def create_ranch(
+    session: AsyncSession, owner: User, name: str, *, demo: bool = False
+) -> Ranch:
     """A ranch with its default settings and the owner as its Dueño. The caller commits."""
-    ranch = Ranch(id=uuid.uuid4(), name=name, owner_user_id=owner.id)
+    ranch = Ranch(id=uuid.uuid4(), name=name, owner_user_id=owner.id, is_demo=demo)
     session.add(ranch)
     await session.flush()  # The models have no relationships, so parents go first.
     session.add_all(
@@ -98,6 +105,23 @@ async def update_ranch(
     return ranch
 
 
+async def _belongs_elsewhere(
+    session: AsyncSession, user_id: uuid.UUID, ranch_id: uuid.UUID
+) -> bool:
+    """Whether the user has a real ranch besides this one. A demo ranch is no place to land."""
+    found = await session.scalar(
+        select(Membership.ranch_id)
+        .join(Ranch, Ranch.id == Membership.ranch_id)
+        .where(
+            Membership.user_id == user_id,
+            Membership.ranch_id != ranch_id,
+            Ranch.is_demo.is_(False),
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
 async def delete_ranch(session: AsyncSession, ctx: RanchContext, typed_name: str) -> None:
     """Only the owner, after typing the ranch's name. Everything in it goes with it (CASCADE)."""
     ranch = await session.get(Ranch, ctx.ranch_id)
@@ -106,32 +130,26 @@ async def delete_ranch(session: AsyncSession, ctx: RanchContext, typed_name: str
         raise MembershipRefused("owner_only", 403)
     if not same_name(typed_name, ranch.name):
         raise MembershipRefused("name_mismatch", 422)
-    memberships = await session.scalar(
-        select(func.count()).select_from(Membership).where(Membership.user_id == ctx.user.id)
-    )
-    if (memberships or 0) <= 1:
+    if not ranch.is_demo and not await _belongs_elsewhere(session, ctx.user.id, ranch.id):
         raise MembershipRefused("last_ranch", 409)
+    await delete_with_everything(session, ranch)
+    await session.commit()
+
+
+async def delete_with_everything(session: AsyncSession, ranch: Ranch) -> None:
+    """The ranch and all it holds (CASCADE). The caller commits."""
     # Members for whom this was the only ranch get a fresh "Mi rancho", as at sign-up, so no
     # account is left with nowhere to land.
     member_ids = (
-        await session.scalars(
-            select(Membership.user_id).where(
-                Membership.ranch_id == ranch.id, Membership.user_id != ctx.user.id
-            )
-        )
+        await session.scalars(select(Membership.user_id).where(Membership.ranch_id == ranch.id))
     ).all()
     for member_id in member_ids:
-        elsewhere = await session.scalar(
-            select(func.count())
-            .select_from(Membership)
-            .where(Membership.user_id == member_id, Membership.ranch_id != ranch.id)
-        )
-        if not elsewhere:
+        if not await _belongs_elsewhere(session, member_id, ranch.id):
             member = await session.get(User, member_id)
             assert member is not None  # noqa: S101 - the membership's foreign key holds it.
             await create_ranch(session, member, FIRST_RANCH_NAME)
     await session.delete(ranch)
-    await session.commit()
+    await session.flush()
 
 
 def same_name(typed: str, name: str) -> bool:
@@ -162,7 +180,7 @@ async def list_ranches(session: AsyncSession, user: User) -> list[tuple[Ranch, M
         select(Ranch, Membership)
         .join(Membership, Membership.ranch_id == Ranch.id)
         .where(Membership.user_id == user.id)
-        .order_by(Ranch.created_at, Ranch.id)
+        .order_by(Ranch.is_demo, Ranch.created_at, Ranch.id)  # Apps open on the first by default.
     )
     return [(ranch, membership) for ranch, membership in rows.all()]
 

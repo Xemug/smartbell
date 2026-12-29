@@ -38,7 +38,7 @@ from smartbell.enums import (
 from smartbell.models import Alert, Animal, Event, Membership, Ranch, RanchSettings, Task
 from smartbell.schemas.event_api import EventCreate
 from smartbell.security.ranch import RanchContext
-from smartbell.services import alerts, events, plans
+from smartbell.services import alerts, events, plans, ranches
 from smartbell.services.animals import lacks_siniiga
 
 # --- Display priority (§3.3) ---------------------------------------------------------------------
@@ -179,6 +179,8 @@ async def sync_ranch_rules(session: AsyncSession, ranch_id: uuid.UUID, today: dt
       with the current count in the title. It closes when none are missing and comes back if one
       is registered without a number; changing the answer to no drops it.
 
+    A demo ranch gets none: they are about the farmer's own herd and plan.
+
     An open rule task is carried to `today`, so it stays on top of the list instead of sinking
     into the past. The ranch row is locked first, so two reads never add the same task twice.
     """
@@ -187,6 +189,8 @@ async def sync_ranch_rules(session: AsyncSession, ranch_id: uuid.UUID, today: dt
     await session.execute(
         select(Ranch.id).where(Ranch.id == ranch_id).with_for_update(key_share=True)
     )
+    if await ranches.is_demo(session, ranch_id):
+        return
     existing = await _rule_tasks(session, ranch_id)
     declared = await session.scalar(
         select(RanchSettings.target_cow_count).where(RanchSettings.ranch_id == ranch_id)
