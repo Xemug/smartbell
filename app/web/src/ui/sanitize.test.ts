@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sanitizeNumber, sanitizePhone } from './sanitize';
+import { groupThousands, sanitizeNumber, sanitizePhone } from './sanitize';
 
 describe('sanitizePhone', () => {
   it('strips everything but digits and +', () => {
@@ -37,5 +37,18 @@ describe('sanitizeNumber', () => {
     expect(sanitizeNumber('1.2.3', 2)).toBe('1.23');
     expect(sanitizeNumber('12.5', 1)).toBe('12.5');
     expect(sanitizeNumber('12.', 1)).toBe('12.');
+  });
+});
+
+describe('groupThousands', () => {
+  it.each([
+    ['', ''],
+    ['999', '999'],
+    ['1440', '1,440'],
+    ['1234567.891', '1,234,567.891'],
+    ['1440.', '1,440.'],
+    ['.5', '.5'],
+  ])('shows %j as %j', (value, shown) => {
+    expect(groupThousands(value)).toBe(shown);
   });
 });

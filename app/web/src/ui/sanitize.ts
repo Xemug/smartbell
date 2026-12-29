@@ -7,6 +7,13 @@ export function sanitizeNumber(text: string, decimals: number): string {
   return `${whole}.${rest.join('').slice(0, decimals)}`;
 }
 
+// Groups the thousands of a sanitized number for display: "1440.5" becomes "1,440.5". Works on the
+// text, not a Number, so a half-typed "1440." keeps its point.
+export function groupThousands(value: string): string {
+  const [whole = '', ...rest] = value.split('.');
+  return [whole.replace(/\B(?=(\d{3})+$)/g, ','), ...rest].join('.');
+}
+
 // Digits, plus a + only where it means something: at the very start.
 export function sanitizePhone(text: string): string {
   const clean = text.replace(/[^\d+]/g, '');
