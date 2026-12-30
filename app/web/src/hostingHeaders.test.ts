@@ -44,7 +44,12 @@ describe('the headers Firebase Hosting sends with every page', () => {
       // Card payments: Stripe's fields run inside RevenueCat's checkout.
       'https://js.stripe.com',
       'https://*.js.stripe.com',
+      'https://*.clarity.ms', // Session recordings (src/analytics/clarity.ts).
     ]);
+    expect(rules.get('connect-src')).toContain('https://*.clarity.ms');
+    // Its cookie sync, an image that redirects to Bing.
+    expect(rules.get('img-src')).toContain('https://*.clarity.ms');
+    expect(rules.get('img-src')).toContain('https://c.bing.com');
     expect(rules.get('font-src')).toEqual(["'self'", 'data:']);
     // Firebase sign-in: its two APIs, and the page its popup talks through.
     expect(rules.get('connect-src')).toContain('https://identitytoolkit.googleapis.com');

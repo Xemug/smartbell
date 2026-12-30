@@ -42,12 +42,21 @@ This card is the web app only.
   - If the script fails to load (offline, or blocked by an ad blocker), nothing visible happens.
   - It calls Clarity's `identify` with the Firebase uid, the same id Mixpanel and RevenueCat use, never an email.
   - It sets a custom tag for the active ranch's `is_demo` value, so demo-ranch sessions can be filtered.
+  - Clarity restarts on every change of address and after a long idle, and forgets the uid and tags. They are
+    re-sent through its `metadata` callback, the way Clarity's own tag does it.
+  - Clarity always sends the page's address, and `/invitacion/<token>` holds a secret. A tab that opened an invite
+    link is not recorded (assumed, worker, 2026-12-30).
+- **New:** `app/web/src/analytics/ClaritySync.tsx`, mounted in `app/web/src/app/AppShell.tsx`, passes it the uid and
+  the active ranch's `is_demo`.
 - `app/web/src/main.tsx`: calls it.
 - `app/web/src/vite-env.d.ts`: adds `VITE_CLARITY_PROJECT_ID`.
 - **Masking.** Clarity's "Strict" masking mode is set in the Clarity dashboard. The founder sets it, and the PR
   gives the steps.
-  - Add `data-clarity-mask="true"` on screens with personal or business data: profile, ranch name and team emails,
-    payment and plan screens.
+  - `data-clarity-mask="true"` goes on `<body>` in `app/web/index.html`, not screen by screen (worker, 2026-12-30).
+    The live project is set to **Relaxed** (its tag says `"unmask":["body"]`), so every screen left without the
+    attribute would be readable until the founder picks Strict. The attribute wins over the dashboard, and only
+    `<body>` covers dialogs and menus, which render outside their screen.
+  - Not masked: the page's address, which includes the Vacas search (`/vacas?q=…`).
   - Unmask nothing.
 - `app/firebase.json`: adds Clarity's script and collection domains to the report-only CSP, `script-src` and
   `connect-src` (today `connect-src 'self' https://identitytoolkit.googleapis.com …`), plus `img-src` if Clarity
@@ -66,12 +75,15 @@ This card is the web app only.
 
 - Use the plain script tag loader that Clarity documents, wrapped in our module. No extra npm package unless the
   official `@microsoft/clarity` package is clearly simpler; the worker decides and notes why.
+  - Decided: our own loader. The package has no `metadata`, which re-sending the uid and tags needs.
 - **Privacy, which is the founder's decision.** The app has no privacy notice page yet: only `VITE_TERMS_URL`
   exists, in `app/web/src/app/config.ts`. Recording sessions should be disclosed in the aviso de privacidad.
   - Founder decision: whether that notice must be updated before this goes live.
   - Clarity requires a consent signal for visitors from the EEA, UK and Switzerland. Our farmers are in Mexico, so
     no banner is planned (assumed, planner, 2026-12-30). The worker confirms Clarity's current consent rules and
     flags it if they changed.
+  - Confirmed 2026-12-30: still only EEA, UK and Switzerland, enforced since 2025-10-31. Visitors from there without
+    a signal are recorded without cookies.
 - **Out of scope:**
   - the native apps;
   - Mixpanel;
@@ -87,7 +99,7 @@ S. One small loader, a CSP edit, masking attributes and the dashboard steps.
 - [ ] With it set, the tag loads once after first render, the session carries the Firebase uid, never an email, and a demo/real ranch tag.
 - [ ] Offline or with Clarity blocked, the app works exactly as before and shows no error.
 - [ ] The CSP report-only header lists Clarity's domains and the browser console shows no CSP reports for them.
-- [ ] Screens with personal data carry `data-clarity-mask="true"`.
+- [ ] Screens with personal data carry `data-clarity-mask="true"` (all of them, through `<body>`).
 - [ ] CI green.
 - [ ] (human) Founder sets Clarity masking to Strict, fixes the Website URL to `smartbell.app`, and adds the ID to production's `web-build-env`.
 - [ ] (human) After the production deploy, a session from the founder's phone appears in Clarity within about 2 hours, with names, emails and ranch data masked.
