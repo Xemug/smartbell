@@ -58,7 +58,7 @@ area screen, API routes, a scheduled job that finishes deletions after 20 days, 
     task, as CSV, XLS and PDF.
   - After 20 days a job deletes the ranches and their data, then deactivates the owner as above.
 - **Open questions for the founder, to settle before building:**
-  1. Do members lose access on the day of the request, or after the 20 days?
+  1. ~~Do members lose access on the day of the request, or after the 20 days?~~ **Decided (founder, 2026-12-30): the same day.** Only the owner keeps access, to download the backup, during the 20 days.
   2. Can the owner cancel during the 20 days?
   3. Can a deactivated member's name stay visible on their records? This is noted for the lawyer.
 - **Order:** after the privacy and terms pages, which describe this. Effort is likely to grow if the full backup
@@ -74,7 +74,7 @@ four outside services, and UI for owners and members.
 
 - [ ] A member deletes their account: they can't sign in, their records remain with "cuenta desactivada", and their email and phone are gone from the database.
 - [ ] An owner sees the warning naming each ranch and its members before confirming.
-- [ ] During the 20 days the owner downloads a full backup as CSV, XLS and PDF; members follow the founder's answer to question 1.
+- [ ] During the 20 days the owner downloads a full backup as CSV, XLS and PDF; members lose access to the ranch the day the owner confirms.
 - [ ] After 20 days the ranch data is deleted and the owner can't sign in.
 - [ ] Firebase Auth, web push subscriptions and, if built by then, OneSignal and Mixpanel records are removed or forgotten for that uid.
 - [ ] CI green, with tests for both paths and the 20-day job.
