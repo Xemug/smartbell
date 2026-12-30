@@ -8,6 +8,7 @@ import '@fontsource/montserrat/700.css';
 import '@fontsource/open-sans/400.css';
 import '@fontsource/open-sans/600.css';
 
+import { startClarity } from './analytics/clarity';
 import { App } from './App';
 import './i18n';
 import './index.css';
@@ -23,3 +24,5 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+startClarity();

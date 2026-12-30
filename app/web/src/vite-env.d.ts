@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_TERMS_URL?: string;
   /** RevenueCat's public key for its web app. Unset: no card payments, the plans open WhatsApp. */
   readonly VITE_REVENUECAT_WEB_KEY?: string;
+  /** Microsoft Clarity's project, production only. Unset: no session recordings. */
+  readonly VITE_CLARITY_PROJECT_ID?: string;
   readonly VITE_FIREBASE_API_KEY?: string;
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string;
   readonly VITE_FIREBASE_PROJECT_ID?: string;

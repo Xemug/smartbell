@@ -120,6 +120,15 @@ These steps need your accounts. Do them in order; each one says how to check it 
    - The next deploy turns card payments on. Until then the plans open WhatsApp, without a price.
    - Check: on staging, open `/membresia` as an owner without Pro. The prices show, and Stripe's test card 4242 4242 4242 4242 buys the plan.
 
+10. **Session recordings (Microsoft Clarity).** Production only: staging and local runs would fill it with our own tests. Do these in order, because masking can't be applied to sessions already recorded.
+   - In clarity.microsoft.com, open the **Smartbell** project, then **Settings**, then **Masking**, and choose **Strict**. On 2026-12-30 it was on **Relaxed**. The app also masks every screen by itself, so this is a second lock. Never unmask an element there by CSS selector: that would beat the app's own mask.
+   - On the same **Masking** page, under URL parameters, choose **Add parameter** and add `q`: it is what someone types in the Vacas search.
+   - In **Settings**, change the **Website URL** from `www.smartbell.app` to `smartbell.app`.
+   - Decide whether the aviso de privacidad must mention the recordings before they start.
+   - Ask the agent to add the line `VITE_CLARITY_PROJECT_ID=fxgsm5pu2w` to **production's** `web-build-env` secret, never staging's. The next production deploy starts the recordings; removing the line and deploying stops them.
+   - Check: use smartbell.app on your phone for a minute. Within about 2 hours the session is in **Recordings**, with every text and photo hidden. Filter by the custom tag `is_demo` to separate the demo ranch from real ones.
+   - Not hidden: the address of each page and of any link clicked. The app puts no people's names or emails in them, but without the `q` step above they carry what someone types in the Vacas search, such as a cow's name. A browser tab that opened an invite link isn't recorded at all, because that address holds the invite's secret token.
+
 ## Old projects
 
 These 2021 projects still have App Engine apps serving and are billed to the same account:

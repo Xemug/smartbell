@@ -3,11 +3,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { whatsappUrl } from '../../../app/whatsapp';
 import { Button } from '../../../ui/Button';
-import { buttonClass } from '../../../ui/buttonStyles';
-import { cx } from '../../../ui/cx';
 import { EmptyState } from '../../../ui/EmptyState';
 import { iconShare } from '../../../ui/icons/glyphs';
-import { Icon } from '../../../ui/icons/Icon';
 import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import type { InvitationCreated } from './api';
@@ -50,15 +47,14 @@ export function InviteLinkPanel({ invitation }: { invitation: InvitationCreated 
         <Button variant="outline" onClick={() => void copy()}>
           {t('users.link.copy')}
         </Button>
-        <a
-          href={share}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cx(buttonClass('outline'), 'h-control-md gap-2 px-4 type-label-md')}
+        {/* Not a link: Clarity records the address of any link clicked, and this one has the token. */}
+        <Button
+          variant="outline"
+          leadingIcon={iconShare}
+          onClick={() => window.open(share, '_blank', 'noopener,noreferrer')}
         >
-          <Icon icon={iconShare} size={20} />
           {t('users.link.whatsapp')}
-        </a>
+        </Button>
         <Button onClick={() => navigate(USERS_PATH)}>{t('users.link.done')}</Button>
       </div>
     </div>

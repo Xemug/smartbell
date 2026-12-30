@@ -361,6 +361,12 @@ describe('NewUserPage', () => {
       permissions: NUTRIOLOGO,
     });
     expect(screen.getByDisplayValue(/\/invitacion\/tok-123$/)).toBeInTheDocument();
+    // Clarity records the address of any link clicked, so none may hold the token.
+    for (const { href } of document.querySelectorAll('a')) expect(href).not.toContain('tok-123');
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar por WhatsApp' }));
+    expect(open.mock.calls[0]?.[0]).toMatch(/^https:\/\/wa\.me\/\?text=.*tok-123/);
+    open.mockRestore();
   });
 
   it('creates from the permissions tab, and a missing field brings the general tab back', async () => {

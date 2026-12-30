@@ -1,5 +1,6 @@
 import { Outlet, ScrollRestoration } from 'react-router-dom';
 
+import { ClaritySync } from '../analytics/ClaritySync';
 import { EventLauncherProvider } from '../features/events/EventLauncher';
 import { Tour } from '../features/onboarding/tour/Tour';
 import { OfflineRefresh } from '../offline/OfflineRefresh';
@@ -21,6 +22,7 @@ export function AppShell() {
         <ScrollRestoration />
         <OfflineRefresh />
         <PushSync />
+        <ClaritySync />
         <div className="flex min-h-dvh flex-col bg-primary-background">
           {isDesktop ? <WebHeader /> : <MobileHeader />}
           <main
