@@ -99,13 +99,16 @@ rule on a private repository, but not required reviewers.
   covers "the same commit is live on staging" without a new check, and migrations still run on staging first.
 - **A `check` job guards the button.** It refuses any ref but `main`, and a commit without a green CI run from a
   push to `main`.
-- **`paths-ignore` applies to pull requests only.** Pushes to `main` always run in full. Docs commits often land
+- **The docs filter applies to pull requests only.** Pushes to `main` always run in full. Docs commits often land
   there directly, and without a CI run the button would refuse the newest commit. The cost is that those pushes
   still use minutes.
+- **`docs/domain-model.md` still runs CI**, because `app/api/tests/test_permissions.py` reads it. `paths-ignore`
+  can't hold an exception, so `ci.yml` uses an ordered `paths` list instead.
 - **A docs-only pull request shows no checks at all**, rather than green ones. `gh pr checks` reports none.
 - **Deploy runs already waiting for approval must be cancelled first.** They hold the `deploy-production` queue,
   so a button run would wait behind them. What GitHub does with them when the repository goes private isn't
-  documented.
+  documented. Don't re-run a Deploy run from before this change either: it uses the old workflow, which goes on
+  to production by itself.
 - **Pro needs a payment method on file.** Without one, Actions stops when the included minutes run out.
 - The release steps are in `docs/hosting.md`, which already held the approval steps.
 

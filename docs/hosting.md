@@ -47,7 +47,7 @@ A merge to `main` only updates staging. To release:
 
 The run takes the latest commit on `main` at the moment you press. It checks that this commit's CI is green, deploys it to staging again, and only then to production. If staging fails, production isn't touched.
 
-If the first job (**check**) is red, nothing was deployed, and its message says why: another branch was chosen, or the commit's CI is still running, failed or never ran. CI takes about 10 minutes after a merge. **Re-run jobs** on an old run deploys that run's old commit, so press **Run workflow** for a new release.
+If the first job (**check**) is red, nothing was deployed, and its message says why: another branch was chosen, or the commit's CI is still running, failed or never ran. CI takes about 10 minutes after a merge. **Re-run jobs** on an old run deploys that run's old commit, so press **Run workflow** for a new release. If the run shows as cancelled, a newer deploy took its place in the queue: press **Run workflow** again.
 
 **First-time setup** has already been run once per environment: `BILLING_ACCOUNT=... scripts/gcp-setup.sh staging|production`. It is safe to re-run.
 
@@ -66,7 +66,7 @@ These steps need your accounts. Do them in order; each one says how to check it 
      | TXT | `@` | `hosting-site=smartbell-2026-production` | proves smartbell.app is yours |
 
    - Wait up to a few hours. Google issues the padlock certificates by itself.
-   - Check: https://staging.smartbell.app opens the app with a padlock. smartbell.app shows a Firebase "Site not found" page until the first production deploy is approved, and that is expected.
+   - Check: https://staging.smartbell.app opens the app with a padlock. smartbell.app shows a Firebase "Site not found" page until the first production deploy, and that is expected.
 2. **Allow sign-in from the new addresses (live Firebase project, only this setting).**
    - Go to console.firebase.google.com and open **Smartbell 2025** (`smartbell-app-2025`).
    - Open **Authentication**, then the **Settings** tab, then **Authorized domains**.
@@ -92,8 +92,8 @@ These steps need your accounts. Do them in order; each one says how to check it 
    - In console.cloud.google.com, open **Billing**, then **Budgets & alerts**.
    - Check there is a budget for each new project at $20 a month, so about $40 in total. Add any that are missing.
 7. **Production approval.**
-   - In GitHub, open **Settings**, then **Environments**, then **production**.
-   - Check that **Required reviewers** includes you.
+   - Only while the repository is public: in GitHub, open **Settings**, then **Environments**, then **production**, and check that **Required reviewers** includes you.
+   - On a private repository that rule does nothing. Pressing **Run workflow** is the approval (see "Release to production").
 
 8. **Phone notifications (web push).**
    - Ask the agent to create the keys, once for staging and once for production. They must be two different pairs. It runs this for each project, and nothing secret is printed:

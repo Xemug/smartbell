@@ -38,10 +38,10 @@ jobs:
             || refuse "Could not read the CI result of $GITHUB_SHA from GitHub. Try again."
           case "$ci" in
             "success "*) echo "CI is green for $GITHUB_SHA: ${ci#* }" ;;
-            missing) refuse "CI has not run on main for $GITHUB_SHA. Wait for it to finish, then press Run workflow again." ;;
+            missing) refuse "No CI run on main for $GITHUB_SHA. If you just merged, wait 10 minutes and press Run workflow again. If it still says this, CI never started: push a new commit to main." ;;
             "queued "* | "in_progress "* | "pending "* | "waiting "* | "requested "*)
               refuse "CI is still running for $GITHUB_SHA. Wait for it to turn green, then press Run workflow again: ${ci#* }" ;;
-            *) refuse "CI is not green for $GITHUB_SHA (${ci%% *}). Fix it on main first: ${ci#* }" ;;
+            *) refuse "CI is not green for $GITHUB_SHA (${ci%% *}). Open it, then re-run it or fix the problem on main: ${ci#* }" ;;
           esac
 
   staging:
