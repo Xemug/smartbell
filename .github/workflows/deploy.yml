@@ -1,7 +1,10 @@
 name: Deploy
 
-# Every green CI run on main deploys staging. The same commit then waits for a person to approve
-# the `production` environment (Settings > Environments > production > required reviewers).
+# Every green CI run on main deploys staging, and stops there. Production only goes out when a
+# person presses Actions > Deploy > Run workflow on main: that run checks the commit's CI, deploys
+# it to staging and then to production. The steps are in docs/hosting.md.
+# The button is the approval: the `production` environment's required-reviewers rule only works
+# while the repository is public (GitHub Free, Pro and Team).
 on:
   workflow_run:
     workflows: [CI]
@@ -14,8 +17,41 @@ permissions:
   id-token: write # Signs in to Google Cloud with GitHub's OIDC token: no key files.
 
 jobs:
+  # The button only: refuses any branch but main, and a commit whose CI on main isn't green.
+  check:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: The commit is on main and its CI is green
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          refuse() { echo "::error title=Nothing was deployed::$1"; exit 1; }
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            refuse "Production only deploys from main, not $GITHUB_REF_NAME. Press Run workflow again and choose the main branch."
+          fi
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          ci="$(gh api "$runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" \
+            --jq '.workflow_runs[0] | if . then "\(.conclusion // .status) \(.html_url)" else "missing" end')" \
+            || refuse "Could not read the CI result of $GITHUB_SHA from GitHub. Try again."
+          case "$ci" in
+            "success "*) echo "CI is green for $GITHUB_SHA: ${ci#* }" ;;
+            missing) refuse "No CI run on main for $GITHUB_SHA. If you just merged, wait 10 minutes and press Run workflow again. If it still says this, CI never started: push a new commit to main." ;;
+            "queued "* | "in_progress "* | "pending "* | "waiting "* | "requested "*)
+              refuse "CI is still running for $GITHUB_SHA. Wait for it to turn green, then press Run workflow again: ${ci#* }" ;;
+            *) refuse "CI is not green for $GITHUB_SHA (${ci%% *}). Open it, then re-run it or fix the problem on main: ${ci#* }" ;;
+          esac
+
   staging:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    needs: check
+    # `check` is skipped after a merge, and a skipped need would skip this job without !cancelled().
+    if: >-
+      !cancelled() && (
+        needs.check.result == 'success' ||
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      )
     runs-on: ubuntu-latest
     environment:
       name: staging
@@ -41,6 +77,7 @@ jobs:
 
   production:
     needs: staging
+    if: github.event_name == 'workflow_dispatch' # Never after a merge: only the button.
     runs-on: ubuntu-latest
     environment:
       name: production

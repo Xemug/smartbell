@@ -89,17 +89,40 @@ the history as far as we know.
 **Lost and acceptable:** GitHub secret scanning and push protection are free only on public repositories. Both
 are disabled today anyway, according to `security_and_analysis`.
 
+## Audit and decisions (worker, 2026-12-30)
+
+The premise holds: the repository is public, the reviewer rule is live, both environments only accept `main`,
+and only `Xemug` has access. GitHub's docs confirm that Pro keeps environments, their variables and the branch
+rule on a private repository, but not required reviewers.
+
+- **The button deploys staging first, then production**, as `workflow_dispatch` already did (assumed). That
+  covers "the same commit is live on staging" without a new check, and migrations still run on staging first.
+- **A `check` job guards the button.** It refuses any ref but `main`, and a commit without a green CI run from a
+  push to `main`.
+- **The docs filter applies to pull requests only.** Pushes to `main` always run in full. Docs commits often land
+  there directly, and without a CI run the button would refuse the newest commit. The cost is that those pushes
+  still use minutes.
+- **`docs/domain-model.md` still runs CI**, because `app/api/tests/test_permissions.py` reads it. `paths-ignore`
+  can't hold an exception, so `ci.yml` uses an ordered `paths` list instead.
+- **A docs-only pull request shows no checks at all**, rather than green ones. `gh pr checks` reports none.
+- **Deploy runs already waiting for approval must be cancelled first.** They hold the `deploy-production` queue,
+  so a button run would wait behind them. What GitHub does with them when the repository goes private isn't
+  documented. Don't re-run a Deploy run from before this change either: it uses the old workflow, which goes on
+  to production by itself.
+- **Pro needs a payment method on file.** Without one, Actions stops when the included minutes run out.
+- The release steps are in `docs/hosting.md`, which already held the approval steps.
+
 ## Effort
 
 S. One workflow change, two CI tweaks and a written checklist. The visibility switch itself is the founder's.
 
 ## Acceptance
 
-- [ ] A green merge to main deploys staging and does **not** start a production deploy.
-- [ ] Pressing Run workflow on `main` deploys production, and only after that commit's CI is green; pressing it on another branch or a red commit refuses with a clear message.
-- [ ] Docs-only pull requests skip the heavy CI jobs, and a newer push to the same PR cancels the older run.
-- [ ] The release steps (button, what it checks) are written where the founder looks for them.
-- [ ] CI green.
+- [ ] A green merge to main deploys staging and does **not** start a production deploy. (Live test: the first merge, since GitHub runs `main`'s `deploy.yml`.)
+- [ ] Pressing Run workflow on `main` deploys production, and only after that commit's CI is green; pressing it on another branch or a red commit refuses with a clear message. (Refusals tested in PR #133; the full release is tested after merge.)
+- [x] Docs-only pull requests skip the heavy CI jobs, and a newer push to the same PR cancels the older run.
+- [x] The release steps (button, what it checks) are written where the founder looks for them.
+- [x] CI green.
 - [ ] (human) The founder confirms the GitHub plan (Pro or above) before switching visibility.
 - [ ] (human) After the switch to private: one button-press deploy updates production, and one merge updates staging only.
 

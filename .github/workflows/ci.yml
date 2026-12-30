@@ -1,9 +1,20 @@
 name: CI
 
+# Private repositories pay for minutes, so docs-only pull requests run nothing and a newer push to
+# a pull request cancels its older run. Pushes to main always run in full: the production button
+# (deploy.yml) refuses a commit without its own green run here. If a check here ever becomes
+# required (branch protection), replace `paths`: a required check that never runs blocks the
+# pull request.
 on:
   pull_request:
+    # In order, the last match wins. domain-model.md stays in: test_permissions.py reads it.
+    paths: ["**", "!docs/**", "!*.md", "docs/domain-model.md"]
   push:
     branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true # A push to main has a group of its own (run_id), so nothing cancels it.
 
 jobs:
   api:
