@@ -59,7 +59,7 @@ area screen, API routes, a scheduled job that finishes deletions after 20 days, 
   - After 20 days a job deletes the ranches and their data, then deactivates the owner as above.
 - **Open questions for the founder, to settle before building:**
   1. ~~Do members lose access on the day of the request, or after the 20 days?~~ **Decided (founder, 2026-12-30): the same day.** Only the owner keeps access, to download the backup, during the 20 days.
-  2. Can the owner cancel during the 20 days?
+  2. ~~Can the owner cancel during the 20 days?~~ **Decided (founder, 2026-12-30): yes.** Cancelling gives members their access back, so on day one memberships are **suspended**, not deleted (assumed, planner, 2026-12-30). Deleting them at day 20 is part of the final job.
   3. Can a deactivated member's name stay visible on their records? This is noted for the lawyer.
 - **Order:** after the privacy and terms pages, which describe this. Effort is likely to grow if the full backup
   needs the PDF of every animal; the worker sizes it first.
@@ -75,10 +75,11 @@ four outside services, and UI for owners and members.
 - [ ] A member deletes their account: they can't sign in, their records remain with "cuenta desactivada", and their email and phone are gone from the database.
 - [ ] An owner sees the warning naming each ranch and its members before confirming.
 - [ ] During the 20 days the owner downloads a full backup as CSV, XLS and PDF; members lose access to the ranch the day the owner confirms.
+- [ ] The owner can cancel within the 20 days, and members get their access back at once.
 - [ ] After 20 days the ranch data is deleted and the owner can't sign in.
 - [ ] Firebase Auth, web push subscriptions and, if built by then, OneSignal and Mixpanel records are removed or forgotten for that uid.
 - [ ] CI green, with tests for both paths and the 20-day job.
-- [ ] (human) The founder answers the three open questions before building starts.
+- [ ] (human) The founder settles the last open question (name visibility, with the lawyer) before building starts.
 - [ ] (human) The founder deletes a test member and a test owner on staging and checks the result.
 
 ## Verify
