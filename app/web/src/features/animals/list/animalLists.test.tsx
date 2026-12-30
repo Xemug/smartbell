@@ -13,6 +13,8 @@ import { AnimalListPage } from './AnimalListPage';
 const TODAY = new Date(2026, 10, 21, 9);
 const ALTA = 'a1a1a1a1-0000-4000-8000-000000000001';
 
+let isDemo = false;
+
 function animal(id: string, fields: Record<string, unknown> = {}) {
   return {
     id,
@@ -113,6 +115,7 @@ function authFor(permissions: Permission[]): AuthApi {
             permissions,
             is_owner: true,
             can_edit: true,
+            is_demo: isDemo,
           },
         ],
         ranch_creation: 'upsell',
@@ -167,6 +170,7 @@ function renderAt(
 }
 
 beforeEach(() => {
+  isDemo = false;
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
   vi.setSystemTime(TODAY);
   calls = [];
@@ -319,6 +323,14 @@ describe('Vacas tab', () => {
     await user.click(screen.getByRole('combobox', { name: 'Categoría' }));
     const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
     expect(options).toEqual(['Raza', 'Edad', 'Disponibilidad', 'SINIIGA', 'Bajas']);
+  });
+
+  it('flags no SINIIGA in the demo ranch, which holds none', async () => {
+    isDemo = true;
+    renderAt('/vacas');
+    await screen.findByRole('link', { name: 'V-001' });
+
+    expect(screen.queryByText(/Sin SINIIGA/)).not.toBeInTheDocument();
   });
 
   it('flags the animals with no SINIIGA, counts them and filters by them', async () => {

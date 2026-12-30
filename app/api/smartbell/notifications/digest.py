@@ -102,7 +102,8 @@ async def ranches_wanting(
 ) -> dict[uuid.UUID, list[uuid.UUID]]:
     """Who gets the day's tasks on `channel`, and for which ranches: every membership whose
     channels (stored, or the default when there is no row) include it, of a person who meets
-    `people` and may see the ranch's animals (the message is about them, as the task list is)."""
+    `people` and may see the ranch's animals (the message is about them, as the task list is).
+    Never a demo ranch: nobody needs to hear about its made-up cows."""
     rows = await session.execute(
         select(Membership, NotificationPreference)
         .join(User, User.id == Membership.user_id)
@@ -112,7 +113,7 @@ async def ranches_wanting(
             (NotificationPreference.user_id == Membership.user_id)
             & (NotificationPreference.ranch_id == Membership.ranch_id),
         )
-        .where(*people)
+        .where(Ranch.is_demo.is_(False), *people)
         .order_by(Ranch.name, Ranch.id)
     )
     wanted: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)

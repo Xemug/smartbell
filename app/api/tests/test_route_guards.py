@@ -46,6 +46,8 @@ USER_ONLY: set[Key] = {
     ("GET", "/api/auth/me"),
     ("GET", "/api/ranches"),  # The caller's own.
     ("POST", "/api/ranches"),
+    ("POST", "/api/ranches/demo"),  # The caller's own sample ranch, never named by an id.
+    ("DELETE", "/api/ranches/demo"),
     ("PATCH", "/api/users/me"),
     ("PUT", "/api/users/me/photo"),
     ("GET", "/api/role-presets"),

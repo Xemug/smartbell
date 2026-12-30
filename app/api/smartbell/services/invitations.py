@@ -20,7 +20,7 @@ from smartbell.models import Invitation, Membership, Ranch, User
 from smartbell.schemas.history import HistoryRefs
 from smartbell.security.permissions import Permission, effective
 from smartbell.security.ranch import RanchContext
-from smartbell.services import history, plans
+from smartbell.services import history, plans, ranches
 from smartbell.services.ranches import MembershipRefused, check_grant
 
 INVITATION_TTL = dt.timedelta(days=7)
@@ -106,6 +106,8 @@ async def create(
     Inviting is a Pro feature: without Pro this refuses with `plan_required`, which the screens
     turn into the upsell. A new invite to the same email replaces the pending one.
     """
+    if await ranches.is_demo(session, ctx.ranch_id):
+        raise MembershipRefused("demo_ranch", 403)  # Its owner's alone.
     if not await plans.has_pro(session, ctx.ranch_id):
         raise MembershipRefused("plan_required", 402)
     codes = frozenset(data.permissions)

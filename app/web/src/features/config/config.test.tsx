@@ -91,6 +91,7 @@ function ranch(id: string, name: string, extra: Partial<Ranch> = {}): Ranch {
     permissions: [],
     is_owner: true,
     can_edit: true,
+    is_demo: false,
     ...extra,
   };
 }

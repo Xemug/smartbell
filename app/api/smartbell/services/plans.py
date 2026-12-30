@@ -2,9 +2,10 @@
 
 Inviting users and creating another owned ranch are Pro features, as in the live app
 (plans-billing, user decision 2026-11-03). `Ranch.plan_id` holds the RevenueCat entitlement of the
-ranch's owner: `services/revenuecat` sets it from webhooks and the legacy import, on every ranch the
-owner owns. Members never carry Pro. Any value counts as Pro until `plans-billing` defines the
-plans. The web app sells it through RevenueCat (`app/web/src/features/billing`).
+ranch's owner: `services/revenuecat` sets it from webhooks and the legacy import, on every real
+ranch the owner owns (not their demo). Members never carry Pro. Any value counts as Pro until
+`plans-billing` defines the plans. The web app sells it through RevenueCat
+(`app/web/src/features/billing`).
 """
 
 import uuid
@@ -46,10 +47,10 @@ async def owns_pro_ranch(session: AsyncSession, user: User) -> bool:
 
 
 async def set_owner_pro(session: AsyncSession, owner_user_id: uuid.UUID, pro: bool) -> None:
-    """Gives or takes Pro on every ranch the user owns. The caller commits."""
+    """Gives or takes Pro on every real ranch the user owns. The caller commits."""
     await session.execute(
         update(Ranch)
-        .where(Ranch.owner_user_id == owner_user_id)
+        .where(Ranch.owner_user_id == owner_user_id, Ranch.is_demo.is_(False))
         .values(plan_id=PRO_ENTITLEMENT if pro else None)
     )
 
@@ -64,10 +65,13 @@ async def ranch_creation(session: AsyncSession, user: User) -> RanchCreation:
     """Whether the user may create another ranch of their own.
 
     Only owned ranches count, not ones they belong to as a member. A free user who already owns
-    several (legacy accounts) keeps them all; only creating a new one is gated.
+    several (legacy accounts) keeps them all; only creating a new one is gated. The demo ranch
+    is nobody's real ranch, so it uses up neither the free one nor the cap.
     """
     owned = await session.scalar(
-        select(func.count()).select_from(Ranch).where(Ranch.owner_user_id == user.id)
+        select(func.count())
+        .select_from(Ranch)
+        .where(Ranch.owner_user_id == user.id, Ranch.is_demo.is_(False))
     )
     owned = owned or 0
     if owned >= MAX_OWNED_RANCHES:

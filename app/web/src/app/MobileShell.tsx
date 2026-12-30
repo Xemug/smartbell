@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { DemoBanner } from '../features/onboarding/demo/DemoBanner';
 import { OfflineRibbon } from '../offline/OfflineRibbon';
 import { PendingWritesChip } from '../offline/PendingWritesChip';
 import { cx } from '../ui/cx';
@@ -25,6 +26,7 @@ export function MobileHeader() {
         <AvatarMenu showCount />
       </header>
       <OfflineRibbon />
+      <DemoBanner />
     </div>
   );
 }

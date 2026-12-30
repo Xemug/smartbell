@@ -68,6 +68,8 @@ class RateLimits:
         self.session = Limiter(30)
         self.report_export = Limiter(10)
         self.fake_door = Limiter(30)
+        # Each may write a whole sample herd.
+        self.demo = Limiter(5)
         # The invite link: its public preview by address (`limit_preview`), accepting by person,
         # so that no anonymous traffic can keep a signed-in invitee out.
         self.invitations = Limiter(10)

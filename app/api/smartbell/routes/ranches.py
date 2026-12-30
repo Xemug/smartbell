@@ -16,10 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from smartbell.db import get_session
 from smartbell.enums import Role
 from smartbell.models import Membership, Ranch, RanchSettings, User
+from smartbell.routes.animals import Today
 from smartbell.security import get_current_user
 from smartbell.security.permissions import Permission, effective
 from smartbell.security.ranch import RanchContext, get_ranch_context, require
-from smartbell.services import ranches
+from smartbell.security.rate_limit import limit_user
+from smartbell.services import demo, ranches
 from smartbell.services.ranches import MAX_DECLARED_COWS, MembershipRefused
 
 router = APIRouter(tags=["ranches"])
@@ -35,6 +37,7 @@ class RanchOut(BaseModel):
     permissions: list[Permission]  # What the caller may do there; the UI hides the rest.
     is_owner: bool  # Only the owner may delete it.
     can_edit: bool  # Dueño and Administrador may edit its name, address and pin.
+    is_demo: bool  # "Rancho de ejemplo": every screen says so (`services.demo`).
 
 
 class RanchDetail(RanchOut):
@@ -57,6 +60,7 @@ def ranch_out(ranch: Ranch, membership: Membership) -> RanchOut:
         permissions=[code for code in Permission if code in codes],
         is_owner=ranch.owner_user_id == membership.user_id,
         can_edit=membership.role in ranches.RANCH_EDITORS,
+        is_demo=ranch.is_demo,
     )
 
 
@@ -168,6 +172,41 @@ async def create_ranch(
     membership = await session.get(Membership, (user.id, ranch.id))
     assert membership is not None  # noqa: S101 - create_ranch just added it.
     return ranch_out(ranch, membership)
+
+
+@router.post(
+    "/ranches/demo",
+    operation_id="openDemoRanch",
+    dependencies=[Depends(limit_user(lambda limits: limits.demo))],
+    responses={201: {"model": RanchOut, "description": "Made now, with its herd"}},
+)
+async def open_demo_ranch(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    today: Today,
+    response: Response,
+) -> RanchOut:
+    """The caller's "Rancho de ejemplo", filled with a sample herd. One per person: asking again
+    returns the one they have."""
+    opened = await demo.open_demo(session, user, today)
+    if opened.created:
+        response.status_code = status.HTTP_201_CREATED
+    membership = await session.get(Membership, (user.id, opened.ranch.id))
+    assert membership is not None  # noqa: S101 - create_ranch adds it and nothing removes it.
+    return ranch_out(opened.ranch, membership)
+
+
+@router.delete(
+    "/ranches/demo", operation_id="deleteDemoRanch", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_demo_ranch(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> Response:
+    """The caller's own demo ranch and everything in it. It names no ranch, so it can reach no
+    real one."""
+    await demo.delete_demo(session, user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 async def _membership(session: AsyncSession, ctx: RanchContext) -> Membership:

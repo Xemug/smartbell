@@ -70,7 +70,7 @@ from smartbell.schemas.animals import (
 from smartbell.schemas.events import AltaPayload, RemovalPayload
 from smartbell.schemas.history import HistoryRefs
 from smartbell.security.ranch import RanchContext
-from smartbell.services import alert_sync, history
+from smartbell.services import alert_sync, history, ranches
 from smartbell.services.projection import (
     animal_facts,
     compute_projection,
@@ -106,6 +106,7 @@ MESSAGES = {
     # §7.7: says nothing about who holds it, or where.
     "siniiga_taken": "Este número SINIIGA ya está registrado",
     "name_taken": "Ya hay un toro con ese nombre",
+    "demo_siniiga": "El rancho de ejemplo no guarda números SINIIGA. Regístralo en tu rancho.",
 }
 
 
@@ -188,11 +189,20 @@ async def _check_siniiga(
 
     When the buyer can ask for the number (`services.siniiga_transfers`), the refusal carries
     `ctx: {"transfer": "available"}`. Not on an inline parent: a request is for one animal."""
+    await refuse_in_demo(session, ranch_id, loc)
     holders = await siniiga_holders(session, siniiga, exclude=exclude)
     if holders:
         can_ask = not loc and transferable(holders, ranch_id)
         ctx = {"transfer": "available"} if can_ask else None
         raise FieldError(409, (*loc, "siniiga"), "siniiga_taken", ctx=ctx)
+
+
+async def refuse_in_demo(
+    session: AsyncSession, ranch_id: uuid.UUID, loc: tuple[str, ...] = ()
+) -> None:
+    """A number typed while practising would be taken from the animal that really wears it."""
+    if await ranches.is_demo(session, ranch_id):
+        raise FieldError(422, (*loc, "siniiga"), "demo_siniiga")
 
 
 async def siniiga_holders(

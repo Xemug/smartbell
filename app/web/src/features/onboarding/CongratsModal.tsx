@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useActiveRanch } from '../../app/useActiveRanch';
@@ -7,8 +8,13 @@ import { Modal } from '../../ui/Modal';
 import { ProgressBar } from '../../ui/ProgressBar';
 import type { AnimalCreated } from '../animals/forms/api';
 import { useOnboarding } from './api';
+import { DeleteDemoDialog } from './demo/DeleteDemoDialog';
+import { useDemoRanch } from './demo/useDemoRanch';
 
-/** Felicidades (V 2901-5972), once the first animal is in. Closing it any way goes on. */
+/**
+ * Felicidades (V 2901-5972), once the first animal is in. Closing it any way goes on; whoever has
+ * the demo ranch is asked first whether it can go, now that theirs isn't empty.
+ */
 export function CongratsModal({
   animal,
   onContinue,
@@ -19,16 +25,20 @@ export function CongratsModal({
   const { t } = useTranslation();
   const { userName } = useActiveRanch();
   const status = useOnboarding();
+  const { demo } = useDemoRanch();
+  const [asking, setAsking] = useState(false);
   // Only cows count towards the herd: nothing is shown for a first heifer or bull.
   const registered = status.data?.registered_cows ?? 0;
   const declared = status.data?.declared_cows ?? 0;
   const progress = t('onboarding.congrats.progress', { registered, count: declared });
   if (!animal) return null;
+  if (asking) return <DeleteDemoDialog open afterFirstAnimal onClose={onContinue} />;
+  const leave = () => (demo ? setAsking(true) : onContinue());
   return (
     <Modal
       open
       onOpenChange={(open) => {
-        if (!open) onContinue();
+        if (!open) leave();
       }}
       title={t('onboarding.congrats.title')}
       closeButton={false}
@@ -45,7 +55,7 @@ export function CongratsModal({
           <ProgressBar label={progress} value={registered} max={declared} size="sm" />
         </div>
       )}
-      <Button variant="success" size="lg" fullWidth onClick={onContinue}>
+      <Button variant="success" size="lg" fullWidth onClick={leave}>
         {t('onboarding.congrats.continue')}
       </Button>
     </Modal>

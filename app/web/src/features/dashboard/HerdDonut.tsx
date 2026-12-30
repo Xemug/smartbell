@@ -51,6 +51,7 @@ export function HerdDonut({
   return (
     <section
       aria-labelledby="dashboard-herd"
+      data-tour="herd"
       className="flex flex-1 flex-col overflow-hidden rounded-moon-i-sm bg-neutral-1 text-primary-text shadow-moon-sm"
     >
       <h2

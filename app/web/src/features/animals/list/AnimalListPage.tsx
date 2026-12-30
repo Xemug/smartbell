@@ -100,7 +100,7 @@ export function AnimalListPage() {
   const navigate = useNavigate();
   const desktop = useIsDesktop();
   const online = useOnline();
-  const { can } = useActiveRanch();
+  const { activeRanch, can } = useActiveRanch();
   const snackbar = useSnackbar();
   const [params, setParams] = useSearchParams();
   const state = useMemo(() => parseListState(params), [params]);
@@ -193,7 +193,9 @@ export function AnimalListPage() {
   const applyFilter = (filter: FilterOf<FilterCategories> | null) =>
     update({ filter: filter as ListState['filter'] });
 
-  const noSiniiga = missingSiniiga(state.kind);
+  // The demo ranch holds no numbers, so none is missing.
+  const flagsSiniiga = !activeRanch.is_demo;
+  const noSiniiga = flagsSiniiga ? missingSiniiga(state.kind) : 0;
   const showingNoSiniiga = state.filter?.category === 'siniiga';
   const showingRemoved = state.filter?.category === 'bajas';
   const canRemove = can('ANIMALS_DELETE') && !showingRemoved;
@@ -224,7 +226,7 @@ export function AnimalListPage() {
           />
           <span className="underline-offset-2 hover:underline">{a.control_id}</span>
         </Link>
-        {lacksSiniiga(a) && <SiniigaChip />}
+        {flagsSiniiga && lacksSiniiga(a) && <SiniigaChip />}
       </span>
     ),
   };

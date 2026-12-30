@@ -179,7 +179,7 @@ export function Dashboard() {
       {desktop ? (
         <div className="grid grid-cols-3 gap-4">
           <div className="flex flex-col gap-4">
-            <BoardCard label={heatTitle} icon={iconDiscHeat}>
+            <BoardCard label={heatTitle} icon={iconDiscHeat} tour="heats">
               {CYCLES.map((each) => (
                 <button
                   key={each}
@@ -218,6 +218,7 @@ export function Dashboard() {
               />
               <KpiTile
                 label={pregnancyLabel}
+                tour="pregnancies"
                 icon={iconDiscPregnant}
                 stacked
                 value={padCount(board?.pregnancies.length)}
@@ -230,7 +231,12 @@ export function Dashboard() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3">{averages}</div>
-          <BoardRow label={heatTitle} icon={<Icon icon={iconDiscHeat} size={36} />} tone="alert">
+          <BoardRow
+            label={heatTitle}
+            icon={<Icon icon={iconDiscHeat} size={36} />}
+            tone="alert"
+            tour="heats"
+          >
             <p aria-hidden className="px-3 pt-2 text-secondary-text type-label-sm">
               {heatTitle}
             </p>
@@ -253,6 +259,7 @@ export function Dashboard() {
             label={pregnancyLabel}
             icon={<Icon icon={iconDiscPregnant} size={36} />}
             tone="dark"
+            tour="pregnancies"
           >
             <BoardRowButton value={padCount(board?.pregnancies.length)} onClick={openPregnancies}>
               {pregnancyLabel}

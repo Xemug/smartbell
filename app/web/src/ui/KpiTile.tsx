@@ -24,6 +24,8 @@ interface KpiTileProps {
   stacked?: boolean;
   /** Opens the drill-down; the whole tile becomes the button. */
   onClick?: () => void;
+  /** The stop of the demo ranch's tour that outlines it. */
+  tour?: string;
   className?: string;
 }
 
@@ -37,19 +39,27 @@ const tones: Record<KpiTone, string> = {
 
 function Frame({
   onClick,
+  tour,
   className,
   children,
-}: Pick<KpiTileProps, 'onClick' | 'className'> & { children: ReactNode }) {
+}: Pick<KpiTileProps, 'onClick' | 'tour' | 'className'> & { children: ReactNode }) {
   const box = cx(
     'flex overflow-hidden rounded-moon-i-sm bg-neutral-1 text-left text-primary-text shadow-moon-sm',
     className,
   );
   return onClick ? (
-    <button type="button" onClick={onClick} className={cx(box, focusRing, 'hover:shadow-moon-md')}>
+    <button
+      type="button"
+      onClick={onClick}
+      data-tour={tour}
+      className={cx(box, focusRing, 'hover:shadow-moon-md')}
+    >
       {children}
     </button>
   ) : (
-    <div className={box}>{children}</div>
+    <div data-tour={tour} className={box}>
+      {children}
+    </div>
   );
 }
 
@@ -64,13 +74,14 @@ export function KpiTile({
   stacked = false,
   note,
   onClick,
+  tour,
   className,
 }: KpiTileProps) {
   const { t } = useTranslation();
 
   if (rows) {
     return (
-      <Frame onClick={onClick} className={className}>
+      <Frame onClick={onClick} tour={tour} className={className}>
         <span
           className={cx(
             'flex w-28 shrink-0 flex-col items-center justify-center gap-1 p-3 text-center type-label-sm',
@@ -96,7 +107,7 @@ export function KpiTile({
   }
 
   return (
-    <Frame onClick={onClick} className={cx('flex-col', className)}>
+    <Frame onClick={onClick} tour={tour} className={cx('flex-col', className)}>
       <span className={cx('px-3 py-2 text-center type-label-md', tones[tone])}>{label}</span>
       <span
         className={cx('flex items-center justify-center p-3', stacked ? 'flex-col gap-1' : 'gap-3')}

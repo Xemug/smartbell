@@ -45,13 +45,17 @@ async def _tap(api: AsyncClient, who: Account) -> Response:
     )
 
 
+async def _demo(api: AsyncClient, who: Account) -> Response:
+    return await api.post("/api/ranches/demo", headers=who.headers())
+
+
 async def _geocode(api: AsyncClient, who: Account) -> Response:
     # A blank search asks no geocoder.
     return await api.get("/api/geocode/search?q=%20", headers=who.headers())
 
 
 @pytest.mark.parametrize(
-    ("call", "allowed"), [(_session, 30), (_export, 10), (_tap, 30), (_geocode, 30)]
+    ("call", "allowed"), [(_session, 30), (_export, 10), (_tap, 30), (_geocode, 30), (_demo, 5)]
 )
 async def test_each_person_is_limited_and_let_back_in(
     call: Call, allowed: int, limits: RateLimits, clock: list[float], tenant_api: AsyncClient

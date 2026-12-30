@@ -37,6 +37,8 @@ async def status(session: AsyncSession, ctx: RanchContext) -> Onboarding:
 
 
 async def _step(session: AsyncSession, ctx: RanchContext, declared: int | None) -> OnboardingStep:
+    if await ranches.is_demo(session, ctx.ranch_id):
+        return OnboardingStep.DONE  # Its cows aren't anyone's first.
     owner_id = await session.scalar(select(Ranch.owner_user_id).where(Ranch.id == ctx.ranch_id))
     is_owner = ctx.user.id == owner_id
     # Any animal, still there or not, and of any kind: a herd may start with a heifer.

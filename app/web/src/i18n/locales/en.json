@@ -438,7 +438,8 @@
       "member_not_found": "This user is no longer on your ranch.",
       "generic": "Something went wrong. Try again.",
       "invitation_not_found": "This invite no longer exists.",
-      "invitation_pending": "There is already a pending invite for this email."
+      "invitation_pending": "There is already a pending invite for this email.",
+      "demo_ranch": "The sample ranch is yours alone. Invite your team from your own ranch."
     },
     "invite": {
       "title": "You're invited to Smartbell",
@@ -2627,6 +2628,74 @@
       "ownerHasIt": "The membership of {{ranch}} is already active.",
       "ownRanch": "The membership for your own ranches is bought from {{ranch}}.",
       "goToRanch": "Switch to {{ranch}}"
+    }
+  },
+  "demo": {
+    "open": "See a sample ranch",
+    "openError": "We couldn't open the sample ranch. Try again in a moment.",
+    "choice": {
+      "title": "How do you want to start?",
+      "body": "Your ranch is still empty. See how Smartbell works in a sample ranch, with cows and tasks already in it, or register your first cow.",
+      "register": "Register my first cow",
+      "home": "Go to my empty ranch"
+    },
+    "banner": {
+      "label": "Sample ranch",
+      "text": "You're looking at a sample ranch",
+      "leave": "Go to my ranch",
+      "options": "Sample ranch options",
+      "tour": "See the tour",
+      "resume": "Continue the tour"
+    },
+    "config": {
+      "title": "Sample ranch",
+      "body": "A ranch with made-up animals to practise on. It doesn't count towards your plan or mix with your ranch."
+    },
+    "delete": {
+      "action": "Delete sample ranch",
+      "title": "Delete the sample ranch?",
+      "body": "Everything you recorded in it goes too. Your ranch doesn't change, and you can open a new one from Settings.",
+      "bodyFirst": "You have your first animal in your ranch. You can delete the sample one, or keep it to go on practising.",
+      "confirm": "Delete",
+      "keep": "Keep",
+      "done": "The sample ranch was deleted",
+      "error": "We couldn't delete the sample ranch. Try again."
+    },
+    "tour": {
+      "label": "Sample ranch tour",
+      "count": "{{n}} of {{total}}",
+      "skip": "Skip",
+      "next": "Next",
+      "finish": "Finish",
+      "away": "Your tour is paused",
+      "back": "Back to the tour",
+      "heats": {
+        "title": "Today's heats",
+        "body": "\"To check today\" tells you how many cows may come into heat today. Tap the number to see which ones."
+      },
+      "pregnancies": {
+        "title": "Pregnancy tracking",
+        "body": "How many cows are pregnant. Tap the number to see how long each one has until she calves."
+      },
+      "herd": {
+        "title": "The herd at a glance",
+        "body": "How many cows are pregnant, served and open. Tap one to see the list."
+      },
+      "tasks": {
+        "title": "The day's tasks",
+        "body": "Smartbell creates these tasks by itself from what you record: heats to watch, pregnancies to confirm and calvings to look out for."
+      },
+      "event": {
+        "title": "Record a heat",
+        "body": "Practise with the heat task in the list: record whether you saw her in heat or inseminated her, and the task closes by itself.",
+        "action": "Record heat"
+      },
+      "end": {
+        "title": "Done! That's how you work in Smartbell",
+        "body": "The event is in the cow's history and her next tasks are worked out for you. Keep practising, or start with your own ranch.",
+        "queued": "The heat will be sent as soon as the signal is back. Keep practising, or start with your own ranch.",
+        "stay": "Keep practising"
+      }
     }
   }
 }

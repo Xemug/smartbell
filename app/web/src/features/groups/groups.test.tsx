@@ -141,6 +141,7 @@ function authFor(permissions: Permission[]): AuthApi {
             permissions,
             is_owner: true,
             can_edit: true,
+            is_demo: false,
           },
         ],
         ranch_creation: 'upsell',

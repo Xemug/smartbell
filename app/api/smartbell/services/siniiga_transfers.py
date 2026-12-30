@@ -108,6 +108,7 @@ async def create_request(
     request, with a task for the holding ranch's owner."""
     if body.sale_date > today:
         raise FieldError(422, ("sale_date",), "date_in_future", "La fecha no puede ser futura")
+    await animals.refuse_in_demo(session, ctx.ranch_id)
     created: Created | None = None
     if body.animal is not None:
         try:

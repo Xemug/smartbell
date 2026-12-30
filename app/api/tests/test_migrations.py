@@ -45,7 +45,7 @@ async def test_upgrade_head_on_empty_database(db_conn: AsyncConnection) -> None:
     await db_conn.run_sync(_upgrade_head)
 
     version = (await db_conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    assert version == "0022"
+    assert version == "0023"
 
 
 async def test_upgrade_creates_every_model_table(db_conn: AsyncConnection) -> None:
@@ -499,3 +499,31 @@ async def test_0019_takes_missing_siniiga_tasks_and_undoes_cleanly(
         async with db_conn.begin_nested():
             await add_task("MISSING_SINIIGA")
     await db_conn.run_sync(_upgrade_head)
+
+
+async def test_0023_keeps_ranches_real_and_its_downgrade_drops_the_demos(
+    db_conn: AsyncConnection, db_backend: str
+) -> None:
+    if db_backend != "postgresql":
+        pytest.skip("checked on Postgres, as CI runs it")
+    await db_conn.run_sync(lambda c: command.upgrade(_config(c), "0022"))
+    owner_id = uuid.uuid4()
+    await db_conn.execute(
+        text("INSERT INTO users (id, first_name, email) VALUES (:id, 'Ana', 'ana@example.com')"),
+        {"id": owner_id},
+    )
+    ranch = "INSERT INTO ranches (id, name, owner_user_id{0}) VALUES (:id, :name, :owner{1})"
+    await db_conn.execute(
+        text(ranch.format("", "")), {"id": uuid.uuid4(), "name": "El Roble", "owner": owner_id}
+    )
+
+    await db_conn.run_sync(_upgrade_head)
+    await db_conn.execute(
+        text(ranch.format(", is_demo", ", true")),
+        {"id": uuid.uuid4(), "name": "Rancho de ejemplo", "owner": owner_id},
+    )
+    rows = await db_conn.execute(text("SELECT name, is_demo FROM ranches ORDER BY name"))
+    assert [tuple(row) for row in rows] == [("El Roble", False), ("Rancho de ejemplo", True)]
+
+    await db_conn.run_sync(lambda c: command.downgrade(_config(c), "0022"))
+    assert list(await db_conn.scalars(text("SELECT name FROM ranches"))) == ["El Roble"]

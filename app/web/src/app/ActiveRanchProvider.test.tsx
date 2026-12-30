@@ -19,6 +19,7 @@ const ranchA = {
   permissions: [],
   is_owner: true,
   can_edit: true,
+  is_demo: false,
   ...place,
 };
 const ranchB = {
@@ -28,6 +29,7 @@ const ranchB = {
   permissions: ['ANIMALS_VIEW' as const],
   is_owner: false,
   can_edit: false,
+  is_demo: false,
   ...place,
 };
 
