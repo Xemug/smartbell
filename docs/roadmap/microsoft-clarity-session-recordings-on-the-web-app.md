@@ -98,11 +98,11 @@ S. One small loader, a CSP edit, masking attributes and the dashboard steps.
 
 ## Acceptance
 
-- [ ] With `VITE_CLARITY_PROJECT_ID` unset (local, staging), no request goes to Clarity.
-- [ ] With it set, the tag loads once after first render, the session carries the Firebase uid, never an email, and a demo/real ranch tag.
-- [ ] Offline or with Clarity blocked, the app works exactly as before and shows no error.
-- [ ] The CSP report-only header lists Clarity's domains and the browser console shows no CSP reports for them.
-- [ ] Screens with personal data carry `data-clarity-mask="true"` (all of them, through `<body>`).
+- [x] With `VITE_CLARITY_PROJECT_ID` unset (local, staging), no request goes to Clarity.
+- [x] With it set, the tag loads once after first render, the session carries the Firebase uid, never an email, and a demo/real ranch tag.
+- [x] Offline or with Clarity blocked, the app works exactly as before and shows no error.
+- [x] The CSP report-only header lists Clarity's domains and the browser console shows no CSP reports for them.
+- [x] Screens with personal data carry `data-clarity-mask="true"` (all of them, through `<body>`).
 - [ ] CI green.
 - [ ] (human) Founder sets Clarity masking to Strict, masks the URL parameter `q`, fixes the Website URL to `smartbell.app`, and adds the ID to production's `web-build-env`.
 - [ ] (human) After the production deploy, a session from the founder's phone appears in Clarity within about 2 hours, with names, emails and ranch data masked.
