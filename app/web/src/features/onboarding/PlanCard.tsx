@@ -100,9 +100,15 @@ export function PlanCard({
               </Banner>
             </div>
             {phase.manageUrl && (
-              <a href={phase.manageUrl} target="_blank" rel="noreferrer" className={linkClass}>
+              // Not a link: Clarity records the address of any link clicked, and this one may open
+              // the customer's own billing page.
+              <button
+                type="button"
+                className={linkClass}
+                onClick={() => window.open(phase.manageUrl ?? '', '_blank', 'noopener,noreferrer')}
+              >
                 {t('onboarding.membership.manage')}
-              </a>
+              </button>
             )}
           </>
         );

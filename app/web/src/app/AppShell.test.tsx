@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
+import * as clarity from '../analytics/clarity';
 import { SnackbarProvider } from '../ui/SnackbarProvider';
 import { shellRoute } from './routes';
 import { whatsappUrl } from './whatsapp';
@@ -64,6 +65,12 @@ function renderShell({ desktop, path = '/', media, supportConfig = defaultConfig
 const prefilled = (href: string | null) => new URL(href ?? '').searchParams.get('text');
 
 describe('AppShell', () => {
+  it('tags the Clarity recording', () => {
+    const tag = vi.spyOn(clarity, 'tagClarity');
+    renderShell({ desktop: false });
+    expect(tag).toHaveBeenCalledWith({ uid: null, isDemo: false });
+  });
+
   it.each([false, true])('shows the five tabs, Inicio first (desktop: %s)', (desktop) => {
     renderShell({ desktop });
     const names = within(screen.getByRole('navigation'))

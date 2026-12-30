@@ -288,8 +288,8 @@ describe('paying', () => {
     // The account says who may add ranches, so it is read again without a reload.
     expect(refreshAccount).toHaveBeenCalledTimes(1);
     expect(
-      await screen.findByRole('link', { name: 'Administrar o cancelar mi membresía' }),
-    ).toHaveAttribute('href', 'https://pay.rev.cat/portal');
+      await screen.findByRole('button', { name: 'Administrar o cancelar mi membresía' }),
+    ).toBeInTheDocument();
   });
 
   it('buys the yearly package for the yearly plan', async () => {
@@ -603,9 +603,13 @@ describe('who can buy', () => {
     renderPage();
 
     expect(await screen.findByText('Tu membresía está activa.')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('link', { name: 'Administrar o cancelar mi membresía' }),
-    ).toHaveAttribute('href', rc.manageUrl);
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    // A button: Clarity would record a link's address.
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Administrar o cancelar mi membresía' }),
+    );
+    expect(open).toHaveBeenCalledWith(rc.manageUrl, '_blank', 'noopener,noreferrer');
+    open.mockRestore();
     expect(screen.queryByRole('button', { name: /MXN/ })).not.toBeInTheDocument();
   });
 

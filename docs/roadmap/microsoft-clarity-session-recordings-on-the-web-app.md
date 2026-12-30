@@ -54,9 +54,12 @@ This card is the web app only.
   gives the steps.
   - `data-clarity-mask="true"` goes on `<body>` in `app/web/index.html`, not screen by screen (worker, 2026-12-30).
     The live project is set to **Relaxed** (its tag says `"unmask":["body"]`), so every screen left without the
-    attribute would be readable until the founder picks Strict. The attribute wins over the dashboard, and only
-    `<body>` covers dialogs and menus, which render outside their screen.
-  - Not masked: the page's address, which includes the Vacas search (`/vacas?q=…`).
+    attribute would be readable until the founder picks Strict. The attribute wins over the dashboard's masking mode
+    (not over an element unmasked there by CSS selector: never add one), and only `<body>` covers dialogs and menus, which render outside their screen.
+  - Not masked: the page's address, which includes the Vacas search (`/vacas?q=…`; the founder masks `q` in
+    the dashboard), and the full address of any link
+    clicked. So "Compartir por WhatsApp" for an invite (its address holds the token) and "Administrar o cancelar mi
+    membresía" (the customer's billing page) are now buttons.
   - Unmask nothing.
 - `app/firebase.json`: adds Clarity's script and collection domains to the report-only CSP, `script-src` and
   `connect-src` (today `connect-src 'self' https://identitytoolkit.googleapis.com …`), plus `img-src` if Clarity
@@ -101,7 +104,7 @@ S. One small loader, a CSP edit, masking attributes and the dashboard steps.
 - [ ] The CSP report-only header lists Clarity's domains and the browser console shows no CSP reports for them.
 - [ ] Screens with personal data carry `data-clarity-mask="true"` (all of them, through `<body>`).
 - [ ] CI green.
-- [ ] (human) Founder sets Clarity masking to Strict, fixes the Website URL to `smartbell.app`, and adds the ID to production's `web-build-env`.
+- [ ] (human) Founder sets Clarity masking to Strict, masks the URL parameter `q`, fixes the Website URL to `smartbell.app`, and adds the ID to production's `web-build-env`.
 - [ ] (human) After the production deploy, a session from the founder's phone appears in Clarity within about 2 hours, with names, emails and ranch data masked.
 
 ## Verify

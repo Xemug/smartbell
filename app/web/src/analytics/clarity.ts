@@ -1,10 +1,11 @@
 import { matchPath } from 'react-router-dom';
 
-import { INVITATION_ROUTE } from '../features/config/users/invitationLink';
+import { INVITATION_ROUTE, pendingInvitation } from '../features/config/users/invitationLink';
 
 // Microsoft Clarity: session recordings and heatmaps. Off unless VITE_CLARITY_PROJECT_ID is set
 // (production only, docs/hosting.md). `data-clarity-mask` on index.html's <body> hides all content,
-// dialogs included, whatever masking mode the Clarity dashboard has.
+// dialogs included, whatever masking mode the Clarity dashboard has. It does not hide addresses: the
+// page's own, and that of any link clicked. An address with a secret must open from a button.
 //
 // Loaded by hand rather than with @microsoft/clarity: that package has no `metadata`, used below.
 
@@ -35,7 +36,10 @@ function openedInvitation(): boolean {
   const here = matchPath(INVITATION_ROUTE, window.location.pathname) !== null;
   try {
     if (here) sessionStorage.setItem(NOT_RECORDED_KEY, '1');
-    return here || sessionStorage.getItem(NOT_RECORDED_KEY) !== null;
+    // A pending invite reopens by itself after signing in.
+    return (
+      here || pendingInvitation() !== null || sessionStorage.getItem(NOT_RECORDED_KEY) !== null
+    );
   } catch {
     return here; // Storage refused: at least this page load isn't recorded.
   }
@@ -73,7 +77,7 @@ function load(projectId: string) {
   document.head.append(script);
 }
 
-/** Loads Clarity once the page itself has loaded, so it never competes with the app for signal. */
+/** Loads Clarity once the page itself has loaded, so it doesn't delay opening the app. */
 export function startClarity() {
   const projectId = import.meta.env.VITE_CLARITY_PROJECT_ID;
   if (!projectId || openedInvitation()) return;

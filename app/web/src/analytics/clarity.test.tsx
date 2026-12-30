@@ -128,7 +128,28 @@ describe('Clarity', () => {
     expect(tags()).toEqual([]);
   });
 
-  it('masks the whole page, whatever the dashboard says', () => {
+  it('does not record an invite when the browser refuses storage', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('refused');
+    });
+    await openPage('/invitacion/secret-token');
+    pageLoaded();
+    vi.restoreAllMocks();
+    expect(tags()).toEqual([]);
+  });
+
+  it('does not record while an invite waits for the sign-in, which reopens it', async () => {
+    sessionStorage.setItem('smartbell.pendingInvitation', 'secret-token');
+    await openPage('/entrar');
+    pageLoaded();
+    expect(tags()).toEqual([]);
+  });
+
+  it('is started by the app', () => {
+    expect(readFileSync('src/main.tsx').toString()).toMatch(/^startClarity\(\);$/m);
+  });
+
+  it('masks the whole page', () => {
     expect(readFileSync('index.html').toString()).toContain('<body data-clarity-mask="true">');
   });
 });
