@@ -6,7 +6,7 @@ The new app runs on Google Cloud, in two projects, each with its own database an
 |---|---|---|
 | Google Cloud project | `smartbell-2026-staging` (Smartbell-2026-staging) | `smartbell-2026-production` (Smartbell-2026-production) |
 | Address | https://staging.smartbell.app (and https://smartbell-2026-staging.web.app) | https://smartbell.app (and https://smartbell-2026-production.web.app) |
-| Deploys | Automatically, after every green CI run on `main` | The same commit, after a person approves it in GitHub |
+| Deploys | Automatically, after every green CI run on `main` | Only when a person presses **Run workflow** in GitHub (see "Release to production") |
 
 The pieces, all in `us-central1` (Iowa):
 
@@ -35,7 +35,19 @@ Expected cost: about $22 a month for both environments ($10 to $12 each). A budg
 
 GitHub signs in to Google Cloud with Workload Identity Federation, so no key file exists. Each project only trusts jobs running in its own GitHub environment (`staging` or `production`).
 
-**To approve a production deploy:** open the repository's **Actions** tab and select the **Deploy** run for the commit. Click **Review deployments**, tick **production**, then click **Approve and deploy**.
+### Release to production
+
+A merge to `main` only updates staging. To release:
+
+1. Try the change on https://staging.smartbell.app.
+2. Open the repository's **Actions** tab and click **Deploy** in the list on the left.
+3. Click **Run workflow**, leave the branch on **main**, and click the green **Run workflow** button.
+4. While the repository is public, the run also pauses before production: open it, click **Review deployments**, tick **production**, then click **Approve and deploy**. On a private repository there is no pause: **step 3 is the approval**.
+5. When the run is green, production is updated. Open https://smartbell.app to check.
+
+The run takes the latest commit on `main` at the moment you press. It checks that this commit's CI is green, deploys it to staging again, and only then to production. If staging fails, production isn't touched.
+
+If the first job (**check**) is red, nothing was deployed, and its message says why: another branch was chosen, or the commit's CI is still running, failed or never ran. CI takes about 10 minutes after a merge. **Re-run jobs** on an old run deploys that run's old commit, so press **Run workflow** for a new release.
 
 **First-time setup** has already been run once per environment: `BILLING_ACCOUNT=... scripts/gcp-setup.sh staging|production`. It is safe to re-run.
 

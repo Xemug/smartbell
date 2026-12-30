@@ -89,6 +89,26 @@ the history as far as we know.
 **Lost and acceptable:** GitHub secret scanning and push protection are free only on public repositories. Both
 are disabled today anyway, according to `security_and_analysis`.
 
+## Audit and decisions (worker, 2026-12-30)
+
+The premise holds: the repository is public, the reviewer rule is live, both environments only accept `main`,
+and only `Xemug` has access. GitHub's docs confirm that Pro keeps environments, their variables and the branch
+rule on a private repository, but not required reviewers.
+
+- **The button deploys staging first, then production**, as `workflow_dispatch` already did (assumed). That
+  covers "the same commit is live on staging" without a new check, and migrations still run on staging first.
+- **A `check` job guards the button.** It refuses any ref but `main`, and a commit without a green CI run from a
+  push to `main`.
+- **`paths-ignore` applies to pull requests only.** Pushes to `main` always run in full. Docs commits often land
+  there directly, and without a CI run the button would refuse the newest commit. The cost is that those pushes
+  still use minutes.
+- **A docs-only pull request shows no checks at all**, rather than green ones. `gh pr checks` reports none.
+- **Deploy runs already waiting for approval must be cancelled first.** They hold the `deploy-production` queue,
+  so a button run would wait behind them. What GitHub does with them when the repository goes private isn't
+  documented.
+- **Pro needs a payment method on file.** Without one, Actions stops when the included minutes run out.
+- The release steps are in `docs/hosting.md`, which already held the approval steps.
+
 ## Effort
 
 S. One workflow change, two CI tweaks and a written checklist. The visibility switch itself is the founder's.
