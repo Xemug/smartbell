@@ -118,11 +118,11 @@ S. One workflow change, two CI tweaks and a written checklist. The visibility sw
 
 ## Acceptance
 
-- [ ] A green merge to main deploys staging and does **not** start a production deploy.
-- [ ] Pressing Run workflow on `main` deploys production, and only after that commit's CI is green; pressing it on another branch or a red commit refuses with a clear message.
-- [ ] Docs-only pull requests skip the heavy CI jobs, and a newer push to the same PR cancels the older run.
-- [ ] The release steps (button, what it checks) are written where the founder looks for them.
-- [ ] CI green.
+- [ ] A green merge to main deploys staging and does **not** start a production deploy. (Live test: the first merge, since GitHub runs `main`'s `deploy.yml`.)
+- [ ] Pressing Run workflow on `main` deploys production, and only after that commit's CI is green; pressing it on another branch or a red commit refuses with a clear message. (Refusals tested in PR #133; the full release is tested after merge.)
+- [x] Docs-only pull requests skip the heavy CI jobs, and a newer push to the same PR cancels the older run.
+- [x] The release steps (button, what it checks) are written where the founder looks for them.
+- [x] CI green.
 - [ ] (human) The founder confirms the GitHub plan (Pro or above) before switching visibility.
 - [ ] (human) After the switch to private: one button-press deploy updates production, and one merge updates staging only.
 
