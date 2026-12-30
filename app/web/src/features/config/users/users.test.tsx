@@ -147,6 +147,7 @@ function authFor(role: Role, permissions: Permission[], userId = 'u-owner'): Aut
     sendVerificationEmail: vi.fn(async () => {}),
     refreshAccount: vi.fn(async () => {}),
     setUser: noop,
+    uid: () => null,
     canChangePassword: () => false,
     changePassword: vi.fn(async () => {}),
     refreshIdentity: vi.fn(async () => {}),
@@ -305,10 +306,7 @@ describe('UsersPage', () => {
 
     expect(await screen.findByText('Agregar usuarios es parte del plan Pro')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Agregar Usuario' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver planes' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('wa.me'),
-    );
+    expect(screen.getByRole('link', { name: 'Ver planes' })).toHaveAttribute('href', '/membresia');
   });
 });
 

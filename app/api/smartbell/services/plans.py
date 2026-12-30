@@ -4,7 +4,8 @@ Inviting users and creating another owned ranch are Pro features, as in the live
 (plans-billing, user decision 2026-11-03). `Ranch.plan_id` holds the RevenueCat entitlement of the
 ranch's owner: `services/revenuecat` sets it from webhooks and the legacy import, on every real
 ranch the owner owns (not their demo). Members never carry Pro. Any value counts as Pro until
-`plans-billing` defines the plans. There is no purchase flow.
+`plans-billing` defines the plans. The web app sells it through RevenueCat
+(`app/web/src/features/billing`).
 """
 
 import uuid

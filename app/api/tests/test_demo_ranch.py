@@ -253,6 +253,19 @@ async def test_it_uses_up_no_plan(
     assert (await tenant_db.get_one(Ranch, demo_id)).plan_id is None
 
 
+async def test_pro_bought_while_in_the_demo_is_seen_there(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
+) -> None:
+    """After a card payment the web waits for the open ranch to say Pro, the demo too."""
+    demo_id = await open_demo(tenant_api, owner)
+    await plans.set_owner_pro(tenant_db, owner.user_id, True)
+    await tenant_db.commit()
+
+    plan = await tenant_api.get("/api/ranch/plan", headers=owner.headers(demo_id))
+
+    assert plan.json() == {"has_pro": True}
+
+
 async def test_it_sends_no_email_or_push(
     tenant_api: AsyncClient, tenant_db: AsyncSession, owner: Account
 ) -> None:

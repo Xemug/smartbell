@@ -2318,8 +2318,8 @@
     },
     "plan": {
       "title": "Buy my plan",
-      "body": "Message us on WhatsApp to buy your membership.",
-      "cta": "Contact on WhatsApp"
+      "body": "See the plans and get your membership.",
+      "cta": "See plans"
     },
     "stillOpen": "The event was saved, but the task is still open. Open it to complete it.",
     "detailLoadError": "The task could not be loaded"
@@ -2588,11 +2588,9 @@
     "membership": {
       "title": "Get your membership",
       "plan": "Basic membership",
-      "monthlyPrice": "$99 MXN",
       "monthly": "Monthly",
-      "yearlyPrice": "$999 MXN",
       "yearly": "Yearly",
-      "saving": "Save $189 MXN by paying yearly",
+      "saving": "Save {{amount}} by paying yearly",
       "how": "Choose your plan and we'll set it up with you on WhatsApp.",
       "note": "Plan: {{plan}}.",
       "help": "Questions, or need another way to pay?",
@@ -2606,7 +2604,30 @@
         "reports": "Download your reports in PDF and Excel",
         "support": "Direct support on WhatsApp"
       },
-      "demo": "Book a demo"
+      "demo": "Book a demo",
+      "loading": "Loading the plans",
+      "howCard": "Choose your plan and pay by card.",
+      "renews": "Taxes included. It renews automatically every month or every year, depending on your plan. You can cancel at any time.",
+      "otherPayment": "Pay another way on WhatsApp",
+      "ownerOnly": "Only the owner of {{ranch}} can buy its membership.",
+      "yours": "Your membership",
+      "received": "We received your payment",
+      "activating": "We're activating your membership. It takes a few seconds.",
+      "slow": "Activation is taking longer than usual. Don't pay again: your membership will activate on its own. If you need help, message us.",
+      "activated": "All set! Your membership is active.",
+      "active": "Your membership is active.",
+      "manage": "Manage or cancel my membership",
+      "unconfirmed": "We couldn't confirm whether your payment went through. We're checking: don't pay again yet.",
+      "notice": {
+        "closed": "You closed the payment. If you had already confirmed it, don't pay again: your membership will activate on its own.",
+        "failed": "The payment wasn't completed. Try again or message us on WhatsApp.",
+        "notStarted": "We couldn't open the payment and nothing was charged. Check your signal and try again.",
+        "notFound": "We didn't find any payment. You can try again now."
+      },
+      "checking": "Checking your payment… Wait a few seconds.",
+      "ownerHasIt": "The membership of {{ranch}} is already active.",
+      "ownRanch": "The membership for your own ranches is bought from {{ranch}}.",
+      "goToRanch": "Switch to {{ranch}}"
     }
   },
   "demo": {

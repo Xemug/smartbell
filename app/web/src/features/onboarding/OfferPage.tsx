@@ -2,24 +2,45 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 import { HOME_PATH } from '../../app/navigation';
+import { useSupportLinks } from '../../app/support';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
 import { Spinner } from '../../ui/Spinner';
+import { useCheckout } from '../billing/useCheckout';
 import { useMarkOfferSeen, useOnboarding } from './api';
 import { PlanBenefits } from './PlanBenefits';
 import { PlanCard } from './PlanCard';
-import { usePlanLink } from './usePlanLink';
 
 /** /oferta (V 2901-6385): the membership, offered once after the first cow. The frame's 50% off and
- * its code are left out: nobody honours them. Whoever has answered, or has a plan, goes home. */
+ * its code are left out: nobody honours them. Whoever has answered, or has a plan, goes home;
+ * whoever pays here stays to see it work. Closing the checkout is no answer. */
 export function OfferPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const status = useOnboarding();
   const seen = useMarkOfferSeen();
-  const hrefFor = usePlanLink();
+  const links = useSupportLinks();
+  const checkout = useCheckout({ onPaid: () => seen.mutate() });
+
+  // Before the step: paying ends the offer, and the farmer is still owed what came of it.
+  if (checkout.paidHere) {
+    return (
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 text-center">
+        <h1 className="text-primary ramp-page-title">{t('onboarding.membership.yours')}</h1>
+        <PlanCard checkout={checkout} />
+        <Illustration name="happy-cows" alt="" className="mx-auto h-28 w-auto" />
+        <Link
+          to={HOME_PATH}
+          replace
+          className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
+        >
+          {t('onboarding.congrats.continue')}
+        </Link>
+      </div>
+    );
+  }
 
   // A kept answer may be from before the first cow: wait for the server's.
   if (!status.isFetchedAfterMount && !status.isPaused) {
@@ -29,7 +50,8 @@ export function OfferPage() {
       </div>
     );
   }
-  if (status.data?.step !== 'OFFER') {
+  // While a checkout is open the page stays: the API may know of the payment before the SDK answers.
+  if (status.data?.step !== 'OFFER' && checkout.buying === null) {
     // Only the server's own answer ends the offer. Unread, it says so: nothing leads back here.
     if (status.isFetchedAfterMount && status.isSuccess) return <Navigate to={HOME_PATH} replace />;
     return (
@@ -60,7 +82,18 @@ export function OfferPage() {
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 text-center">
       <h1 className="text-primary ramp-page-title">{t('onboarding.offer.title')}</h1>
       <p className="text-primary type-body-md">{t('onboarding.offer.lead')}</p>
-      <PlanCard hrefFor={hrefFor} onChoose={leave} />
+      <PlanCard checkout={checkout} onWhatsApp={leave} />
+      {checkout.phase.kind === 'ready' && (
+        <a
+          href={links.payment}
+          target="_blank"
+          rel="noreferrer"
+          onClick={leave}
+          className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
+        >
+          {t('onboarding.membership.otherPayment')}
+        </a>
+      )}
       <PlanBenefits />
       <Illustration name="happy-cows" alt="" className="mx-auto h-28 w-auto" />
       <Button variant="ghost" size="lg" fullWidth className="underline" onClick={leave}>

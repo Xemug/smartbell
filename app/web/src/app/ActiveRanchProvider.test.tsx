@@ -60,6 +60,7 @@ function authFor(ranches = [ranchA, ranchB]): AuthApi {
     retry: vi.fn(),
     refreshAccount: noop,
     setUser: vi.fn(),
+    uid: () => null,
     canChangePassword: () => true,
     changePassword: noop,
   };

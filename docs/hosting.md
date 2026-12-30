@@ -101,6 +101,13 @@ These steps need your accounts. Do them in order; each one says how to check it 
    - Don't replace the keys later: every phone stops getting notifications until its owner opens the app again.
    - Check: on staging, open **Configuración**, then **Notificaciones**, and tap **Activar notificaciones**. The next morning at 06:00 a notification arrives if that ranch has something pending.
 
+9. **Card payments on the web (RevenueCat and Stripe).**
+   - The setup, step by step, is in `docs/roadmap/card-payments-on-the-web-stripe-through-revenuecat.md`. Prices can't be changed once saved, so read them back first.
+   - RevenueCat's web app has two public keys: a test one, which starts with `rcb_sb_`, and a live one, which starts with `rcb_`. The agent adds the line `VITE_REVENUECAT_WEB_KEY=<key>` to the `web-build-env` secret: the **test** key on staging, the **live** key on production. Never the other way round: staging only accepts test payments, and production ignores them.
+   - In Stripe, under **Settings**, then **Payment method domains**, add `smartbell.app` and `staging.smartbell.app`, so Apple Pay and Google Pay can show.
+   - The next deploy turns card payments on. Until then the plans open WhatsApp, without a price.
+   - Check: on staging, open `/membresia` as an owner without Pro. The prices show, and Stripe's test card 4242 4242 4242 4242 buys the plan.
+
 ## Old projects
 
 These 2021 projects still have App Engine apps serving and are billed to the same account:

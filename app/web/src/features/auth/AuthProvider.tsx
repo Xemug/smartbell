@@ -237,6 +237,7 @@ export function AuthProvider({
             ? { ...current, account: { ...current.account, user } }
             : current,
         ),
+      uid: () => auth.uid(),
       canChangePassword: () => auth.hasPassword(),
       changePassword: (current, next) => auth.changePassword(current, next),
     }),

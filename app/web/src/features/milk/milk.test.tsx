@@ -124,6 +124,7 @@ function authFor(permissions: Permission[]): AuthApi {
     sendVerificationEmail: noop,
     refreshAccount: noop,
     setUser: noop,
+    uid: () => null,
     canChangePassword: () => false,
     changePassword: noop,
     refreshIdentity: noop,
