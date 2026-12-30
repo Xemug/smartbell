@@ -7,13 +7,13 @@ Date: 2026-12-30. Research only: nothing was changed in Mixpanel, OneSignal or t
 
 - **Mixpanel: carry it over, small.** Send about 20 events from the web app, with the live names wherever a saved funnel uses them. Size S to M.
 - **The saved funnels will not work for the web app even with the same names.** They start at "First App Open", which only the mobile SDK sends, and include two screens the new app doesn't have. The web needs its own copy of the funnel.
-- **OneSignal: option (c).** Keep it for the old app until the store build ships, then retire it. In 90 days it sent 201 pushes to 72 recipients, and 3 were opened. Don't build a OneSignal link into the new API.
-- **Act before inviting farmers to the web app.** The journeys only look at when the *old* app was last opened. A farmer who moves to the web app will look inactive and get "¿Cómo van sus vacas?" and "buy the annual plan" messages while using Smartbell every day. Pausing "02. Conversion" and "03. Re-engagement" avoids it.
+- **OneSignal: keep it and connect it to the new app** (founder, 2026-12-30). Today it only knows the old app: in 90 days it sent 201 pushes to 72 recipients, and 3 were opened. Our server should tell it who each farmer is and what they've done.
+- **Pause two journeys just before inviting old-app farmers to the web app,** not earlier. The journeys only look at when the *old* app was last opened. A farmer who moves will look inactive and get "¿Cómo van sus vacas?" and "buy the annual plan" messages while using Smartbell every day.
 - **Two beliefs were wrong.** The identity link is only partly safe ([Identity](#identity)), and no journey uses the `user_welcome` tag.
 
-## Decision for the founder
+## Decided by the founder (2026-12-30)
 
-Pick the OneSignal option: **(a)** keep and connect it, **(b)** retire it now, or **(c)** keep it until the store build ships (recommended). Costs are in [OneSignal recommendation](#onesignal-recommendation).
+OneSignal stays and gets connected to the new app: option (a) in [OneSignal recommendation](#onesignal-recommendation). The first version of this finding recommended retiring it once the store build ships.
 
 ## How this was measured
 
@@ -98,7 +98,7 @@ No saved funnel uses these.
 |---|---|---|---|
 | `$ae_session` | 37 | Mobile SDK | Drop: Mixpanel works out web sessions itself |
 | `$ae_updated` | 13 | Mobile SDK | Drop |
-| `$campaign_delivery` (hidden in Mixpanel) | 201 | OneSignal | Ends when OneSignal is retired |
+| `$campaign_delivery` (hidden in Mixpanel) | 201 | OneSignal | Stays: OneSignal keeps sending it |
 | `$campaign_received` | 37 | OneSignal | Same |
 | `$app_open` | 3 | OneSignal, by its message fields | Same |
 | `$campaign_open` | 1 | OneSignal, by its message fields | Same |
@@ -177,36 +177,48 @@ The new app's daily digest email and 06:00 push list the day's tasks. They don't
 
 | Option | What it takes | Cost |
 |---|---|---|
-| (a) Keep it and have our API create and tag users | A server integration, new segments based on our own activity data, and the OneSignal SDK in the store build | M to build, and a second push and email system to maintain. OneSignal is [free under 1,000 monthly active users for mobile push, then from $19 a month](https://onesignal.com/pricing) |
-| (b) Retire it now | Turn off the journeys | No build, but old-app users stop getting anything while the new app isn't in the stores |
-| **(c) Keep it until the store build ships** | Pause two journeys now, retire the rest later | No build now. Web farmers get no welcome or comeback message until we send our own (S to M) |
+| **(a) Keep it and connect it to the new app (chosen)** | A server integration, journeys based on our own activity data, and the OneSignal SDK in the store build | M to build, plus a second messaging system to maintain. OneSignal is [free under 1,000 monthly active users for mobile push, then from $19 a month](https://onesignal.com/pricing) |
+| (b) Retire it now | Turn off the journeys | No build, but old-app users stop getting anything |
+| (c) Keep it for the old app only | Nothing | No build, but farmers in the new app never get a message from it |
 
-**Choose (c):**
-- The results don't justify a second system: 3,839 pushes sent in total brought 35 clicks, under 1%.
-- We already send email and push ourselves, and our server knows what a farmer really did: cows registered, last milk log, plan. OneSignal only knows when the old app was opened.
-- What we give up is editing messages from a dashboard without a deploy. **If you expect to run frequent campaigns yourself, (a) is the better choice.**
+**What connecting means:**
+- Our API creates each new farmer in OneSignal with the Firebase uid as `external_id` and their email. It must not slow down or break sign-up if OneSignal is down.
+- It keeps a few facts up to date: cows registered, last activity, has a paid plan. Journeys use those instead of when the old app was opened.
+- The founder writes and edits messages in OneSignal, with no deploy.
+- When a farmer's account is deleted, their OneSignal record goes too.
 
-When retiring it:
-- Check the DNS first. `smartbell.com` has mail records pointing at OneSignal, so removing them could affect email on that domain.
-- Pushes to phones will need the store build to register each device again with our own system. Farmers who don't open the update won't be reachable.
+**Who sends what,** so nobody gets the same thing twice:
+- **OneSignal:** welcome, reminders to get started, sales and comeback messages.
+- **Our own system:** the daily digest email, the 06:00 web push and task alerts. OneSignal has no web push set up; leave it off.
+
+**In steps:** email first, for web farmers. Phone push comes with `mobile-store-release`, whose build should include the OneSignal SDK and call `login` with the uid, which the old app never did.
+
+**Check before building:**
+- **Plan.** Starting a journey from an event, such as "first cow registered", needs [a paid plan](https://onesignal.com/events). Check which plan the account has, and whether tags are enough for the first journeys on the free one.
+- **Push in the store build.** `docs/decision-memo-stack.md` and `mobile-store-release` plan push through FCM directly. Both need to say how that fits with the OneSignal SDK.
+
+**BuildShip was considered and isn't needed.** Our server already knows when things happen and can tell OneSignal directly, and Journeys are the no-code part.
+
+**Fix now, whatever the timing:** "02. Conversion" doesn't check for a paid plan, so paying farmers can get sales messages.
 
 ## Secrets
 
-The OneSignal REST keys are written into the exported `firebase/functions/index.js`. I found no sign that the export was shared, and they were never committed to this repository. The decision in `legacy-firebase-lockdown.md` stands: rotate them if the export was ever shared outside. Retiring OneSignal ends the issue.
+The OneSignal REST keys are written into the exported `firebase/functions/index.js`. I found no sign that the export was shared, and they were never committed to this repository. The decision in `legacy-firebase-lockdown.md` stands: rotate them if the export was ever shared outside. The new API should use its own new key, kept in Secret Manager, not the exported ones.
 
 ## Privacy
 
-Mixpanel would receive a farmer's uid and what they do in the app. The new app has no privacy notice page yet. This is the same founder decision as for Clarity, so settle both together.
+Mixpanel would receive a farmer's uid and what they do in the app. OneSignal would also receive their email. The new app has no privacy notice page yet. This is the same founder decision as for Clarity, so settle both together.
 
 ## Proposed follow-up cards
 
 | # | Title | Summary | Type | Size |
 |---|---|---|---|---|
 | 1 | Mixpanel events in the web app | Send the "Keep" events and the two new ones, with `identify` and `reset`, a staging project, and a web copy of the onboarding funnel | Feature | S–M |
-| 2 | Pause OneSignal's sales and comeback journeys before farmers move | The founder pauses "02. Conversion" and "03. Re-engagement", so farmers on the web app aren't told they left | Chore (human) | S |
-| 3 | Welcome and comeback emails from the new app | One welcome email, one reminder if no cow is registered, one if nothing is recorded for 30 days, with unsubscribe | Feature | S–M |
-| 4 | Retire OneSignal once the store build ships | Turn off the last journey, check DNS, delete the stored users and the app. Depends on `mobile-store-release` | Chore | S |
+| 2 | Pause OneSignal's sales and comeback journeys before farmers move | Just before inviting old-app farmers, the founder pauses "02. Conversion" and "03. Re-engagement", so farmers on the web app aren't told they left | Chore (human) | S |
+| 3 | Welcome and comeback emails from the new app | **Overlaps with card 4:** these become OneSignal journeys instead of emails we build. Archive it if the founder agrees | Feature | – |
+| 4 | Connect OneSignal to the new app | The API creates each farmer in OneSignal and keeps their activity and plan up to date, so journeys work for the new app. Email first; phone push with the store build | Feature | M |
 
-- Do **2** first; it takes minutes. The cost: farmers who really did leave the old app stop hearing from us. In 90 days those two journeys sent 139 pushes and got 2 opens. Then **1**, before farmers are invited, so there are numbers from day one.
+- Do **1** before farmers are invited, so there are numbers from day one.
+- **2** has no benefit until old-app farmers start moving, then takes minutes. The cost: farmers who really did leave stop hearing from us. In 90 days those two journeys sent 139 pushes and got 2 opens.
 - Card 1 and `microsoft-clarity-session-recordings-on-the-web-app` both add to `app/web/src/analytics/` and the same `app/firebase.json` line. Build one after the other.
 - `mobile-store-release` should add an acceptance item: Mixpanel events arrive with `platform` set to iOS or Android.
