@@ -68,3 +68,4 @@ Ordered by dependency. Each row is one card; its spec is `docs/roadmap/<slug>.md
 | 53 | `sms-whatsapp-alerts`: SMS and WhatsApp alert channels (parked) | feature | M | email-digest, plans-billing |
 | 54 | `messages`: Internal user messages (parked) | feature | M | user-admin |
 | 55 | `offline-event-queue`: Offline event capture (spike) | spike | M | event-launcher |
+
