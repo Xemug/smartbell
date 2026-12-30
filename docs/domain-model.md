@@ -277,3 +277,4 @@ Changes from Figma:
 
 Legacy members keep their `workesList.rol` and get these limits. A role that doesn't map imports as Nutriólogo, the role with the least access, and is listed in the import report.
 
+
