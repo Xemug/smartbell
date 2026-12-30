@@ -61,8 +61,10 @@ same commit going on to production is the approval rule.
    - It may also check that the same commit is live on staging, or ask for the commit to deploy (assumed, planner,
      2026-12-30: worker's choice, documented).
    - Keep the required-reviewers rule as long as the repository is public; it is harmless alongside the button.
-2. **Plan: GitHub Pro** ($4 a month, the founder's decision and money) or the plan the founder already has, if it
-   is Pro or above. The worker checks the plan with the founder and does not assume it.
+2. **Plan: GitHub Pro.** Decided by the founder on 2026-12-30.
+   - They compared it with Enterprise ($21 a user, 50,000 minutes). Enterprise needs an organization move and a
+     Google Cloud trust change, so they rejected it.
+   - The founder upgrades the personal account to Pro before switching visibility, as step 1 of the checklist.
    - Without Pro, environments disappear on a private repository and both deploys break.
    - Moving the Google Cloud trust off the environment would weaken it. Out of scope unless the founder rules out Pro.
 3. **Minute savers in CI**, which also save money while public: `concurrency` with `cancel-in-progress` for pull
