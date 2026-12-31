@@ -171,8 +171,7 @@ async def put_cow_logs(
                 CowLogWarning(animal_id=animal_id, code=code) for animal_id, code in result.warnings
             ],
         )
-        if entries:  # None: `replace_day` only cleared the day.
-            await outbox.milk_logged(session, ctx.ranch_id, today)
+        await outbox.milk_logged(session, ctx.ranch_id, today)
     await outbox.send(session)
     return out
 

@@ -82,8 +82,9 @@ fi
 # it, and it counts as missing here.
 has_allowlist() {
   local allowlist
+  has_secret email-allowlist || return 1
   allowlist="$(gcloud secrets versions access latest --secret=email-allowlist --project="$project" \
-    2>/dev/null | tr -d ' ,\t\r\n' || true)"
+    | tr -d ' ,\t\r\n')" || exit 1
   [[ -n "$allowlist" ]]
 }
 # OneSignal (docs/roadmap/connect-onesignal-to-the-new-app.md): on once both secrets exist. Staging
@@ -148,6 +149,16 @@ else
   gcloud scheduler jobs create http smartbell-daily "${schedule[@]}" --quiet >/dev/null
 fi
 
+# Whether its schedule exists. Any failure to tell stops the deploy, so a schedule that should go
+# isn't left running.
+has_onesignal_schedule() {
+  local error
+  error="$(gcloud scheduler jobs describe smartbell-onesignal --project="$project" \
+    --location="$region" 2>&1 >/dev/null)" && return 0
+  [[ "$error" == *NOT_FOUND* || "$error" == *"not found"* ]] && return 1
+  echo "deploy: can't read the smartbell-onesignal schedule: $error" >&2
+  exit 1
+}
 step "OneSignal resend job (Cloud Run job, started by Cloud Scheduler every 5 minutes)"
 if [[ -n "$onesignal" ]]; then
   gcloud run jobs deploy smartbell-onesignal --project="$project" --region="$region" \
@@ -159,14 +170,12 @@ if [[ -n "$onesignal" ]]; then
     --time-zone=America/Mexico_City --http-method=POST
     --uri="https://run.googleapis.com/v2/projects/$project/locations/$region/jobs/smartbell-onesignal:run"
     --oauth-service-account-email="$api_sa")
-  if gcloud scheduler jobs describe smartbell-onesignal --project="$project" --location="$region" \
-    >/dev/null 2>&1; then
+  if has_onesignal_schedule; then
     gcloud scheduler jobs update http smartbell-onesignal "${onesignal_schedule[@]}" --quiet >/dev/null
   else
     gcloud scheduler jobs create http smartbell-onesignal "${onesignal_schedule[@]}" --quiet >/dev/null
   fi
-elif gcloud scheduler jobs describe smartbell-onesignal --project="$project" --location="$region" \
-  >/dev/null 2>&1; then
+elif has_onesignal_schedule; then
   # Switched off since the last deploy: the job would still hold the old settings.
   gcloud scheduler jobs delete smartbell-onesignal --project="$project" --location="$region" \
     --quiet >/dev/null

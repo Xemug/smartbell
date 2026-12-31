@@ -15,7 +15,8 @@ _PENDING = text("sent_at IS NULL AND gave_up_at IS NULL")
 
 class OneSignalOutbox(Base):
     """One event for one person, written with the thing it describes. Pending until `sent_at` or
-    `gave_up_at` is set. Kept afterwards: a sent row is how we know OneSignal has their email."""
+    `gave_up_at` is set (too old, or the person may no longer be reached). Kept afterwards, so the
+    key still stops a repeat."""
 
     __tablename__ = "onesignal_outbox"
     __table_args__ = (

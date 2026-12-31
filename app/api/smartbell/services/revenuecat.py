@@ -148,7 +148,9 @@ async def apply_event(
         select(User)
         .where(User.firebase_uid.in_(uids_from_event(event)))
         .order_by(User.firebase_uid)
-        .with_for_update()
+        # Not a plain FOR UPDATE: RevenueCat is called while this is held, and that would make every
+        # insert that names the user (a milk log, an outbox event) wait for it.
+        .with_for_update(key_share=True)
     )
     updated: list[dict[str, Any]] = []
     for user in users.all():

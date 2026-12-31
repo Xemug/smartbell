@@ -7,6 +7,7 @@ import json
 import logging
 import uuid
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -20,6 +21,7 @@ from smartbell.db import make_sessionmaker
 from smartbell.enums import Role
 from smartbell.jobs import daily
 from smartbell.jobs import onesignal as job
+from smartbell.main import create_app
 from smartbell.models import LegacyImportMap, OneSignalOutbox, Ranch, User
 from smartbell.notifications.allowlist import EmailAllowlist
 from smartbell.routes.animals import get_today
@@ -54,7 +56,9 @@ class Fake:
         self.events: list[dict[str, Any]] = []
         self.requests: list[httpx.Request] = []
         self.status: int | None = None  # Answer everything with this.
+        self.broken_for: str | None = None  # A uid that always gets a 500.
         self.refuse_events = False
+        self.refusal = "not found"
         self.hang = False
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -64,6 +68,8 @@ class Fake:
             await asyncio.sleep(60)
         if self.status is not None:
             return httpx.Response(self.status, text="owner@example.com")
+        if self.broken_for is not None and self.broken_for in str(request.url):
+            return httpx.Response(500)
         path = request.url.path.removeprefix(f"/apps/{APP}/")
         if path.startswith("users/by/external_id/"):
             uid = path.rsplit("/", 1)[1]
@@ -84,7 +90,7 @@ class Fake:
         assert path == "custom_events"
         [event] = body["events"]
         if self.refuse_events or event["external_id"] not in self.users:
-            error = {"event_user_id": event["external_id"], "error": {"code": "not found"}}
+            error = {"event_user_id": event["external_id"], "error": {"code": self.refusal}}
             return httpx.Response(202, json={"errors": [error]})
         if event["idempotency_key"] not in {e["idempotency_key"] for e in self.events}:
             self.events.append(event)
@@ -195,7 +201,6 @@ async def test_someone_from_the_old_app_is_not_welcomed_as_a_stranger(
     await tenant_db.flush()
     tenant_db.add(Ranch(name="El Roble", owner_user_id=user.id))
     await tenant_db.commit()
-    assert await rows(tenant_db) == [], "the import itself sends nothing"
 
     response = await tenant_api.post("/api/auth/session", headers={"Authorization": "Bearer old"})
 
@@ -235,14 +240,32 @@ async def test_only_the_first_animal_counts_and_the_owner_is_told_whoever_record
     assert fake.users["owner"]["tags"]["cows_registered"] == "2"
 
 
-async def test_a_refused_animal_queues_nothing(
+async def test_the_siniiga_route_tells_it_too_and_a_refusal_undoes_it(
     tenant_api: AsyncClient, tenant_db: AsyncSession, on: OneSignal, fake: Fake
 ) -> None:
-    owner = await sign_up(tenant_api, "owner")
-    refused = await register(tenant_api, owner, "V1", birth_date="2099-01-01")
+    seller, buyer = await sign_up(tenant_api, "seller"), await sign_up(tenant_api, "buyer")
+    fake.events.clear()
+    number = "1412345678"
 
-    assert refused.status_code == 422
-    assert fake.sent() == [("owner", "account_created")]
+    async def ask() -> httpx.Response:
+        body = {
+            "siniiga": number,
+            "sale_date": "2026-12-01",
+            "ranch_name": "El Comprador",
+            "animal": {"control_id": "N1", "birth_date": "2022-01-01", "sex": "HEMBRA"},
+        }
+        return await tenant_api.post("/api/siniiga-transfers", headers=buyer.headers(), json=body)
+
+    # Nobody holds the number: refused after the animal, and its event, were written.
+    refused = await ask()
+    assert refused.json()["detail"][0]["type"] == "siniiga_free", refused.text
+    assert fake.events == []
+    assert {row.event for row in await rows(tenant_db)} == {"account_created"}
+
+    assert (await register(tenant_api, seller, "S1", siniiga=number)).status_code == 201
+    asked = await ask()
+    assert asked.status_code == 201, asked.text
+    assert fake.sent() == [("seller", "first_cow_registered"), ("buyer", "first_cow_registered")]
 
 
 async def test_milk_is_told_once_a_day_whatever_the_ranch_or_the_log(
@@ -327,6 +350,64 @@ async def test_membership_is_told_only_when_it_changes(
     assert fake.users["owner"]["tags"]["has_plan"] == "false"
 
 
+async def test_a_transfer_tells_both_sides_even_while_onesignal_is_down(
+    tenant_app: FastAPI,
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    on: OneSignal,
+    fake: Fake,
+) -> None:
+    holder = "ana"
+
+    async def fetch(uid: str) -> dict[str, Any]:
+        return PRO if uid == holder else FREE
+
+    tenant_app.dependency_overrides[get_subscriber_fetcher] = lambda: fetch
+    tenant_app.state.settings.revenuecat_webhook_auth = "s3cret"
+    tenant_app.state.settings.revenuecat_secret_key = "sk"
+    await sign_up(tenant_api, "ana")
+    await sign_up(tenant_api, "luis")
+
+    async def webhook(event: dict[str, Any]) -> None:
+        response = await tenant_api.post(
+            "/api/webhooks/revenuecat", headers={"Authorization": "s3cret"}, json={"event": event}
+        )
+        assert response.status_code == 200, response.text
+
+    await webhook({"type": "INITIAL_PURCHASE", "app_user_id": "ana"})
+    holder, fake.status = "luis", 503
+    before = len(await rows(tenant_db))
+    await webhook({"type": "TRANSFER", "transferred_from": ["ana"], "transferred_to": ["luis"]})
+
+    queued = (await rows(tenant_db))[before:]
+    assert sorted(row.event for row in queued) == ["membership_ended", "membership_started"]
+
+
+async def test_a_slow_revenuecat_holds_up_nobody_s_milk(
+    schema: AsyncEngine, tenant_api: AsyncClient, on: OneSignal, db_backend: str
+) -> None:
+    if db_backend != "postgresql":
+        pytest.skip("SQLite has no row locks")
+    owner = await sign_up(tenant_api, "owner")
+    asked, answer = asyncio.Event(), asyncio.Event()
+
+    async def fetch(uid: str) -> dict[str, Any]:
+        asked.set()
+        await answer.wait()
+        return PRO
+
+    async with make_sessionmaker(schema)() as db:
+        event = {"type": "RENEWAL", "app_user_id": "owner"}
+        webhook = asyncio.create_task(revenuecat.apply_event(db, event, fetch))
+        try:
+            await asked.wait()  # Its lock is held from here on.
+            async with asyncio.timeout(5):
+                await log_milk(tenant_api, owner)
+        finally:
+            answer.set()
+            await webhook
+
+
 async def test_pro_with_no_ranch_is_not_a_start_on_every_webhook(
     tenant_db: AsyncSession, client: OneSignal
 ) -> None:
@@ -395,6 +476,20 @@ async def test_inactivity_is_told_once_per_absence_and_not_for_old_ones(
     assert await queue_inactive(tenant_db, client, later) == 1
 
 
+async def test_someone_who_never_closes_the_app_is_not_away(
+    tenant_api: AsyncClient, tenant_db: AsyncSession, on: OneSignal
+) -> None:
+    owner = await sign_up(tenant_api, "owner")
+    now = dt.datetime.now(dt.UTC)
+    long_ago = now - dt.timedelta(days=7, hours=1)
+    await tenant_db.execute(update(User).values(last_active_at=long_ago))
+    await tenant_db.commit()
+
+    await log_milk(tenant_api, owner)
+
+    assert await queue_inactive(tenant_db, on, now) == 0
+
+
 # --- Who may be reached --------------------------------------------------------------------------
 
 
@@ -434,6 +529,8 @@ async def test_the_allowlist_holds_when_queueing_and_when_sending(
     soon = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=5)
     assert await resend_pending(make_sessionmaker(schema), nobody, soon) == ResendRun()
     assert fake.requests == []
+    # Closed there and then, not left to be reported as OneSignal's failure.
+    assert [row.gave_up_at is not None for row in await rows(tenant_db)] == [True]
 
 
 async def test_someone_who_unsubscribed_stays_so(
@@ -499,6 +596,23 @@ async def test_a_failure_never_reaches_the_farmer_and_the_job_delivers_later(
         assert secret not in caplog.text
 
 
+async def test_an_error_of_our_own_doesn_t_reach_the_farmer_either(
+    tenant_api: AsyncClient,
+    on: OneSignal,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def breaks(*_: Any) -> bool:
+        raise RuntimeError("owner@example.com")
+
+    monkeypatch.setattr(service, "deliver", breaks)
+    owner = await sign_up(tenant_api, "owner")
+
+    assert (await register(tenant_api, owner, "V1")).status_code == 201
+    assert "sending failed (RuntimeError)" in caplog.text
+    assert "owner@example.com" not in caplog.text
+
+
 async def test_the_job_gives_up_after_three_hours_and_says_so_once(
     tenant_api: AsyncClient,
     tenant_db: AsyncSession,
@@ -532,6 +646,141 @@ async def test_the_job_stops_at_the_first_sign_that_onesignal_is_down(
 
     assert await resend_pending(make_sessionmaker(schema), on, soon) == ResendRun(failed=1)
     assert len(fake.requests) == 1
+
+
+async def test_one_person_s_bad_event_does_not_hold_up_the_others(
+    tenant_api: AsyncClient,
+    tenant_db: AsyncSession,
+    schema: AsyncEngine,
+    on: OneSignal,
+    fake: Fake,
+) -> None:
+    fake.status = 503
+    for uid in ("bad", "ana", "luis"):  # The bad one is the oldest.
+        await sign_up(tenant_api, uid)
+    fake.status, fake.broken_for = None, "bad"
+    soon = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=5)
+
+    assert await resend_pending(make_sessionmaker(schema), on, soon) == ResendRun(sent=2, failed=1)
+
+    assert sorted(uid for uid, _ in fake.sent()) == ["ana", "luis"]
+
+
+async def test_the_job_stops_after_three_people_in_a_row_fail(
+    tenant_api: AsyncClient, schema: AsyncEngine, on: OneSignal, fake: Fake
+) -> None:
+    fake.status = 503
+    for n in range(5):
+        await sign_up(tenant_api, f"user-{n}")
+    soon = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=5)
+
+    assert await resend_pending(make_sessionmaker(schema), on, soon) == ResendRun(failed=3)
+
+
+async def test_a_refused_key_stops_the_job_and_says_what_to_check(
+    tenant_api: AsyncClient,
+    schema: AsyncEngine,
+    on: OneSignal,
+    fake: Fake,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fake.status = 401
+    await sign_up(tenant_api, "ana")
+    await sign_up(tenant_api, "luis")
+    soon = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=5)
+    caplog.clear()
+
+    run = await resend_pending(make_sessionmaker(schema), on, soon)
+
+    assert run == ResendRun(failed=1, stuck=True)
+    [error] = [r.message for r in caplog.records if r.levelno == logging.ERROR]
+    assert "check ONESIGNAL_API_KEY" in error
+
+
+@pytest.mark.parametrize(
+    ("done", "fails"),
+    [
+        (ResendRun(sent=2), False),
+        (ResendRun(failed=1), False),  # Tried again in 5 minutes.
+        (ResendRun(gave_up=1), True),
+        (ResendRun(failed=1, stuck=True), True),
+    ],
+)
+async def test_the_cloud_run_job_shows_as_failed_when_messages_are_lost(
+    done: ResendRun, fails: bool, monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    settings.onesignal_app_id, settings.onesignal_api_key = APP, KEY
+
+    async def ran(*_: Any) -> ResendRun:
+        return done
+
+    monkeypatch.setattr("smartbell.settings.get_settings", lambda: settings)
+    monkeypatch.setattr(job, "run", ran)
+    if fails:
+        with pytest.raises(SystemExit, match="not getting through"):
+            await job._main()
+    else:
+        await job._main()
+
+
+async def test_a_run_that_hangs_ends_and_says_it_is_stuck(
+    schema: AsyncEngine, client: OneSignal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def hangs(*_: Any) -> ResendRun:
+        await asyncio.sleep(60)
+        return ResendRun()
+
+    monkeypatch.setattr(job, "resend_pending", hangs)
+    monkeypatch.setattr(job, "LIMIT_SECONDS", 0.01)
+
+    assert await job.run(make_sessionmaker(schema), client) == ResendRun(stuck=True)
+
+
+async def test_the_daily_job_fails_when_inactivity_can_t_be_queued(
+    schema: AsyncEngine, client: OneSignal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def breaks(*_: Any) -> int:
+        raise ValueError("ana@example.com")
+
+    monkeypatch.setattr(daily, "queue_inactive", breaks)
+
+    with pytest.raises(RuntimeError, match=r"failed \(ValueError\)"):
+        await daily.run_all(make_sessionmaker(schema), None, client)
+
+
+async def test_the_settings_turn_on_the_api_and_the_daily_job(
+    settings: Settings,
+    schema: AsyncEngine,
+    tenant_db: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings.onesignal_app_id, settings.onesignal_api_key = APP, KEY
+    assert create_app(settings).state.onesignal == OneSignal(APP, KEY)
+
+    five = dt.datetime.combine(daily.ranch_today(), dt.time(5), tzinfo=RANCH_TIMEZONE)
+    seen = (five - dt.timedelta(days=7, hours=1)).astimezone(dt.UTC)
+    ana = User(
+        firebase_uid="ana",
+        first_name="Ana",
+        email="ana@x.mx",
+        email_verified_at=seen,
+        last_active_at=seen,
+    )
+    tenant_db.add(ana)
+    await tenant_db.commit()
+    monkeypatch.setattr("smartbell.settings.get_settings", lambda: settings)
+    monkeypatch.setattr("smartbell.db.make_engine", lambda _: AsyncMock())
+    monkeypatch.setattr("smartbell.db.make_sessionmaker", lambda _: make_sessionmaker(schema))
+    await daily._main(None)
+    assert [row.event for row in await rows(tenant_db)] == ["inactive_7_days"]
+
+
+async def test_an_unknown_refusal_is_not_quoted(client: OneSignal, fake: Fake) -> None:
+    fake.refusal = "user ana@example.com is odd"
+    fake.refuse_events = True
+    with pytest.raises(NotDelivered, match=r"milk_logged refused \(other\)"):
+        now = dt.datetime.now(dt.UTC)
+        await client.send_event("ana", "milk_logged", {}, uuid.uuid4(), now)
 
 
 async def test_a_202_that_names_the_event_is_a_failure(client: OneSignal, fake: Fake) -> None:
@@ -584,6 +833,7 @@ async def test_in_the_api_process_the_job_runs_every_five_minutes(
     for onesignal in (client, None):
         scheduler = daily.start_scheduler(sessions, onesignal=onesignal)
         try:
+            assert scheduler.get_job("daily-alerts").args == (sessions, None, onesignal)
             found = scheduler.get_job("onesignal-resend")
             assert (found is not None) == (onesignal is not None)
             if found is not None:

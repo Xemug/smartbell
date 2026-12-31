@@ -120,7 +120,7 @@ alerts. Don't turn on OneSignal web push.
 ### As built (2026-12-31)
 
 - Migration **0025** (0024 was taken by usage recording).
-- **The email is sent once by looking first.** Until something has been delivered for a person, the API reads their
+- **The email is sent once by looking first.** Before each event the API reads the person's
   OneSignal user and adds the email only if they have none. An old-app user who unsubscribed is left alone.
 - **`language` is not sent:** we don't store it.
 - **Inactivity** counts from 05:00: whoever reached 7 or 30 days in the last 24 hours. If the daily job misses a

@@ -154,7 +154,10 @@ async def _queue_inactive(
             await session.commit()
         except Exception as error:  # Its text could hold an email.
             await session.rollback()
-            log.error("queueing inactive people failed (%s)", type(error).__name__)
+            # Raised, so the Cloud Run job is retried: tomorrow's run won't look at this day.
+            raise RuntimeError(
+                f"queueing inactive people failed ({type(error).__name__})"
+            ) from None
 
 
 def start_scheduler(

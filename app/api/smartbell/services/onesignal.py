@@ -9,7 +9,8 @@ scales to zero, so work after the response may stall.
 Who is told about what:
 - ranch events go to the ranch's owner, whoever recorded them, and never from the demo ranch;
 - only a confirmed email that EMAIL_ALLOWLIST admits, checked when queueing and when sending;
-- OneSignal gets the Firebase uid, the email and the tags below: no name, phone or ranch name.
+- OneSignal gets the Firebase uid, the email, the tags in `_person`, and each event's time and
+  properties (the animal's kind, whether they came from the old app): no name, phone or ranch name.
 
 Journeys start from the event names, so don't rename them. Nothing here logs an email, a uid or
 a key, nor an error's text, which can quote them.
@@ -18,6 +19,7 @@ a key, nor an error's text, which can quote them.
 import asyncio
 import datetime as dt
 import logging
+import random
 import uuid
 from collections import Counter
 from collections.abc import Sequence
@@ -49,6 +51,12 @@ GIVE_UP_AFTER = dt.timedelta(hours=3)
 # The job leaves the newest alone: their own request may still be sending them.
 SETTLE = dt.timedelta(minutes=1)
 ONCE = "once"
+# This many people in a row failing means OneSignal is down, not that one event is bad.
+DOWN_AFTER = 3
+# The refusals its docs list, which hold no personal data. Any other is logged as "other".
+REFUSALS = frozenset(
+    {"not found", "empty event name", "event name too long", "too many event names"}
+)
 
 
 class Milestone(StrEnum):
@@ -69,15 +77,23 @@ class NotDelivered(Exception):
 
 
 class Unavailable(NotDelivered):
-    """OneSignal is down, slow or refusing everyone, so trying the next event is pointless."""
+    """OneSignal is down or slow."""
+
+
+class Busy(NotDelivered):
+    """OneSignal asks to slow down, so trying the next event is pointless."""
+
+
+class KeyRefused(NotDelivered):
+    """OneSignal refuses our key: nothing gets through until someone fixes it."""
 
 
 @dataclass(frozen=True)
 class Person:
-    """What OneSignal is told about someone. `email` is None once OneSignal has had it."""
+    """What OneSignal is told about someone."""
 
     uid: str
-    email: str | None
+    email: str
     tags: dict[str, str]
 
 
@@ -101,13 +117,14 @@ class OneSignal:
 
     async def _call(
         self,
+        step: str,
         method: str,
         path: str,
         body: dict[str, Any] | None = None,
         *,
         missing_ok: bool = False,
     ) -> httpx.Response | None:
-        """The answer, or None for a 404 when `missing_ok`."""
+        """The answer, or None for a 404 when `missing_ok`. `step` names the call in the log."""
         url = f"{self.api_url.rstrip('/')}/apps/{quote(self.app_id, safe='')}/{path}"
         headers = {"Authorization": f"Key {self.api_key}"}
         try:
@@ -115,43 +132,46 @@ class OneSignal:
             async with httpx.AsyncClient(transport=self.transport, timeout=None) as client:  # noqa: S113
                 response = await client.request(method, url, json=body, headers=headers)
         except (httpx.HTTPError, httpx.InvalidURL) as error:
-            raise Unavailable(type(error).__name__) from None
+            raise Unavailable(f"{step}: {type(error).__name__}") from None
         code = response.status_code
         if missing_ok and code == 404:
             return None
-        if code in (401, 403, 429) or code >= 500:
-            raise Unavailable(f"OneSignal returned {code}")
-        if not response.is_success:
-            raise NotDelivered(f"OneSignal returned {code}")
-        return response
+        if response.is_success:
+            return response
+        refused = f"{step}: OneSignal returned {code}"
+        if code in (401, 403):
+            raise KeyRefused(f"{refused}, check ONESIGNAL_API_KEY")
+        if code == 429:
+            raise Busy(refused)
+        raise Unavailable(refused) if code >= 500 else NotDelivered(refused)
 
     @staticmethod
     def _user_path(uid: str) -> str:
         return f"users/by/external_id/{quote(uid, safe='')}"
 
     async def _has_email(self, uid: str) -> bool:
-        response = await self._call("GET", self._user_path(uid), missing_ok=True)
+        response = await self._call("look up user", "GET", self._user_path(uid), missing_ok=True)
         if response is None:
             return False
         try:
             subscriptions = response.json().get("subscriptions") or []
             return any(str(s.get("type")).lower() == "email" for s in subscriptions)
         except (ValueError, AttributeError, TypeError):
-            raise NotDelivered("OneSignal sent an unreadable user") from None
+            raise NotDelivered("look up user: unreadable answer") from None
 
     async def put_user(self, person: Person) -> None:
         """Creates the user or updates their tags. An event for an unknown user is refused.
 
         A subscription is sent as enabled, so sending an email OneSignal already has could
         re-subscribe someone who unsubscribed. Old-app users are already there with theirs, hence
-        the look first."""
+        the look first, every time: our own record can't say what this OneSignal app holds."""
         body: dict[str, Any] = {
             "identity": {"external_id": person.uid},
             "properties": {"tags": person.tags},
         }
-        if person.email is not None and not await self._has_email(person.uid):
+        if not await self._has_email(person.uid):
             body["subscriptions"] = [{"type": "Email", "token": person.email}]
-        await self._call("POST", "users", body)
+        await self._call("save user", "POST", "users", body)
 
     async def send_event(
         self, uid: str, name: str, properties: dict[str, Any], key: uuid.UUID, at: dt.datetime
@@ -163,22 +183,24 @@ class OneSignal:
             "idempotency_key": str(key),
             "timestamp": at.isoformat(),
         }
-        response = await self._call("POST", "custom_events", {"events": [event]})
+        response = await self._call("send event", "POST", "custom_events", {"events": [event]})
         # A refused event comes inside a 202. No body means it was accepted.
         if response is None or not response.content.strip():
             return
         try:
-            errors = response.json().get("errors")
-        except (ValueError, AttributeError):
-            raise NotDelivered("OneSignal sent an unreadable answer") from None
-        if errors:
-            raise NotDelivered("OneSignal refused the event")
+            errors = response.json().get("errors") or []
+            codes = [error["error"]["code"] for error in errors]
+        except (ValueError, AttributeError, TypeError, KeyError):
+            raise NotDelivered("send event: unreadable answer") from None
+        if codes:
+            reason = codes[0] if codes[0] in REFUSALS else "other"
+            raise NotDelivered(f"send event: {name} refused ({reason})")
 
     async def delete_user(self, uid: str) -> None:
         """Forgets a person, for `delete-my-account`. Fine if OneSignal never knew them."""
         try:
             async with asyncio.timeout(JOB_TIMEOUT_SECONDS):
-                await self._call("DELETE", self._user_path(uid), missing_ok=True)
+                await self._call("delete user", "DELETE", self._user_path(uid), missing_ok=True)
         except TimeoutError:
             raise Unavailable("timed out") from None
 
@@ -349,18 +371,12 @@ async def _person(session: AsyncSession, user: User) -> Person:
         select(func.count()).select_from(Animal).where(_animals_of(user.id))
     )
     has_plan = await plans.owns_pro_ranch(session, user)
-    # Something was delivered before, so OneSignal has had their email: only tags from now on.
-    known = await session.scalar(
-        select(OneSignalOutbox.id)
-        .where(OneSignalOutbox.user_id == user.id, OneSignalOutbox.sent_at.is_not(None))
-        .limit(1)
-    )
     tags = {
         "uses_new_app": "true",
         "has_plan": "true" if has_plan else "false",
         "cows_registered": str(animals or 0),
     }
-    return Person(user.firebase_uid, None if known else user.email, tags)
+    return Person(user.firebase_uid, user.email, tags)
 
 
 def _aware(value: dt.datetime) -> dt.datetime:
@@ -374,13 +390,17 @@ async def deliver(
     deadline: float,
 ) -> bool:
     """Sends one pending event before `deadline` (the event loop's clock) and marks it sent. Raises
-    NotDelivered. False: there was nothing to send. No database connection is held meanwhile."""
+    NotDelivered. False: there was nothing to send, or the person may no longer be reached, which
+    closes the event. No database connection is held meanwhile."""
     async with sessions() as session:
         row = await session.get(OneSignalOutbox, row_id)
         if row is None or row.sent_at is not None or row.gave_up_at is not None:
             return False
         user = await session.get(User, row.user_id)
         if user is None or not onesignal.may_reach(user):
+            row.gave_up_at = dt.datetime.now(dt.UTC)
+            await session.commit()
+            log.info("onesignal: event %s dropped: the person may not be reached", row_id)
             return False
         person = await _person(session, user)
     try:
@@ -406,6 +426,7 @@ class ResendRun:
     sent: int = 0
     failed: int = 0
     gave_up: int = 0
+    stuck: bool = False  # Refused key or out of time: someone should look.
 
 
 async def resend_pending(
@@ -413,8 +434,9 @@ async def resend_pending(
     onesignal: OneSignal,
     now: dt.datetime | None = None,
 ) -> ResendRun:
-    """Gives up on what is older than 3 hours, then sends the rest, oldest first. Stops when
-    OneSignal is down: the next run is 5 minutes away."""
+    """Gives up on what is older than 3 hours, then sends the rest: each person's in order, up to
+    the first that fails, and the people in random order, so nobody's bad event can hold up the
+    others run after run. Stops when OneSignal is down: the next run is 5 minutes away."""
     now = now or dt.datetime.now(dt.UTC)
     pending = OneSignalOutbox.sent_at.is_(None) & OneSignalOutbox.gave_up_at.is_(None)
     async with sessions() as session:
@@ -429,25 +451,37 @@ async def resend_pending(
         await session.commit()
         if given_up:
             log.error("onesignal: gave up on %s after 3 hours", dict(given_up))
-        rows = await session.scalars(
-            select(OneSignalOutbox.id)
+        rows = await session.execute(
+            select(OneSignalOutbox.user_id, OneSignalOutbox.id)
             .where(pending, OneSignalOutbox.created_at <= now - SETTLE)
             .order_by(OneSignalOutbox.created_at, OneSignalOutbox.id)
         )
-        ids = list(rows)
-    sent = failed = 0
-    for row_id in ids:
-        deadline = asyncio.get_running_loop().time() + JOB_TIMEOUT_SECONDS
+        by_person: dict[uuid.UUID, list[uuid.UUID]] = {}
+        for user_id, row_id in rows:
+            by_person.setdefault(user_id, []).append(row_id)
+    people = list(by_person.values())
+    random.shuffle(people)
+    sent = failed = in_a_row = 0
+    stuck = False
+    for ids in people:
         try:
-            sent += await deliver(sessions, onesignal, row_id, deadline)
-        except Unavailable as error:
-            log.warning("onesignal: %s; stopping until the next run", error)
-            failed += 1
-            break
+            for row_id in ids:
+                deadline = asyncio.get_running_loop().time() + JOB_TIMEOUT_SECONDS
+                sent += await deliver(sessions, onesignal, row_id, deadline)
+            in_a_row = 0
+            continue
+        except KeyRefused as error:
+            log.error("onesignal: %s", error)
+            stuck = True
         except NotDelivered as error:
             log.warning("onesignal: event %s not delivered: %s", row_id, error)
-            failed += 1
+            in_a_row = in_a_row + 1 if isinstance(error, Unavailable) else 0
+            if isinstance(error, Busy):
+                in_a_row = DOWN_AFTER
         except Exception as error:  # Its text could hold a uid or an email.
             log.error("onesignal: event %s failed (%s)", row_id, type(error).__name__)
-            failed += 1
-    return ResendRun(sent, failed, given_up.total())
+        failed += 1
+        if stuck or in_a_row >= DOWN_AFTER:
+            log.warning("onesignal: stopping until the next run")
+            break
+    return ResendRun(sent, failed, given_up.total(), stuck)

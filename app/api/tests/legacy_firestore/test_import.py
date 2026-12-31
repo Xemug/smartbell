@@ -50,6 +50,7 @@ from smartbell.models import (
     MilkCowLog,
     MilkHerdLog,
     MilkPrice,
+    OneSignalOutbox,
     Ranch,
     RanchSettings,
     Task,
@@ -562,6 +563,7 @@ async def test_revenuecat_sets_pro_and_counts_free_multi_ranch_owners(
     assert asked == ["uid-owner"]
     assert report.free_multi_ranch_owners == 1
     assert "of them without an active Pro: 1" in report.render()
+    assert await count(session, OneSignalOutbox) == 0, "nobody is told about the past"
 
 
 class _Snap:

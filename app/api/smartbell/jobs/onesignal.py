@@ -25,8 +25,8 @@ async def run(sessionmaker: async_sessionmaker[AsyncSession], onesignal: OneSign
         async with asyncio.timeout(LIMIT_SECONDS):
             done = await resend_pending(sessionmaker, onesignal)
     except TimeoutError:
-        log.warning("onesignal: ran out of time; the next run goes on")
-        return ResendRun()
+        log.error("onesignal: ran out of time; the next run goes on")
+        return ResendRun(stuck=True)
     if done != ResendRun():
         log.info("onesignal: %s", done)
     return done
@@ -44,7 +44,10 @@ async def _main() -> None:
         return
     engine = make_engine(settings.database_url)
     try:
-        print(await run(make_sessionmaker(engine), onesignal))
+        done = await run(make_sessionmaker(engine), onesignal)
+        print(done)
+        if done.gave_up or done.stuck:  # Messages were lost or will be: show the job as failed.
+            raise SystemExit("onesignal: events are not getting through (see the log)")
     finally:
         await engine.dispose()
 
