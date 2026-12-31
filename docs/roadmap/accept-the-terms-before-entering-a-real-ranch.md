@@ -21,7 +21,8 @@ The sign-up checkbox (PR #140) saved nothing, and someone new who used Google or
 
 ## How it works
 
-- `users.terms_accepted_at`, `terms_version`, `terms_due_at` (migration 0026). `services/terms.py` holds the rule.
+- `users.terms_accepted_at`, `terms_version`, `terms_due_at` (migration 0026, approved by the founder on
+  2026-12-31). `services/terms.py` holds the rule.
 - The API answers 403 `terms_required` for a real ranch (`security/ranch.py`) and for adding one.
 - `features/legal/TermsGate.tsx` shows the screen in place of the app. In the demo ranch it also covers the plans and
   the list of ranches, which are about the real one.
@@ -46,5 +47,5 @@ The sign-up checkbox (PR #140) saved nothing, and someone new who used Google or
 - [x] "Ahora no" opens the demo ranch, and "Ir a mi rancho" asks again
 - [x] Someone who had an account can wait 7 days at a time, 30 in all
 - [x] Who accepted, when and which version is saved
-- [ ] CI is green
+- [x] CI is green
 - [ ] (human) The founder tries it and agrees with the words
