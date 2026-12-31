@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,6 +38,8 @@ let ranches: ReturnType<typeof ranch>[];
 let answers: unknown[];
 let reached: string[]; // The ranches any screen read from.
 let failing: boolean;
+let closed: boolean; // The API refuses the real ranch.
+let accountReads: number;
 
 const profile = () => ({ id: 'u1', first_name: 'Ana', usage_recording: true, terms });
 
@@ -53,12 +55,19 @@ async function answer(request: Request): Promise<Response> {
   }
   const account = { user: profile(), ranches, ranch_creation: 'upsell', is_admin: false };
   if (path === '/api/auth/session') return Response.json({ ...account, created: false });
-  if (path === '/api/auth/me') return Response.json(account);
+  if (path === '/api/auth/me') {
+    accountReads += 1;
+    return Response.json(account);
+  }
   if (path === '/api/ranches/demo') {
     ranches = [...ranches, DEMO];
     return Response.json(DEMO, { status: 201 });
   }
   if (active) reached.push(active);
+  if (closed && active === 'own') {
+    terms = { ...terms, status: 'REQUIRED' };
+    return Response.json({ detail: 'terms_required' }, { status: 403 });
+  }
   return Response.json({}, { status: 404 });
 }
 
@@ -93,6 +102,8 @@ beforeEach(() => {
   answers = [];
   reached = [];
   failing = false;
+  closed = false;
+  accountReads = 0;
   vi.stubGlobal('fetch', vi.fn(answer));
   vi.stubGlobal('scrollTo', vi.fn());
   vi.stubGlobal(
@@ -191,6 +202,29 @@ describe('someone who already had an account', () => {
     open();
     await asked();
     clock.mockRestore();
+  });
+
+  it('keeps the screen they are on when the 30 days end, and asks on leaving it', async () => {
+    localStorage.setItem('smartbell.terms.putOff.u1', String(Date.now()));
+    terms.due_at = new Date(Date.now() + DAY).toISOString();
+    closed = true; // The API's clock is ahead of the phone's.
+    const { router } = open();
+    await inApp();
+    await waitFor(() => expect(accountReads).toBeGreaterThan(0));
+    notAsked();
+    await act(() => router.navigate('/vacas'));
+    await asked();
+  });
+
+  it('goes in without signal though the 30 days are up: they could not accept', async () => {
+    terms.due_at = new Date(Date.now() - 1000).toISOString();
+    const first = open();
+    await asked(); // Leaves the account on the device.
+    first.unmount();
+    onlineManager.setOnline(false);
+    open();
+    await inApp();
+    notAsked();
   });
 
   it('must accept once the 30 days are up, however lately they put it off', async () => {

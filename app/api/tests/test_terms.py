@@ -6,8 +6,9 @@ from typing import Any
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from smartbell.enums import Role
+from smartbell.enums import NotificationChannel, Role
 from smartbell.models import User
+from smartbell.notifications.digest import ranches_wanting
 from tests.conftest import Account, add_member, sign_up
 
 DAY = dt.timedelta(days=1)
@@ -100,7 +101,12 @@ async def test_an_invited_worker_accepts_too(
     luis = await sign_up(tenant_api, "luis", accept_terms=False)
     await add_member(tenant_db, luis, ana.ranch_id, Role.TECNICO_CAMPO)
 
+    async def told() -> bool:
+        return luis.user_id in await ranches_wanting(tenant_db, NotificationChannel.EMAIL)
+
     into = luis.headers(ana.ranch_id)
+    assert not await told()  # Nor does the day's email show them the ranch.
     assert (await tenant_api.get("/api/ranch", headers=into)).status_code == 403
     await answer(tenant_api, luis, accept=True)
+    assert await told()
     assert (await tenant_api.get("/api/ranch", headers=into)).status_code == 200

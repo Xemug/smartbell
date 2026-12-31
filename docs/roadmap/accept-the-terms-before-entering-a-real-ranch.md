@@ -26,6 +26,9 @@ The sign-up checkbox (PR #140) saved nothing, and someone new who used Google or
 - `features/legal/TermsGate.tsx` shows the screen in place of the app. In the demo ranch it also covers the plans and
   the list of ranches, which are about the real one.
 - A record waiting for signal is kept and sent after they accept (`offline/errors.ts`), never dropped.
+- If the 30 days end while a screen is open, they are asked on leaving it, so a half-filled form isn't lost. Without
+  signal, someone who could still wait goes in, and is asked once there is signal.
+- The day's email and push leave out whoever still has to accept (`notifications/digest.py`).
 - The version saved is the date at the top of the Spanish terms.
 
 ## Findings

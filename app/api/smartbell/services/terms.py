@@ -7,6 +7,8 @@ time they do.
 import datetime as dt
 from enum import StrEnum
 
+from sqlalchemy import ColumnElement, or_
+
 from smartbell.models import User
 
 GRACE = dt.timedelta(days=30)
@@ -31,6 +33,15 @@ def status(user: User) -> TermsStatus:
     if due is not None and due <= dt.datetime.now(dt.UTC):
         return TermsStatus.REQUIRED
     return TermsStatus.PENDING
+
+
+def not_required() -> ColumnElement[bool]:
+    """`status` as a query: the people a real ranch is open to."""
+    return or_(
+        User.terms_accepted_at.is_not(None),
+        User.terms_due_at.is_(None),
+        User.terms_due_at > dt.datetime.now(dt.UTC),
+    )
 
 
 def accept(user: User, version: str) -> None:

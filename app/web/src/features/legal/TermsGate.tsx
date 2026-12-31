@@ -1,9 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { api } from '../../api/client';
+import { api, setTermsRequiredListener } from '../../api/client';
 import { HOME_PATH } from '../../app/navigation';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { SignalButton } from '../../offline/SignalButton';
@@ -33,14 +33,16 @@ const putOffLately = (userId: string) =>
 /** Screens of the demo ranch that are about the real one: paying, and adding ranches. */
 const REAL_PATHS = [OFFER_PATH, MEMBERSHIP_PATH, '/config/ranchos'];
 
-function isRequired({ status, due_at: due }: User['terms']): boolean {
-  return status === 'REQUIRED' || (status === 'PENDING' && !!due && Date.parse(due) <= Date.now());
+/** Without signal nobody can accept, so whoever could still wait when last heard from goes in. */
+function isRequired({ status, due_at: due }: User['terms'], online: boolean): boolean {
+  return status === 'REQUIRED' || (online && !!due && Date.parse(due) <= Date.now());
 }
 
 /**
  * Asks for the terms in place of the app. Without them a new account has only the demo ranch, and
  * the API holds to that too. Whoever had an account before can put it off, 7 days at a time, until
- * their 30 days are up.
+ * their 30 days are up. If that happens while a screen is open, they are asked on leaving it: a
+ * half-filled form stays, and what they save waits in the queue.
  */
 export function TermsGate({ children }: { children: ReactNode }) {
   const auth = useOptionalAuth();
@@ -54,9 +56,32 @@ export function TermsGate({ children }: { children: ReactNode }) {
     () => online && user?.terms?.status === 'PENDING' && !putOffLately(user.id),
   );
   // An account kept on the device by an older version has no terms.
-  if (!auth || !user?.terms || user.terms.status === 'ACCEPTED') return children;
-  const required = isRequired(user.terms);
-  if (required ? activeRanch.is_demo && !REAL_PATHS.includes(pathname) : !ask) return children;
+  const pending = user?.terms && user.terms.status !== 'ACCEPTED' ? user.terms : null;
+  const required = !!pending && isRequired(pending, online);
+  const allowed =
+    !pending || (required ? activeRanch.is_demo && !REAL_PATHS.includes(pathname) : !ask);
+  const here = `${activeRanch.id} ${pathname}`;
+  // The screen they were let into last.
+  const [openAt, setOpenAt] = useState<string | null>(null);
+  if (allowed && openAt !== here) setOpenAt(here);
+
+  // The API may close the ranch before this device's clock says so.
+  const refresh = auth?.refreshAccount;
+  const heard = pending?.status === 'REQUIRED';
+  useEffect(() => {
+    if (!refresh || heard) return;
+    let asked = false;
+    setTermsRequiredListener(() => {
+      if (asked) return;
+      asked = true;
+      void refresh().catch(() => {
+        asked = false;
+      });
+    });
+    return () => setTermsRequiredListener(null);
+  }, [refresh, heard]);
+
+  if (!auth || !user || allowed || openAt === here) return children;
   return <AcceptTerms auth={auth} user={user} required={required} onPutOff={() => setAsk(false)} />;
 }
 
@@ -72,6 +97,7 @@ function AcceptTerms({
   onPutOff: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const online = useOnline();
   const navigate = useNavigate();
   const { activeRanch } = useActiveRanch();
   const demo = useOpenDemo();
@@ -140,6 +166,7 @@ function AcceptTerms({
       />
       {answer.isError && <Banner tone="error">{t('legal.accept.error')}</Banner>}
       {demo.isError && <Banner tone="error">{t('demo.openError')}</Banner>}
+      {!online && <p className="text-secondary-text type-body-sm">{t('offline.needsSignal')}</p>}
       <SignalButton
         size="lg"
         fullWidth
