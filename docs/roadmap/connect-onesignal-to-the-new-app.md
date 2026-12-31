@@ -2,6 +2,7 @@
 id: connect-onesignal-to-the-new-app
 title: Connect OneSignal to the new app
 summary: Farmers in the new app get welcome, first-cow, sales and comeback messages the moment something happens, written by the founder in OneSignal. Email first; phone push with the store build
+verifiedAt: 2026-12-31
 ---
 
 # Connect OneSignal to the new app
