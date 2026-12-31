@@ -52,7 +52,7 @@ We also use cookies and browser storage to keep you signed in, remember your pre
 
 In the web app we also use Mixpanel to count the steps you take, such as opening sign-up, saving your first cow or buying a plan, so we know which parts to improve. Before you sign in, we count you as a visitor with a random identifier, without your name or account. When you sign in, those steps are joined to your account's identifier.
 
-Mixpanel also receives data about your device and browser, the ad campaign that brought you and your approximate city, which it works out from your IP address without storing it. From the web app we do not send it your name, email or phone number.
+Mixpanel also receives data about your device and browser, the ad campaign that brought you and your approximate city, which it works out from your IP address without storing it. For the size of your herd it only receives a range, such as 80 to 150 cows, not the number you typed. From the web app we do not send it your name, email or phone number.
 
 To stop us recording how you use the web app, turn off "Help us improve: record how I use the app" in Settings, My account. It applies to Clarity and Mixpanel. If you do not have an account yet, you can block third-party trackers in your browser.
 

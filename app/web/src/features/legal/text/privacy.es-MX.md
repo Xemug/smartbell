@@ -50,7 +50,7 @@ También usamos cookies y almacenamiento del navegador para mantener tu sesión 
 
 En la aplicación web también usamos Mixpanel para contar los pasos que das, como abrir el registro, guardar tu primera vaca o contratar un plan, y así saber qué partes mejorar. Antes de que inicies sesión te contamos como visitante, con un identificador al azar, sin tu nombre ni tu cuenta. Cuando inicias sesión, esos pasos se unen al identificador de tu cuenta.
 
-Mixpanel también recibe datos de tu dispositivo y navegador, la campaña publicitaria por la que llegaste y tu ciudad aproximada, que calcula a partir de tu dirección IP sin guardarla. Desde la aplicación web no le enviamos tu nombre, correo ni teléfono.
+Mixpanel también recibe datos de tu dispositivo y navegador, la campaña publicitaria por la que llegaste y tu ciudad aproximada, que calcula a partir de tu dirección IP sin guardarla. Del tamaño de tu hato solo recibe un rango, como de 80 a 150 vacas, no el número que escribiste. Desde la aplicación web no le enviamos tu nombre, correo ni teléfono.
 
 Para que no registremos cómo usas la aplicación web, apaga la opción "Ayúdanos a mejorar: registrar cómo uso la app" en Configuración, Mi cuenta. Aplica a Clarity y a Mixpanel. Si todavía no tienes cuenta, puedes bloquear los rastreadores de terceros en tu navegador.
 

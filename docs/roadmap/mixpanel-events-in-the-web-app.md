@@ -133,7 +133,7 @@ approves the plan, or changes it, before phase 2.
 The plan is `docs/analytics/tracking-plan.md`. Where it and the spike differ, the plan wins.
 
 **Decided by the founder (2026-12-31):** the plan is approved. Count visitors before they sign in, send the herd size as a
-range, and keep the approximate city. All three are in the privacy drafts in Drive (the range as a suggestion).
+range, and keep the approximate city. All three are in the notice at `/privacidad`.
 
 **This changes "same mechanism as `clarity.ts`" above.** `UsageRecordingSync` passes no answer on a new device until
 someone signs in. For Mixpanel, an unknown answer while signed out allows anonymous events; a stored "off", or the

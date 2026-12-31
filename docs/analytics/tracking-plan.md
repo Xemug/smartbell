@@ -32,8 +32,7 @@ Numbers were read on 2026-12-31. They are counts only, with no personal data.
 **3. Keep the approximate city: yes** (founder, 2026-12-31).
 - Mixpanel works it out from the internet connection and [doesn't store the address](https://docs.mixpanel.com/docs/tracking-best-practices/geolocation).
 
-**The privacy notice:** all three are in the two Drive drafts, Spanish and English, since 2026-12-31. The line about 2 is
-a suggestion, for the founder and the lawyer to accept.
+**The privacy notice:** all three are in the app's notice, `/privacidad`, in Spanish and English, since 2026-12-31.
 
 ## 1. What the old app tracks today
 
