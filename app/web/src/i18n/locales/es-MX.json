@@ -2702,5 +2702,12 @@
         "stay": "Seguir practicando"
       }
     }
+  },
+  "legal": {
+    "privacy": "Aviso de Privacidad",
+    "terms": "Términos y Condiciones",
+    "home": "Ir a Smartbell",
+    "loadError": "No pudimos abrir este texto. Revisa tu señal y vuelve a cargar la página.",
+    "viewNotice": "Ver aviso de privacidad simplificado"
   }
 }

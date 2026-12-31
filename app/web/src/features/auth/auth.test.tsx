@@ -177,6 +177,43 @@ describe('auth', () => {
     expect(screen.getByRole('button', { name: /Mi rancho/ })).toBeInTheDocument();
   });
 
+  it('sign-up shows the privacy notice and links both legal pages', async () => {
+    stubApi(() => Response.json(account(true)));
+    renderApp(new FakeBackend(), '/registro');
+
+    await user.click(await screen.findByText('Ver aviso de privacidad simplificado'));
+    const privacy = screen.getByRole('link', { name: 'Aviso de Privacidad' });
+    expect(privacy).toHaveAttribute('href', '/privacidad');
+    expect(privacy).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('link', { name: 'Términos y condiciones' })).toHaveAttribute(
+      'href',
+      '/terminos',
+    );
+  });
+
+  it.each(['Google', 'Apple'])('sign-up with %s needs the terms accepted first', async (name) => {
+    stubApi(() => Response.json(account(true)));
+    const backend = new FakeBackend();
+    renderApp(backend, '/registro');
+    const button = await screen.findByRole('button', { name: `Continuar con ${name}` });
+    const terms = screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' });
+
+    await user.click(button);
+    const message = 'Acepta los Términos y condiciones para continuar';
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(terms).toHaveFocus();
+    // Only the terms: the other fields aren't needed this way.
+    expect(screen.queryByText('Es necesario tu nombre')).not.toBeInTheDocument();
+    expect(backend.signInWithProvider).not.toHaveBeenCalled();
+
+    // The words tick the box too.
+    await user.click(screen.getByText('Acepto los'));
+    expect(terms).toBeChecked();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    await user.click(button);
+    expect(backend.signInWithProvider).toHaveBeenCalledWith(name.toLowerCase());
+  });
+
   it('sign-up checks the form before calling Firebase', async () => {
     stubApi(() => Response.json(account(true)));
     const backend = new FakeBackend();
