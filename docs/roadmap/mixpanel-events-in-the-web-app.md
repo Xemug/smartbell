@@ -187,7 +187,7 @@ tests.
 - [x] `identify` uses the Firebase uid on every sign-in, and `reset` runs on sign-out; no email, name or phone is ever sent.
 - [x] With the switch off, or no token set, there are zero requests to Mixpanel.
 - [x] Offline or with Mixpanel blocked, the app works as before.
-- [ ] CI green.
+- [x] CI green.
 - [ ] (human) On staging, the founder sees their own test events in the staging Mixpanel project, and the web onboarding funnel shows their steps.
 
 ## Verify
