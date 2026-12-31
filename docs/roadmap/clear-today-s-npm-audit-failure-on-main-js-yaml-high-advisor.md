@@ -1,49 +1,49 @@
 ---
 id: clear-today-s-npm-audit-failure-on-main-js-yaml-high-advisor
 title: Clear today's npm audit failure on main (js-yaml high advisory)
-summary: "Main's checks are green again, so the Run workflow button can release to production"
+summary: Main's checks are green again, so the Run workflow button can release to production
+verifiedAt: 2026-12-31
 ---
 
 # Clear today's npm audit failure on main (js-yaml high advisory)
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+CI on main has been red since 2026-12-30, starting with runs for `6e553da1` and `22f92c35`. The `web` job's
+`npm audit --audit-level=high` step fails because of a newly published advisory: **js-yaml 4.0.0–4.3.2,
+GHSA-2xrw-5p2q-h55j, high**. It arrives as a dev dependency through `@redocly/openapi-core`, which comes from the
+OpenAPI type generator. Audit reports "fix available via `npm audit fix`", which is not a breaking change.
+
+The same report lists 6 moderate issues, including `@vitest/mocker` and `glob`. They are below the gate, and the
+vitest one needs a major upgrade, which already has a card.
+
+The production button (#133) refuses any commit whose CI on main isn't green, so no release is possible until this
+is fixed.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+It blocks every production release. #135 didn't cause it; the advisory is new.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+- `app/web/package-lock.json`, and `app/web/package.json` only if an override is needed.
+- `.github/workflows/ci.yml`, `npm audit --audit-level=high`: read, don't loosen.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+- Run `npm audit fix` in `app/web`, without `--force`, and check that only the js-yaml chain moves.
+- If it can't be fixed that way, add an npm `overrides` entry pinning js-yaml to a fixed 4.x, with a comment
+  linking the advisory.
+- **Do not** lower the audit level or ignore the advisory.
+- Leave the moderate findings alone; they have their own cards.
+- arm64 Node only, never x64 packages.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S. A lockfile refresh.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
-
-## Verify
-
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- [ ] `npm audit --audit-level=high` passes in `app/web`.
+- [ ] The web build, typecheck, lint, the unit tests and the OpenAPI type generation still pass.
+- [ ] CI green on the PR, then on main after the merge.
