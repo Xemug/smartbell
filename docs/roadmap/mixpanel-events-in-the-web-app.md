@@ -132,12 +132,12 @@ approves the plan, or changes it, before phase 2.
 
 The plan is `docs/analytics/tracking-plan.md`. Where it and the spike differ, the plan wins.
 
-**Waiting for the founder** (the plan's three decisions): counting visitors before they sign in, the herd size as a
-range, and the approximate city.
+**Decided by the founder (2026-12-31):** count visitors before they sign in, and keep the approximate city. Both are in
+the privacy drafts in Drive, as suggestions. **Still open:** the herd size as a range, and the approval of the plan.
 
-**The first one changes "same mechanism as `clarity.ts`" above.** `UsageRecordingSync` passes no answer on a new device
-until someone signs in, so the funnel's first two steps would never be sent. If the founder says yes, an unknown answer
-allows anonymous events while signed out; a stored "off", or the account's, still means nothing loads.
+**This changes "same mechanism as `clarity.ts`" above.** `UsageRecordingSync` passes no answer on a new device until
+someone signs in. For Mixpanel, an unknown answer while signed out allows anonymous events; a stored "off", or the
+account's, still means nothing loads.
 
 **Traps for phase 2** (`mixpanel-browser` 2.88.0, read in its source):
 - **Addresses leak by default.** Every event carries `$current_url` and `$referrer`, and `$initial_referrer` is kept.

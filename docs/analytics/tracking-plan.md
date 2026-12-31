@@ -13,27 +13,26 @@ Numbers were read on 2026-12-31. They are counts only, with no personal data.
   app's sign-up and 37 finished it (14%)**. That is the number to beat.
 - Each person is followed by their account id. Email, name and phone are never sent.
 
-## Three decisions for you
+## Three decisions
 
-Answer with the numbers, for example "1 yes, 2 yes, 3 no". Anything you want changed in the tables, just say.
+**1. Count visitors before they sign in: yes** (founder, 2026-12-31).
+- The "registrar cómo uso la app" switch belongs to an account, so on a new phone the app doesn't know the answer until
+  the person signs in. Clarity waits for it. Mixpanel won't, or we would never see who opens sign-up and leaves.
+- A new visitor is counted with a random number, with no account and no name. As soon as they sign in, their account's
+  answer decides. A device whose last answer was "off" sends nothing at all.
 
-**1. Can we count visitors before they sign in?** I recommend **yes**.
-- The "registrar cómo uso la app" switch belongs to an account. On a new phone, the app doesn't know the answer until
-  the person signs in. Clarity records nothing until then.
-- If Mixpanel follows the same rule, we never see the people who open sign-up and leave. The onboarding report would
-  start at "account created", and the 14% above would have nothing to compare with.
-- With "yes", a new visitor is counted with a random number, with no account and no name. As soon as they sign in, their
-  account's answer decides. A device whose last answer was "off" sends nothing at all.
-- The privacy notice must say this. Ask the lawyer to check it.
-
-**2. Can we send the size of the herd, as a range?** I recommend **yes**.
-- Ranges: 1–19, 20–49, 50–79, 80–150, more than 150. Never the exact number, the litres or the price.
+**2. Send the size of the herd, as a range: waiting for the founder.** I recommend yes.
+- **The question doesn't change.** The farmer still types an exact number, such as 95, and our database keeps it.
+- Just before telling Mixpanel, the app turns the number into its range and sends only `80-150`. Mixpanel never gets the
+  exact number.
+- Ranges: 1–19, 20–49, 50–79, 80–150, more than 150. They can be changed later, but events already sent keep the old ones.
 - It tells you whether ranches of your target size (80 to 150 cows) finish and pay more than small ones.
 
-**3. Can Mixpanel keep the approximate city?** I recommend **yes**.
+**3. Keep the approximate city: yes** (founder, 2026-12-31).
 - Mixpanel works it out from the internet connection and [doesn't store the address](https://docs.mixpanel.com/docs/tracking-best-practices/geolocation).
-  The old app already does this.
-- It helps you see which regions the ads reach. The privacy notice should mention it.
+
+**The privacy notice:** 1 and 3 were added on 2026-12-31 as suggestions in the two Drive drafts, Spanish and English, for
+the founder and the lawyer to accept. If 2 is a yes, it needs a line too.
 
 ## 1. What the old app tracks today
 
