@@ -17,7 +17,8 @@ Every ranch, once a day at 05:00 ranch time:
 6. re-check the onboarding and promo task rules (`tasks.sync_ranch_rules`).
 
 Then, once for all ranches, the open SINIIGA transfer requests (`siniiga_transfers.run_daily`):
-settle those whose number was released, and escalate those unanswered for 14 days.
+settle those whose number was released, and escalate those unanswered for 14 days. Last, when
+OneSignal is on, queue its `inactive_*` events (`services.onesignal`); its own job sends them.
 
 The email digest and push of what this leaves open go out an hour later (`jobs.digest`, 06:00).
 
@@ -47,6 +48,7 @@ from smartbell.domain.repro import EventFact, project
 from smartbell.models import Animal, Event, Ranch, RanchSettings
 from smartbell.services import alert_sync, alerts, groups, herd_counts, siniiga_transfers, tasks
 from smartbell.services.animals import RANCH_TIMEZONE
+from smartbell.services.onesignal import OneSignal, queue_inactive
 from smartbell.services.projection import animal_facts, event_fact, repro_settings, write_projection
 
 if TYPE_CHECKING:
@@ -117,7 +119,9 @@ async def run_ranch(session: AsyncSession, ranch_id: uuid.UUID, today: dt.date) 
 
 
 async def run_all(
-    sessionmaker: async_sessionmaker[AsyncSession], now: dt.datetime | None = None
+    sessionmaker: async_sessionmaker[AsyncSession],
+    now: dt.datetime | None = None,
+    onesignal: OneSignal | None = None,
 ) -> list[RanchRun]:
     """The job for every ranch, each in its own transaction."""
     today = ranch_today(now)
@@ -133,8 +137,27 @@ async def run_all(
                 await session.rollback()
                 log.exception("daily job failed for ranch %s", ranch_id)
     await siniiga_transfers.run_daily(sessionmaker, today)
+    if onesignal is not None:
+        await _queue_inactive(sessionmaker, onesignal, today)
     log.info("daily job for %s: %d of %d ranches", today, len(runs), len(ranch_ids))
     return runs
+
+
+async def _queue_inactive(
+    sessionmaker: async_sessionmaker[AsyncSession], onesignal: OneSignal, today: dt.date
+) -> None:
+    # Always from 05:00 sharp, so one day's run starts where the last one's ended.
+    now = dt.datetime.combine(today, dt.time(RUN_AT_HOUR), tzinfo=RANCH_TIMEZONE)
+    async with sessionmaker() as session:
+        try:
+            log.info("inactive people queued: %d", await queue_inactive(session, onesignal, now))
+            await session.commit()
+        except Exception as error:  # Its text could hold an email.
+            await session.rollback()
+            # Raised, so the Cloud Run job is retried: tomorrow's run won't look at this day.
+            raise RuntimeError(
+                f"queueing inactive people failed ({type(error).__name__})"
+            ) from None
 
 
 def start_scheduler(
@@ -142,16 +165,20 @@ def start_scheduler(
     email: "DigestConfig | None" = None,
     support_emails: Sequence[str] = (),
     push: "PushConfig | None" = None,
+    onesignal: OneSignal | None = None,
 ) -> AsyncIOScheduler:
     """Run `run_all` every day at 05:00 ranch time and the digest (email and push) at 06:00, in
-    the running event loop. While email or push is off (None), the job only logs that it skipped."""
+    the running event loop. While email or push is off (None), the job only logs that it skipped.
+    With OneSignal on, its resend job runs every 5 minutes."""
     from smartbell.jobs.digest import DIGEST_AT_HOUR, run_both
+    from smartbell.jobs.onesignal import EVERY_MINUTES
+    from smartbell.jobs.onesignal import run as resend_onesignal
 
     scheduler = AsyncIOScheduler(timezone=RANCH_TIMEZONE)
     scheduler.add_job(
         run_all,
         CronTrigger(hour=RUN_AT_HOUR, minute=0, timezone=RANCH_TIMEZONE),
-        args=[sessionmaker],
+        args=[sessionmaker, None, onesignal],
         id="daily-alerts",
         coalesce=True,  # One run after downtime, not one per missed day.
         max_instances=1,
@@ -169,20 +196,33 @@ def start_scheduler(
         misfire_grace_time=6 * 3600,
         replace_existing=True,
     )
+    if onesignal is not None:
+        scheduler.add_job(
+            resend_onesignal,
+            "interval",
+            minutes=EVERY_MINUTES,
+            args=[sessionmaker, onesignal],
+            id="onesignal-resend",
+            coalesce=True,
+            max_instances=1,
+            replace_existing=True,
+        )
     scheduler.start()
     return scheduler
 
 
 async def _main(today: dt.date | None) -> None:
     from smartbell.db import make_engine, make_sessionmaker
+    from smartbell.services.onesignal import onesignal_client
     from smartbell.settings import get_settings
 
-    engine = make_engine(get_settings().database_url)
+    settings = get_settings()
+    engine = make_engine(settings.database_url)
     try:
         now = None
         if today is not None:
             now = dt.datetime.combine(today, dt.time(RUN_AT_HOUR), tzinfo=RANCH_TIMEZONE)
-        for run in await run_all(make_sessionmaker(engine), now):
+        for run in await run_all(make_sessionmaker(engine), now, onesignal_client(settings)):
             print(f"{run.ranch_id} {run.today}: {run.animals} animals, {run.expired} expired")
     finally:
         await engine.dispose()

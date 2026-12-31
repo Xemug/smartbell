@@ -1,5 +1,6 @@
 """Who is calling: verifies Firebase ID tokens. Identity lives in Firebase, not our database."""
 
+import datetime as dt
 import os
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -10,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from firebase_admin import auth, credentials
 from google.auth.credentials import AnonymousCredentials
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
@@ -19,6 +20,7 @@ from smartbell.settings import Settings
 
 _EMULATOR_ENV = "FIREBASE_AUTH_EMULATOR_HOST"
 _bearer = HTTPBearer(auto_error=False)
+ACTIVITY_EVERY = dt.timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -98,7 +100,29 @@ async def get_current_user(
     user = await session.scalar(select(User).where(User.firebase_uid == claims.uid))
     if user is None:
         raise _unauthorized()
+    await _note_activity(session, user)
     return user
+
+
+async def _note_activity(session: AsyncSession, user: User) -> None:
+    """Keeps `last_active_at` within the hour for someone who never closes the app: opening a
+    session sets it, but that only happens on load. Without this they'd be told they were away
+    (`services.onesignal.queue_inactive`). Commits, which is safe before the route has begun."""
+    seen = user.last_active_at
+    if seen is None:
+        return
+    now = dt.datetime.now(dt.UTC)
+    if seen.tzinfo is None:  # SQLite hands back naive datetimes.
+        seen = seen.replace(tzinfo=dt.UTC)
+    if now - seen < ACTIVITY_EVERY:
+        return
+    await session.execute(
+        update(User)
+        .where(User.id == user.id, User.last_active_at < now)
+        .values(last_active_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
 
 
 def is_admin(claims: TokenClaims, settings: Settings) -> bool:
