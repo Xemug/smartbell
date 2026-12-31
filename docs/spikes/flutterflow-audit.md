@@ -315,7 +315,7 @@ What a cleanup would take:
 8. Whether the lifetime product was ever sold (grant / lifetime licence, reconciliation §4.5).
 
 **OneSignal and Mixpanel:**
-9. Which OneSignal journeys or messages are live and depend on the `user_welcome` tag? Mixpanel funnel volumes for onboarding → paywall (to size the paywall's conversion before choosing pricing).
+9. Which OneSignal journeys or messages are live and depend on the `user_welcome` tag? Mixpanel funnel volumes for onboarding → paywall (to size the paywall's conversion before choosing pricing). **Answered 2026-12-30:** `docs/spikes/mixpanel-onesignal-carry-over.md`.
 10. Is the shipped store build the same version as this export (1.3.0+205)? Is it the latest from FlutterFlow?
 
 ## 10. RevenueCat facts (planner, from the RevenueCat API, 2026-10-29)

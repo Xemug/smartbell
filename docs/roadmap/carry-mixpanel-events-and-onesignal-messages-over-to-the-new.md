@@ -7,6 +7,8 @@ verifiedAt: 2026-12-30
 
 # Carry Mixpanel events and OneSignal messages over to the new app
 
+**Finding:** `docs/spikes/mixpanel-onesignal-carry-over.md` (2026-12-30).
+
 ## Problem
 
 The live FlutterFlow app sends Mixpanel events and uses OneSignal. The new app sends neither: a search of `app/`
@@ -15,10 +17,10 @@ for `mixpanel|onesignal` finds nothing.
 As farmers move to the new app, starting with the web app and later the Capacitor store build
 (`mobile-store-release`):
 - The Mixpanel funnels go quiet. These include onboarding, paywall, task creation and sign-up/login.
-- Any OneSignal journey or message stops reaching them. That includes users created by the FlutterFlow `addUser`
-  function with the `user_welcome` tag.
+- Any OneSignal journey or message stops reaching new farmers. Those who move from the old app have the opposite
+  problem: the journeys only see the old app, so they are treated as inactive. No journey uses the `user_welcome` tag.
 
-Nobody has listed what would be lost (`docs/spikes/flutterflow-audit.md` §9, question 9, still open).
+Nobody has listed what would be lost (`docs/spikes/flutterflow-audit.md` §9, question 9, answered by the finding).
 
 Making the GitHub repository private (`make-the-repository-private-without-losing-the-production-ap`) does **not**
 affect Mixpanel or OneSignal. They are configured in their own dashboards and in the FlutterFlow app, not in this
@@ -30,8 +32,9 @@ The founder uses Mixpanel to make decisions. `onboarding-hub.md` sized the onboa
 (146 of 175 farmers answered them), and the paywall funnel sizes pricing. Losing the history or the event names
 mid-migration breaks the before/after comparison.
 
-The identity link is already safe. The Firebase uid is the Mixpanel `distinct_id` and the OneSignal `external_id`,
-and the new app keeps the same uid (`auth.md`). So history carries over if the new app uses the same ids.
+The identity link is only partly safe (corrected 2026-12-30). The Firebase uid is the Mixpanel `distinct_id` and the
+OneSignal `external_id`, and the new app keeps the same uid (`auth.md`). But the live app calls `identify` at sign-up
+and never at log-in, and never ties a phone's push subscription to the uid. See the finding, "Identity".
 
 ## What it touches
 
@@ -88,10 +91,10 @@ S. Two read-only inventories and a written finding. The connectors already exist
 
 ## Acceptance
 
-- [ ] `docs/spikes/mixpanel-onesignal-carry-over.md` holds the Mixpanel map (event, 90-day volume, used by which report, new-app equivalent, keep/rename/drop).
-- [ ] It holds the OneSignal inventory (journey/message, trigger, channel, volume, covered by the new app or lost).
-- [ ] It ends with a recommendation for each system and a list of proposed follow-up cards with size.
-- [ ] Nothing was changed in Mixpanel or OneSignal, and no personal data appears in the doc.
+- [x] `docs/spikes/mixpanel-onesignal-carry-over.md` holds the Mixpanel map (event, 90-day volume, used by which report, new-app equivalent, keep/rename/drop).
+- [x] It holds the OneSignal inventory (journey/message, trigger, channel, volume, covered by the new app or lost).
+- [x] It ends with a recommendation for each system and a list of proposed follow-up cards with size.
+- [x] Nothing was changed in Mixpanel or OneSignal, and no personal data appears in the doc.
 - [ ] (human) The founder reads the recommendation and picks the OneSignal option.
 
 ## Verify
