@@ -2,7 +2,8 @@
 
 What the new web app will send to Mixpanel, and what you will be able to see there.
 
-**Status: waiting for the founder's approval.** Nothing is built yet, and nothing was changed in Mixpanel.
+**Status: approved by the founder on 2026-12-31.** The app is built to it, and sends nothing until part 5 is done.
+Nothing was changed in Mixpanel.
 Numbers were read on 2026-12-31. They are counts only, with no personal data.
 
 ## In short
@@ -21,7 +22,7 @@ Numbers were read on 2026-12-31. They are counts only, with no personal data.
 - A new visitor is counted with a random number, with no account and no name. As soon as they sign in, their account's
   answer decides. A device whose last answer was "off" sends nothing at all.
 
-**2. Send the size of the herd, as a range: waiting for the founder.** I recommend yes.
+**2. Send the size of the herd, as a range: yes** (founder, 2026-12-31).
 - **The question doesn't change.** The farmer still types an exact number, such as 95, and our database keeps it.
 - Just before telling Mixpanel, the app turns the number into its range and sends only `80-150`. Mixpanel never gets the
   exact number.
@@ -31,8 +32,8 @@ Numbers were read on 2026-12-31. They are counts only, with no personal data.
 **3. Keep the approximate city: yes** (founder, 2026-12-31).
 - Mixpanel works it out from the internet connection and [doesn't store the address](https://docs.mixpanel.com/docs/tracking-best-practices/geolocation).
 
-**The privacy notice:** 1 and 3 were added on 2026-12-31 as suggestions in the two Drive drafts, Spanish and English, for
-the founder and the lawyer to accept. If 2 is a yes, it needs a line too.
+**The privacy notice:** all three are in the two Drive drafts, Spanish and English, since 2026-12-31. The line about 2 is
+a suggestion, for the founder and the lawyer to accept.
 
 ## 1. What the old app tracks today
 
@@ -184,7 +185,7 @@ OneSignal also sends `$campaign_delivery`, which Mixpanel hides and leaves out o
 | `Create cow onboarding > end` | The ranch's first animal is saved, now or days later | `animal_kind`, `when` | The old app lost 70% here. Is the new form easier? |
 | `Create cow onboarding > skipped` | After "Omitir por ahora", they choose "Ver un rancho de ejemplo" or "Ir a mi rancho vacío". Going back to register doesn't count | `went_to` | Is the demo a good second chance? |
 | **New** `Demo ranch opened` | The demo ranch opens from the button | `from` | Is the demo used? |
-| **New** `Demo tour finished` | The last stop of the tour is done | – | Is the tour too long? |
+| **New** `Demo tour finished` | The last stop of the tour is done. It happens in the demo ranch, so `is_demo` is yes: leave that filter out to see it | – | Is the tour too long? |
 
 ### Paywall and payment
 
@@ -205,6 +206,8 @@ OneSignal also sends `$campaign_delivery`, which Mixpanel hides and leaves out o
 - sales closed on WhatsApp;
 - purchases in the phone stores;
 - a payment confirmed after the farmer closed the app and never came back to that screen.
+
+Someone who pays while the demo ranch is open counts with `is_demo` = yes, so the reports leave that sale out. It should be rare.
 
 ### Daily use
 
@@ -264,7 +267,8 @@ city (decision 3).
 - **Page addresses aren't sent either.** Mixpanel adds them by default. Ours can hold a cow's name from a search, or the
   secret code of an invitation, so that is turned off.
 - **With the switch off**, Mixpanel isn't loaded and nothing is sent.
-- **Without signal**, the app works the same. Events from that time may be lost: the farmer's records never are.
+- **Without signal**, the app works the same. Its events wait on
+  the phone and go out when the signal returns. A few can be lost: the farmer's records never are.
 
 ### Names compared with OneSignal
 
@@ -389,7 +393,7 @@ If the line goes flat, those farmers have the habit. If it goes to zero, nobody 
 
 ## 5. Setup
 
-What you do, once you approve the plan and it is built:
+What you do, now that it is built. The exact steps are in `docs/hosting.md`:
 
 1. **Create a second Mixpanel project,** "Smartbell staging". Test traffic goes there. The real numbers are so small that
    a day of testing would hide them.

@@ -132,8 +132,8 @@ approves the plan, or changes it, before phase 2.
 
 The plan is `docs/analytics/tracking-plan.md`. Where it and the spike differ, the plan wins.
 
-**Decided by the founder (2026-12-31):** count visitors before they sign in, and keep the approximate city. Both are in
-the privacy drafts in Drive, as suggestions. **Still open:** the herd size as a range, and the approval of the plan.
+**Decided by the founder (2026-12-31):** the plan is approved. Count visitors before they sign in, send the herd size as a
+range, and keep the approximate city. All three are in the privacy drafts in Drive (the range as a suggestion).
 
 **This changes "same mechanism as `clarity.ts`" above.** `UsageRecordingSync` passes no answer on a new device until
 someone signs in. For Mixpanel, an unknown answer while signed out allows anonymous events; a stored "off", or the
@@ -158,6 +158,19 @@ account's, still means nothing loads.
 - `Create cow onboarding > start` is sent as the page opens, on the SINIIGA question, because "Omitir por ahora" is
   already there. The spike had it on the form.
 
+### Phase 2 as built (2026-12-31)
+
+- `analytics/events.ts` types every event. `analytics/mixpanel.ts` keeps events in memory until the person's answer is
+  known, then loads the library. With no token the library isn't even in the build.
+- Shared details go on each event, not in Mixpanel's memory, so `reset()` can't lose them.
+- A sale in doubt is kept on the device (`attempt.ts`) and counted once if it turns out paid.
+- `e2e/mixpanel.spec.ts` runs Mixpanel's own library against a stand-in. It needs a token on the stack, so it isn't in CI.
+
+**Assumed:**
+- Events made without signal go out later, with the time they happened.
+- `Demo tour finished`, and a purchase made with the demo ranch open, carry `is_demo: true`.
+- A browser that asks not to be tracked (Do Not Track) sends nothing: it is the library's default.
+
 ## Effort
 
 M. Phase 1 is a careful document with a founder review. Phase 2 is a small loader plus about 25 call sites and
@@ -166,11 +179,11 @@ tests.
 ## Acceptance
 
 - [x] `docs/analytics/tracking-plan.md` has the five parts above, with no personal data.
-- [ ] (human) The founder approves the tracking plan before the build starts.
-- [ ] Each event in the approved plan fires once at the moment it names, with its properties, shown by unit tests and one real-browser run against a stubbed endpoint.
-- [ ] `identify` uses the Firebase uid on every sign-in, and `reset` runs on sign-out; no email, name or phone is ever sent.
-- [ ] With the switch off, or no token set, there are zero requests to Mixpanel.
-- [ ] Offline or with Mixpanel blocked, the app works as before.
+- [x] (human) The founder approves the tracking plan before the build starts.
+- [x] Each event in the approved plan fires once at the moment it names, with its properties, shown by unit tests and one real-browser run against a stubbed endpoint.
+- [x] `identify` uses the Firebase uid on every sign-in, and `reset` runs on sign-out; no email, name or phone is ever sent.
+- [x] With the switch off, or no token set, there are zero requests to Mixpanel.
+- [x] Offline or with Mixpanel blocked, the app works as before.
 - [ ] CI green.
 - [ ] (human) On staging, the founder sees their own test events in the staging Mixpanel project, and the web onboarding funnel shows their steps.
 
