@@ -13,7 +13,7 @@ from smartbell.db import get_session
 from smartbell.models import User
 from smartbell.routes.auth import UserOut
 from smartbell.security import get_current_user
-from smartbell.services import media
+from smartbell.services import media, terms
 
 router = APIRouter(tags=["users"])
 
@@ -59,7 +59,30 @@ async def update_me(
     for name, value in changes.items():
         setattr(user, name, value)
     await session.commit()
-    return UserOut.model_validate(user)
+    return UserOut.of(user)
+
+
+class TermsAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    accept: bool
+    # The date printed on the terms they were shown.
+    version: str = Field(min_length=1, max_length=60)
+
+
+@router.put("/users/me/terms", operation_id="answerTerms")
+async def answer_terms(
+    body: TermsAnswer,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> UserOut:
+    """Accepts the terms, or puts it off. A yes can't be taken back here."""
+    if body.accept:
+        terms.accept(user, body.version)
+    else:
+        terms.put_off(user)
+    await session.commit()
+    return UserOut.of(user)
 
 
 async def _read_capped(request: Request) -> bytes:
@@ -115,7 +138,7 @@ async def upload_photo(
         raise
     if previous:
         await run_in_threadpool(files.delete, media.AVATAR_PREFIX, previous)
-    return UserOut.model_validate(user)
+    return UserOut.of(user)
 
 
 @router.get("/media/avatars/{name}", operation_id="getAvatar", include_in_schema=False)

@@ -50,6 +50,7 @@ USER_ONLY: set[Key] = {
     ("DELETE", "/api/ranches/demo"),
     ("PATCH", "/api/users/me"),
     ("PUT", "/api/users/me/photo"),
+    ("PUT", "/api/users/me/terms"),
     ("GET", "/api/role-presets"),
     ("POST", "/api/invitations/{token}/accept"),
     ("POST", "/api/support/fake-door-taps"),

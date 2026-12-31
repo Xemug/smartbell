@@ -6,12 +6,10 @@ import { z } from 'zod';
 
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { Button } from '../../ui/Button';
-import { Checkbox } from '../../ui/Checkbox';
 import { cx } from '../../ui/cx';
 import { FormField } from '../../ui/FormField';
 import { PhoneField } from '../../ui/PhoneField';
 import { TextField } from '../../ui/TextField';
-import { LegalLink } from '../legal/LegalLink';
 import { LegalNotice } from '../legal/LegalText';
 import { AuthLayout } from './AuthLayout';
 import { authErrorKey } from './errors';
@@ -35,7 +33,6 @@ const schema = z
     email: z.string().trim().min(1, 'validation.required').email('auth.validation.email'),
     password: z.string().min(MIN_PASSWORD, 'auth.validation.passwordLength'),
     confirm: z.string().min(1, 'validation.required'),
-    terms: z.boolean().refine(Boolean, { message: 'auth.validation.terms' }),
   })
   .refine((v) => v.password === v.confirm, {
     path: ['confirm'],
@@ -43,16 +40,17 @@ const schema = z
   });
 type Values = z.infer<typeof schema>;
 
-/** V 2901-5565 on mobile, W 1-146 on the web. No ranch fields: "Mi rancho" is made for them. */
+/** V 2901-5565 on mobile, W 1-146 on the web. No ranch fields: "Mi rancho" is made for them. The
+ * terms are accepted next, however they sign up (features/legal/TermsGate). */
 export function SignUpPage() {
   const { t } = useTranslation();
   const isDesktop = useIsDesktop();
   const { signUp, state } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
-  const { control, handleSubmit, formState, getValues, trigger, clearErrors } = useForm<Values>({
+  const { control, handleSubmit, formState } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', phone: '', email: '', password: '', confirm: '', terms: false },
+    defaultValues: { name: '', phone: '', email: '', password: '', confirm: '' },
   });
   const sessionError =
     state.status === 'signedOut' && state.error ? authErrorKey(state.error) : null;
@@ -67,44 +65,6 @@ export function SignUpPage() {
     }
   });
 
-  // Google and Apple open an account too, so they need the terms accepted as well.
-  const termsAccepted = () => {
-    const accepted = getValues('terms');
-    if (!accepted) void trigger('terms', { shouldFocus: true });
-    return accepted;
-  };
-
-  const termsLabel = (
-    <span className="type-body-md">
-      {t('auth.signup.acceptTerms')} <LegalLink name="terms">{t('auth.signup.terms')}</LegalLink>
-    </span>
-  );
-
-  // For every way to open an account: on the web under them all, on a phone with the form, where a
-  // tap on Google or Apple without the box scrolls to it.
-  const terms = (
-    <>
-      <div className="flex justify-center">
-        <FormField
-          control={control}
-          name="terms"
-          render={({ error: termsError, ...field }) => (
-            <Checkbox
-              {...field}
-              onChange={(checked) => {
-                field.onChange(checked);
-                if (checked) clearErrors('terms');
-              }}
-              label={termsLabel}
-              aria-label={t('auth.signup.acceptTermsFull')}
-              error={termsError}
-            />
-          )}
-        />
-      </div>
-      <LegalNotice />
-    </>
-  );
   const social = (
     <>
       <SocialButtons
@@ -113,7 +73,6 @@ export function SignUpPage() {
           setSocialError(key);
         }}
         placement={isDesktop ? 'below' : 'above'}
-        mayStart={termsAccepted}
       />
       <FormError messageKey={socialError ?? sessionError} />
     </>
@@ -184,7 +143,7 @@ export function SignUpPage() {
             />
           )}
         />
-        {!isDesktop && terms}
+        {!isDesktop && <LegalNotice />}
         <div className={cx('empty:hidden', isDesktop && 'col-span-2')}>
           <FormError messageKey={error} />
         </div>
@@ -203,7 +162,7 @@ export function SignUpPage() {
       {isDesktop && (
         <>
           {social}
-          {terms}
+          <LegalNotice />
         </>
       )}
       <SwitchLink

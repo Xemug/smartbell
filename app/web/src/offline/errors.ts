@@ -45,6 +45,8 @@ export class NoToken extends Error {
 }
 
 const RETRYABLE = new Set([401, 408, 429]);
+/** The person hasn't accepted the terms (features/legal/TermsGate): the write waits until they do. */
+const TERMS_REQUIRED = 'terms_required';
 
 /**
  * Reads a failed answer. The API's details come in three shapes: a code (`"animal_removed"`), a
@@ -54,6 +56,7 @@ const RETRYABLE = new Set([401, 408, 429]);
 export function failure(status: number, error: unknown): WriteRetryable | WriteRefused {
   if (RETRYABLE.has(status) || status >= 500) return new WriteRetryable(status);
   const detail = (error as { detail?: unknown } | undefined)?.detail;
+  if (detail === TERMS_REQUIRED) return new WriteRetryable(status);
   if (typeof detail === 'string') return new WriteRefused(status, detail);
   if (Array.isArray(detail)) {
     const first = detail[0] as { type?: unknown; msg?: unknown } | undefined;

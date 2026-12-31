@@ -8,7 +8,7 @@ Smartbell es operado por **Juan Bordes Ontiveros** ("Smartbell" o "nosotros"), c
 
 Estos términos aplican a las aplicaciones móviles disponibles en App Store y Google Play y a la aplicación web en **smartbell.app** (juntas, la "Aplicación"). El sitio smartbell.com también es nuestro y lo usamos para información, mercadotecnia y comunicación.
 
-Al crear una cuenta o usar la Aplicación aceptas estos términos. Si no estás de acuerdo, no la uses. El tratamiento de tus datos se explica en nuestro [Aviso de Privacidad](/privacidad).
+Aceptas estos términos al marcar la casilla que te mostramos al entrar a la aplicación web, o al usar las aplicaciones móviles. Si creas una cuenta en la aplicación web y todavía no los aceptas, solo puedes usar el rancho de ejemplo. El tratamiento de tus datos se explica en nuestro [Aviso de Privacidad](/privacidad).
 
 ## 2. Tu cuenta
 

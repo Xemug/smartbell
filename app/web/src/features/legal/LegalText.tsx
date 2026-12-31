@@ -92,10 +92,16 @@ function Text({
 
 /** The short privacy notice, for sign-up. Closed until asked for, but always in the page: the law
  * wants it given where the data is collected, not behind a link (LFPDPPP, article 16). */
-export function LegalNotice({ className }: { className?: string }) {
+export function LegalNotice({
+  defaultOpen,
+  className,
+}: {
+  defaultOpen?: boolean;
+  className?: string;
+}) {
   const { t, i18n } = useTranslation();
   return (
-    <details className={cx('group', className)}>
+    <details open={defaultOpen} className={cx('group', className)}>
       <summary
         className={cx(
           'flex min-h-11 cursor-pointer list-none items-center justify-center gap-1 text-primary type-body-md [&::-webkit-details-marker]:hidden',

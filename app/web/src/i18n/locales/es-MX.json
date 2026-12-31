@@ -294,9 +294,6 @@
       "title": "Crear cuenta",
       "submit": "Crear Cuenta",
       "submitWeb": "Registrarme",
-      "acceptTerms": "Acepto los",
-      "terms": "Términos y condiciones",
-      "acceptTermsFull": "Acepto los Términos y condiciones",
       "haveAccount": "¿Ya tienes cuenta?"
     },
     "forgot": {
@@ -309,8 +306,7 @@
     "validation": {
       "email": "Escribe un correo válido",
       "passwordLength": "Usa al menos 6 caracteres",
-      "passwordMismatch": "Las contraseñas no coinciden",
-      "terms": "Acepta los Términos y condiciones para continuar"
+      "passwordMismatch": "Las contraseñas no coinciden"
     },
     "errors": {
       "invalidCredentials": "El correo o la contraseña no son correctos",
@@ -2708,6 +2704,20 @@
     "terms": "Términos y Condiciones",
     "home": "Ir a Smartbell",
     "loadError": "No pudimos abrir este texto. Revisa tu señal y vuelve a cargar la página.",
-    "viewNotice": "Ver aviso de privacidad simplificado"
+    "viewNotice": "Ver aviso de privacidad simplificado",
+    "accept": {
+      "title": "Antes de entrar a tu rancho",
+      "body": "Lee y acepta los términos para usar tu rancho. Si prefieres esperar, puedes conocer la app en el rancho de ejemplo.",
+      "bodyOptional": "Tenemos nuevos Términos y Condiciones y un nuevo Aviso de Privacidad. Léelos y acéptalos para seguir usando tu rancho.",
+      "thirtyDays": "Si eliges \"Ahora no\", tienes 30 días para aceptarlos.",
+      "until": "Tienes hasta el {{date}} para aceptarlos.",
+      "box": "Acepto los <terms>Términos y Condiciones</terms> y el <privacy>Aviso de Privacidad</privacy>, incluido el uso de los datos de precio y producción de mi rancho.",
+      "boxFull": "Acepto los Términos y Condiciones y el Aviso de Privacidad, incluido el uso de los datos de precio y producción de mi rancho.",
+      "missing": "Marca la casilla para continuar",
+      "error": "No pudimos guardar tu respuesta. Intenta de nuevo.",
+      "continue": "Continuar",
+      "demo": "Ahora no, ver el rancho de ejemplo",
+      "later": "Ahora no"
+    }
   }
 }

@@ -15,9 +15,11 @@ export async function signUp(page: Page, email = freshEmail()): Promise<string> 
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByLabel('Confirmar contraseña').fill(PASSWORD);
-  await page.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' }).click();
   await page.getByRole('button', { name: /^(Crear Cuenta|Registrarme)$/ }).click();
   await expect(page).toHaveURL(/\/tu-rancho$/);
+  await page.getByRole('checkbox', { name: /^Acepto los Términos/ }).click();
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await expect(page.getByLabel('Nombre de tu rancho')).toBeVisible();
   return email;
 }
 

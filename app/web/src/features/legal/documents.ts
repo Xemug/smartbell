@@ -1,3 +1,5 @@
+import officialTerms from './text/terms.es-MX.md?raw';
+
 /** The two public pages and where they open. */
 export const legalPaths = { privacy: '/privacidad', terms: '/terminos' } as const;
 export type LegalPageName = keyof typeof legalPaths;
@@ -15,6 +17,10 @@ const notices = import.meta.glob<string>('./text/notice.*.md', {
 });
 const fileOf = (name: LegalPageName | 'notice', language: string) =>
   `./text/${name}.${language === 'en' ? 'en' : 'es-MX'}.md`;
+
+/** The date on the official terms, saved with each acceptance: which text they accepted. */
+export const termsVersion =
+  /Última actualización: \*\*(.+?)\*\*/.exec(officialTerms)?.[1] ?? 'unknown';
 
 /** The terms' full address, for the card checkout. */
 export const termsUrl = new URL(legalPaths.terms, window.location.origin).href;

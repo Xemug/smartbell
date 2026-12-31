@@ -123,6 +123,7 @@ class FakeApi {
     phone: '+523312345678',
     photo_url: null,
     usage_recording: true,
+    terms: { status: 'ACCEPTED', due_at: null },
   };
   ranches: Ranch[] = [ranch('r1', 'Mi rancho')];
   ranchCreation = 'upsell';

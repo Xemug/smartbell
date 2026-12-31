@@ -10,7 +10,7 @@ Smartbell is operated by **Juan Bordes Ontiveros** ("Smartbell", "we" or "us"), 
 
 These terms cover the mobile apps available on the App Store and Google Play and the web app at **smartbell.app** (together, the "App"). The website smartbell.com is also ours, and we use it for information, marketing and communication.
 
-By creating an account or using the App you accept these terms. If you do not agree, do not use it. Our [Privacy Policy](/privacidad) explains how we handle your data.
+You accept these terms by ticking the box we show you when you enter the web app, or by using the mobile apps. If you create an account in the web app and have not accepted them yet, you can only use the sample ranch. Our [Privacy Policy](/privacidad) explains how we handle your data.
 
 ## 2. Your account
 

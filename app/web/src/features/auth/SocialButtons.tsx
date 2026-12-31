@@ -15,16 +15,13 @@ const providers: { id: SocialProvider; label: string; className: string }[] = [
 ];
 
 /** `above` the form (mobile, V4): "Acceder con: … O proporciona tus datos:". `below` (web
- * sign-up, W 1-146): "ó Registrarme con …". `mayStart` can refuse, and must answer at once: browsers block a
- * window that doesn't open right on the tap. */
+ * sign-up, W 1-146): "ó Registrarme con …". */
 export function SocialButtons({
   onError,
   placement = 'above',
-  mayStart,
 }: {
   onError: (key: string | null) => void;
   placement?: 'above' | 'below';
-  mayStart?: () => boolean;
 }) {
   const { t } = useTranslation();
   const { signInWith } = useAuth();
@@ -32,7 +29,6 @@ export function SocialButtons({
 
   const start = async (provider: SocialProvider) => {
     onError(null);
-    if (mayStart && !mayStart()) return;
     setBusy(provider);
     try {
       await signInWith(provider);

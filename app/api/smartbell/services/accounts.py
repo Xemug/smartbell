@@ -57,6 +57,7 @@ async def _link_or_create(
         phone=profile.phone,
         email=email,
         photo_url=picture,
+        terms_due_at=dt.datetime.now(dt.UTC),  # A new account accepts before its first ranch.
     )
     session.add(user)
     await session.flush()
