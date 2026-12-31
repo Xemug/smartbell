@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { readOpenedFrom } from '../../analytics/events';
 import { ActiveRanchContext, type ActiveRanchApi, type Permission } from '../../app/useActiveRanch';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { EventLauncherContext } from '../events/launcherContext';
@@ -12,6 +13,12 @@ import { NewTaskPage } from './NewTaskPage';
 import { TaskDetailPage } from './TaskDetailPage';
 import { TasksHomePage } from './TasksHomePage';
 import { task } from './testData';
+
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
 
 const TODAY = new Date(2026, 11, 20, 9);
 const ALL: Permission[] = ['ANIMALS_VIEW', 'ANIMALS_CREATE', 'EVENTS_RECORD', 'USERS_VIEW'];
@@ -28,7 +35,11 @@ let openEvent: ReturnType<typeof vi.fn>;
 
 function Where() {
   const location = useLocation();
-  return <output data-testid="where">{location.pathname + location.search}</output>;
+  return (
+    <output data-testid="where" data-from={readOpenedFrom(location.state)}>
+      {location.pathname + location.search}
+    </output>
+  );
 }
 
 function renderAt(path: string, permissions: Permission[] = ALL) {
@@ -69,6 +80,7 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
   vi.setSystemTime(TODAY);
   window.sessionStorage.clear();
+  tracked.mockClear();
   calls = [];
   openEvent = vi.fn(async () => true);
   routes = {
@@ -236,6 +248,18 @@ describe('the tasks home', () => {
   });
 });
 
+it('says that the plan task is what led to the membership', async () => {
+  routes['GET /api/tasks'] = () =>
+    page([task({ title: 'Contratar mi plan', source: 'PROMO', kind: 'BUY_PLAN', promo: true })]);
+  const user = userEvent.setup();
+  renderAt('/tareas');
+  await user.click(await screen.findByText('Contratar mi plan'));
+  await user.click(await screen.findByRole('link', { name: 'Ver planes' }));
+
+  expect(screen.getByTestId('where')).toHaveTextContent('/membresia');
+  expect(screen.getByTestId('where')).toHaveAttribute('data-from', 'tasks');
+});
+
 describe('a manual task', () => {
   it('is created from Nueva tarea', async () => {
     routes['GET /api/animals'] = () =>
@@ -274,6 +298,10 @@ describe('a manual task', () => {
       assignee_user_id: null,
       notes: 'Comprar jeringas',
     });
+    expect(tracked.mock.calls).toEqual([
+      ['Action > Task creation end', { category: 'OTRA', frequency: 'ONCE' }],
+      ['Viewed > Task list', {}],
+    ]);
   });
 
   it('is completed from its detail', async () => {

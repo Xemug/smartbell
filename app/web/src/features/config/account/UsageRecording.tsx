@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { allowClarity, clarityLoaded } from '../../../analytics/clarity';
+import { allowMixpanel, mixpanelLoaded } from '../../../analytics/mixpanel';
 import { reloadPage } from '../../../analytics/reloadPage';
 import { keepOnDevice } from '../../../analytics/usageRecording';
 import { REQUEST_TIMEOUT } from '../../../offline/errors';
@@ -40,14 +41,18 @@ export function UsageRecording({ user, busy }: { user: User; busy: boolean }) {
     setSaving(on);
     // Before saving, which can take a while: the switch already says off. If saving fails, this
     // page stays unrecorded and the next one follows the account.
-    if (!on) allowClarity(false);
+    if (!on) {
+      allowClarity(false);
+      allowMixpanel(false);
+    }
     try {
       setUser(await save(on));
       if (!on) {
         keepOnDevice(false);
-        // A page without the script at all. Records not sent yet are worth more than that, and
-        // Clarity is stopped anyway.
-        if (clarityLoaded() && pendingWrites(queryClient).length === 0) reloadPage();
+        // A page without the scripts at all. Records not sent yet are worth more than that, and
+        // both are stopped anyway.
+        const loaded = clarityLoaded() || mixpanelLoaded();
+        if (loaded && pendingWrites(queryClient).length === 0) reloadPage();
       }
     } catch {
       snackbar.show({ kind: 'error', message: t('config.account.usage.saveError') });

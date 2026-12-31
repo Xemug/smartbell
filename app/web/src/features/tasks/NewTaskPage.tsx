@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { track } from '../../analytics/mixpanel';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { NeedsSignal } from '../../offline/NeedsSignal';
 import { SignalButton } from '../../offline/SignalButton';
@@ -67,6 +68,7 @@ export function NewTaskPage() {
       },
       {
         onSuccess: () => {
+          track('Action > Task creation end', { category, frequency });
           snackbar.show({ kind: 'success', message: t('tasks.form.saved') });
           navigate(TASKS_PATH);
         },

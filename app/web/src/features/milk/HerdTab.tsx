@@ -14,6 +14,7 @@ import { Select } from '../../ui/Select';
 import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
 import { useMilkSummary } from './api';
+import { countMilkLog } from './countMilkLog';
 import { formatLiters } from './format';
 import { draftBody, draftFilled, draftTooMuch, EMPTY_DRAFT, type HerdDraft } from './herdDraft';
 import { HerdLogFields } from './HerdLogFields';
@@ -94,17 +95,22 @@ function HerdLogCard({ today }: { today: string }) {
   const none = summary.isError ? t('milk.errors.load') : t('milk.herd.kpiNone');
 
   const submit = () => {
+    const count = (offline: boolean) => countMilkLog('herd', { edited: todays !== null, offline });
     // Queued offline, the queue's snackbar speaks; a refusal is told by the queue too.
     save.submit(
       { by_destination: draftBody(draft) },
       {
         onSent: (log) => {
+          count(false);
           snackbar.show({
             message: t('milk.herd.saved', { liters: formatLiters(log.total_liters) }),
           });
           setDraft(EMPTY_DRAFT);
         },
-        onQueued: () => setDraft(EMPTY_DRAFT),
+        onQueued: () => {
+          count(true);
+          setDraft(EMPTY_DRAFT);
+        },
       },
     );
   };

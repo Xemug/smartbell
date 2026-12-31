@@ -13,6 +13,12 @@ import { MembershipPage } from './MembershipPage';
 import { OfferPage } from './OfferPage';
 import { RanchPage } from './RanchPage';
 
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
+
 const QUESTION = 'Tengo los números SINIIGA de mis vacas';
 
 let saved: { has_siniiga_numbers: boolean | null; can_edit: boolean };
@@ -80,6 +86,7 @@ const next = async () => userEvent.click(await screen.findByRole('button', { nam
 
 beforeEach(() => {
   saved = { has_siniiga_numbers: null, can_edit: true };
+  tracked.mockClear();
   current = 'r-1';
   patches = [];
   answers = [];
@@ -180,6 +187,14 @@ describe('the questions about the ranch', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Registrar mi primera vaca' }));
 
     expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeInTheDocument();
+    // The herd only as a range; the name, the litres and the price not at all.
+    expect(tracked.mock.calls).toEqual([
+      ['Welcome >  Herd size', {}],
+      ['Welcome >  Herd size captured', { herd_size: '80-150' }],
+      ['Insights > Insight 1 loaded', { numbers_look_right: true }],
+      ['Insights > Insight 1 finished'],
+      ['Create cow onboarding > start', {}],
+    ]);
   });
 
   it('encourages a high performer, with no money missing', async () => {
@@ -195,6 +210,9 @@ describe('the questions about the ranch', () => {
     renderPage('/tu-rancho');
     await answer('80', '20');
     expect(screen.getByRole('alert')).toHaveTextContent('0.3 L por vaca');
+    expect(tracked).toHaveBeenLastCalledWith('Insights > Insight 1 loaded', {
+      numbers_look_right: false,
+    });
     expect(document.body).not.toHaveTextContent('$');
     await userEvent.click(screen.getByRole('button', { name: 'Corregir mis datos' }));
 
@@ -268,6 +286,9 @@ describe('the questions about the ranch', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Omitir por ahora' }));
 
     expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeInTheDocument();
+    expect(tracked.mock.calls.filter(([event]) => event === 'Ranch questions skipped')).toEqual([
+      ['Ranch questions skipped'],
+    ]);
   });
 
   it('is not asked again once answered', async () => {
@@ -275,6 +296,8 @@ describe('the questions about the ranch', () => {
     renderPage('/tu-rancho');
 
     expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeInTheDocument();
+    // Nor counted as asked.
+    expect(tracked.mock.calls).toEqual([['Create cow onboarding > start', {}]]);
   });
 
   it('still asks when the step cannot be read', async () => {
@@ -392,6 +415,11 @@ describe('the flow after the first cow', () => {
 
     expect(await screen.findByText('inicio')).toBeInTheDocument();
     await waitFor(() => expect(offerAnswers).toBe(1));
+    expect(tracked.mock.calls).toEqual([
+      ['Create cow onboarding > start', {}],
+      ['Create cow onboarding > end', { animal_kind: 'VACA', when: 'onboarding' }],
+      ['onboarding_paywall_loaded', { pay_by: 'whatsapp' }],
+    ]);
   });
 
   it('names a first heifer, with no progress: only cows count', async () => {
@@ -418,6 +446,9 @@ describe('the flow after the first cow', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Omitir por ahora' }));
     expect(screen.getByRole('button', { name: 'Ver un rancho de ejemplo' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Ir a mi rancho vacío' }));
+    expect(tracked).toHaveBeenLastCalledWith('Create cow onboarding > skipped', {
+      went_to: 'home',
+    });
 
     expect(screen.getByText('inicio')).toBeInTheDocument();
     expect(offerAnswers).toBe(0);
@@ -448,6 +479,7 @@ describe('the flow after the first cow', () => {
 
     expect(await screen.findByText('inicio')).toBeInTheDocument();
     expect(screen.queryByText(OFFER)).not.toBeInTheDocument();
+    expect(tracked).not.toHaveBeenCalled();
   });
 
   it('keeps the offer read during Felicidades if the next read fails', async () => {
@@ -544,6 +576,10 @@ describe('the membership screen', () => {
 
     expect(await screen.findByText('inicio')).toBeInTheDocument();
     await waitFor(() => expect(offerAnswers).toBe(1));
+    expect(tracked.mock.calls).toEqual([
+      ['onboarding_paywall_loaded', { pay_by: 'whatsapp' }],
+      ['View > Annual Membership', { place: 'offer', pay_by: 'whatsapp' }],
+    ]);
   });
 
   it("adds the plan to support's own message", async () => {
@@ -573,6 +609,22 @@ describe('the membership screen', () => {
 
     expect(screen.getByRole('link', { name: 'Mensual' })).toBeInTheDocument();
     expect(offerAnswers).toBe(0);
+    expect(tracked).toHaveBeenLastCalledWith('Schedule call membership onboarding', {
+      place: 'offer',
+    });
+  });
+
+  it('tells Mixpanel the same steps apart in the membership', async () => {
+    renderPage('/membresia');
+    await waitFor(() => expect(tracked).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole('link', { name: 'Mensual' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Agenda un demo' }));
+
+    expect(tracked.mock.calls).toEqual([
+      ['Membership page viewed', { pay_by: 'whatsapp', opened_from: 'other' }],
+      ['View > Monthly Membership', { place: 'membership', pay_by: 'whatsapp' }],
+      ['Schedule call membership onboarding', { place: 'membership' }],
+    ]);
   });
 
   it.each(['/oferta', '/membresia', '/tu-rancho', '/primera-vaca'])(

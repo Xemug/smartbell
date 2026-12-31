@@ -128,6 +128,52 @@ approves the plan, or changes it, before phase 2.
 - Meta;
 - changing the old app.
 
+### Findings from phase 1 (2026-12-31)
+
+The plan is `docs/analytics/tracking-plan.md`. Where it and the spike differ, the plan wins.
+
+**Decided by the founder (2026-12-31):** the plan is approved. Count visitors before they sign in, send the herd size as a
+range, and keep the approximate city. All three are in the notice at `/privacidad`.
+
+**This changes "same mechanism as `clarity.ts`" above.** `UsageRecordingSync` passes no answer on a new device until
+someone signs in. For Mixpanel, an unknown answer while signed out allows anonymous events; a stored "off", or the
+account's, still means nothing loads.
+
+**Traps for phase 2** (`mixpanel-browser` 2.88.0, read in its source):
+- **Addresses leak by default.** Every event carries `$current_url` and `$referrer`, and `$initial_referrer` is kept.
+  `/invitacion/:token` is a secret and the Vacas search is in the query. Block them, and test it. Also set
+  `skip_first_touch_marketing`: it writes the first referrer to the profile through another endpoint.
+- `reset()` clears the shared properties: set `platform`, `is_demo` and `app_version` again.
+- **`buy()` answers `paid` to someone who already had Pro**, without opening the checkout. `Membership purchased` needs a
+  checkout that opened. A payment in doubt can also turn out paid later, in `useCheckout`'s `openShop`, and
+  `attempt.ts` doesn't keep its plan.
+- `AuthProvider`'s `sync` also runs when the app reopens and on "retry". `Login` and the sign-up events belong to a
+  sign-in the person asked for, and only that call knows the method.
+- `is_demo` must be `false`, not missing, before there is a ranch: a filter on false drops events without it.
+- `Milk log saved` has five call sites of `useQueuedWrite`. Count it when the form lets go (sent or queued), not again
+  when the queue sends it.
+- `Create cow onboarding > skipped` with the demo is sent before `useOpenDemo` switches ranch, or it carries
+  `is_demo: true` and the reports hide it.
+- React's StrictMode runs effects twice in development: screen events need a guard.
+- `Create cow onboarding > start` is sent as the page opens, on the SINIIGA question, because "Omitir por ahora" is
+  already there. The spike had it on the form.
+
+### Phase 2 as built (2026-12-31)
+
+- `analytics/events.ts` types every event. `analytics/mixpanel.ts` keeps events in memory until the person's answer is
+  known, then loads the library. With no token the library isn't even in the build.
+- Shared details go on each event, not in Mixpanel's memory, so `reset()` can't lose them.
+- A sale in doubt is kept on the device (`attempt.ts`) and counted once if it turns out paid.
+- `e2e/mixpanel.spec.ts` runs Mixpanel's own library against a stand-in. It needs a token on the stack, so it isn't in CI.
+
+**Assumed:**
+- Events made without signal go out later, with the time they happened. Two cases are lost: an app opened and closed
+  without signal (the person's answer was never confirmed, so nothing is kept on the device), and a signal so weak that
+  requests fail while the browser says it is online (the library drops that batch).
+- A new account whose first answer from the server was lost counts as `Login`, not as a sign-up.
+- `Demo tour finished`, and a purchase made with the demo ranch open, carry `is_demo: true`.
+- A browser that asks not to be tracked (Do Not Track) sends nothing: it is the library's default.
+
 ## Effort
 
 M. Phase 1 is a careful document with a founder review. Phase 2 is a small loader plus about 25 call sites and
@@ -135,13 +181,13 @@ tests.
 
 ## Acceptance
 
-- [ ] `docs/analytics/tracking-plan.md` has the five parts above, with no personal data.
-- [ ] (human) The founder approves the tracking plan before the build starts.
-- [ ] Each event in the approved plan fires once at the moment it names, with its properties, shown by unit tests and one real-browser run against a stubbed endpoint.
-- [ ] `identify` uses the Firebase uid on every sign-in, and `reset` runs on sign-out; no email, name or phone is ever sent.
-- [ ] With the switch off, or no token set, there are zero requests to Mixpanel.
-- [ ] Offline or with Mixpanel blocked, the app works as before.
-- [ ] CI green.
+- [x] `docs/analytics/tracking-plan.md` has the five parts above, with no personal data.
+- [x] (human) The founder approves the tracking plan before the build starts.
+- [x] Each event in the approved plan fires once at the moment it names, with its properties, shown by unit tests and one real-browser run against a stubbed endpoint.
+- [x] `identify` uses the Firebase uid on every sign-in, and `reset` runs on sign-out; no email, name or phone is ever sent.
+- [x] With the switch off, or no token set, there are zero requests to Mixpanel.
+- [x] Offline or with Mixpanel blocked, the app works as before.
+- [x] CI green.
 - [ ] (human) On staging, the founder sees their own test events in the staging Mixpanel project, and the web onboarding funnel shows their steps.
 
 ## Verify

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { useTrackOpen } from '../../../analytics/useTrackOpen';
 import { useActiveRanch } from '../../../app/useActiveRanch';
 import { useIsDesktop } from '../../../app/useIsDesktop';
 import { DataAsOf } from '../../../offline/DataAsOf';
@@ -112,6 +113,7 @@ export function AnimalListPage() {
   const groups = useGroups();
   const remove = useRemoveAnimals();
   const { kindLabels, missingSiniiga } = useKindCounts(!desktop);
+  useTrackOpen('Viewed > Animal list', {});
 
   const [selected, setSelected] = useState<string[]>([]);
   const [toRemove, setToRemove] = useState<Animal[] | null>(null);

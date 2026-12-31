@@ -11,6 +11,10 @@ interface ImportMetaEnv {
   readonly VITE_REVENUECAT_WEB_KEY?: string;
   /** Microsoft Clarity's project, production only. Unset: no session recordings. */
   readonly VITE_CLARITY_PROJECT_ID?: string;
+  /** Mixpanel's project: staging's own, or production's. Unset: no events. */
+  readonly VITE_MIXPANEL_TOKEN?: string;
+  /** The commit deployed, set by scripts/deploy.sh. */
+  readonly VITE_APP_VERSION?: string;
   readonly VITE_FIREBASE_API_KEY?: string;
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string;
   readonly VITE_FIREBASE_PROJECT_ID?: string;

@@ -13,6 +13,12 @@ import { MilkPage } from './MilkPage';
 import { PricesPage } from './PricesPage';
 import { priceOn, type MilkPrice } from './prices';
 
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
+
 const OWNER: Permission[] = ['REPORTS_VIEW', 'EVENTS_RECORD', 'FINANCES'];
 const TECNICO: Permission[] = ['REPORTS_VIEW', 'EVENTS_RECORD'];
 const today = todayIso();
@@ -66,6 +72,7 @@ beforeEach(() => {
     { id: 'p-2', effective_on: '2026-11-01', price_per_liter: '9.25' },
     { id: 'p-1', effective_on: '2024-03-01', price_per_liter: '7.80' },
   ];
+  tracked.mockClear();
   calls = [];
   refuse = null;
   failReads = false;
@@ -152,6 +159,8 @@ describe('Registro de precios', () => {
       ]),
     );
     expect(await within(await table()).findByText('$9.87 /L')).toBeInTheDocument();
+    // Never the price itself.
+    expect(tracked.mock.calls).toEqual([['Action > Milk Price update', { edited: false }]]);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -175,6 +184,7 @@ describe('Registro de precios', () => {
     await userEvent.type(field, '9.5');
     await userEvent.click(within(sheet).getByRole('button', { name: 'Guardar' }));
     expect(await within(await table()).findByText('$9.50 /L')).toBeInTheDocument();
+    expect(tracked.mock.calls).toEqual([['Action > Milk Price update', { edited: true }]]);
     expect(writes()).toEqual([
       {
         method: 'PATCH',

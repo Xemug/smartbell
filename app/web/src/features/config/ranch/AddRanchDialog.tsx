@@ -7,6 +7,7 @@ import { cx, focusRing } from '../../../ui/cx';
 import { Modal } from '../../../ui/Modal';
 import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
+import { openedFrom } from '../../../analytics/events';
 import { MEMBERSHIP_PATH } from '../../onboarding/paths';
 import { ApiError, createRanch } from '../api';
 
@@ -114,6 +115,7 @@ export function UpsellDialog({
     >
       <Link
         to={MEMBERSHIP_PATH}
+        state={openedFrom('ranches')}
         className={cx(
           'flex h-control-lg items-center justify-center gap-2 rounded-moon-i-xs bg-primary px-5 text-button-text type-label-lg',
           focusRing,

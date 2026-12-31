@@ -47,7 +47,8 @@ describe('the headers Firebase Hosting sends with every page', () => {
       'https://*.clarity.ms', // Session recordings (src/analytics/clarity.ts).
     ]);
     expect(rules.get('connect-src')).toContain('https://*.clarity.ms');
-    // Its cookie sync, an image that redirects to Bing.
+    expect(rules.get('connect-src')).toContain('https://api-js.mixpanel.com');
+    // Clarity's cookie sync, an image that redirects to Bing.
     expect(rules.get('img-src')).toContain('https://*.clarity.ms');
     expect(rules.get('img-src')).toContain('https://c.bing.com');
     expect(rules.get('font-src')).toEqual(["'self'", 'data:']);

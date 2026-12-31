@@ -12,7 +12,7 @@ import { useTaskPages } from '../../tasks/api';
 import { isHeatTask } from '../../tasks/taskList';
 import { useTaskEvent } from '../../tasks/useTaskEvent';
 import { useDemoRanch } from '../demo/useDemoRanch';
-import { finishTour, goToStop, pauseTour, STOPS, useTour, type StopId } from './tourState';
+import { endTour, finishTour, goToStop, pauseTour, STOPS, useTour, type StopId } from './tourState';
 
 /**
  * The walkthrough of the demo ranch: a card over the page, with the part it talks about outlined
@@ -100,7 +100,7 @@ function Stops({ ranchId, saved }: { ranchId: string; saved: StopId }) {
           {t('demo.tour.next')}
         </Button>
       ) : (
-        <RecordHeat onFinish={() => finishTour(ranchId)} />
+        <RecordHeat onFinish={() => endTour(ranchId)} />
       )}
     </Shell>
   );

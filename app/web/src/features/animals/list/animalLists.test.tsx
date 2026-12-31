@@ -10,6 +10,12 @@ import { SnackbarProvider } from '../../../ui/SnackbarProvider';
 import { AuthContext, type AuthApi } from '../../auth/useAuth';
 import { AnimalListPage } from './AnimalListPage';
 
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
+
 const TODAY = new Date(2026, 10, 21, 9);
 const ALTA = 'a1a1a1a1-0000-4000-8000-000000000001';
 
@@ -284,6 +290,7 @@ describe('Vacas tab', () => {
   });
 
   it('searches by ID once typing pauses', async () => {
+    tracked.mockClear();
     const user = userEvent.setup();
     renderAt('/vacas');
     await screen.findByRole('link', { name: 'V-001' });
@@ -293,6 +300,8 @@ describe('Vacas tab', () => {
     await waitFor(() => expect(lastQuery()?.get('q')).toBe('001'));
     expect(animalCalls().filter((c) => c.query.get('q')).length).toBe(1);
     expect(screen.getByTestId('where')).toHaveTextContent('/vacas?q=001');
+    // One visit, however they search. And never what they searched for.
+    expect(tracked.mock.calls).toEqual([['Viewed > Animal list', {}]]);
   });
 
   it('sorts on the server and keeps the sort in the URL', async () => {

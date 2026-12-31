@@ -15,6 +15,7 @@ import { Spinner } from '../../ui/Spinner';
 import { useSnackbar } from '../../ui/useSnackbar';
 import type { Animal } from '../animals/list/api';
 import { useCows, useTodayCowLogs, type CowLog } from './api';
+import { countMilkLog } from './countMilkLog';
 import { destinationFor } from './destination';
 import { formatLiters, MAX_COW_LITERS, overMax } from './format';
 import { useQueuedWrite } from '../../offline/useQueuedWrite';
@@ -82,6 +83,7 @@ export function CowsTab({ today }: { today: string }) {
       { entries, replace_day: false },
       {
         onSent: (result) => {
+          countMilkLog('cow', { edited: false, offline: false });
           const first = filled[0];
           snackbar.show({
             message:
@@ -93,7 +95,10 @@ export function CowsTab({ today }: { today: string }) {
           showWarnings(result.warnings);
           setValues({});
         },
-        onQueued: () => setValues({}),
+        onQueued: () => {
+          countMilkLog('cow', { edited: false, offline: true });
+          setValues({});
+        },
       },
     );
   };
@@ -213,22 +218,26 @@ function LoggedToday({
 
   const saveEdit = () => {
     if (!editing || !draft) return;
-    const { animal_id, destination } = editing;
+    const { animal_id, destination, date } = editing;
     const name = cowName(byId.get(editing.animal_id));
     save.submit(
       {
-        date: editing.date,
+        date,
         entries: [{ animal_id, destination, liters: draft }],
         replace_day: false,
       },
       {
         onSent: (result) => {
+          countMilkLog('cow', { date, edited: true, offline: false });
           snackbar.show({ message: t('milk.cows.savedOne', { id: name }), icon: iconCow });
           // A correction can break the withdrawal rule too (a treatment recorded since).
           showWarnings(result.warnings);
           setEditing(null);
         },
-        onQueued: () => setEditing(null),
+        onQueued: () => {
+          countMilkLog('cow', { date, edited: true, offline: true });
+          setEditing(null);
+        },
       },
     );
   };

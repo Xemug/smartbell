@@ -5,6 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 
+import { herdSize } from '../../analytics/events';
+import { track } from '../../analytics/mixpanel';
+import { useTrackOpen } from '../../analytics/useTrackOpen';
 import { HOME_PATH } from '../../app/navigation';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { Banner } from '../../ui/Banner';
@@ -80,13 +83,17 @@ function RanchQuestions({ currentName }: { currentName: string }) {
     },
   });
 
+  const next = !arrived && status.isFetchedAfterMount && status.isSuccess && NEXT[status.data.step];
+  // If the step can't be read, the page goes on without it.
+  const waiting = !status.isFetchedAfterMount && !status.isPaused && status.failureCount === 0;
+  useTrackOpen('Welcome >  Herd size', waiting || next ? null : {});
+  useTrackOpen('Insights > Insight 1 loaded', result && { numbers_look_right: result.likely });
+
   if (!arrived && status.isFetchedAfterMount) {
-    const next = status.isSuccess && NEXT[status.data.step];
     if (next) return <Navigate to={next} replace />;
     setArrived(true);
   }
-  // If the step can't be read, the page goes on without it.
-  if (!status.isFetchedAfterMount && !status.isPaused && status.failureCount === 0) {
+  if (waiting) {
     return (
       <div className="flex justify-center p-8">
         <Spinner size={32} />
@@ -98,7 +105,10 @@ function RanchQuestions({ currentName }: { currentName: string }) {
     return (
       <RanchToday
         result={result}
-        onContinue={() => navigate(FIRST_COW_PATH, { replace: true })}
+        onContinue={() => {
+          track('Insights > Insight 1 finished');
+          navigate(FIRST_COW_PATH, { replace: true });
+        }}
         onCorrect={() => setResult(null)}
       />
     );
@@ -114,6 +124,7 @@ function RanchQuestions({ currentName }: { currentName: string }) {
       },
       {
         onSuccess: () => {
+          track('Welcome >  Herd size captured', { herd_size: herdSize(Number(values.cows)) });
           setResult(
             ranchResult({
               cows: Number(values.cows),
@@ -201,6 +212,7 @@ function RanchQuestions({ currentName }: { currentName: string }) {
       </form>
       <Link
         to={FIRST_COW_PATH}
+        onClick={() => track('Ranch questions skipped')}
         className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
       >
         {t('onboarding.skip')}

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { useTrackOpen } from '../../analytics/useTrackOpen';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { useBackTo } from '../../app/backTo';
 import { useIsDesktop } from '../../app/useIsDesktop';
@@ -26,6 +27,7 @@ export function MilkPage() {
   const tab: Tab = params.get('registro') === 'individual' ? 'individual' : 'global';
   const today = todayIso();
   const opened = useBackTo();
+  useTrackOpen('Viewed > Milk Logs', {});
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">

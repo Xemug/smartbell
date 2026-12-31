@@ -1,5 +1,6 @@
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 
+import { MixpanelPerson } from './analytics/MixpanelSync';
 import { UsageRecordingSync } from './analytics/UsageRecordingSync';
 import { appRoutes } from './app/appRoutes';
 import { AuthProvider } from './features/auth/AuthProvider';
@@ -20,7 +21,9 @@ export function App() {
     <OfflineQueryProvider client={queryClient}>
       <SnackbarProvider>
         <AuthProvider>
+          {/* Before the screens, whose first events need both. */}
           <UsageRecordingSync />
+          <MixpanelPerson />
           <RouterProvider router={router} />
         </AuthProvider>
       </SnackbarProvider>

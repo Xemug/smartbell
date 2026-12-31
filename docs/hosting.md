@@ -139,6 +139,15 @@ These steps need your accounts. Do them in order; each one says how to check it 
 - The next production deploy turns it on. Events start from then; nothing is sent for the past.
 - Check: sign up on smartbell.app with a new Google account. In OneSignal, under **Audience**, then **Users**, it appears within a minute.
 
+12. **Events (Mixpanel).** What is counted, and the reports to build, are in `docs/analytics/tracking-plan.md`. Staging has its own Mixpanel project, so tests stay out of the real numbers.
+
+- In Mixpanel, create a second project called **Smartbell staging**. Before it gets any event, open **Project Settings** in both projects and compare the identity merge setting. The new one must match the real one. If the real one says "Simplified", choose **Simplified**.
+- In each project's **Project Settings**, copy the **Project Token** and send both to the agent. A token only lets an app send events, not read them.
+- Ask the agent to add the line `VITE_MIXPANEL_TOKEN=<the staging project's token>` to **staging's** `web-build-env` secret. The next staging deploy starts it.
+- Check: sign up on staging with a test account. In the **Smartbell staging** project, open **Events**: within a minute or two, your steps are there, from `Signup start` on.
+- Production comes last. Wait until the aviso de privacidad and the términos are public on smartbell.app and the aviso names Mixpanel (founder, 2026-12-31). Then the real project's token goes into **production's** `web-build-env`. Removing the line and deploying stops it.
+- The same switch as the recordings turns it off: **Configuración**, then **Mi cuenta**. Off, it stops at once, and from the next page load Mixpanel isn't loaded. Unlike the recordings, visitors on a new device are counted before they sign in, without a name or an account (founder, 2026-12-31).
+
 ## Old projects
 
 These 2021 projects still have App Engine apps serving and are billed to the same account:

@@ -2,12 +2,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import type { Events, PayBy, Place } from '../../analytics/events';
+import { track } from '../../analytics/mixpanel';
 import { useActiveRanch, type Ranch } from '../../app/useActiveRanch';
 import { useOnline } from '../../offline/useOnline';
 import { useOptionalAuth } from '../auth/useAuth';
 import { usePlan } from '../config/users/api';
 import { termsUrl } from '../legal/documents';
-import { attempt } from './attempt';
+import { attempt, type Sale } from './attempt';
 import { buy, canPayByCard, openShop, type Plan, type Prices, type Shop } from './billing';
 
 /** How often the API is asked for Pro after a payment, and when the wait counts as long. Tests
@@ -34,7 +36,10 @@ export type CheckoutPhase =
   | { kind: 'pro'; manageUrl: string | null };
 
 export interface Checkout {
+  place: Place;
   phase: CheckoutPhase;
+  /** Whether they have Pro was asked, or can't be: `phase` may offer plans before that. */
+  asked: boolean;
   /** Paid, or found paid, while this screen was open: it says so instead of moving on. */
   paidHere: boolean;
   /** The plan whose checkout is open. */
@@ -44,8 +49,24 @@ export interface Checkout {
   choose: (plan: Plan) => void;
 }
 
+/** How the plans on screen are paid, or null when they aren't showing. */
+export function plansShown({ phase, asked }: Checkout): PayBy | null {
+  if (!asked) return null;
+  if (phase.kind === 'whatsapp') return { pay_by: 'whatsapp' };
+  return phase.kind === 'ready'
+    ? { pay_by: 'card', currency: phase.prices.monthly.currency }
+    : null;
+}
+
+const RESULT = {
+  closed: 'closed',
+  failed: 'failed',
+  notStarted: 'not_started',
+  unconfirmed: 'unconfirmed',
+} as const satisfies Record<string, Events['Checkout not completed']['result']>;
+
 /** Buying the membership with a card, from the prices to the API saying Pro. */
-export function useCheckout({ onPaid }: { onPaid?: () => void } = {}): Checkout {
+export function useCheckout({ place, onPaid }: { place: Place; onPaid?: () => void }): Checkout {
   const { i18n } = useTranslation();
   const queryClient = useQueryClient();
   const auth = useOptionalAuth();
@@ -90,6 +111,8 @@ export function useCheckout({ onPaid }: { onPaid?: () => void } = {}): Checkout 
         const latest = Math.max(doubtSince, attempt.since(uid) ?? 0);
         const believed = Date.now() - latest >= doubt.lasts;
         if (!read.holdsPro && !believed) return;
+        const sale = read.holdsPro && attempt.takeSale(uid);
+        if (sale) track('Membership purchased', sale);
         attempt.end(uid);
         setDoubtSince(null);
         if (!read.holdsPro) setNotice('notFound');
@@ -139,24 +162,34 @@ export function useCheckout({ onPaid }: { onPaid?: () => void } = {}): Checkout 
     // A second tap before the buttons are drawn disabled must not open a second checkout.
     if (open.current || uid === null) return;
     setNotice(null);
+    const price = record?.prices?.[chosen];
+    const what = { plan: chosen, place, currency: price?.currency };
+    const sale: Sale = { ...what, amount: price?.amount };
+    const unsold = (how: keyof typeof RESULT) =>
+      track('Checkout not completed', { ...what, result: RESULT[how] });
     if (!online) {
       setNotice('notStarted');
+      unsold('notStarted');
       return;
     }
     // Another tab has a checkout open, or left one in doubt.
     const elsewhere = attempt.since(uid);
     if (elsewhere !== null && Date.now() - elsewhere < doubt.lasts) {
       setDoubtSince(elsewhere);
+      unsold('notStarted');
       return;
     }
     open.current = true;
     setBuying(chosen);
     let stillOpen: ReturnType<typeof setInterval> | undefined;
+    let opened = false;
+    let kept = false;
     try {
       const fresh = await refetch();
       if (fresh.data?.has_pro) return;
       if (fresh.isError || !fresh.data) {
         setNotice('notStarted');
+        unsold('notStarted');
         return;
       }
       const result = await buy(uid, chosen, {
@@ -165,11 +198,18 @@ export function useCheckout({ onPaid }: { onPaid?: () => void } = {}): Checkout 
         termsUrl,
         // Said again while it is open: a card can take longer to type than the doubt lasts.
         onOpen: () => {
+          opened = true;
+          track('Checkout opened', what);
           attempt.start(uid);
+          kept = attempt.keepSale(uid, sale);
           stillOpen = setInterval(() => attempt.start(uid), doubt.lasts / 4);
         },
         onChecking: () => setChecking(true),
       });
+      if (result !== 'paid') unsold(result);
+      // Paid without a checkout: they already had it, and nothing was sold here. Kept but gone:
+      // another tab found the payment first, and counted it.
+      else if (opened && (!kept || attempt.takeSale(uid))) track('Membership purchased', sale);
       if (result === 'unconfirmed') {
         // From now, not from when the checkout opened: they may have taken minutes to pay.
         attempt.start(uid);
@@ -209,5 +249,6 @@ export function useCheckout({ onPaid }: { onPaid?: () => void } = {}): Checkout 
     return shop.prices ? { kind: 'ready', prices: shop.prices } : { kind: 'whatsapp' };
   })();
 
-  return { phase, paidHere, buying, notice, choose: (p) => void choose(p) };
+  const asked = !plan.isPending || plan.isPaused;
+  return { place, phase, asked, paidHere, buying, notice, choose: (p) => void choose(p) };
 }

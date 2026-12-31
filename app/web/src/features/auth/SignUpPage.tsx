@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 
+import { useTrackOpen } from '../../analytics/useTrackOpen';
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { Button } from '../../ui/Button';
 import { Checkbox } from '../../ui/Checkbox';
@@ -11,6 +12,7 @@ import { cx } from '../../ui/cx';
 import { FormField } from '../../ui/FormField';
 import { PhoneField } from '../../ui/PhoneField';
 import { TextField } from '../../ui/TextField';
+import { pendingInvitation } from '../config/users/invitationLink';
 import { LegalLink } from '../legal/LegalLink';
 import { LegalNotice } from '../legal/LegalText';
 import { AuthLayout } from './AuthLayout';
@@ -49,6 +51,7 @@ export function SignUpPage() {
   const isDesktop = useIsDesktop();
   const { signUp, state } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  useTrackOpen('Signup start', { invited: pendingInvitation() !== null });
   const [socialError, setSocialError] = useState<string | null>(null);
   const { control, handleSubmit, formState, getValues, trigger, clearErrors } = useForm<Values>({
     resolver: zodResolver(schema),

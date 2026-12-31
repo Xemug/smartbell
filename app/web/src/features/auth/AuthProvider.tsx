@@ -19,6 +19,7 @@ import { refusedWrites } from '../../offline/refused';
 import { useOthersRecords } from '../../offline/usePendingWrites';
 import { within } from '../../offline/within';
 import { dropPush, leavePush } from '../../push/push';
+import type { SignInMethod } from '../../analytics/events';
 import { AuthContext, type AuthApi, type AuthState, type SignUpData } from './useAuth';
 
 // The API's refusals: the account can't be opened, so the Firebase sign-in is undone.
@@ -45,6 +46,8 @@ export function AuthProvider({
   // Sign-up fields the token can't carry, sent with the session call the sign-up triggers.
   const pendingProfile = useRef<SessionProfile>();
   const pendingError = useRef<string>();
+  // How the person is signing in, from their tap until the account opens.
+  const method = useRef<SignInMethod>();
   const generation = useRef(0);
 
   // The user asked to sign out, and was warned of what that loses (useGuardedSignOut).
@@ -96,7 +99,10 @@ export function AuthProvider({
       openedOffline.current = false;
       if (result.ok) {
         pendingProfile.current = undefined;
-        setState({ status: 'signedIn', account: result.account, created: result.created });
+        const { account, created } = result;
+        const signIn = method.current || created ? { method: method.current, created } : undefined;
+        method.current = undefined;
+        setState({ status: 'signedIn', account, created, signIn });
       } else if (accountRefusals.has(result.code)) {
         pendingProfile.current = undefined;
         pendingError.current = result.code;
@@ -131,6 +137,7 @@ export function AuthProvider({
       generation.current++;
       // Whatever a failed sign-up left behind must not be sent with the next person's account.
       pendingProfile.current = undefined;
+      method.current = undefined;
       // Unsent records are held while no one is signed in, and never go out with the next person's
       // account. A sign-out nobody chose (a revoked session, a refused account) keeps them on the
       // device for their maker; only the screens go.
@@ -189,20 +196,32 @@ export function AuthProvider({
     setOpenFor(ownerId);
   }, [ownerId, queryClient]);
 
+  /** Runs a sign-in the person asked for, remembering how. */
+  const signInBy = useCallback(async (by: SignInMethod, work: () => Promise<void>) => {
+    method.current = by;
+    try {
+      await work();
+    } catch (error) {
+      // Unless they gave up on it and are already signing in another way.
+      if (method.current === by) method.current = undefined;
+      throw error;
+    }
+  }, []);
+
   const api = useMemo<AuthApi>(
     () => ({
       state,
-      signIn: (email, password) => auth.signIn(email.trim(), password),
+      signIn: (email, password) => signInBy('email', () => auth.signIn(email.trim(), password)),
       signUp: async ({ name, phone, email, password }: SignUpData) => {
         pendingProfile.current = { first_name: name.trim(), phone: phone || undefined };
         try {
-          await auth.signUp(email.trim(), password, name.trim());
+          await signInBy('email', () => auth.signUp(email.trim(), password, name.trim()));
         } catch (error) {
           pendingProfile.current = undefined;
           throw error;
         }
       },
-      signInWith: (provider) => auth.signInWithProvider(provider),
+      signInWith: (provider) => signInBy(provider, () => auth.signInWithProvider(provider)),
       resetPassword: async (email) => {
         try {
           await auth.sendPasswordReset(email.trim());
@@ -246,7 +265,7 @@ export function AuthProvider({
       canChangePassword: () => auth.hasPassword(),
       changePassword: (current, next) => auth.changePassword(current, next),
     }),
-    [auth, state, signedInId, sync],
+    [auth, state, signedInId, sync, signInBy],
   );
 
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>;

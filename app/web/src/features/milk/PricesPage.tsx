@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router-dom';
 
+import { track } from '../../analytics/mixpanel';
 import { useBackTo } from '../../app/backTo';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { DataAsOf } from '../../offline/DataAsOf';
@@ -75,6 +76,7 @@ function PriceLog() {
     if (!draft || !ready || !online || save.isPending) return;
     save.mutate(draft, {
       onSuccess: (price) => {
+        track('Action > Milk Price update', { edited: Boolean(draft.original ?? sameDay) });
         snackbar.show({
           message: t(draft.original ? 'milk.price.updated' : 'milk.price.added', {
             price: formatPrice(price.price_per_liter),

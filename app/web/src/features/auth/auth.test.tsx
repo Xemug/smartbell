@@ -2,13 +2,20 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MixpanelPerson } from '../../analytics/MixpanelSync';
 import { appRoutes } from '../../app/appRoutes';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { AuthProvider } from './AuthProvider';
 import { useAuth } from './useAuth';
 import { AuthError, type AuthBackend } from './backend';
+
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
 
 const PASSWORD = 'secreto123';
 
@@ -20,6 +27,8 @@ class FakeBackend implements AuthBackend {
     this.user = signedInAs;
   }
 
+  /** Google or Apple said yes. */
+  arrive = async () => this.set('ana@example.com');
   private set(user: string | null) {
     this.user = user;
     this.listeners.forEach((listener) => listener(user !== null));
@@ -113,6 +122,7 @@ function renderApp(backend: FakeBackend, path: string, client = new QueryClient(
     <QueryClientProvider client={client}>
       <SnackbarProvider>
         <AuthProvider backend={backend}>
+          <MixpanelPerson />
           <RouterProvider router={router} />
         </AuthProvider>
       </SnackbarProvider>
@@ -138,6 +148,8 @@ async function fillSignUp(overrides: Partial<Record<string, string>> = {}) {
 }
 
 describe('auth', () => {
+  beforeEach(() => tracked.mockClear());
+
   it('sends a signed-out visitor to the V4 Home, which links to log-in and sign-up', async () => {
     stubApi(() => Response.json(account(false)));
     const router = renderApp(new FakeBackend(), '/vacas');
@@ -148,6 +160,7 @@ describe('auth', () => {
     );
     expect(screen.getByRole('link', { name: 'Crear Cuenta' })).toHaveAttribute('href', '/registro');
     expect(router.state.location.pathname).toBe('/bienvenida');
+    expect(tracked.mock.calls).toEqual([['Onboarding > Slides start', {}]]);
   });
 
   it('shows the splash while the session is restored', () => {
@@ -162,6 +175,7 @@ describe('auth', () => {
     const backend = new FakeBackend();
     const router = renderApp(backend, '/registro');
     await screen.findByRole('button', { name: 'Crear Cuenta' });
+    expect(tracked.mock.calls).toEqual([['Signup start', { invited: false }]]);
 
     await fillSignUp();
     await user.click(screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' }));
@@ -175,6 +189,76 @@ describe('auth', () => {
     expect(session?.body).toEqual({ first_name: 'Ana Pérez', phone: '+523334567890' });
     // The shell shows the ranch the API made.
     expect(screen.getByRole('button', { name: /Mi rancho/ })).toBeInTheDocument();
+  });
+
+  describe('what Mixpanel is told', () => {
+    afterEach(() => sessionStorage.clear());
+    const signIns = () =>
+      tracked.mock.calls.filter(([event]) => /^(Login|User > Sign Up)/.test(event as string));
+    async function logIn(password = PASSWORD) {
+      await user.type(await screen.findByLabelText('Correo electrónico'), 'ana@example.com');
+      await user.type(screen.getByLabelText('Contraseña', { selector: 'input' }), password);
+      await user.click(screen.getByRole('button', { name: 'Ingresar' }));
+    }
+
+    it('is a new account by email, invited or not', async () => {
+      stubApi(() => Response.json(account(true)));
+      sessionStorage.setItem('smartbell.pendingInvitation', 'secret-token');
+      renderApp(new FakeBackend(), '/registro');
+      await screen.findByRole('button', { name: 'Crear Cuenta' });
+      expect(tracked.mock.calls).toEqual([['Signup start', { invited: true }]]);
+      await fillSignUp();
+      await user.click(screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' }));
+      await user.click(screen.getByRole('button', { name: 'Crear Cuenta' }));
+
+      await waitFor(() =>
+        expect(signIns()).toEqual([
+          ['User > Sign Up General', { method: 'email', invited: true }],
+          ['User > Sign Up Regular', { invited: true }],
+        ]),
+      );
+    });
+
+    it.each([
+      ['Google', 'google'],
+      ['Apple', 'apple'],
+    ])('is a new account by %s', async (name, method) => {
+      stubApi(() => Response.json(account(true)));
+      const backend = new FakeBackend();
+      backend.signInWithProvider.mockImplementation(backend.arrive as () => Promise<never>);
+      renderApp(backend, '/registro');
+      await user.click(
+        await screen.findByRole('checkbox', { name: 'Acepto los Términos y condiciones' }),
+      );
+      await user.click(screen.getByRole('button', { name: `Continuar con ${name}` }));
+
+      await waitFor(() =>
+        expect(signIns()).toEqual([
+          ['User > Sign Up General', { method, invited: false }],
+          [`User > Sign Up ${name}`, { invited: false }],
+        ]),
+      );
+    });
+
+    it('is a log-in, once it works', async () => {
+      stubApi(() => Response.json(account(false)));
+      renderApp(new FakeBackend(), '/entrar');
+      await logIn('mala');
+      await screen.findByRole('alert');
+      expect(signIns()).toEqual([]);
+
+      await user.clear(screen.getByLabelText('Contraseña', { selector: 'input' }));
+      await user.clear(screen.getByLabelText('Correo electrónico'));
+      await logIn();
+      await waitFor(() => expect(signIns()).toEqual([['Login', { method: 'email' }]]));
+    });
+
+    it('is no log-in when the app opens already signed in', async () => {
+      stubApi(() => Response.json(account(false)));
+      renderApp(new FakeBackend('ana@example.com'), '/vacas');
+      await waitFor(() => expect(tracked.mock.calls).toContainEqual(['Viewed > Animal list', {}]));
+      expect(signIns()).toEqual([]);
+    });
   });
 
   it('sign-up shows the privacy notice and links both legal pages', async () => {

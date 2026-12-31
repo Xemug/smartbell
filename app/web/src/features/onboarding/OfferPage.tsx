@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 
+import { track } from '../../analytics/mixpanel';
+import { useTrackOpen } from '../../analytics/useTrackOpen';
 import { HOME_PATH } from '../../app/navigation';
 import { useSupportLinks } from '../../app/support';
 import { Banner } from '../../ui/Banner';
@@ -8,7 +10,7 @@ import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
 import { Spinner } from '../../ui/Spinner';
-import { useCheckout } from '../billing/useCheckout';
+import { plansShown, useCheckout } from '../billing/useCheckout';
 import { useMarkOfferSeen, useOnboarding } from './api';
 import { PlanBenefits } from './PlanBenefits';
 import { PlanCard } from './PlanCard';
@@ -22,7 +24,11 @@ export function OfferPage() {
   const status = useOnboarding();
   const seen = useMarkOfferSeen();
   const links = useSupportLinks();
-  const checkout = useCheckout({ onPaid: () => seen.mutate() });
+  const checkout = useCheckout({ place: 'offer', onPaid: () => seen.mutate() });
+  // A kept answer may be from before the first cow: wait for the server's.
+  const waiting = !status.isFetchedAfterMount && !status.isPaused;
+  const offered = !waiting && !checkout.paidHere && status.data?.step === 'OFFER';
+  useTrackOpen('onboarding_paywall_loaded', offered ? plansShown(checkout) : null);
 
   // Before the step: paying ends the offer, and the farmer is still owed what came of it.
   if (checkout.paidHere) {
@@ -42,8 +48,7 @@ export function OfferPage() {
     );
   }
 
-  // A kept answer may be from before the first cow: wait for the server's.
-  if (!status.isFetchedAfterMount && !status.isPaused) {
+  if (waiting) {
     return (
       <div className="flex justify-center p-8">
         <Spinner size={32} />
@@ -88,13 +93,16 @@ export function OfferPage() {
           href={links.payment}
           target="_blank"
           rel="noreferrer"
-          onClick={leave}
+          onClick={() => {
+            track('WhatsApp payment tapped', { place: 'offer' });
+            leave();
+          }}
           className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
         >
           {t('onboarding.membership.otherPayment')}
         </a>
       )}
-      <PlanBenefits />
+      <PlanBenefits place="offer" />
       <Illustration name="happy-cows" alt="" className="mx-auto h-28 w-auto" />
       <Button variant="ghost" size="lg" fullWidth className="underline" onClick={leave}>
         {t('onboarding.offer.skip')}

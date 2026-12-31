@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import type { Place } from '../../analytics/events';
+import { track } from '../../analytics/mixpanel';
 import { useSupportLinks } from '../../app/support';
 import { useActiveRanch, type Ranch } from '../../app/useActiveRanch';
 import { Banner } from '../../ui/Banner';
@@ -17,6 +19,11 @@ import { usePlanLink } from './usePlanLink';
 const PLANS: Plan[] = ['monthly', 'yearly'];
 const variantOf = (plan: Plan) => (plan === 'monthly' ? 'fill' : 'outline');
 const linkClass = cx('text-primary underline type-label-lg', focusRing);
+
+const VIEWED = {
+  monthly: 'View > Monthly Membership',
+  yearly: 'View > Annual Membership',
+} as const satisfies Record<Plan, string>;
 
 /** The basic membership and how to pay for it: by card, at the prices RevenueCat gives, or by
  * WhatsApp without them. After paying, it says where the payment is. */
@@ -45,7 +52,7 @@ export function PlanCard({
           </div>
         );
       case 'whatsapp':
-        return <WhatsAppPlans onChoose={onWhatsApp} />;
+        return <WhatsAppPlans place={checkout.place} onChoose={onWhatsApp} />;
       case 'notOwner':
         return (
           <>
@@ -157,7 +164,7 @@ function SupportLink() {
 }
 
 /** No prices here: they only come from RevenueCat, and support says them in the chat. */
-function WhatsAppPlans({ onChoose }: { onChoose?: () => void }) {
+function WhatsAppPlans({ place, onChoose }: { place: Place; onChoose?: () => void }) {
   const { t } = useTranslation();
   const hrefFor = usePlanLink();
   return (
@@ -169,7 +176,10 @@ function WhatsAppPlans({ onChoose }: { onChoose?: () => void }) {
           href={hrefFor(plan)}
           target="_blank"
           rel="noreferrer"
-          onClick={onChoose}
+          onClick={() => {
+            track(VIEWED[plan], { place, pay_by: 'whatsapp' });
+            onChoose?.();
+          }}
           className={cx(buttonClass(variantOf(plan)), 'h-control-lg w-full px-5 type-label-lg')}
         >
           {t(`onboarding.membership.${plan}`)}
@@ -193,7 +203,10 @@ function CardPlans({ prices, checkout }: { prices: Prices; checkout: Checkout })
           fullWidth
           loading={checkout.buying === plan}
           disabled={checkout.buying !== null}
-          onClick={() => checkout.choose(plan)}
+          onClick={() => {
+            track(VIEWED[plan], { place: checkout.place, pay_by: 'card' });
+            checkout.choose(plan);
+          }}
         >
           <span>
             <strong>{formatPrice(prices[plan], i18n.language)}</strong>{' '}

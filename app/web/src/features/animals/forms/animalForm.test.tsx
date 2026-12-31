@@ -11,6 +11,12 @@ import { AuthContext, type AuthApi } from '../../auth/useAuth';
 import { isBull, isHeifer, showsRepro, toCreateBody, defaultValues } from './formModel';
 import { NewAnimalPage } from './NewAnimalPage';
 
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
+
 const TODAY = new Date(2026, 10, 21, 9);
 const GENERAL = 'a1a1a1a1-0000-4000-8000-00000000000a';
 const CAROLA = 'c4c4c4c4-0000-4000-8000-000000000004';
@@ -626,6 +632,7 @@ describe('form model', () => {
 });
 
 describe("a ranch's first animal, registered from Vacas", () => {
+  beforeEach(() => tracked.mockClear());
   async function register(role?: Role) {
     renderAt('/vacas/nueva', undefined, role);
     await waitFor(() => expect(calls.some((c) => c.path === '/api/onboarding/status')).toBe(true));
@@ -639,6 +646,9 @@ describe("a ranch's first animal, registered from Vacas", () => {
 
     const congrats = await screen.findByRole('dialog', { name: '¡Felicidades!' });
     expect(await within(congrats).findByText('Llevas 1 de 80 vacas')).toBeInTheDocument();
+    expect(tracked.mock.calls).toEqual([
+      ['Create cow onboarding > end', { animal_kind: 'VACA', when: 'later' }],
+    ]);
     await user().click(within(congrats).getByRole('button', { name: 'Ir a mi cuenta' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/oferta');
   });
@@ -666,6 +676,7 @@ describe("a ranch's first animal, registered from Vacas", () => {
 
     expect(await screen.findByText('lista')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(tracked).not.toHaveBeenCalled();
   });
 });
 

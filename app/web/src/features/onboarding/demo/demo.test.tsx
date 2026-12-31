@@ -11,6 +11,12 @@ import { AuthProvider } from '../../auth/AuthProvider';
 import type { AuthBackend } from '../../auth/backend';
 import { task } from '../../tasks/testData';
 
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
+
 vi.mock('../../config/ranch/RanchMap', () => ({ default: () => null }));
 // The form itself is covered by its own tests: here, only that it was recorded.
 vi.mock('../../events/EventWizard', () => ({
@@ -166,6 +172,7 @@ const click = async (role: string, name: string | RegExp) =>
   userEvent.click(await screen.findByRole(role, { name }));
 const sent = (method: string, path: string) =>
   calls.filter((call) => call.method === method && call.path === path);
+const counted = (event: string) => tracked.mock.calls.filter(([each]) => each === event);
 const banner = () => screen.findByRole('complementary', { name: 'Rancho de ejemplo' });
 const card = () => screen.findByRole('region', { name: 'Recorrido del rancho de ejemplo' });
 const switcher = (name: string) => screen.findByRole('button', { name: new RegExp(name) });
@@ -186,6 +193,7 @@ beforeEach(() => {
   heatOpen = true;
   step = 'FIRST_COW';
   localStorage.clear();
+  tracked.mockClear();
   vi.stubGlobal('fetch', vi.fn(answer));
   vi.stubGlobal('scrollTo', vi.fn());
 });
@@ -201,6 +209,11 @@ describe('opening the demo ranch', () => {
     expect(await banner()).toHaveTextContent('Estás viendo un rancho de ejemplo');
     expect(router.state.location.pathname).toBe('/');
     expect(await card()).toHaveTextContent('Los celos de hoy');
+    expect(tracked.mock.calls).toEqual([
+      ['Create cow onboarding > start', {}],
+      ['Create cow onboarding > skipped', { went_to: 'demo' }],
+      ['Demo ranch opened', { from: 'onboarding' }],
+    ]);
     // Beside their own ranch in the switcher.
     await userEvent.click(await switcher('Rancho de ejemplo'));
     expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
@@ -216,6 +229,7 @@ describe('opening the demo ranch', () => {
     expect(screen.getByRole('heading', { name: '¿Cómo quieres empezar?' })).toHaveFocus();
     await click('button', 'Ver un rancho de ejemplo');
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos abrir el rancho');
+    expect(counted('Demo ranch opened')).toEqual([]);
 
     failing = [];
     await click('button', 'Ver un rancho de ejemplo');
@@ -227,6 +241,7 @@ describe('opening the demo ranch', () => {
     await click('button', 'Ver un rancho de ejemplo');
 
     expect(await banner()).toBeInTheDocument();
+    expect(tracked.mock.calls).toEqual([['Demo ranch opened', { from: 'settings' }]]);
   });
 });
 
@@ -399,6 +414,7 @@ describe('the tour', () => {
       expect(screen.queryByText('Observar el celo de vaca 00023')).not.toBeInTheDocument(),
     );
     await userEvent.click(within(await card()).getByRole('button', { name: 'Ir a mi rancho' }));
+    expect(counted('Demo tour finished')).toHaveLength(1);
     expect(await switcher('La Esperanza')).toBeInTheDocument();
   });
 
@@ -465,6 +481,7 @@ describe('the tour', () => {
     await click('button', 'guardar evento');
 
     expect(await card()).toHaveTextContent('Las tareas del día');
+    expect(counted('Demo tour finished')).toEqual([]);
   });
 
   it('is skipped, and goes on from the banner where it was left', async () => {
@@ -501,6 +518,7 @@ describe('the tour', () => {
     await start();
     for (let i = 0; i < 3; i += 1) await click('button', 'Siguiente');
     await click('button', 'Terminar');
+    expect(counted('Demo tour finished')).toHaveLength(1);
 
     expect(screen.queryByRole('region', { name: /Recorrido/ })).not.toBeInTheDocument();
     await click('button', 'Opciones del rancho de ejemplo');
