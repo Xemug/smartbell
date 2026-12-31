@@ -38,6 +38,7 @@ These are the page, sign-up and link parts of the parent spec. Its "What it touc
 ## Approach
 
 - **Start from the branch `legal-pages-awaiting-text` (commit 32382f14, on origin).** It has working pages with no legal text and needs the six final text files. Read the Findings in `public-privacy-and-terms-pages-with-a-switch-that-stops-clar.md` first: the app runs in only one tab, the card checkout also uses the terms link, and the two text gaps are listed there.
+- **That branch has had no full review.** Give it one before the PR is ready. One phone-size test logged a page error that couldn't be reproduced: check the pages at 375 px with the browser console open.
 
 - **Start only when the founder says the text is final** and gives the publication date. No page goes live with
   a bracketed or highlighted note.
