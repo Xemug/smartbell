@@ -128,6 +128,36 @@ approves the plan, or changes it, before phase 2.
 - Meta;
 - changing the old app.
 
+### Findings from phase 1 (2026-12-31)
+
+The plan is `docs/analytics/tracking-plan.md`. Where it and the spike differ, the plan wins.
+
+**Waiting for the founder** (the plan's three decisions): counting visitors before they sign in, the herd size as a
+range, and the approximate city.
+
+**The first one changes "same mechanism as `clarity.ts`" above.** `UsageRecordingSync` passes no answer on a new device
+until someone signs in, so the funnel's first two steps would never be sent. If the founder says yes, an unknown answer
+allows anonymous events while signed out; a stored "off", or the account's, still means nothing loads.
+
+**Traps for phase 2** (`mixpanel-browser` 2.88.0, read in its source):
+- **Addresses leak by default.** Every event carries `$current_url` and `$referrer`, and `$initial_referrer` is kept.
+  `/invitacion/:token` is a secret and the Vacas search is in the query. Block them, and test it. Also set
+  `skip_first_touch_marketing`: it writes the first referrer to the profile through another endpoint.
+- `reset()` clears the shared properties: set `platform`, `is_demo` and `app_version` again.
+- **`buy()` answers `paid` to someone who already had Pro**, without opening the checkout. `Membership purchased` needs a
+  checkout that opened. A payment in doubt can also turn out paid later, in `useCheckout`'s `openShop`, and
+  `attempt.ts` doesn't keep its plan.
+- `AuthProvider`'s `sync` also runs when the app reopens and on "retry". `Login` and the sign-up events belong to a
+  sign-in the person asked for, and only that call knows the method.
+- `is_demo` must be `false`, not missing, before there is a ranch: a filter on false drops events without it.
+- `Milk log saved` has five call sites of `useQueuedWrite`. Count it when the form lets go (sent or queued), not again
+  when the queue sends it.
+- `Create cow onboarding > skipped` with the demo is sent before `useOpenDemo` switches ranch, or it carries
+  `is_demo: true` and the reports hide it.
+- React's StrictMode runs effects twice in development: screen events need a guard.
+- `Create cow onboarding > start` is sent as the page opens, on the SINIIGA question, because "Omitir por ahora" is
+  already there. The spike had it on the form.
+
 ## Effort
 
 M. Phase 1 is a careful document with a founder review. Phase 2 is a small loader plus about 25 call sites and
@@ -135,7 +165,7 @@ tests.
 
 ## Acceptance
 
-- [ ] `docs/analytics/tracking-plan.md` has the five parts above, with no personal data.
+- [x] `docs/analytics/tracking-plan.md` has the five parts above, with no personal data.
 - [ ] (human) The founder approves the tracking plan before the build starts.
 - [ ] Each event in the approved plan fires once at the moment it names, with its properties, shown by unit tests and one real-browser run against a stubbed endpoint.
 - [ ] `identify` uses the Firebase uid on every sign-in, and `reset` runs on sign-out; no email, name or phone is ever sent.
