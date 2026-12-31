@@ -2,7 +2,7 @@
 id: delete-my-account
 title: Delete my account
 summary: A farmer can delete their account from the app: owners get a warning and 20 days to download a full backup, members' records stay with a 'deactivated account' badge
-verifiedAt: 2026-12-30
+verifiedAt: 2026-12-31
 ---
 
 # Delete my account
@@ -49,7 +49,7 @@ area screen, API routes, a scheduled job that finishes deletions after 20 days, 
 
 - **Member:**
   - Deactivate at once: sign them out everywhere and remove their Firebase sign-in.
-  - Clear email, phone and name, unless the lawyer allows keeping the name (open question).
+  - Clear email and phone; keep the name (decided, see question 3).
   - Remove their memberships and keep their records.
   - The UI shows "cuenta desactivada" wherever the author is shown.
 - **Owner:**
@@ -60,7 +60,7 @@ area screen, API routes, a scheduled job that finishes deletions after 20 days, 
 - **Open questions for the founder, to settle before building:**
   1. ~~Do members lose access on the day of the request, or after the 20 days?~~ **Decided (founder, 2026-12-30): the same day.** Only the owner keeps access, to download the backup, during the 20 days.
   2. ~~Can the owner cancel during the 20 days?~~ **Decided (founder, 2026-12-30): yes.** Cancelling gives members their access back, so on day one memberships are **suspended**, not deleted (assumed, planner, 2026-12-30). Deleting them at day 20 is part of the final job.
-  3. Can a deactivated member's name stay visible on their records? This is noted for the lawyer.
+  3. ~~Can a deactivated member's name stay visible on their records?~~ **Decided (founder, 2026-12-30): yes.** Members consent to it in the privacy notice and terms (see `public-privacy-and-terms-pages-with-a-switch-that-stops-clar`). So clear email and phone, and keep the name with the "cuenta desactivada" badge.
 - **Order:** after the privacy and terms pages, which describe this. Effort is likely to grow if the full backup
   needs the PDF of every animal; the worker sizes it first.
 - **Out of scope:** deleting from the legacy Firebase app. It stays read-only without the founder's OK.
@@ -79,7 +79,6 @@ four outside services, and UI for owners and members.
 - [ ] After 20 days the ranch data is deleted and the owner can't sign in.
 - [ ] Firebase Auth, web push subscriptions and, if built by then, OneSignal and Mixpanel records are removed or forgotten for that uid.
 - [ ] CI green, with tests for both paths and the 20-day job.
-- [ ] (human) The founder settles the last open question (name visibility, with the lawyer) before building starts.
 - [ ] (human) The founder deletes a test member and a test owner on staging and checks the result.
 
 ## Verify
