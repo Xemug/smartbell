@@ -15,6 +15,7 @@ import { useAuth, useOptionalAuth } from '../../auth/useAuth';
 import { ApiError, PHOTO_TYPES, photoProblem, updateProfile, uploadPhoto, type User } from '../api';
 import { ConfigLayout } from '../ConfigLayout';
 import { PasswordDialog } from './PasswordDialog';
+import { UsageRecording } from './UsageRecording';
 
 // Web 1.4: +52 numbers have 10 digits; other codes only need a plausible E.164 length.
 const schema = z.object({
@@ -57,6 +58,7 @@ function AccountForm({ user }: { user: User }) {
   const [editing, setEditing] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const { control, handleSubmit, formState, reset } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: valuesOf(user),
@@ -87,7 +89,12 @@ function AccountForm({ user }: { user: User }) {
 
   return (
     <>
-      <PhotoPicker user={user} onSaved={setUser} />
+      <PhotoPicker
+        user={user}
+        onSaved={setUser}
+        uploading={uploading}
+        setUploading={setUploading}
+      />
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="ramp-card-title text-primary">{t('config.account.general')}</h2>
@@ -190,16 +197,26 @@ function AccountForm({ user }: { user: User }) {
           <p className="text-secondary-text type-body-sm">{t('config.account.password.social')}</p>
         )}
       </div>
+      <UsageRecording user={user} busy={editing || uploading} />
     </>
   );
 }
 
-function PhotoPicker({ user, onSaved }: { user: User; onSaved: (user: User) => void }) {
+function PhotoPicker({
+  user,
+  onSaved,
+  uploading,
+  setUploading,
+}: {
+  user: User;
+  onSaved: (user: User) => void;
+  uploading: boolean;
+  setUploading: (uploading: boolean) => void;
+}) {
   const { t } = useTranslation();
   const snackbar = useSnackbar();
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
 
   const pick = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];

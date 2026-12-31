@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appRoutes } from '../../app/appRoutes';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { AuthProvider } from './AuthProvider';
+import { useAuth } from './useAuth';
 import { AuthError, type AuthBackend } from './backend';
 
 const PASSWORD = 'secreto123';
@@ -407,6 +408,26 @@ describe('opening without signal', () => {
 
     act(() => onlineManager.setOnline(true));
     expect(await ranchButton('Rancho renombrado')).toBeInTheDocument();
+  });
+
+  it('says the account is only the kept one until the API answers', async () => {
+    await openedBefore();
+    stubApi(() => Response.json(account(false)));
+    onlineManager.setOnline(false);
+    const Kept = () => {
+      const { state } = useAuth();
+      return <p>{state.status === 'signedIn' ? (state.kept ? 'kept' : 'read') : state.status}</p>;
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider backend={new FakeBackend('ana@example.com')}>
+          <Kept />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('kept')).toBeInTheDocument();
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByText('read')).toBeInTheDocument();
   });
 
   it('opens with it when the token or the API gets no answer', async () => {

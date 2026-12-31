@@ -52,6 +52,12 @@ class User(Base):
     # When they first opened the demo ranch: the only thing recorded about its use. It outlives
     # the ranch, which they may delete.
     tutorial_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # When they said no to recording how they use the app. NULL: on, which is the default.
+    usage_recording_off_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def usage_recording(self) -> bool:
+        return self.usage_recording_off_at is None
 
 
 class Ranch(Base):

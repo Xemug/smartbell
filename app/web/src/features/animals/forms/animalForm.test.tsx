@@ -62,6 +62,7 @@ function authFor(permissions: Permission[], role: Role = 'DUENO'): AuthApi {
           email: 'ana@example.com',
           phone: null,
           photo_url: null,
+          usage_recording: true,
         },
         ranches: [
           {

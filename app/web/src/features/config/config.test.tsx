@@ -33,6 +33,15 @@ vi.mock('./ranch/RanchMap', () => ({
   ),
 }));
 
+// Clarity itself is covered in analytics/clarity.test.tsx.
+const clarity = vi.hoisted(() => ({ allow: vi.fn(), reload: vi.fn(), loaded: false }));
+vi.mock('../../analytics/clarity', async (actual) => ({
+  ...(await actual<typeof import('../../analytics/clarity')>()),
+  allowClarity: clarity.allow,
+  clarityLoaded: () => clarity.loaded,
+}));
+vi.mock('../../analytics/reloadPage', () => ({ reloadPage: clarity.reload }));
+
 // The OSM geocoder is a network call; each test says what it finds.
 const geocode = vi.hoisted(() =>
   vi.fn<(address: string) => Promise<{ pin: Pin; exact: boolean } | null>>(),
@@ -113,6 +122,7 @@ class FakeApi {
     email: 'ana@example.com',
     phone: '+523312345678',
     photo_url: null,
+    usage_recording: true,
   };
   ranches: Ranch[] = [ranch('r1', 'Mi rancho')];
   ranchCreation = 'upsell';
@@ -254,6 +264,95 @@ describe('Mi cuenta', () => {
     expect(await screen.findByText('Es necesario tu nombre')).toBeInTheDocument();
     expect(screen.getByText('Al teléfono ingresado le faltan dígito(s)')).toBeInTheDocument();
     expect(fakeApi.sent('PATCH', '/api/users/me')).toHaveLength(0);
+  });
+
+  it('switches usage recording off on the account and on again', async () => {
+    renderAt('/config/perfil');
+    const toggle = await screen.findByRole('switch', { name: /registrar cómo uso la app/ });
+    expect(toggle).toBeChecked();
+
+    await user.click(toggle);
+    await waitFor(() => expect(fakeApi.user.usage_recording).toBe(false));
+    expect(fakeApi.first('PATCH', '/api/users/me').body).toEqual({ usage_recording: false });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).not.toBeChecked();
+
+    await user.click(toggle);
+    await waitFor(() => expect(fakeApi.user.usage_recording).toBe(true));
+    await waitFor(() => expect(toggle).toBeChecked());
+  });
+
+  describe('switching usage recording off', () => {
+    const theSwitch = () => screen.findByRole('switch', { name: /registrar cómo uso la app/ });
+    beforeEach(() => {
+      clarity.allow.mockClear();
+      clarity.reload.mockClear();
+      clarity.loaded = true;
+    });
+    const answerPatch = (patch: () => Promise<Response>) =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((request: Request) =>
+          request.method === 'PATCH' ? patch() : fakeApi.handle(request),
+        ),
+      );
+
+    it('stops Clarity at once, and opens the page again only when it is saved', async () => {
+      let saved: (response: Response) => void = () => {};
+      answerPatch(() => new Promise((resolve) => (saved = resolve)));
+      renderAt('/config/perfil');
+      await user.click(await theSwitch());
+
+      expect(clarity.allow).toHaveBeenLastCalledWith(false);
+      expect(clarity.reload).not.toHaveBeenCalled();
+      saved(Response.json({ ...fakeApi.user, usage_recording: false }));
+      await waitFor(() => expect(clarity.reload).toHaveBeenCalledTimes(1));
+      expect(localStorage.getItem('smartbell.usageRecording')).toBe('off');
+    });
+
+    it('does not reload a page that never had Clarity', async () => {
+      clarity.loaded = false;
+      renderAt('/config/perfil');
+      const toggle = await theSwitch();
+      await user.click(toggle);
+      await waitFor(() => expect(fakeApi.user.usage_recording).toBe(false));
+      await waitFor(() => expect(toggle).toBeEnabled());
+      expect(clarity.reload).not.toHaveBeenCalled();
+    });
+
+    it('puts the switch back when it cannot be saved', async () => {
+      answerPatch(async () => Response.json({ detail: 'down' }, { status: 503 }));
+      renderAt('/config/perfil');
+      const toggle = await theSwitch();
+      await user.click(toggle);
+
+      expect(await screen.findByText(/No pudimos guardar tu respuesta/)).toBeInTheDocument();
+      expect(toggle).toBeChecked();
+      expect(clarity.reload).not.toHaveBeenCalled();
+    });
+
+    it('counts it as saved when only the reply was lost', async () => {
+      answerPatch(async () => {
+        fakeApi.user = { ...fakeApi.user, usage_recording: false };
+        throw new TypeError('Failed to fetch');
+      });
+      renderAt('/config/perfil');
+      const toggle = await theSwitch();
+      await user.click(toggle);
+
+      await waitFor(() => expect(clarity.reload).toHaveBeenCalledTimes(1));
+      expect(toggle).not.toBeChecked();
+      expect(screen.queryByText(/No pudimos guardar tu respuesta/)).not.toBeInTheDocument();
+    });
+
+    it('waits while the profile is being edited: the reload would lose it', async () => {
+      renderAt('/config/perfil');
+      const toggle = await theSwitch();
+      await user.click(screen.getByRole('button', { name: 'Editar' }));
+      expect(toggle).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+      expect(toggle).toBeEnabled();
+    });
   });
 
   it('shows the email read-only', async () => {

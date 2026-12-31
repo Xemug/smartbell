@@ -6,10 +6,12 @@ import type { Account } from './session';
 export type AuthState =
   | { status: 'loading' }
   | { status: 'signedOut'; error?: string }
-  | { status: 'signedIn'; account: Account; created: boolean }
+  /** `kept`: the account as last read on this device, until the API answers. */
+  | { status: 'signedIn'; account: Account; created: boolean; kept?: boolean }
   /** The session answered, but the device holds `count` records someone else made, which opening
-   * this account deletes. Nothing opens until the user accepts that or signs out. */
-  | { status: 'othersRecords'; count: number }
+   * this account deletes. Nothing opens until the user accepts that or signs out. `recorded`: this
+   * account's answer to usage recording. */
+  | { status: 'othersRecords'; count: number; recorded?: boolean }
   /** Firebase signed in but our API could not open the account; the user can retry. */
   | { status: 'sessionError' };
 

@@ -41,6 +41,7 @@ function authFor(ranches = [ranchA, ranchB]): AuthApi {
     email: 'ana@example.com',
     phone: null,
     photo_url: null,
+    usage_recording: true,
   };
   const noop = vi.fn(async () => {});
   return {

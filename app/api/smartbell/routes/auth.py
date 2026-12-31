@@ -37,6 +37,9 @@ class UserOut(BaseModel):
     email: str
     phone: str | None
     photo_url: str | None
+    # Whether the app may record how they use it. False: once
+    # their account is open, Clarity isn't loaded.
+    usage_recording: bool
 
 
 class AccountOut(BaseModel):

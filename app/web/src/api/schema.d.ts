@@ -3513,6 +3513,8 @@ export interface components {
       last_name?: string | null;
       /** Phone */
       phone?: string | null;
+      /** Usage Recording */
+      usage_recording?: boolean | null;
     };
     /**
      * ProjectionOut
@@ -4084,6 +4086,8 @@ export interface components {
       phone: string | null;
       /** Photo Url */
       photo_url: string | null;
+      /** Usage Recording */
+      usage_recording: boolean;
     };
     /** VaccinationPayload */
     VaccinationPayload: {
