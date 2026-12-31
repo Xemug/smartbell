@@ -49,6 +49,7 @@ export function SignUpPage() {
   const isDesktop = useIsDesktop();
   const { signUp, state } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const [socialError, setSocialError] = useState<string | null>(null);
   const { control, handleSubmit, formState, getValues, trigger, clearErrors } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: '', phone: '', email: '', password: '', confirm: '', terms: false },
@@ -58,6 +59,7 @@ export function SignUpPage() {
 
   const submit = handleSubmit(async ({ name, phone, email, password }) => {
     setError(null);
+    setSocialError(null);
     try {
       await signUp({ name, phone, email, password });
     } catch (failure) {
@@ -78,8 +80,48 @@ export function SignUpPage() {
     </span>
   );
 
+  // For every way to open an account: on the web under them all, on a phone with the form, where a
+  // tap on Google or Apple without the box scrolls to it.
+  const terms = (
+    <>
+      <div className="flex justify-center">
+        <FormField
+          control={control}
+          name="terms"
+          render={({ error: termsError, ...field }) => (
+            <Checkbox
+              {...field}
+              onChange={(checked) => {
+                field.onChange(checked);
+                if (checked) clearErrors('terms');
+              }}
+              label={termsLabel}
+              aria-label={t('auth.signup.acceptTermsFull')}
+              error={termsError}
+            />
+          )}
+        />
+      </div>
+      <LegalNotice />
+    </>
+  );
+  const social = (
+    <>
+      <SocialButtons
+        onError={(key) => {
+          setError(null);
+          setSocialError(key);
+        }}
+        placement={isDesktop ? 'below' : 'above'}
+        mayStart={termsAccepted}
+      />
+      <FormError messageKey={socialError ?? sessionError} />
+    </>
+  );
+
   return (
     <AuthLayout title={t('auth.signup.title')}>
+      {!isDesktop && social}
       <form
         noValidate
         onSubmit={(event) => void submit(event)}
@@ -142,27 +184,9 @@ export function SignUpPage() {
             />
           )}
         />
-        <div className={cx('flex justify-center', isDesktop && 'col-span-2')}>
-          <FormField
-            control={control}
-            name="terms"
-            render={({ error: termsError, ...field }) => (
-              <Checkbox
-                {...field}
-                onChange={(checked) => {
-                  field.onChange(checked);
-                  if (checked) clearErrors('terms');
-                }}
-                label={termsLabel}
-                aria-label={t('auth.signup.acceptTermsFull')}
-                error={termsError}
-              />
-            )}
-          />
-        </div>
-        <LegalNotice className={cx(isDesktop && 'col-span-2')} />
+        {!isDesktop && terms}
         <div className={cx('empty:hidden', isDesktop && 'col-span-2')}>
-          <FormError messageKey={error ?? sessionError} />
+          <FormError messageKey={error} />
         </div>
         <Button
           type="submit"
@@ -176,7 +200,12 @@ export function SignUpPage() {
           {t(isDesktop ? 'auth.signup.submitWeb' : 'auth.signup.submit')}
         </Button>
       </form>
-      <SocialButtons onError={setError} placement="below" mayStart={termsAccepted} />
+      {isDesktop && (
+        <>
+          {social}
+          {terms}
+        </>
+      )}
       <SwitchLink
         question={t('auth.signup.haveAccount')}
         action={t('auth.clickHere')}

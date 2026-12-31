@@ -14,8 +14,8 @@ const providers: { id: SocialProvider; label: string; className: string }[] = [
   { id: 'apple', label: 'Apple', className: '!bg-primary-text hover:!bg-primary-text/90' },
 ];
 
-/** `above` the form (sign-in, V4): "Acceder con: … O proporciona tus datos:". `below` (sign-up,
- * W 1-146): "ó Registrarme con …". `mayStart` can refuse, and must answer at once: browsers block a
+/** `above` the form (mobile, V4): "Acceder con: … O proporciona tus datos:". `below` (web
+ * sign-up, W 1-146): "ó Registrarme con …". `mayStart` can refuse, and must answer at once: browsers block a
  * window that doesn't open right on the tap. */
 export function SocialButtons({
   onError,
