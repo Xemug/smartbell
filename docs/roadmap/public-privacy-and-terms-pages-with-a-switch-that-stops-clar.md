@@ -107,9 +107,9 @@ real-browser proof.
 - [x] In a real browser with the real Clarity script: switch off means **zero** requests to `*.clarity.ms`, also after moving between pages, reloading, and signing out and in again.
 - [x] Switching off mid-session stops recording at once, and switching back on resumes it.
 - [x] A new device with an account that switched off loads nothing from Clarity.
-- [ ] CI green.
+- [x] CI green.
 - **Follow-up card:** (human) the founder reads both pages on staging and confirms the text matches the approved drafts.
-- [ ] (human) On staging, the founder switches it off and on in Mi cuenta, and it is still as they left it after reloading.
+- [ ] (human) The founder switches it off and on in Mi cuenta, and it is still as they left it after reloading.
 - **Once Clarity is on in production:** (human) the founder switches it off on their phone and sees no new Clarity session.
 
 ## Verify
