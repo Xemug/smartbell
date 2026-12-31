@@ -5,6 +5,7 @@ from smartbell.models.events import DeletedEvent, DeletionRequest, Event
 from smartbell.models.herd import HerdDailyCount
 from smartbell.models.legacy import LegacyImportMap
 from smartbell.models.milk import MilkCowLog, MilkHerdLog, MilkLogId, MilkPrice
+from smartbell.models.onesignal import OneSignalOutbox
 from smartbell.models.support import FakeDoorTap, SupportSettings
 from smartbell.models.tenancy import (
     Invitation,
@@ -39,6 +40,7 @@ __all__ = [
     "MilkPrice",
     "Notification",
     "NotificationPreference",
+    "OneSignalOutbox",
     "PlanVaccine",
     "PushSubscription",
     "Ranch",

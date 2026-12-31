@@ -43,6 +43,7 @@ ONE_RANCH = {
 
 LEAVES_DEMOS_OUT = {
     "notifications/digest.py:ranches_wanting",  # Who gets the daily email and push.
+    "services/onesignal.py:_animals_of",  # First animal, and how many they registered.
     "services/plans.py:ranch_creation",  # The free plan's one ranch, and the cap.
     "services/plans.py:set_owner_pro",  # Paying ranches.
 }
@@ -57,6 +58,7 @@ DEMOS_ARE_FINE = {
     "notifications/subscriptions.py:turn_on": "one person's channels; nothing is sent for a demo",
     "notifications/unsubscribe.py:unsubscribe": "one person's channels, all turned off",
     "services/invitations.py:_by_token": "one invitation; a demo has none",
+    "services/onesignal.py:_person": "counts through _animals_of, which leaves demos out",
     "services/plans.py:owns_pro_ranch": "a demo never carries a plan",
     "services/ranches.py:list_ranches": "the person's own list, which shows their demo",
     "services/ranches.py:create_owned_ranch": "locks the owner; the count is ranch_creation's",

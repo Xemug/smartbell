@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
 from smartbell.services import revenuecat
+from smartbell.services.onesignal import Outbox, get_outbox
 from smartbell.settings import Settings
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
@@ -53,6 +54,7 @@ async def revenuecat_webhook(
     settings: Annotated[Settings, Depends(_settings)],
     session: Annotated[AsyncSession, Depends(get_session)],
     fetch_subscriber: Annotated[revenuecat.FetchSubscriber, Depends(get_subscriber_fetcher)],
+    outbox: Annotated[Outbox, Depends(get_outbox)],
 ) -> WebhookOut:
     if not settings.revenuecat_webhook_auth or not settings.revenuecat_secret_key:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "not_configured")
@@ -75,10 +77,15 @@ async def revenuecat_webhook(
 
     try:
         result = await revenuecat.apply_event(
-            session, event, fetch_subscriber, allow_sandbox=settings.revenuecat_allow_sandbox
+            session,
+            event,
+            fetch_subscriber,
+            allow_sandbox=settings.revenuecat_allow_sandbox,
+            outbox=outbox,
         )
     except revenuecat.RevenueCatUnavailable as err:
         await session.rollback()
         log.warning("revenuecat webhook: %s", err)  # No ids or secrets in the log.
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "try_again") from None
+    await outbox.send(session)
     return WebhookOut(action=result["action"])

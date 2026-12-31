@@ -54,12 +54,14 @@ from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
 from smartbell.services import milk
 from smartbell.services.animals import AnimalNotFound, AnimalRemoved, FieldError
+from smartbell.services.onesignal import Outbox, get_outbox
 
 router = APIRouter(prefix="/milk", tags=["milk"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
 Writer = Annotated[RanchContext, Depends(require(Permission.EVENTS_RECORD))]
 Reader = Annotated[RanchContext, Depends(require(Permission.REPORTS_VIEW))]
+Messages = Annotated[Outbox, Depends(get_outbox)]
 Finances = Annotated[RanchContext, Depends(require(Permission.FINANCES))]
 
 
@@ -108,12 +110,16 @@ async def _writing(session: AsyncSession) -> AsyncIterator[None]:
 
 
 @router.post("/herd-logs", response_model=HerdLogOut)
-async def put_herd_log(body: HerdLogIn, ctx: Writer, session: Session, today: Today) -> HerdLogOut:
+async def put_herd_log(
+    body: HerdLogIn, ctx: Writer, session: Session, today: Today, outbox: Messages
+) -> HerdLogOut:
     async with _writing(session):
         log = await milk.put_herd_log(
             session, ctx.ranch_id, ctx.user.id, body.date, body.liters(), today, body.id
         )
         out = HerdLogOut.from_log(log)
+        await outbox.milk_logged(session, ctx.ranch_id, today)
+    await outbox.send(session)
     return out
 
 
@@ -148,7 +154,9 @@ async def delete_herd_log(day: dt.date, ctx: Writer, session: Session) -> Respon
 
 
 @router.post("/cow-logs", response_model=CowLogsOut)
-async def put_cow_logs(body: CowLogsIn, ctx: Writer, session: Session, today: Today) -> CowLogsOut:
+async def put_cow_logs(
+    body: CowLogsIn, ctx: Writer, session: Session, today: Today, outbox: Messages
+) -> CowLogsOut:
     entries = [
         milk.CowEntry(entry.animal_id, entry.destination, entry.liters, entry.id)
         for entry in body.entries
@@ -163,6 +171,9 @@ async def put_cow_logs(body: CowLogsIn, ctx: Writer, session: Session, today: To
                 CowLogWarning(animal_id=animal_id, code=code) for animal_id, code in result.warnings
             ],
         )
+        if entries:  # None: `replace_day` only cleared the day.
+            await outbox.milk_logged(session, ctx.ranch_id, today)
+    await outbox.send(session)
     return out
 
 

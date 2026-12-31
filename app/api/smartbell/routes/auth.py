@@ -11,6 +11,7 @@ from smartbell.routes.ranches import RanchOut, my_ranches
 from smartbell.security import TokenClaims, get_current_user, get_token_claims, is_admin
 from smartbell.security.rate_limit import limit_session
 from smartbell.services import accounts
+from smartbell.services.onesignal import Outbox, get_outbox
 from smartbell.services.plans import RanchCreation, ranch_creation
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -71,15 +72,17 @@ async def open_session(
     request: Request,
     claims: Annotated[TokenClaims, Depends(get_token_claims)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    outbox: Annotated[Outbox, Depends(get_outbox)],
     body: Annotated[SessionRequest | None, Body()] = None,
 ) -> SessionOut:
     """Called after every Firebase sign-in. Identity comes from the token, never from the body."""
     body = body or SessionRequest()
     profile = accounts.Profile(first_name=body.first_name, phone=body.phone)
     try:
-        user, created = await accounts.open_session(session, claims, profile)
+        user, created = await accounts.open_session(session, claims, profile, outbox)
     except accounts.AccountConflict as conflict:
         raise HTTPException(_CONFLICT_STATUS[conflict.code], detail=conflict.code) from conflict
+    await outbox.send(session)
     account = await _account(request, session, user, claims)
     return SessionOut(**account.model_dump(), created=created)
 

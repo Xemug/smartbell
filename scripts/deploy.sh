@@ -77,6 +77,33 @@ if [[ -n "$push" ]]; then
 else
   echo "web push: off (no secret:$push_missing)"
 fi
+# Staging's copy of the production data holds real customers, so there nothing may reach them
+# without the email-allowlist secret. Blank (or only commas) would mean "anyone": the app refuses
+# it, and it counts as missing here.
+has_allowlist() {
+  local allowlist
+  allowlist="$(gcloud secrets versions access latest --secret=email-allowlist --project="$project" \
+    2>/dev/null | tr -d ' ,\t\r\n' || true)"
+  [[ -n "$allowlist" ]]
+}
+# OneSignal (docs/roadmap/connect-onesignal-to-the-new-app.md): on once both secrets exist. Staging
+# needs a OneSignal app of its own, never production's key, and the allowlist.
+onesignal=1
+onesignal_secrets=""
+for name in onesignal-app-id onesignal-api-key; do
+  has_secret "$name" || onesignal=""
+done
+if [[ -z "$onesignal" ]]; then
+  echo "onesignal: off (needs the secrets onesignal-app-id and onesignal-api-key)"
+elif [[ "$env" == staging ]] && ! has_allowlist; then
+  onesignal=""
+  echo "onesignal: off on staging (no usable email-allowlist secret, so it could reach real customers)"
+else
+  echo "onesignal: on"
+  onesignal_secrets=",ONESIGNAL_APP_ID=onesignal-app-id:latest,ONESIGNAL_API_KEY=onesignal-api-key:latest"
+  [[ "$env" == staging ]] && onesignal_secrets+=",EMAIL_ALLOWLIST=email-allowlist:latest"
+fi
+secrets+="$onesignal_secrets"
 env_file="$(mktemp)"
 trap 'rm -f "$env_file"' EXIT
 cat >"$env_file" <<EOF
@@ -107,7 +134,7 @@ step "daily alert job (Cloud Run job, started by Cloud Scheduler at 05:00 Mexico
 # The API scales to zero, so it can't keep a clock: Cloud Scheduler starts this job instead.
 gcloud run jobs deploy smartbell-daily --project="$project" --region="$region" \
   --image="$image" --service-account="$api_sa" --set-cloudsql-instances="$sql" \
-  --set-secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest" \
+  --set-secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest$onesignal_secrets" \
   --env-vars-file="$env_file" --command=python --args=-m,smartbell.jobs.daily \
   --max-retries=1 --task-timeout=30m --quiet >/dev/null
 schedule=(--project="$project" --location="$region" --schedule="0 5 * * *"
@@ -119,6 +146,33 @@ if gcloud scheduler jobs describe smartbell-daily --project="$project" --locatio
   gcloud scheduler jobs update http smartbell-daily "${schedule[@]}" --quiet >/dev/null
 else
   gcloud scheduler jobs create http smartbell-daily "${schedule[@]}" --quiet >/dev/null
+fi
+
+step "OneSignal resend job (Cloud Run job, started by Cloud Scheduler every 5 minutes)"
+if [[ -n "$onesignal" ]]; then
+  gcloud run jobs deploy smartbell-onesignal --project="$project" --region="$region" \
+    --image="$image" --service-account="$api_sa" --set-cloudsql-instances="$sql" \
+    --set-secrets="DATABASE_URL=database-url:latest,SECRET_KEY=secret-key:latest$onesignal_secrets" \
+    --env-vars-file="$env_file" --command=python --args=-m,smartbell.jobs.onesignal \
+    --max-retries=0 --task-timeout=5m --quiet >/dev/null
+  onesignal_schedule=(--project="$project" --location="$region" --schedule="*/5 * * * *"
+    --time-zone=America/Mexico_City --http-method=POST
+    --uri="https://run.googleapis.com/v2/projects/$project/locations/$region/jobs/smartbell-onesignal:run"
+    --oauth-service-account-email="$api_sa")
+  if gcloud scheduler jobs describe smartbell-onesignal --project="$project" --location="$region" \
+    >/dev/null 2>&1; then
+    gcloud scheduler jobs update http smartbell-onesignal "${onesignal_schedule[@]}" --quiet >/dev/null
+  else
+    gcloud scheduler jobs create http smartbell-onesignal "${onesignal_schedule[@]}" --quiet >/dev/null
+  fi
+elif gcloud scheduler jobs describe smartbell-onesignal --project="$project" --location="$region" \
+  >/dev/null 2>&1; then
+  # Switched off since the last deploy: the job would still hold the old settings.
+  gcloud scheduler jobs delete smartbell-onesignal --project="$project" --location="$region" \
+    --quiet >/dev/null
+  echo "onesignal: removed the smartbell-onesignal schedule"
+else
+  echo "onesignal: skipped"
 fi
 
 step "daily digest: email and push (Cloud Run job, started by Cloud Scheduler at 06:00 Mexico City)"
@@ -152,16 +206,12 @@ digest_schedule_field() {
 digest_held_marker="Held by deploy.sh: no usable email-allowlist secret"
 digest_held=""
 if [[ "$env" == staging ]]; then
-  # Blank (or only commas) would mean "anyone": the app refuses it, and the deploy holds.
-  allowlist="$(gcloud secrets versions access latest --secret=email-allowlist --project="$project" \
-    2>/dev/null | tr -d ' ,\t\r\n' || true)"
-  if [[ -n "$allowlist" ]]; then
+  if has_allowlist; then
     digest_secrets+=",EMAIL_ALLOWLIST=email-allowlist:latest"
   else
     digest_held=1
     digest_email=""
   fi
-  unset allowlist
 fi
 if [[ -n "$digest_email" ]]; then
   digest_secrets+=",RESEND_API_KEY=resend-api-key:latest"

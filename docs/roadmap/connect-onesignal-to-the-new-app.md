@@ -37,6 +37,7 @@ these things happens. The founder can then write and change messages without a d
 - `routes/milk.py` `put_herd_log` and `put_cow_logs`: milk logged.
 - `services/revenuecat.py` `apply_event`: Pro starts or ends.
 - `jobs/daily.py`: inactivity.
+- `routes/*`: each of those routes sends what it queued, after its commit (`Outbox.send`).
 
 **Deploy:** `scripts/deploy.sh` (optional secrets, plus a Cloud Run job and its schedule) and `docs/hosting.md`.
 
@@ -116,6 +117,21 @@ replaces the 2026-12-30 answer ("option B"), and the welcome-and-comeback-emails
 OneSignal: welcome, getting started, sales and comeback messages. Our system: daily digest, 06:00 web push and task
 alerts. Don't turn on OneSignal web push.
 
+### As built (2026-12-31)
+
+- Migration **0025** (0024 was taken by usage recording).
+- **The email is sent once by looking first.** Until something has been delivered for a person, the API reads their
+  OneSignal user and adds the email only if they have none. An old-app user who unsubscribed is left alone.
+- **`language` is not sent:** we don't store it.
+- **Inactivity** counts from 05:00: whoever reached 7 or 30 days in the last 24 hours. If the daily job misses a
+  day, that day's people get no message, because catching up would also message people who left before the switch.
+- **An unconfirmed owner's events are dropped, not held.** They may register a cow before confirming, so
+  `first_cow_registered` never comes. The Welcome reminder must therefore also check that `cows_registered` is 0.
+- **Pro** starting, ending and starting again on one day sends the start once.
+- The tags are refreshed with each event, so `cows_registered` can lag behind. It counts every animal of any kind.
+- With OneSignal off, a deploy removes the 5-minute schedule.
+- Cost: Cloud Run bills each run at least a minute, so the 5-minute job is up to about $10 a month per environment.
+
 ### Journeys the founder builds in OneSignal
 
 The PR gives the steps. Nothing is changed in OneSignal without the founder.
@@ -128,6 +144,8 @@ The PR gives the steps. Nothing is changed in OneSignal without the founder.
 | Thanks for joining | `membership_started` | What the plan includes |
 | Comeback | `inactive_7_days` or `inactive_30_days` | Wait until daytime, then "come back" |
 
+- OneSignal's yes/no steps test **segments**, not tags. Make the segments "No plan" (`has_plan` is `false`) and
+  "No cows" (`cows_registered` is `0`) first.
 - Every email needs OneSignal's unsubscribe link.
 - Use the prices the app shows. Two of today's pushes say "$49.99 al año".
 - A journey that starts from an event can be entered again each time it arrives, so don't start one from
@@ -148,14 +166,14 @@ M. One client, one table, five hook points and a small job. Most of the care goe
 
 ## Acceptance
 
-- [ ] With the OneSignal settings unset, the app makes no call to OneSignal and queues nothing.
-- [ ] Each event in the table is sent once, with the Firebase uid, and never from a demo ranch.
-- [ ] When OneSignal is slow, down or refuses the event, sign-up, registering a cow, logging milk and the RevenueCat webhook still succeed, and the job delivers the event later.
-- [ ] A 202 answer that lists the event as failed counts as a failure and is retried.
-- [ ] Unconfirmed emails, and addresses outside `EMAIL_ALLOWLIST` when it is set, never reach OneSignal.
-- [ ] Someone who unsubscribed in OneSignal stays unsubscribed after later events, shown against a test app.
-- [ ] The legacy import, and switching this on, send no events for the past.
-- [ ] No email, uid or key appears in the logs.
+- [x] With the OneSignal settings unset, the app makes no call to OneSignal and queues nothing.
+- [x] Each event in the table is sent once, with the Firebase uid, and never from a demo ranch.
+- [x] When OneSignal is slow, down or refuses the event, sign-up, registering a cow, logging milk and the RevenueCat webhook still succeed, and the job delivers the event later.
+- [x] A 202 answer that lists the event as failed counts as a failure and is retried.
+- [x] Unconfirmed emails, and addresses outside `EMAIL_ALLOWLIST` when it is set, never reach OneSignal.
+- [ ] (human) Someone who unsubscribed in OneSignal stays unsubscribed after later events, shown against a test app. Covered by tests against a fake; needs a test app and its key. Also try an email that already belongs to another OneSignal user.
+- [x] The legacy import, and switching this on, send no events for the past.
+- [x] No email, uid or key appears in the logs.
 - [ ] CI green, with tests for each event, the retry job and the no-duplicates rule.
 - [x] (human) The founder approves the migration before the work starts. Approved 2026-12-31.
 - [ ] (human) The founder creates the API key and adds it to production once the privacy notice is public.
@@ -163,8 +181,7 @@ M. One client, one table, five hook points and a small job. Most of the care goe
 
 ## Verify
 
-- `grep -rni onesignal app/`: still nothing?
 - `grep -n "min-instances\|cpu-throttling" scripts/deploy.sh`: does the API still scale to zero without always-on CPU?
-- `ls app/api/migrations/versions | tail -1`: the next free migration number (0023 was the last on 2026-12-31).
+- `ls app/api/migrations/versions | tail -1`: the next free migration number (0025 is this card's).
 - `hc roadmap list --filter privacy`: is the privacy notice live, and does it name OneSignal?
 - OneSignal's pages linked above: the 202-with-errors answer, the 4-hour window and `enabled` defaulting to true.

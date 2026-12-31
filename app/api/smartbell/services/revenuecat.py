@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.models import User
 from smartbell.services import plans
+from smartbell.services.onesignal import Outbox
 
 Subscriber = dict[str, Any]
 FetchSubscriber = Callable[[str], Awaitable[Subscriber | None]]
@@ -130,8 +131,10 @@ async def apply_event(
     *,
     allow_sandbox: bool = False,
     now: dt.datetime | None = None,
+    outbox: Outbox | None = None,
 ) -> dict[str, Any]:
-    """Applies one webhook event. All of its users change together, or none do."""
+    """Applies one webhook event. All of its users change together, or none do. Queues who gained
+    or lost Pro in `outbox`; the caller sends it."""
     if event.get("type") == "TEST":
         return {"action": "ignored", "reason": "test event"}
     if event.get("environment") == "SANDBOX" and not allow_sandbox:
@@ -149,9 +152,15 @@ async def apply_event(
     )
     updated: list[dict[str, Any]] = []
     for user in users.all():
+        had_pro = await plans.owns_pro_ranch(session, user)
         pro = await sync_user_pro(
             session, user, fetch_subscriber, allow_sandbox=allow_sandbox, now=now
         )
+        # Read back, not `pro`: most events change nothing, and with no ranch there is no plan.
+        has_pro = await plans.owns_pro_ranch(session, user)
+        if outbox is not None and has_pro != had_pro:
+            day = (now or dt.datetime.now(dt.UTC)).date()
+            await outbox.membership_changed(session, user, has_pro, day)
         updated.append({"uid": user.firebase_uid, "pro": pro})
     if not updated:
         return {"action": "ignored", "reason": "no matching user"}
