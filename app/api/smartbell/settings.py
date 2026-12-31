@@ -82,6 +82,11 @@ class Settings(BaseSettings):
     vapid_public_key: str = ""
     vapid_private_key: str = ""
     vapid_subject: str = ""
+    # OneSignal (`services.onesignal`): what farmers do starts the founder's journeys there. Both
+    # unset: off, nothing is queued or sent. EMAIL_ALLOWLIST applies here too.
+    onesignal_app_id: str = ""
+    onesignal_api_key: str = ""
+    onesignal_api_url: str = "https://api.onesignal.com"
     # Test-only: lets an `X-Test-Today: YYYY-MM-DD` header set the ranch's date for that request
     # (`routes.animals.get_today`), so the end-to-end suite (app/web/e2e/golden-path.spec.ts) can
     # walk a cow through months of her cycle. Anyone could move a ranch's clock with it, so it is
@@ -121,6 +126,8 @@ class Settings(BaseSettings):
             EmailAllowlist.parse(self.email_allowlist)  # Refuses an entry that is neither.
         if self.email_provider == "resend" and not self.resend_api_key:
             raise ValueError("RESEND_API_KEY must be set when EMAIL_PROVIDER=resend")
+        if bool(self.onesignal_app_id) != bool(self.onesignal_api_key):
+            raise ValueError("ONESIGNAL_APP_ID and ONESIGNAL_API_KEY must be set together")
         self.app_base_url = self.app_base_url.rstrip("/")
         if self.env == "prod" and self.email_provider and self.app_base_url == DEV_APP_BASE_URL:
             raise ValueError("APP_BASE_URL must be set when ENV=prod and EMAIL_PROVIDER is set")

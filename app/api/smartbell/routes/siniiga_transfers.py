@@ -33,6 +33,7 @@ from smartbell.security.permissions import Permission
 from smartbell.security.ranch import RanchContext, require
 from smartbell.services import siniiga_transfers as transfers
 from smartbell.services.animals import FieldError
+from smartbell.services.onesignal import Outbox, get_outbox
 
 router = APIRouter(tags=["siniiga-transfers"])
 
@@ -72,7 +73,11 @@ async def _one_open_request(session: AsyncSession) -> AsyncIterator[None]:
     status_code=status.HTTP_201_CREATED,
 )
 async def create_transfer(
-    body: TransferCreate, ctx: Member, session: Session, today: Today
+    body: TransferCreate,
+    ctx: Member,
+    session: Session,
+    today: Today,
+    outbox: Annotated[Outbox, Depends(get_outbox)],
 ) -> TransferCreated:
     """Registers the animal without its number and asks for it, in one transaction. The answer
     says nothing about who holds the number."""
@@ -82,7 +87,8 @@ async def create_transfer(
     if not needed <= ctx.permissions:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="permission_denied")
     async with writing(session), _one_open_request(session):
-        done = await transfers.create_request(session, ctx, body, today)
+        done = await transfers.create_request(session, ctx, body, today, outbox)
+    await outbox.send(session)
     animal = None
     if done.created is not None:
         detail = animal_detail(done.created.animal, done.created.projection)
