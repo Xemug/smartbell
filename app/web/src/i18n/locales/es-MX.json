@@ -64,6 +64,11 @@
         "error": "No pudimos cambiar tu contraseña. Intenta de nuevo.",
         "success": "Felicidades!!! {{name}} acabas de actualizar tu contraseña",
         "social": "Iniciaste sesión con Google o Apple, así que tu contraseña se administra ahí."
+      },
+      "usage": {
+        "label": "Ayúdanos a mejorar: registrar cómo uso la app",
+        "hint": "Registramos las páginas que visitas y lo que tocas, con los textos y las fotos ocultos. Si lo apagas, dejamos de hacerlo aquí en este momento y en tus otros dispositivos la próxima vez que abras la app.",
+        "saveError": "No pudimos guardar tu respuesta. Intenta de nuevo."
       }
     },
     "ranch": {

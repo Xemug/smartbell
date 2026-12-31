@@ -1,5 +1,6 @@
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 
+import { UsageRecordingSync } from './analytics/UsageRecordingSync';
 import { appRoutes } from './app/appRoutes';
 import { AuthProvider } from './features/auth/AuthProvider';
 import { OfflineQueryProvider } from './offline/OfflineQueryProvider';
@@ -14,6 +15,7 @@ export function App() {
     <OfflineQueryProvider client={queryClient}>
       <SnackbarProvider>
         <AuthProvider>
+          <UsageRecordingSync />
           <RouterProvider router={router} />
         </AuthProvider>
       </SnackbarProvider>

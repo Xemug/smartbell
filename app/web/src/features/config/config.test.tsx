@@ -113,6 +113,7 @@ class FakeApi {
     email: 'ana@example.com',
     phone: '+523312345678',
     photo_url: null,
+    usage_recording: true,
   };
   ranches: Ranch[] = [ranch('r1', 'Mi rancho')];
   ranchCreation = 'upsell';
@@ -254,6 +255,41 @@ describe('Mi cuenta', () => {
     expect(await screen.findByText('Es necesario tu nombre')).toBeInTheDocument();
     expect(screen.getByText('Al teléfono ingresado le faltan dígito(s)')).toBeInTheDocument();
     expect(fakeApi.sent('PATCH', '/api/users/me')).toHaveLength(0);
+  });
+
+  it('switches usage recording off on the account and on again', async () => {
+    renderAt('/config/perfil');
+    const toggle = await screen.findByRole('switch', { name: /registrar cómo uso la app/ });
+    expect(toggle).toBeChecked();
+
+    await user.click(toggle);
+    await waitFor(() => expect(fakeApi.user.usage_recording).toBe(false));
+    expect(fakeApi.first('PATCH', '/api/users/me').body).toEqual({ usage_recording: false });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).not.toBeChecked();
+
+    await user.click(toggle);
+    await waitFor(() => expect(fakeApi.user.usage_recording).toBe(true));
+    await waitFor(() => expect(toggle).toBeChecked());
+  });
+
+  it('puts the usage recording switch back when it cannot be saved', async () => {
+    const working = new FakeApi();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) =>
+        request.method === 'PATCH'
+          ? Response.json({ detail: 'down' }, { status: 503 })
+          : working.handle(request),
+      ),
+    );
+    renderAt('/config/perfil');
+    const toggle = await screen.findByRole('switch', { name: /registrar cómo uso la app/ });
+
+    await user.click(toggle);
+
+    expect(await screen.findByText(/No pudimos guardar tu respuesta/)).toBeInTheDocument();
+    expect(toggle).toBeChecked();
   });
 
   it('shows the email read-only', async () => {

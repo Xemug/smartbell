@@ -1,5 +1,6 @@
 """Mi cuenta: the caller's own profile and photo. Email and password live in Firebase."""
 
+import datetime as dt
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -25,11 +26,12 @@ class ProfileUpdate(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)
     phone: str | None = Field(default=None, pattern=r"^\+[1-9]\d{7,14}$")  # E.164
+    usage_recording: bool | None = None
 
     @model_validator(mode="after")
     def _required_stay_set(self) -> "ProfileUpdate":
         # Web 1.4: name and phone are required, so they can change but not be cleared.
-        for name in ("first_name", "phone"):
+        for name in ("first_name", "phone", "usage_recording"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} can't be cleared")
         return self
@@ -51,6 +53,9 @@ async def update_me(
         raise HTTPException(422, detail="nothing_to_change")
     if "last_name" in changes and not changes["last_name"]:
         changes["last_name"] = None
+    recording = changes.pop("usage_recording", None)
+    if recording is not None and recording != user.usage_recording:
+        user.usage_recording_off_at = None if recording else dt.datetime.now(dt.UTC)
     for name, value in changes.items():
         setattr(user, name, value)
     await session.commit()

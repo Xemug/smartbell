@@ -46,6 +46,7 @@ function authFor(permissions: Permission[]): AuthApi {
           email: 'ana@example.com',
           phone: null,
           photo_url: null,
+          usage_recording: true,
         },
         ranches: [
           {

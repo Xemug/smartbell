@@ -15,6 +15,7 @@ import { useAuth, useOptionalAuth } from '../../auth/useAuth';
 import { ApiError, PHOTO_TYPES, photoProblem, updateProfile, uploadPhoto, type User } from '../api';
 import { ConfigLayout } from '../ConfigLayout';
 import { PasswordDialog } from './PasswordDialog';
+import { UsageRecording } from './UsageRecording';
 
 // Web 1.4: +52 numbers have 10 digits; other codes only need a plausible E.164 length.
 const schema = z.object({
@@ -190,6 +191,7 @@ function AccountForm({ user }: { user: User }) {
           <p className="text-secondary-text type-body-sm">{t('config.account.password.social')}</p>
         )}
       </div>
+      <UsageRecording user={user} />
     </>
   );
 }

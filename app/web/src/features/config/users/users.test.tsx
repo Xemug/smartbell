@@ -120,6 +120,7 @@ function authFor(role: Role, permissions: Permission[], userId = 'u-owner'): Aut
           email: 'ana@example.com',
           phone: null,
           photo_url: null,
+          usage_recording: true,
         },
         ranches: [
           {

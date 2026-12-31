@@ -68,6 +68,7 @@ async def test_a_blank_last_name_clears_it(tenant_api: AsyncClient, owner: Accou
         {"first_name": None},
         {"phone": None},
         {"phone": "33-1234-5678"},
+        {"usage_recording": None},
         {"email": "other@example.com"},  # The sign-in identity: not editable here.
     ],
 )
@@ -83,6 +84,55 @@ async def test_profile_needs_a_signed_in_user(tenant_api: AsyncClient) -> None:
     response = await tenant_api.patch("/api/users/me", json={"first_name": "Ana"})
 
     assert response.status_code in (401, 403)
+
+
+async def test_usage_recording_is_on_until_the_person_switches_it_off(
+    tenant_api: AsyncClient, owner: Account, tenant_db: AsyncSession
+) -> None:
+    async def recorded() -> bool:
+        me = await tenant_api.get("/api/auth/me", headers=auth(owner))
+        return bool(me.json()["user"]["usage_recording"])
+
+    async def switch(on: bool) -> None:
+        response = await tenant_api.patch(
+            "/api/users/me", headers=auth(owner), json={"usage_recording": on}
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["usage_recording"] is on
+
+    async def off_at() -> object:
+        return await tenant_db.scalar(
+            select(User.usage_recording_off_at).where(User.id == owner.user_id)
+        )
+
+    assert await recorded() is True
+
+    await switch(False)
+    assert await recorded() is False
+    first = await off_at()
+    assert first is not None
+
+    # A new device signing in gets the answer with the account.
+    opened = await tenant_api.post("/api/auth/session", headers=auth(owner))
+    assert opened.json()["user"]["usage_recording"] is False
+
+    # Saying no again, or editing the profile, keeps the answer and when it was given.
+    await switch(False)
+    await tenant_api.patch("/api/users/me", headers=auth(owner), json={"last_name": "López"})
+    assert await recorded() is False
+    assert await off_at() == first
+
+    await switch(True)
+    assert await recorded() is True
+
+
+async def test_usage_recording_is_each_persons_own(tenant_api: AsyncClient, owner: Account) -> None:
+    other = await sign_up(tenant_api, "other")
+
+    await tenant_api.patch("/api/users/me", headers=auth(owner), json={"usage_recording": False})
+
+    me = await tenant_api.get("/api/auth/me", headers=auth(other))
+    assert me.json()["user"]["usage_recording"] is True
 
 
 # --- Photo --------------------------------------------------------------------------------------

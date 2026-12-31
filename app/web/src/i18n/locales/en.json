@@ -64,6 +64,11 @@
         "error": "We couldn't change your password. Try again.",
         "success": "Congratulations {{name}}, you just updated your password",
         "social": "You signed in with Google or Apple, so your password is managed there."
+      },
+      "usage": {
+        "label": "Help us improve: record how I use the app",
+        "hint": "We record the pages you visit and what you tap, with text and photos hidden. If you turn it off, we stop here right away and on your other devices the next time you open the app.",
+        "saveError": "We couldn't save your answer. Try again."
       }
     },
     "ranch": {
