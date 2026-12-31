@@ -194,7 +194,7 @@ The new app's daily digest email and 06:00 push list the day's tasks. They don't
 **In steps:** email first, for web farmers. Phone push comes with `mobile-store-release`, whose build should include the OneSignal SDK and call `login` with the uid, which the old app never did.
 
 **Check before building:**
-- **Plan.** Starting a journey from an event, such as "first cow registered", needs [a paid plan](https://onesignal.com/events). Check which plan the account has, and whether tags are enough for the first journeys on the free one.
+- **Plan: settled.** The account is on a paid plan (founder, 2026-12-31), which includes [starting a journey from an event](https://onesignal.com/events), such as "first cow registered". The spec is `docs/roadmap/connect-onesignal-to-the-new-app.md`.
 - **Push in the store build.** `docs/decision-memo-stack.md` and `mobile-store-release` plan push through FCM directly. Both need to say how that fits with the OneSignal SDK.
 
 **BuildShip was considered and isn't needed.** Our server already knows when things happen and can tell OneSignal directly, and Journeys are the no-code part.
@@ -214,8 +214,8 @@ Mixpanel would receive a farmer's uid and what they do in the app. OneSignal wou
 | # | Title | Summary | Type | Size |
 |---|---|---|---|---|
 | 1 | Mixpanel events in the web app | Send the "Keep" events and the two new ones, with `identify` and `reset`, a staging project, and a web copy of the onboarding funnel | Feature | S–M |
-| 2 | Pause OneSignal's sales and comeback journeys before farmers move | Just before inviting old-app farmers, the founder pauses "02. Conversion" and "03. Re-engagement", so farmers on the web app aren't told they left | Chore (human) | S |
-| 3 | Welcome and comeback emails from the new app | **Overlaps with card 4:** these become OneSignal journeys instead of emails we build. Archive it if the founder agrees | Feature | – |
+| 2 | Pause OneSignal's sales and comeback journeys before farmers move | Just before inviting old-app farmers, the founder stops and archives "02. Conversion" and "03. Re-engagement" (OneSignal has no pause), so farmers on the web app aren't told they left | Chore (human) | S |
+| 3 | Welcome and comeback emails from the new app | Archived by the founder (2026-12-31): these become OneSignal journeys, under card 4 | Feature | – |
 | 4 | Connect OneSignal to the new app | The API creates each farmer in OneSignal and keeps their activity and plan up to date, so journeys work for the new app. Email first; phone push with the store build | Feature | M |
 
 - Do **1** before farmers are invited, so there are numbers from day one.
