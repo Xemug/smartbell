@@ -45,13 +45,19 @@ describe('the legal texts in the repository', () => {
 });
 
 describe('the sign-up notice', () => {
-  it('is there at once, without a download that could fail, and links in a new tab', () => {
+  it('opens and closes in place, with nothing to download, and links in a new tab', async () => {
     render(<LegalNotice />);
-    expect(screen.getByText('Juan Bordes Ontiveros')).toBeInTheDocument();
+    const notice = screen.getByText('Juan Bordes Ontiveros');
+    const toggle = screen.getByText('Ver aviso de privacidad simplificado');
+    expect(notice).not.toBeVisible();
+    await userEvent.click(toggle);
+    expect(notice).toBeVisible();
     expect(screen.getByRole('link', { name: 'Aviso de Privacidad' })).toHaveAttribute(
       'target',
       '_blank',
     );
+    await userEvent.click(toggle);
+    expect(notice).not.toBeVisible();
   });
 });
 

@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { cx, focusRing } from '../../ui/cx';
+import { iconChevronDown } from '../../ui/icons/glyphs';
+import { Icon } from '../../ui/icons/Icon';
 import { Spinner } from '../../ui/Spinner';
 import { legalText, noticeText, type LegalPageName } from './documents';
 
@@ -88,10 +90,28 @@ function Text({
   );
 }
 
-/** The short privacy notice, for sign-up. */
+/** The short privacy notice, for sign-up. Closed until asked for, but always in the page: the law
+ * wants it given where the data is collected, not behind a link (LFPDPPP, article 16). */
 export function LegalNotice({ className }: { className?: string }) {
-  const { i18n } = useTranslation();
-  return <Text text={noticeText(i18n.language)} newTab className={className} />;
+  const { t, i18n } = useTranslation();
+  return (
+    <details className={cx('group', className)}>
+      <summary
+        className={cx(
+          'flex min-h-11 cursor-pointer list-none items-center justify-center gap-1 text-primary type-body-md [&::-webkit-details-marker]:hidden',
+          focusRing,
+        )}
+      >
+        {t('legal.viewNotice')}
+        <Icon
+          icon={iconChevronDown}
+          size={20}
+          className="shrink-0 transition-transform group-open:rotate-180"
+        />
+      </summary>
+      <Text text={noticeText(i18n.language)} newTab className="pt-2 type-body-sm" />
+    </details>
+  );
 }
 
 /** One of the two long texts, in the app's language. */

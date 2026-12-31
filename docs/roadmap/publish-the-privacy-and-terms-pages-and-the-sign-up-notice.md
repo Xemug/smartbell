@@ -79,4 +79,7 @@ S–M. Two content pages in two languages, the sign-up copy and links. The switc
   download a CSV, XLS and PDF copy after deleting an account (`delete-my-account`). Until that ships, requests come by
   email and the founder must do it by hand.
 - **"Global Privacy Control" works as section 4 says:** with Clarity's real script, 2 uploads without it, none with it.
+- **The sign-up notice is an accordion, closed by default** ("Ver aviso de privacidad simplificado"; founder, 2026-12-31),
+  above the Google and Apple buttons. LFPDPPP article 16-II requires the simplified notice when data is collected
+  electronically. **Ask the lawyer** whether one tap to open it is enough.
 - The page error seen once on `legal-pages-awaiting-text` came from the test script, not the app.

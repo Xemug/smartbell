@@ -73,7 +73,12 @@ export function SignUpPage() {
 
   return (
     <AuthLayout title={t('auth.signup.title')}>
-      {!isDesktop && <SocialButtons onError={setError} />}
+      {!isDesktop && (
+        <>
+          <LegalNotice />
+          <SocialButtons onError={setError} />
+        </>
+      )}
       <FormError messageKey={error ?? sessionError} />
       <form
         noValidate
@@ -151,7 +156,7 @@ export function SignUpPage() {
           />
           {termsLabel}
         </div>
-        <LegalNotice className={cx('type-body-sm', isDesktop && 'col-span-2')} />
+        {isDesktop && <LegalNotice className="col-span-2" />}
         <Button
           type="submit"
           size="lg"

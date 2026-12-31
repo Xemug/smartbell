@@ -2707,6 +2707,7 @@
     "privacy": "Privacy Policy",
     "terms": "Terms and Conditions",
     "home": "Go to Smartbell",
-    "loadError": "We couldn't open this text. Check your signal and reload the page."
+    "loadError": "We couldn't open this text. Check your signal and reload the page.",
+    "viewNotice": "View simplified privacy notice"
   }
 }

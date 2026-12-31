@@ -181,7 +181,8 @@ describe('auth', () => {
     stubApi(() => Response.json(account(true)));
     renderApp(new FakeBackend(), '/registro');
 
-    const privacy = await screen.findByRole('link', { name: 'Aviso de Privacidad' });
+    await user.click(await screen.findByText('Ver aviso de privacidad simplificado'));
+    const privacy = screen.getByRole('link', { name: 'Aviso de Privacidad' });
     expect(privacy).toHaveAttribute('href', '/privacidad');
     expect(privacy).toHaveAttribute('target', '_blank');
     expect(screen.getByRole('link', { name: 'Términos y condiciones' })).toHaveAttribute(
