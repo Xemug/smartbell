@@ -51,7 +51,7 @@ SETTLE = dt.timedelta(minutes=1)
 ONCE = "once"
 
 
-class Event(StrEnum):
+class Milestone(StrEnum):
     ACCOUNT_CREATED = "account_created"
     FIRST_COW_REGISTERED = "first_cow_registered"
     MILK_LOGGED = "milk_logged"
@@ -61,7 +61,7 @@ class Event(StrEnum):
     INACTIVE_30_DAYS = "inactive_30_days"
 
 
-INACTIVE = {7: Event.INACTIVE_7_DAYS, 30: Event.INACTIVE_30_DAYS}
+INACTIVE = {7: Milestone.INACTIVE_7_DAYS, 30: Milestone.INACTIVE_30_DAYS}
 
 
 class NotDelivered(Exception):
@@ -203,7 +203,7 @@ async def _queue(
     session: AsyncSession,
     onesignal: OneSignal,
     user: User,
-    event: Event,
+    event: Milestone,
     dedupe_key: str,
     properties: dict[str, Any] | None = None,
 ) -> uuid.UUID | None:
@@ -269,7 +269,7 @@ class Outbox:
             .limit(1)
         )
         properties = {"from_old_app": imported is not None}
-        await self._add(session, user, Event.ACCOUNT_CREATED, ONCE, properties)
+        await self._add(session, user, Milestone.ACCOUNT_CREATED, ONCE, properties)
 
     async def animals_registered(
         self, session: AsyncSession, ranch_id: uuid.UUID, kind: str, created: Sequence[uuid.UUID]
@@ -281,19 +281,19 @@ class Outbox:
             select(Animal.id).where(_animals_of(owner.id), Animal.id.not_in(created)).limit(1)
         )
         if earlier is None:
-            await self._add(session, owner, Event.FIRST_COW_REGISTERED, ONCE, {"kind": kind})
+            await self._add(session, owner, Milestone.FIRST_COW_REGISTERED, ONCE, {"kind": kind})
 
     async def milk_logged(self, session: AsyncSession, ranch_id: uuid.UUID, today: dt.date) -> None:
         if self.onesignal is None or (owner := await _owner(session, ranch_id)) is None:
             return
-        await self._add(session, owner, Event.MILK_LOGGED, today.isoformat())
+        await self._add(session, owner, Milestone.MILK_LOGGED, today.isoformat())
 
     async def membership_changed(
         self, session: AsyncSession, user: User, pro: bool, today: dt.date
     ) -> None:
         if self.onesignal is None:
             return
-        event = Event.MEMBERSHIP_STARTED if pro else Event.MEMBERSHIP_ENDED
+        event = Milestone.MEMBERSHIP_STARTED if pro else Milestone.MEMBERSHIP_ENDED
         await self._add(session, user, event, today.isoformat())
 
     async def send(self, session: AsyncSession) -> None:
