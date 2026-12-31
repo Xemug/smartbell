@@ -2,11 +2,11 @@
 
 The new app runs on Google Cloud, in two projects, each with its own database and photo bucket:
 
-| | Staging | Production |
-|---|---|---|
-| Google Cloud project | `smartbell-2026-staging` (Smartbell-2026-staging) | `smartbell-2026-production` (Smartbell-2026-production) |
-| Address | https://staging.smartbell.app (and https://smartbell-2026-staging.web.app) | https://smartbell.app (and https://smartbell-2026-production.web.app) |
-| Deploys | Automatically, after every green CI run on `main` | Only when a person presses **Run workflow** in GitHub (see "Release to production") |
+|                      | Staging                                                                    | Production                                                                          |
+| -------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Google Cloud project | `smartbell-2026-staging` (Smartbell-2026-staging)                          | `smartbell-2026-production` (Smartbell-2026-production)                             |
+| Address              | https://staging.smartbell.app (and https://smartbell-2026-staging.web.app) | https://smartbell.app (and https://smartbell-2026-production.web.app)               |
+| Deploys              | Automatically, after every green CI run on `main`                          | Only when a person presses **Run workflow** in GitHub (see "Release to production") |
 
 The pieces, all in `us-central1` (Iowa):
 
@@ -59,11 +59,11 @@ These steps need your accounts. Do them in order; each one says how to check it 
    - Sign in at godaddy.com and open **My Products**. Next to `smartbell.app`, click **DNS**.
    - Add each record below exactly as written, leaving TTL at the default (1 hour). Delete any other A record on `@` if GoDaddy added one (a "Parked" record).
 
-     | Type | Name | Value | For |
-     |---|---|---|---|
-     | CNAME | `staging` | `smartbell-2026-staging.web.app` | staging.smartbell.app |
-     | A | `@` | `199.36.158.100` | smartbell.app |
-     | TXT | `@` | `hosting-site=smartbell-2026-production` | proves smartbell.app is yours |
+     | Type  | Name      | Value                                    | For                           |
+     | ----- | --------- | ---------------------------------------- | ----------------------------- |
+     | CNAME | `staging` | `smartbell-2026-staging.web.app`         | staging.smartbell.app         |
+     | A     | `@`       | `199.36.158.100`                         | smartbell.app                 |
+     | TXT   | `@`       | `hosting-site=smartbell-2026-production` | proves smartbell.app is yours |
 
    - Wait up to a few hours. Google issues the padlock certificates by itself.
    - Check: https://staging.smartbell.app opens the app with a padlock. smartbell.app shows a Firebase "Site not found" page until the first production deploy, and that is expected.
@@ -121,14 +121,15 @@ These steps need your accounts. Do them in order; each one says how to check it 
    - Check: on staging, open `/membresia` as an owner without Pro. The prices show, and Stripe's test card 4242 4242 4242 4242 buys the plan.
 
 10. **Session recordings (Microsoft Clarity).** Production only: staging and local runs would fill it with our own tests. Do these in order, because masking can't be applied to sessions already recorded.
-   - In clarity.microsoft.com, open the **Smartbell** project, then **Settings**, then **Masking**, and choose **Strict**. On 2026-12-30 it was on **Relaxed**. The app also masks every screen by itself, so this is a second lock. Never unmask an element there by CSS selector: that would beat the app's own mask.
-   - On the same **Masking** page, under URL parameters, choose **Add parameter** and add `q`: it is what someone types in the Vacas search.
-   - In **Settings**, change the **Website URL** from `www.smartbell.app` to `smartbell.app`.
-   - Decide whether the aviso de privacidad must mention the recordings before they start.
-   - Ask the agent to add the line `VITE_CLARITY_PROJECT_ID=fxgsm5pu2w` to **production's** `web-build-env` secret, never staging's. The next production deploy starts the recordings; removing the line and deploying stops them.
-   - Anyone can switch it off in **Configuración**, then **Mi cuenta**: "Ayúdanos a mejorar: registrar cómo uso la app". Off, their browser never asks Clarity for anything. On a new device nothing is recorded until someone signs in, because the app doesn't know their answer yet.
-   - Check: use smartbell.app on your phone for a minute. Within about 2 hours the session is in **Recordings**, with every text and photo hidden. Filter by the custom tag `is_demo` to separate the demo ranch from real ones.
-   - Not hidden: the address of each page and of any link clicked. The app puts no people's names or emails in them, but without the `q` step above they carry what someone types in the Vacas search, such as a cow's name. A browser tab that opened an invite link isn't recorded at all, because that address holds the invite's secret token.
+
+- In clarity.microsoft.com, open the **Smartbell** project, then **Settings**, then **Masking**, and choose **Strict**. On 2026-12-30 it was on **Relaxed**. The app also masks every screen by itself, so this is a second lock. Never unmask an element there by CSS selector: that would beat the app's own mask.
+- On the same **Masking** page, under URL parameters, choose **Add parameter** and add `q`: it is what someone types in the Vacas search.
+- In **Settings**, change the **Website URL** from `www.smartbell.app` to `smartbell.app`.
+- Decide whether the aviso de privacidad must mention the recordings before they start.
+- Ask the agent to add the line `VITE_CLARITY_PROJECT_ID=fxgsm5pu2w` to **production's** `web-build-env` secret, never staging's. The next production deploy starts the recordings; removing the line and deploying stops them.
+- Anyone can switch it off in **Configuración**, then **Mi cuenta**: "Ayúdanos a mejorar: registrar cómo uso la app". Off, it stops at once, and from the next page load their browser asks Clarity for nothing. On a new device nothing is recorded until someone signs in, because the app doesn't know their answer yet. On a shared phone, the pages before signing in follow the answer of the last person who used it.
+- Check: use smartbell.app on your phone for a minute. Within about 2 hours the session is in **Recordings**, with every text and photo hidden. Filter by the custom tag `is_demo` to separate the demo ranch from real ones.
+- Not hidden: the address of each page and of any link clicked. The app puts no people's names or emails in them, but without the `q` step above they carry what someone types in the Vacas search, such as a cow's name. A browser tab that opened an invite link isn't recorded at all, because that address holds the invite's secret token.
 
 ## Old projects
 

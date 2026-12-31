@@ -14,10 +14,19 @@ export function deviceAllowsRecording(): boolean | null {
   }
 }
 
+function forget() {
+  try {
+    localStorage.removeItem(USAGE_RECORDING_KEY);
+  } catch {
+    // Nothing can be read either: this device waits for the account every time.
+  }
+}
+
 export function keepOnDevice(allowed: boolean) {
   try {
     localStorage.setItem(USAGE_RECORDING_KEY, allowed ? 'on' : 'off');
   } catch {
-    // Storage refused: this device waits for the account every time.
+    // Full, perhaps: an old yes must not stay. Refused altogether, there is nothing to forget.
+    forget();
   }
 }

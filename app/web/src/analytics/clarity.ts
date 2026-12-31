@@ -1,7 +1,6 @@
 import { matchPath } from 'react-router-dom';
 
 import { INVITATION_ROUTE, pendingInvitation } from '../features/config/users/invitationLink';
-import { reloadPage } from './reloadPage';
 import { USAGE_RECORDING_KEY } from './usageRecording';
 
 // Microsoft Clarity: session recordings and heatmaps. Off unless VITE_CLARITY_PROJECT_ID is set
@@ -36,7 +35,7 @@ let running = false;
 /** Whether this person lets us. Null until that is known, and then nothing loads. */
 let allowed: boolean | null = null;
 let pageLoaded = false;
-/** The script was asked for: from then on only a new page is sure to be rid of it. */
+/** The script was asked for. Once stopped it isn't started again: recording waits for a new page. */
 let loaded = false;
 /** This page load opened an invite, remembered here in case the browser refuses storage. */
 let invited = false;
@@ -104,13 +103,14 @@ export function startClarity() {
     },
     { once: true },
   );
-  // The switch moved in another tab.
+  // Switched off in another tab. This one may hold records not stored yet, so it isn't reloaded.
   window.addEventListener('storage', ({ key, newValue }) => {
-    if (key === USAGE_RECORDING_KEY && newValue) allowClarity(newValue === 'on');
+    if (key === USAGE_RECORDING_KEY && newValue === 'off') allowClarity(false);
   });
 }
 
-/** The person's answer. A no also ends a recording under way: the page opens again without it. */
+/** The person's answer. A no ends a recording under way: Clarity's `stop` holds until the next page
+ * load, moving around the app included, and from then on it isn't loaded at all. */
 export function allowClarity(answer: boolean) {
   allowed = answer;
   if (answer) {
@@ -118,13 +118,19 @@ export function allowClarity(answer: boolean) {
     return;
   }
   if (!loaded) return;
+  running = false;
   try {
-    window.clarity?.('stop'); // At once, and also if something holds the reload back.
+    window.clarity?.('stop');
   } catch {
-    // The reload ends it.
+    // Recordings are never worth breaking the app for.
   }
-  reloadPage();
 }
+
+/** Whether Clarity's script is in this page, stopped or not. */
+export const clarityLoaded = () => loaded;
+
+/** Whether it may be recording now. */
+export const clarityRecording = () => loaded && allowed === true;
 
 /** Who and which kind of ranch the recording is of, from now on. */
 export function tagClarity(next: ClaritySession) {

@@ -65,7 +65,7 @@ export function AuthProvider({
       const kept = pendingProfile.current ? null : keptAccount.read(auth.uid());
       const openKept = (account: Account) => {
         openedOffline.current = true;
-        if (!quiet) setState({ status: 'signedIn', account, created: false });
+        if (!quiet) setState({ status: 'signedIn', account, created: false, kept: true });
       };
       if (kept && !onlineManager.isOnline()) {
         openKept(kept);
@@ -168,7 +168,10 @@ export function AuthProvider({
   const state = useMemo<AuthState>(() => {
     if (waiting === null) return session;
     if (restoring) return { status: 'loading' };
-    return others > 0 ? { status: 'othersRecords', count: others } : session;
+    if (others === 0) return session;
+    const recorded =
+      session.status === 'signedIn' ? session.account.user.usage_recording : undefined;
+    return { status: 'othersRecords', count: others, recorded };
   }, [session, waiting, restoring, others]);
 
   // Kept as it is now, edits included, to open the app without signal.
@@ -229,12 +232,14 @@ export function AuthProvider({
         const account = await fetchAccount();
         // Signed out (or in as someone else) meanwhile: this answer is stale.
         if (run !== generation.current) return;
-        setState((current) => (current.status === 'signedIn' ? { ...current, account } : current));
+        setState((current) =>
+          current.status === 'signedIn' ? { ...current, account, kept: false } : current,
+        );
       },
       setUser: (user) =>
         setState((current) =>
           current.status === 'signedIn' && current.account.user.id === user.id
-            ? { ...current, account: { ...current.account, user } }
+            ? { ...current, account: { ...current.account, user }, kept: false }
             : current,
         ),
       uid: () => auth.uid(),

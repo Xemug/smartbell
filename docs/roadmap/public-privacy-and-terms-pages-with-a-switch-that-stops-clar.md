@@ -77,11 +77,15 @@ drafts also promise things the app must then do: this switch, and account deleti
   member's records are marked as from a deactivated account, but not that the **name** stays.
 - **The account copy needs a migration:** `0024` adds `users.usage_recording_off_at` (NULL: on), because
   `notification_preferences` is per person **and ranch**. **The founder must OK it before merge.**
-- **How the switch decides** (`app/web/src/analytics/UsageRecordingSync.tsx`): signed in, the account's answer. Signed
-  out, this device's last answer. Neither known: nothing loads, so a first visit is not recorded before signing in.
-- **Switching off** sends Clarity `stop`, then reloads the page. Clarity still sends what it had already recorded up to the
-  click, about 0.1 s after it; nothing after that.
-- **Another device already open** stops the next time the app opens there, not at once.
+- **How the switch decides** (`app/web/src/analytics/UsageRecordingSync.tsx`): signed in, the account's answer, once the
+  API gives it. A yes in the offline copy of the account doesn't count: they may have said no on another device since.
+  Signed out, this device's last answer. Neither known: nothing loads, so a first visit isn't recorded before signing in.
+- **Switching off** stops Clarity at the tap, saves, then reloads the page. Clarity still sends what it had recorded up to
+  the tap, about 0.1 s after it; nothing after that.
+- **A no that comes from elsewhere** (another tab, another device, someone else signing in) only stops Clarity, without a
+  reload that could lose a form or an unsent record. Tested with the real script: `stop` holds while moving around the app.
+- **Another device already open** learns of it when the app opens or comes back to the front there, with signal.
+- **Shared phone:** the pages before signing in follow the last person's answer, whoever holds the phone.
 - The drafts' section 4 also offers "Global Privacy Control". That is Clarity's own behaviour and wasn't tested.
 
 ## Effort

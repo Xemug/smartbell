@@ -16,9 +16,6 @@ const auth = {
   uid: () => 'firebase-uid',
 } as unknown as AuthApi;
 
-const reloadPage = vi.hoisted(() => vi.fn());
-vi.mock('./reloadPage', () => ({ reloadPage }));
-
 /** A fresh page load: the module keeps what it knows between calls. The last page's own listeners
  * go with it. `allowed`: what the person answered, null while it isn't known. */
 const closePage = vi.hoisted(() => ({ now: () => {} }));
@@ -74,7 +71,6 @@ describe('Clarity', () => {
   beforeEach(() => {
     sessionStorage.clear();
     localStorage.clear();
-    reloadPage.mockClear();
     vi.unstubAllEnvs();
   });
 
@@ -142,13 +138,32 @@ describe('Clarity', () => {
     expect(tags()).toEqual([]);
   });
 
-  it('does not record an invite when the browser refuses storage', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+  it('does not record an invite when the browser refuses storage, nor the pages after it', async () => {
+    const refuse = () => {
       throw new Error('refused');
-    });
-    await openPage('/invitacion/secret-token');
+    };
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse);
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refuse);
+    const allow = await openPage('/invitacion/secret-token', 'abc123', null);
     pageLoaded();
-    vi.restoreAllMocks();
+    window.history.pushState(null, '', '/registro');
+    allow(true); // Signed up: the answer comes long after the page loaded.
+    set.mockRestore();
+    get.mockRestore();
+    expect(tags()).toEqual([]);
+  });
+
+  it('does not record an invite when the answer comes after the page loaded', async () => {
+    const allow = await openPage('/invitacion/secret-token', 'abc123', null);
+    pageLoaded();
+    allow(true);
+    expect(tags()).toEqual([]);
+
+    sessionStorage.clear();
+    const allowLater = await openPage('/entrar', 'abc123', null);
+    pageLoaded();
+    sessionStorage.setItem('smartbell.pendingInvitation', 'secret-token');
+    allowLater(true);
     expect(tags()).toEqual([]);
   });
 
@@ -170,22 +185,24 @@ describe('Clarity', () => {
 });
 
 describe('the recording switch', () => {
+  const KEY = 'smartbell.usageRecording';
+  const refreshAccount = vi.fn(async () => {});
   beforeEach(() => {
     sessionStorage.clear();
     localStorage.clear();
     vi.unstubAllEnvs();
-    reloadPage.mockClear();
+    refreshAccount.mockClear();
   });
 
-  const signedIn = (usage_recording?: boolean) =>
-    ({ status: 'signedIn', account: { user: { id: 'u1', usage_recording } } }) as AuthState;
+  const signedIn = (usage_recording?: boolean, kept?: boolean) =>
+    ({ status: 'signedIn', account: { user: { id: 'u1', usage_recording } }, kept }) as AuthState;
 
-  /** The app on this page load, whose sign-in then goes through `states`. */
+  /** The app on this page load, whose sign-in then goes through other states. */
   async function app(state: AuthState) {
     const { UsageRecordingSync } = await import('./UsageRecordingSync');
     const { AuthContext: Auth } = await import('../features/auth/useAuth');
     const tree = (now: AuthState) => (
-      <Auth.Provider value={{ state: now } as AuthApi}>
+      <Auth.Provider value={{ state: now, refreshAccount } as unknown as AuthApi}>
         <UsageRecordingSync />
       </Auth.Provider>
     );
@@ -193,6 +210,8 @@ describe('the recording switch', () => {
     return (next: AuthState) => view.rerender(tree(next));
   }
   const newPage = () => openPage('/', 'abc123', null);
+  const otherTab = (key: string, newValue: string) =>
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
 
   it('loads nothing on a new device until the account answers yes', async () => {
     await newPage();
@@ -205,64 +224,96 @@ describe('the recording switch', () => {
     expect(tags()).toHaveLength(1);
   });
 
-  it('loads nothing on a new device for an account that switched it off, nor after', async () => {
+  it('loads nothing for an account that switched it off, nor after, on a device that said yes', async () => {
+    localStorage.setItem(KEY, 'on');
     await newPage();
     const become = await app({ status: 'loading' });
     pageLoaded();
     become(signedIn(false));
     become({ status: 'signedOut' });
     expect(tags()).toEqual([]);
+    expect(localStorage.getItem(KEY)).toBe('off');
 
     await newPage(); // Reloaded while signed out: the device remembers.
     await app({ status: 'signedOut' });
     pageLoaded();
     expect(tags()).toEqual([]);
-    expect(reloadPage).not.toHaveBeenCalled();
   });
 
-  it('waits when an account kept by an older version does not say', async () => {
+  it('forgets an old yes when the no cannot be stored', async () => {
+    localStorage.setItem(KEY, 'on');
     await newPage();
-    await app(signedIn(undefined));
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    await app(signedIn(false));
+    full.mockRestore();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('does not trust a yes kept on the device until the API repeats it', async () => {
+    localStorage.setItem(KEY, 'on');
+    await newPage();
+    const become = await app(signedIn(true, true));
+    pageLoaded();
+    expect(tags()).toEqual([]);
+    become(signedIn(false)); // They had said no on another device.
+    expect(tags()).toEqual([]);
+    become(signedIn(true));
+    expect(tags()).toHaveLength(1);
+  });
+
+  it('waits when a kept account does not say, whatever the device last said', async () => {
+    localStorage.setItem(KEY, 'on');
+    await newPage();
+    await app(signedIn(undefined, true));
     pageLoaded();
     expect(tags()).toEqual([]);
   });
 
-  it('records the pages before signing in where the last answer was yes', async () => {
-    localStorage.setItem('smartbell.usageRecording', 'on');
+  it('records the pages before signing in where the last answer was yes, loading once', async () => {
+    localStorage.setItem(KEY, 'on');
     await newPage();
     const become = await app({ status: 'loading' });
     pageLoaded();
     expect(tags()).toEqual([]); // Someone may be signed in, and may have said no elsewhere.
     become({ status: 'signedOut' });
     expect(tags()).toHaveLength(1);
+    become(signedIn(true));
+    expect(tags()).toHaveLength(1);
   });
 
-  it('stops and reopens the page when it is switched off, and records again when on', async () => {
+  it('stops for whoever signs in having said no, even before their account opens', async () => {
+    localStorage.setItem(KEY, 'on');
     await newPage();
-    const become = await app(signedIn(true));
+    const become = await app({ status: 'signedOut' });
     pageLoaded();
     const { calls } = clarityArrives();
-
-    become(signedIn(false));
-    expect(calls).toContainEqual(['stop']);
-    expect(reloadPage).toHaveBeenCalledTimes(1);
-
-    await newPage();
-    const reopened = await app(signedIn(false));
-    pageLoaded();
-    expect(tags()).toEqual([]);
-    reopened(signedIn(true));
-    expect(tags()).toHaveLength(1);
-    expect(reloadPage).toHaveBeenCalledTimes(1);
+    become({ status: 'othersRecords', count: 2, recorded: false });
+    expect(calls).toEqual([['stop']]);
   });
 
-  it('follows the switch moved in another tab', async () => {
+  it('stops, not reloads, when the switch goes off in another tab', async () => {
     await openPage('/');
     pageLoaded();
-    expect(tags()).toHaveLength(1);
-    window.dispatchEvent(
-      new StorageEvent('storage', { key: 'smartbell.usageRecording', newValue: 'off' }),
-    );
-    expect(reloadPage).toHaveBeenCalledTimes(1);
+    const { calls } = clarityArrives();
+    otherTab('smartbell.language', 'en');
+    expect(calls).toEqual([]);
+    otherTab(KEY, 'off');
+    expect(calls).toEqual([['stop']]);
+  });
+
+  it('asks again on coming back to the app, only while it records', async () => {
+    await newPage();
+    const become = await app(signedIn(true));
+    const comeBack = () => document.dispatchEvent(new Event('visibilitychange'));
+    comeBack();
+    expect(refreshAccount).not.toHaveBeenCalled();
+    pageLoaded();
+    comeBack();
+    expect(refreshAccount).toHaveBeenCalledTimes(1);
+    become(signedIn(false));
+    comeBack();
+    expect(refreshAccount).toHaveBeenCalledTimes(1);
   });
 });

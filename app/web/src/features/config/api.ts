@@ -23,8 +23,8 @@ export function refusal(error: unknown, response: Response): ApiError {
   return new ApiError(typeof detail === 'string' ? detail : `http_${response.status}`);
 }
 
-export async function updateProfile(body: ProfileUpdate): Promise<User> {
-  const { data, error, response } = await api.PATCH('/api/users/me', { body });
+export async function updateProfile(body: ProfileUpdate, signal?: AbortSignal): Promise<User> {
+  const { data, error, response } = await api.PATCH('/api/users/me', { body, signal });
   if (!data) throw refusal(error, response);
   return data;
 }
