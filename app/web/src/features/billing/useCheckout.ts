@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next';
 
 import type { Events, PayBy, Place } from '../../analytics/events';
 import { track } from '../../analytics/mixpanel';
-import { termsUrl } from '../../app/config';
 import { useActiveRanch, type Ranch } from '../../app/useActiveRanch';
 import { useOnline } from '../../offline/useOnline';
 import { useOptionalAuth } from '../auth/useAuth';
 import { usePlan } from '../config/users/api';
+import { termsUrl } from '../legal/documents';
 import { attempt, type Sale } from './attempt';
 import { buy, canPayByCard, openShop, type Plan, type Prices, type Shop } from './billing';
 

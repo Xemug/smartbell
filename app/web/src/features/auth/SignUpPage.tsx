@@ -5,15 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 
 import { useTrackOpen } from '../../analytics/useTrackOpen';
-import { termsUrl } from '../../app/config';
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { Button } from '../../ui/Button';
 import { Checkbox } from '../../ui/Checkbox';
-import { cx, focusRing } from '../../ui/cx';
+import { cx } from '../../ui/cx';
 import { FormField } from '../../ui/FormField';
 import { PhoneField } from '../../ui/PhoneField';
 import { TextField } from '../../ui/TextField';
 import { pendingInvitation } from '../config/users/invitationLink';
+import { LegalLink } from '../legal/LegalLink';
+import { LegalNotice } from '../legal/LegalText';
 import { AuthLayout } from './AuthLayout';
 import { authErrorKey } from './errors';
 import { FormError } from './FormError';
@@ -51,7 +52,8 @@ export function SignUpPage() {
   const { signUp, state } = useAuth();
   const [error, setError] = useState<string | null>(null);
   useTrackOpen('Signup start', { invited: pendingInvitation() !== null });
-  const { control, handleSubmit, formState } = useForm<Values>({
+  const [socialError, setSocialError] = useState<string | null>(null);
+  const { control, handleSubmit, formState, getValues, trigger, clearErrors } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: '', phone: '', email: '', password: '', confirm: '', terms: false },
   });
@@ -60,6 +62,7 @@ export function SignUpPage() {
 
   const submit = handleSubmit(async ({ name, phone, email, password }) => {
     setError(null);
+    setSocialError(null);
     try {
       await signUp({ name, phone, email, password });
     } catch (failure) {
@@ -67,28 +70,61 @@ export function SignUpPage() {
     }
   });
 
+  // Google and Apple open an account too, so they need the terms accepted as well.
+  const termsAccepted = () => {
+    const accepted = getValues('terms');
+    if (!accepted) void trigger('terms', { shouldFocus: true });
+    return accepted;
+  };
+
   const termsLabel = (
     <span className="type-body-md">
-      {t('auth.signup.acceptTerms')}{' '}
-      {termsUrl ? (
-        <a
-          href={termsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cx('text-primary underline', focusRing)}
-        >
-          {t('auth.signup.terms')}
-        </a>
-      ) : (
-        t('auth.signup.terms')
-      )}
+      {t('auth.signup.acceptTerms')} <LegalLink name="terms">{t('auth.signup.terms')}</LegalLink>
     </span>
+  );
+
+  // For every way to open an account: on the web under them all, on a phone with the form, where a
+  // tap on Google or Apple without the box scrolls to it.
+  const terms = (
+    <>
+      <div className="flex justify-center">
+        <FormField
+          control={control}
+          name="terms"
+          render={({ error: termsError, ...field }) => (
+            <Checkbox
+              {...field}
+              onChange={(checked) => {
+                field.onChange(checked);
+                if (checked) clearErrors('terms');
+              }}
+              label={termsLabel}
+              aria-label={t('auth.signup.acceptTermsFull')}
+              error={termsError}
+            />
+          )}
+        />
+      </div>
+      <LegalNotice />
+    </>
+  );
+  const social = (
+    <>
+      <SocialButtons
+        onError={(key) => {
+          setError(null);
+          setSocialError(key);
+        }}
+        placement={isDesktop ? 'below' : 'above'}
+        mayStart={termsAccepted}
+      />
+      <FormError messageKey={socialError ?? sessionError} />
+    </>
   );
 
   return (
     <AuthLayout title={t('auth.signup.title')}>
-      {!isDesktop && <SocialButtons onError={setError} />}
-      <FormError messageKey={error ?? sessionError} />
+      {!isDesktop && social}
       <form
         noValidate
         onSubmit={(event) => void submit(event)}
@@ -151,19 +187,9 @@ export function SignUpPage() {
             />
           )}
         />
-        <div className={cx('flex items-start justify-center gap-2', isDesktop && 'col-span-2')}>
-          <FormField
-            control={control}
-            name="terms"
-            render={({ error: termsError, ...field }) => (
-              <Checkbox
-                {...field}
-                aria-label={t('auth.signup.acceptTermsFull')}
-                error={termsError}
-              />
-            )}
-          />
-          {termsLabel}
+        {!isDesktop && terms}
+        <div className={cx('empty:hidden', isDesktop && 'col-span-2')}>
+          <FormError messageKey={error} />
         </div>
         <Button
           type="submit"
@@ -177,7 +203,12 @@ export function SignUpPage() {
           {t(isDesktop ? 'auth.signup.submitWeb' : 'auth.signup.submit')}
         </Button>
       </form>
-      {isDesktop && <SocialButtons onError={setError} placement="below" />}
+      {isDesktop && (
+        <>
+          {social}
+          {terms}
+        </>
+      )}
       <SwitchLink
         question={t('auth.signup.haveAccount')}
         action={t('auth.clickHere')}
