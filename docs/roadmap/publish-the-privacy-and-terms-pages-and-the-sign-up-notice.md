@@ -1,49 +1,60 @@
 ---
 id: publish-the-privacy-and-terms-pages-and-the-sign-up-notice
 title: Publish the privacy and terms pages and the sign-up notice
-summary: "The Aviso de Privacidad and Términos open on smartbell.app without signing in, and sign-up shows the short notice: built once the lawyer finishes the text"
+summary: The Aviso de Privacidad and Términos open on smartbell.app without signing in, and sign-up shows the short notice: built once the lawyer finishes the text
+verifiedAt: 2026-12-31
 ---
 
 # Publish the privacy and terms pages and the sign-up notice
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+The founder split this out of `public-privacy-and-terms-pages-with-a-switch-that-stops-clar` on 2026-12-31. The
+"don't record me" switch ships alone in PR #137, while these parts wait for the legal text:
+- the public pages;
+- the sign-up notice;
+- the links.
+
+All four Drive drafts ("Smartbell - Borradores legales (sin publicar)") still hold lawyer notes and placeholders,
+read 2026-12-30:
+- the date placeholder, in all four;
+- in the privacy notice: lawyer notes in sections 2, 3, 5 and 7;
+- in the terms: lawyer notes in sections 6, 12 and 14, and the page-link placeholder in section 1;
+- in the short sign-up notice: the page-link placeholder.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+- **Clarity is not switched on in production until these pages are public** (founder decision).
+- Meta tracking (`meta-tracking-for-web-sign-ups-and-payments`) and Mixpanel are also blocked by the policy text.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+These are the page, sign-up and link parts of the parent spec. Its "What it touches" is the reference:
+- **New public routes:** `/privacidad` and `/terminos`, next to `INVITATION_ROUTE` in `app/web/src/app/appRoutes.tsx`.
+- `app/web/src/features/auth/SignUpPage.tsx`: the short notice, links to both pages, and `termsUrl` moved to the
+  internal route. Drop `VITE_TERMS_URL` from `app/web/src/app/config.ts`.
+- Links in the settings area (`/config/perfil`), next to the switch from #137.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+- **Start only when the founder says the text is final** and gives the publication date. No page goes live with
+  a bracketed or highlighted note.
+  - Read the Drive docs with the Google Drive / Docs connector. Never edit, share or move them.
+  - Spanish is the official text; English is a translation.
+- **Text the founder must add before publishing** (found 2026-12-30). Check that it is there, and flag it if not:
+  - privacy section 4 names the "don't record me" switch;
+  - privacy section 7 and terms section 10 say a deleted member's **name** stays on their records, marked
+    "cuenta desactivada".
+- **Once this ships,** the planner adds `VITE_CLARITY_PROJECT_ID` to production's `web-build-env`, after the
+  founder's OK (`docs/hosting.md`, step 10).
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+S–M. Two content pages in two languages, the sign-up copy and links. The switch is already built.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
-
-## Verify
-
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- [ ] `/privacidad` and `/terminos` open signed out, on a phone and on a desktop, in Spanish and English, with no notes or placeholders.
+- [ ] Sign-up shows the short privacy notice and links both pages; settings links both.
+- [ ] CI green.
+- [ ] (human) The founder reads both pages on staging and confirms they match the final drafts.
