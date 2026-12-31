@@ -1,49 +1,151 @@
 ---
 id: mixpanel-events-in-the-web-app
 title: Mixpanel events in the web app
-summary: "The web app sends the onboarding, paywall and daily-use events your funnels need, under the same account ids, with test traffic kept out"
+summary: The web app sends the onboarding, paywall and daily-use events your funnels need, under the same account ids, with test traffic kept out
+verifiedAt: 2026-12-31
 ---
 
 # Mixpanel events in the web app
 
 ## Problem
 
-<The pain, in one or two sentences. What is hard, slow, or impossible today?
-Concrete and grounded — not "it would be nice if". Who hits this and when?>
+The new web app sends nothing to Mixpanel (`grep -rni mixpanel app/` is empty). As farmers move to it, the founder's
+funnels go quiet: onboarding, paywall, tasks, sign-up and login. The spike
+`docs/spikes/mixpanel-onesignal-carry-over.md` mapped the live app's events. The founder now wants a **full tracking
+plan for the new app** before any code. It should cover:
+- what the old app tracks;
+- how that maps to the new app;
+- exactly what the new app will track;
+- what the new funnels look like in Mixpanel.
 
 ## Why
 
-<Why this is worth doing now. Tie it to the product north-star (the repo's
-CLAUDE.md / README) and to what is already shipped. What does it unlock?>
+The founder decides with Mixpanel. Onboarding and the demo ranch are new, and payments on the web are new, so this
+is when before/after numbers matter. The spike found the old app never calls `identify` on login, so part of the
+history is anonymous. The new app can start clean.
 
 ## What it touches
 
-<The surfaces, modules, and data this reaches. Name real files / components /
-tables where you can — this is the "blast radius" reviewers care about.>
+**Phase 1, the plan (a document):**
+- **New:** `docs/analytics/tracking-plan.md`.
+- **Read:**
+  - the spike;
+  - the Mixpanel project, read-only through the Mixpanel connector: the 17 saved funnels, the flow, event volumes;
+  - the new app's routes (`app/web/src/app/routes.tsx`, `appRoutes.tsx`);
+  - its flows: onboarding (`features/onboarding/`), billing (`features/billing/useCheckout.ts`), milk, tasks and
+    animals;
+  - the OneSignal event list in `connect-onesignal-to-the-new-app.md`.
+
+**Phase 2, the build:**
+- **New:** `app/web/src/analytics/mixpanel.ts`, next to `clarity.ts`.
+- Sign-in and sign-out: `app/web/src/features/auth/AuthProvider.tsx`.
+- The call sites the plan lists.
+- `app/web/src/vite-env.d.ts`: `VITE_MIXPANEL_TOKEN`.
+- `app/firebase.json` CSP: `connect-src https://api-js.mixpanel.com`.
+- `docs/hosting.md`: the founder's steps.
 
 ## Approach
 
-<The intended shape of the solution. Enough that an agent could start. Note key
-decisions, anything explicitly out of scope, and dependencies on other specs.>
+### Phase 1: the tracking plan. The worker stops here for the founder's review.
+
+The document has five parts, in plain language for a non-technical founder:
+
+1. **What the old app tracks today.** Every event with traffic in the last 90 days or used by a saved report, with:
+   - volume;
+   - which funnel uses it;
+   - what the farmer was doing.
+
+   Start from the spike's tables and confirm against Mixpanel.
+2. **Old → new map.** For each old event: the new screen or action, and keep the same name, rename, or drop, with
+   the reason.
+3. **The new app's tracking plan.** One row per event:
+   - the exact name;
+   - when it fires, meaning the user action and the screen;
+   - its properties;
+   - who it is attributed to;
+   - why it matters, meaning the decision it informs.
+
+   Include:
+   - the spike's "Keep" set, with old names wherever a saved report depends on them (exact spelling, including
+     the double space in `Welcome >  Herd size`);
+   - the two new events, `Membership purchased` and `Milk log saved`;
+   - anything the new app has that the old one didn't: the demo ranch, onboarding's new steps and web checkout.
+
+   **Global properties:**
+   - `platform: web`;
+   - `is_demo`;
+   - the app version if cheap.
+
+   **Identity:**
+   - `identify` with the **Firebase uid** on every sign-in;
+   - `reset` on sign-out;
+   - never email, name or phone.
+
+   **Align names with OneSignal's events** (`account_created`, `first_cow_registered`, `membership_started` …) where
+   they describe the same moment, or say why not. One vocabulary is easier for the founder.
+4. **The funnels in Mixpanel**, described step by step as the founder would build them:
+   - **Web onboarding:** slides start → sign-up start → account created → herd size → captured → insight 1 →
+     first-cow form → first cow saved, or skipped into the demo ranch → paywall → purchased.
+   - **Paywall → purchase**, by plan and currency.
+   - **Activation:** first milk log within 7 days.
+   - **Retention:** weekly milk logs.
+
+   For each funnel:
+   - its steps;
+   - its conversion window;
+   - its breakdowns, such as platform and `is_demo`;
+   - how to compare it with the old app's funnel. They can't share a first step, because "First App Open" is
+     mobile-only.
+
+   Include a sketch or table of what the founder will see.
+5. **Setup:**
+   - a separate staging Mixpanel project, so test traffic stays out;
+   - the identity-merge setting to check in project settings;
+   - the cost: the free plan covers 1M events a month across projects, per the spike.
+
+**Rules:**
+- Read-only in Mixpanel during phase 1.
+- No personal data in the document.
+
+**Done with phase 1:** commit the document, open the PR as a **draft**, and tell the planner. The founder reviews and
+approves the plan, or changes it, before phase 2.
+
+### Phase 2: the build, after the founder approves the plan
+
+- Use the spike's library choice: `mixpanel-browser` core loader, about 47 KB gzipped. Load it after first render,
+  with autocapture and automatic page views off.
+- **Respect the "don't record me" switch from #137.** When it's off, Mixpanel isn't loaded and sends nothing. Use the
+  same mechanism as `clarity.ts`.
+- **Off until configured:** with no `VITE_MIXPANEL_TOKEN` (local), nothing is sent.
+  - Staging gets the staging project's token, and production the production token. Both go in `web-build-env`, and
+    the founder adds them.
+  - **Production stays off until the privacy pages are public**
+    (`publish-the-privacy-and-terms-pages-and-the-sign-up-notice`): the founder's rule for Clarity applies here too.
+- Offline or blocked: the app behaves exactly as today. The offline queue isn't touched.
+
+**Out of scope:**
+- server-side events, which are OneSignal's card;
+- Meta;
+- changing the old app.
 
 ## Effort
 
-<S / M / L / XL and a one-line justification. What makes it that size?>
+M. Phase 1 is a careful document with a founder review. Phase 2 is a small loader plus about 25 call sites and
+tests.
 
 ## Acceptance
 
-<Bulleted, checkable outcomes. "Done" means these are true. Each should be
-observable — a behavior to demo or a check that passes, not a vibe. End a
-criterion with `(human)` when a person has to verify it by hand; the board's
-card shows these as the test checklist once the PR is ready for review.>
-
-- [ ] <criterion>
-- [ ] <criterion>
+- [ ] `docs/analytics/tracking-plan.md` has the five parts above, with no personal data.
+- [ ] (human) The founder approves the tracking plan before the build starts.
+- [ ] Each event in the approved plan fires once at the moment it names, with its properties, shown by unit tests and one real-browser run against a stubbed endpoint.
+- [ ] `identify` uses the Firebase uid on every sign-in, and `reset` runs on sign-out; no email, name or phone is ever sent.
+- [ ] With the switch off, or no token set, there are zero requests to Mixpanel.
+- [ ] Offline or with Mixpanel blocked, the app works as before.
+- [ ] CI green.
+- [ ] (human) On staging, the founder sees their own test events in the staging Mixpanel project, and the web onboarding funnel shows their steps.
 
 ## Verify
 
-<Optional. What to RE-CHECK before this spec is trusted again — the claims most
-likely to rot, written as prose or as commands (a `grep`, a file to open,
-`hc roadmap list --json`). `hc roadmap audit` surfaces this section and an
-AGENT runs what it says, under its own permissions; the CLI and the app never
-execute it. Delete this section if the mechanical check is enough.>
+- `grep -rni mixpanel app/web/src`: has anything been added since?
+- `grep -n "consent\|recording" app/web/src/analytics/clarity.ts`: how does the switch from #137 gate loading now?
+- `hc roadmap list --filter connect-onesignal`: have OneSignal's event names changed?
