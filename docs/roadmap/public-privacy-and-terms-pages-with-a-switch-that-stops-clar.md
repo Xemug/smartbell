@@ -73,6 +73,9 @@ drafts also promise things the app must then do: this switch, and account deleti
 - **Legal text: not ready.** All four drafts still hold the date placeholder and lawyer notes: privacy 2, 3, 5 and 7;
   terms 6, 12 and 14. The page link is empty in terms 1 and in the short notice. No draft text is in this repository,
   which is **public**. Asked the founder, through the planner; no answer yet on when, or on splitting the pages out.
+- **The pages are built and waiting for the text** (`app/web/src/features/legal`). Adding the six approved files named in
+  `text/README.md` turns on `/privacidad`, `/terminos`, the sign-up notice and every link; until then none of them shows. A
+  test refuses brackets and draft words. The pages open outside the app, because the app runs in only one tab.
 - **Gaps in the drafts, for the founder:** privacy 4 doesn't name the switch. Privacy 7 and terms 10 say a deleted
   member's records are marked as from a deactivated account, but not that the **name** stays.
 - **The account copy needs a migration:** `0024` adds `users.usage_recording_off_at` (NULL: on), because
