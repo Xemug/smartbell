@@ -37,6 +37,8 @@ These are the page, sign-up and link parts of the parent spec. Its "What it touc
 
 ## Approach
 
+- **Start from the branch `legal-pages-awaiting-text` (commit 32382f14, on origin).** It has working pages with no legal text and needs the six final text files. Read the Findings in `public-privacy-and-terms-pages-with-a-switch-that-stops-clar.md` first: the app runs in only one tab, the card checkout also uses the terms link, and the two text gaps are listed there.
+
 - **Start only when the founder says the text is final** and gives the publication date. No page goes live with
   a bracketed or highlighted note.
   - Read the Drive docs with the Google Drive / Docs connector. Never edit, share or move them.
