@@ -178,7 +178,7 @@ M. One client, one table, five hook points and a small job. Most of the care goe
 - [ ] (human) Someone who unsubscribed in OneSignal stays unsubscribed after later events, shown against a test app. Covered by tests against a fake; needs a test app and its key. Also try an email that already belongs to another OneSignal user.
 - [x] The legacy import, and switching this on, send no events for the past.
 - [x] No email, uid or key appears in the logs.
-- [ ] CI green, with tests for each event, the retry job and the no-duplicates rule.
+- [x] CI green, with tests for each event, the retry job and the no-duplicates rule.
 - [x] (human) The founder approves the migration before the work starts. Approved 2026-12-31.
 - [ ] (human) The founder creates the API key and adds it to production once the privacy notice is public.
 - [ ] (human) The founder builds the Welcome journey, signs up with a test account and gets the email within minutes.
