@@ -2,7 +2,10 @@
 id: connect-onesignal-to-the-new-app
 title: Connect OneSignal to the new app
 summary: Farmers in the new app get welcome, first-cow, sales and comeback messages the moment something happens, written by the founder in OneSignal. Email first; phone push with the store build
+<<<<<<< HEAD
+=======
 verifiedAt: 2026-12-31
+>>>>>>> main
 ---
 
 # Connect OneSignal to the new app
@@ -27,7 +30,7 @@ these things happens. The founder can then write and change messages without a d
 **API, new:**
 - `app/api/smartbell/services/onesignal.py`: the OneSignal client and the rules below.
 - `app/api/smartbell/jobs/onesignal.py`: resends what failed.
-- One table, `onesignal_outbox`, and its migration. **Needs the founder's explicit OK before building.**
+- One table, `onesignal_outbox`, and its migration. **Approved by the founder (2026-12-31).**
 - `app/api/tests/test_onesignal.py`.
 
 **API, changed:**
@@ -110,6 +113,9 @@ Tags kept on the OneSignal user, for filtering: `uses_new_app`, `has_plan`, `cow
 
 ### Who sends what
 
+**Decided by the founder (2026-12-31):** welcome and comeback emails come from OneSignal, not our own system. This
+replaces the 2026-12-30 answer ("option B"), and the welcome-and-comeback-emails card stays archived.
+
 OneSignal: welcome, getting started, sales and comeback messages. Our system: daily digest, 06:00 web push and task
 alerts. Don't turn on OneSignal web push.
 
@@ -154,7 +160,7 @@ M. One client, one table, five hook points and a small job. Most of the care goe
 - [ ] The legacy import, and switching this on, send no events for the past.
 - [ ] No email, uid or key appears in the logs.
 - [ ] CI green, with tests for each event, the retry job and the no-duplicates rule.
-- [ ] (human) The founder approves the migration before the work starts.
+- [x] (human) The founder approves the migration before the work starts. Approved 2026-12-31.
 - [ ] (human) The founder creates the API key and adds it to production once the privacy notice is public.
 - [ ] (human) The founder builds the Welcome journey, signs up with a test account and gets the email within minutes.
 
