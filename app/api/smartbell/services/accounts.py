@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from smartbell.models import User
 from smartbell.security import TokenClaims
 from smartbell.services import ranches
+from smartbell.services.onesignal import Outbox
 
 MAX_PHOTO_URL = 2048
 
@@ -64,9 +65,10 @@ async def _link_or_create(
 
 
 async def open_session(
-    session: AsyncSession, claims: TokenClaims, profile: Profile
+    session: AsyncSession, claims: TokenClaims, profile: Profile, outbox: Outbox | None = None
 ) -> tuple[User, bool]:
-    """Returns the user and whether this call created them. Safe to call twice at once."""
+    """Returns the user and whether this call created them. Safe to call twice at once. Queues
+    `account_created` in `outbox`; the caller sends it."""
     if not claims.email:
         raise AccountConflict("email_required")
     email = claims.email.lower()
@@ -80,6 +82,8 @@ async def open_session(
         # confirmed one may get email (`notifications.digest`).
         if claims.email_verified and user.email_verified_at is None and user.email.lower() == email:
             user.email_verified_at = user.last_active_at
+            if outbox is not None:
+                await outbox.account_created(session, user)
         await session.commit()
     except IntegrityError:
         # A tab, or React's strict mode, got there first. Its transaction made the whole account,

@@ -39,6 +39,7 @@ from smartbell.security import FirebaseTokenVerifier
 from smartbell.security.headers import add_security_headers
 from smartbell.security.ranch import RANCH_HEADER
 from smartbell.security.rate_limit import RateLimits
+from smartbell.services.onesignal import onesignal_client
 from smartbell.settings import Settings, get_settings
 
 
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 digest_config(settings),
                 settings.admin_emails,
                 push_config(settings, app.state.sessionmaker),
+                app.state.onesignal,
             )
         try:
             yield
@@ -68,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Smartbell API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.token_verifier = FirebaseTokenVerifier(settings)
+    app.state.onesignal = onesignal_client(settings)
     app.state.rate_limits = RateLimits()
     app.add_middleware(
         CORSMiddleware,

@@ -37,6 +37,7 @@ from smartbell.security.ranch import RanchContext
 from smartbell.services import animals, history, ranches
 from smartbell.services.alert_sync import animal_label
 from smartbell.services.animals import RANCH_TIMEZONE, Created, FieldError
+from smartbell.services.onesignal import Outbox
 
 log = logging.getLogger(__name__)
 
@@ -102,7 +103,11 @@ class Requested:
 
 
 async def create_request(
-    session: AsyncSession, ctx: RanchContext, body: TransferCreate, today: dt.date
+    session: AsyncSession,
+    ctx: RanchContext,
+    body: TransferCreate,
+    today: dt.date,
+    outbox: Outbox | None = None,
 ) -> Requested:
     """Registers the animal without its number (or takes one already registered) and files the
     request, with a task for the holding ranch's owner."""
@@ -112,7 +117,7 @@ async def create_request(
     created: Created | None = None
     if body.animal is not None:
         try:
-            created = await animals.create_animal(session, ctx, body.animal, today)
+            created = await animals.create_animal(session, ctx, body.animal, today, outbox)
         except FieldError as error:
             error.loc = ("animal", *error.loc)
             raise

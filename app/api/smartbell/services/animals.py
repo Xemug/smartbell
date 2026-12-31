@@ -71,6 +71,7 @@ from smartbell.schemas.events import AltaPayload, RemovalPayload
 from smartbell.schemas.history import HistoryRefs
 from smartbell.security.ranch import RanchContext
 from smartbell.services import alert_sync, history, ranches
+from smartbell.services.onesignal import Outbox
 from smartbell.services.projection import (
     animal_facts,
     compute_projection,
@@ -469,9 +470,14 @@ async def _register(
 
 
 async def create_animal(
-    session: AsyncSession, ctx: RanchContext, body: AnimalCreate, today: dt.date
+    session: AsyncSession,
+    ctx: RanchContext,
+    body: AnimalCreate,
+    today: dt.date,
+    outbox: Outbox | None = None,
 ) -> Created:
-    """Registers an animal, and first any parent given inline. The caller commits."""
+    """Registers an animal, and first any parent given inline. The caller commits, then sends what
+    this queued in `outbox`."""
     if body.dam is not None and body.dam_id is not None:
         raise _invalid(("dam",), "dam_twice", "Indica la madre por id o regístrala, no ambas")
     if body.sire is not None and body.sire_id is not None:
@@ -534,6 +540,9 @@ async def create_animal(
         dam = await get_animal(session, ctx.ranch_id, dam.id, lock=True)
     if dam is not None and reason is not None and dam.status is AnimalStatus.ACTIVE:
         await _retire(session, ctx, settings, dam, reason, today, today)
+    if outbox is not None:
+        ids = [a.id for a in created]
+        await outbox.animals_registered(session, ctx.ranch_id, animal.kind.value, ids)
     return Created(animal, projection, created)
 
 

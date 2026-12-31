@@ -54,6 +54,7 @@ from smartbell.services.animals import (
     FieldError,
     ranch_today,
 )
+from smartbell.services.onesignal import Outbox, get_outbox
 
 router = APIRouter(tags=["animals"])
 
@@ -154,13 +155,15 @@ async def create_animal(
     ctx: Annotated[RanchContext, Depends(require(Permission.ANIMALS_CREATE))],
     session: Session,
     today: Today,
+    outbox: Annotated[Outbox, Depends(get_outbox)],
 ) -> AnimalCreated:
     """Alta. A nested `dam` or `sire` is created first, in the same transaction."""
     retires_dam = body.dam_status not in (None, DamStatus.VIVA)
     if retires_dam and Permission.ANIMALS_DELETE not in ctx.permissions:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="permission_denied")
     async with writing(session):
-        created = await animals.create_animal(session, ctx, body, today)
+        created = await animals.create_animal(session, ctx, body, today, outbox)
+    await outbox.send(session)
     detail = animal_detail(created.animal, created.projection)
     return AnimalCreated(**detail.model_dump(), created_ids=[a.id for a in created.created])
 
