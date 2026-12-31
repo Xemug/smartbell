@@ -7,7 +7,6 @@ interface ImportMetaEnv {
   /** Hosted builds: "true" sends address lookups through the API (Google). Unset: Nominatim. */
   readonly VITE_GEOCODE_VIA_API?: string;
   readonly VITE_WHATSAPP_NUMBER?: string;
-  readonly VITE_TERMS_URL?: string;
   /** RevenueCat's public key for its web app. Unset: no card payments, the plans open WhatsApp. */
   readonly VITE_REVENUECAT_WEB_KEY?: string;
   /** Microsoft Clarity's project, production only. Unset: no session recordings. */

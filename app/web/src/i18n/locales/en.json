@@ -2702,5 +2702,11 @@
         "stay": "Keep practising"
       }
     }
+  },
+  "legal": {
+    "privacy": "Privacy Policy",
+    "terms": "Terms and Conditions",
+    "home": "Go to Smartbell",
+    "loadError": "We couldn't open this text. Check your signal and reload the page."
   }
 }

@@ -2,11 +2,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { termsUrl } from '../../app/config';
 import { useActiveRanch, type Ranch } from '../../app/useActiveRanch';
 import { useOnline } from '../../offline/useOnline';
 import { useOptionalAuth } from '../auth/useAuth';
 import { usePlan } from '../config/users/api';
+import { termsUrl } from '../legal/documents';
 import { attempt } from './attempt';
 import { buy, canPayByCard, openShop, type Plan, type Prices, type Shop } from './billing';
 

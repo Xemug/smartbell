@@ -4,14 +4,16 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 
-import { termsUrl } from '../../app/config';
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { Button } from '../../ui/Button';
 import { Checkbox } from '../../ui/Checkbox';
-import { cx, focusRing } from '../../ui/cx';
+import { cx } from '../../ui/cx';
 import { FormField } from '../../ui/FormField';
 import { PhoneField } from '../../ui/PhoneField';
 import { TextField } from '../../ui/TextField';
+import { legalReady } from '../legal/documents';
+import { LegalLink } from '../legal/LegalLink';
+import { LegalText } from '../legal/LegalText';
 import { AuthLayout } from './AuthLayout';
 import { authErrorKey } from './errors';
 import { FormError } from './FormError';
@@ -67,15 +69,8 @@ export function SignUpPage() {
   const termsLabel = (
     <span className="type-body-md">
       {t('auth.signup.acceptTerms')}{' '}
-      {termsUrl ? (
-        <a
-          href={termsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cx('text-primary underline', focusRing)}
-        >
-          {t('auth.signup.terms')}
-        </a>
+      {legalReady ? (
+        <LegalLink name="terms">{t('auth.signup.terms')}</LegalLink>
       ) : (
         t('auth.signup.terms')
       )}
@@ -162,6 +157,14 @@ export function SignUpPage() {
           />
           {termsLabel}
         </div>
+        {legalReady && (
+          <div className={cx('text-secondary-text', isDesktop && 'col-span-2')}>
+            <LegalText name="notice" className="type-body-sm" />
+            <p className="pt-2 type-body-sm">
+              <LegalLink name="privacy">{t('legal.privacy')}</LegalLink>
+            </p>
+          </div>
+        )}
         <Button
           type="submit"
           size="lg"
