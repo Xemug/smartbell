@@ -127,6 +127,10 @@ alerts. Don't turn on OneSignal web push.
   day, that day's people get no message, because catching up would also message people who left before the switch.
 - **An unconfirmed owner's events are dropped, not held.** They may register a cow before confirming, so
   `first_cow_registered` never comes. The Welcome reminder must therefore also check that `cows_registered` is 0.
+- **`last_active_at`** is now refreshed by any signed-in request, at most once an hour. It was only set on load, so
+  someone who never closes the app would have been told they were away.
+- **The job** tries people in random order and stops only when OneSignal is down, so one bad event can't block the
+  rest. It fails visibly in Cloud Run when messages are lost or the key is refused.
 - **Pro** starting, ending and starting again on one day sends the start once.
 - The tags are refreshed with each event, so `cows_registered` can lag behind. It counts every animal of any kind.
 - With OneSignal off, a deploy removes the 5-minute schedule.
