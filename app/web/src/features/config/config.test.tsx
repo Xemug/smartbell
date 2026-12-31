@@ -266,6 +266,18 @@ describe('Mi cuenta', () => {
     expect(fakeApi.sent('PATCH', '/api/users/me')).toHaveLength(0);
   });
 
+  it('links both legal pages', async () => {
+    renderAt('/config/perfil');
+    expect(await screen.findByRole('link', { name: 'Aviso de Privacidad' })).toHaveAttribute(
+      'href',
+      '/privacidad',
+    );
+    expect(screen.getByRole('link', { name: 'Términos y Condiciones' })).toHaveAttribute(
+      'href',
+      '/terminos',
+    );
+  });
+
   it('switches usage recording off on the account and on again', async () => {
     renderAt('/config/perfil');
     const toggle = await screen.findByRole('switch', { name: /registrar cómo uso la app/ });

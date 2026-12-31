@@ -177,6 +177,19 @@ describe('auth', () => {
     expect(screen.getByRole('button', { name: /Mi rancho/ })).toBeInTheDocument();
   });
 
+  it('sign-up shows the privacy notice and links both legal pages', async () => {
+    stubApi(() => Response.json(account(true)));
+    renderApp(new FakeBackend(), '/registro');
+
+    const privacy = await screen.findByRole('link', { name: 'Aviso de Privacidad' });
+    expect(privacy).toHaveAttribute('href', '/privacidad');
+    expect(privacy).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('link', { name: 'Términos y condiciones' })).toHaveAttribute(
+      'href',
+      '/terminos',
+    );
+  });
+
   it('sign-up checks the form before calling Firebase', async () => {
     stubApi(() => Response.json(account(true)));
     const backend = new FakeBackend();

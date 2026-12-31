@@ -11,7 +11,6 @@ import { cx } from '../../ui/cx';
 import { FormField } from '../../ui/FormField';
 import { PhoneField } from '../../ui/PhoneField';
 import { TextField } from '../../ui/TextField';
-import { legalReady } from '../legal/documents';
 import { LegalLink } from '../legal/LegalLink';
 import { LegalText } from '../legal/LegalText';
 import { AuthLayout } from './AuthLayout';
@@ -68,12 +67,7 @@ export function SignUpPage() {
 
   const termsLabel = (
     <span className="type-body-md">
-      {t('auth.signup.acceptTerms')}{' '}
-      {legalReady ? (
-        <LegalLink name="terms">{t('auth.signup.terms')}</LegalLink>
-      ) : (
-        t('auth.signup.terms')
-      )}
+      {t('auth.signup.acceptTerms')} <LegalLink name="terms">{t('auth.signup.terms')}</LegalLink>
     </span>
   );
 
@@ -157,14 +151,7 @@ export function SignUpPage() {
           />
           {termsLabel}
         </div>
-        {legalReady && (
-          <div className={cx('text-secondary-text', isDesktop && 'col-span-2')}>
-            <LegalText name="notice" className="type-body-sm" />
-            <p className="pt-2 type-body-sm">
-              <LegalLink name="privacy">{t('legal.privacy')}</LegalLink>
-            </p>
-          </div>
-        )}
+        <LegalText name="notice" newTab className={cx('type-body-sm', isDesktop && 'col-span-2')} />
         <Button
           type="submit"
           size="lg"

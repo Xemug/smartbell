@@ -10,14 +10,19 @@ const INLINE =
   /(\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]*[^\s).,;:]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/;
 
 /** Bold, links, and bare web and email addresses. */
-function inline(text: string): ReactNode[] {
+function inline(text: string, newTab: boolean): ReactNode[] {
   return text.split(INLINE).map((part, i) => {
     if (i % 2 === 0) return part;
-    if (part.startsWith('**')) return <strong key={i}>{inline(part.slice(2, -2))}</strong>;
+    if (part.startsWith('**')) return <strong key={i}>{inline(part.slice(2, -2), newTab)}</strong>;
     const [, words, address] = /^\[(.+)\]\((.+)\)$/.exec(part) ?? [];
     const href = address ?? (part.startsWith('http') ? part : `mailto:${part}`);
     return (
-      <a key={i} href={href} className={link}>
+      <a
+        key={i}
+        href={href}
+        className={link}
+        {...(newTab && { target: '_blank', rel: 'noopener noreferrer' })}
+      >
         {words ?? part}
       </a>
     );
@@ -25,7 +30,7 @@ function inline(text: string): ReactNode[] {
 }
 
 /** The Markdown our legal texts use (text/README.md); anything else shows as it was written. */
-function blocks(text: string): ReactNode[] {
+function blocks(text: string, newTab: boolean): ReactNode[] {
   const out: ReactNode[] = [];
   let items: string[] = [];
   const endList = () => {
@@ -33,7 +38,7 @@ function blocks(text: string): ReactNode[] {
     out.push(
       <ul key={out.length} className="flex list-disc flex-col gap-2 pl-6">
         {items.map((item, i) => (
-          <li key={i}>{inline(item)}</li>
+          <li key={i}>{inline(item, newTab)}</li>
         ))}
       </ul>,
     );
@@ -51,23 +56,31 @@ function blocks(text: string): ReactNode[] {
     if (line.startsWith('## '))
       out.push(
         <h2 key={key} className="ramp-card-title pt-4 text-primary">
-          {inline(line.slice(3))}
+          {inline(line.slice(3), newTab)}
         </h2>,
       );
     else if (line.startsWith('# '))
       out.push(
         <h1 key={key} className="ramp-page-title text-primary">
-          {inline(line.slice(2))}
+          {inline(line.slice(2), newTab)}
         </h1>,
       );
-    else out.push(<p key={key}>{inline(line)}</p>);
+    else out.push(<p key={key}>{inline(line, newTab)}</p>);
   }
   endList();
   return out;
 }
 
-/** One legal text in the app's language. */
-export function LegalText({ name, className }: { name: LegalDocument; className?: string }) {
+/** One legal text in the app's language. With newTab its links leave this page as it is. */
+export function LegalText({
+  name,
+  newTab = false,
+  className,
+}: {
+  name: LegalDocument;
+  newTab?: boolean;
+  className?: string;
+}) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -85,6 +98,8 @@ export function LegalText({ name, className }: { name: LegalDocument; className?
   if (failed) return <p role="alert">{t('legal.loadError')}</p>;
   if (text === null) return <Spinner size={32} />;
   return (
-    <div className={cx('flex flex-col gap-3 text-primary-text', className)}>{blocks(text)}</div>
+    <div className={cx('flex flex-col gap-3 text-primary-text', className)}>
+      {blocks(text, newTab)}
+    </div>
   );
 }

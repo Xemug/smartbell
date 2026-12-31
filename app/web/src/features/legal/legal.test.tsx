@@ -8,15 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import i18n, { setLanguage } from '../../i18n';
 import { LegalPage } from './LegalPage';
+import { LegalText } from './LegalText';
 
-const texts = vi.hoisted(() => ({ ready: true }));
 // The app itself, which needs Firebase, is not what these look at.
 vi.mock('../auth/AuthProvider', () => ({ AuthProvider: () => <p>the app</p> }));
 vi.mock('./documents', async (actual) => ({
   ...(await actual<typeof import('./documents')>()),
   legalText: async (name: string, language: string) =>
     `# ${name} ${language}\n\nEscribe a **ana@example.com**.\n\n## 1. Datos\n- Uno\n- Dos: [los términos](/terminos)\n\nVer https://example.com/aviso.`,
-  legalPageAt: (path: string) => (texts.ready && path === '/privacidad' ? 'privacy' : null),
 }));
 
 /** What must never be published: a note or an empty placeholder in brackets, or a draft's words. */
@@ -30,8 +29,8 @@ describe('the legal texts in the repository', () => {
   const folder = 'src/features/legal/text';
   const files = readdirSync(folder).filter((file) => file !== 'README.md');
 
-  it('are all six or none, and hold no note or placeholder', () => {
-    expect([0, 6]).toContain(files.length);
+  it('are all six, and hold no note or placeholder', () => {
+    expect(files).toHaveLength(6);
     for (const file of files) {
       expect(file).toMatch(/^(privacy|terms|notice)\.(es-MX|en)\.md$/);
       expect(unfinished(readFileSync(`${folder}/${file}`, 'utf8')), file).toBe(false);
@@ -58,6 +57,14 @@ describe('a legal page', () => {
     expect(document.title).toBe('Aviso de Privacidad · Smartbell');
   });
 
+  it('opens its links in a new tab when asked, so a form is not lost', async () => {
+    render(<LegalText name="notice" newTab />);
+    expect(await screen.findByRole('link', { name: 'los términos' })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
+  });
+
   it('changes language', async () => {
     render(<LegalPage name="terms" />);
     await userEvent.click(await screen.findByRole('button', { name: 'English' }));
@@ -71,7 +78,6 @@ describe('the app at /privacidad', () => {
     window.history.replaceState(null, '', '/privacidad');
   });
   afterEach(() => {
-    texts.ready = true;
     window.history.replaceState(null, '', '/');
   });
 
@@ -80,10 +86,9 @@ describe('the app at /privacidad', () => {
     expect(await screen.findByText('privacy es-MX')).toBeInTheDocument();
   });
 
-  it('is not the page until the text is approved', async () => {
-    texts.ready = false;
+  it('leaves every other address to the app', async () => {
+    window.history.replaceState(null, '', '/registro');
     render(<App />);
     expect(await screen.findByText('the app')).toBeInTheDocument();
-    expect(screen.queryByText('privacy es-MX')).not.toBeInTheDocument();
   });
 });

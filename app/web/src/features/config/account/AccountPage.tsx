@@ -12,7 +12,6 @@ import { PhoneField } from '../../../ui/PhoneField';
 import { TextField } from '../../../ui/TextField';
 import { useSnackbar } from '../../../ui/useSnackbar';
 import { useAuth, useOptionalAuth } from '../../auth/useAuth';
-import { legalReady } from '../../legal/documents';
 import { LegalLink } from '../../legal/LegalLink';
 import { ApiError, PHOTO_TYPES, photoProblem, updateProfile, uploadPhoto, type User } from '../api';
 import { ConfigLayout } from '../ConfigLayout';
@@ -200,12 +199,10 @@ function AccountForm({ user }: { user: User }) {
         )}
       </div>
       <UsageRecording user={user} busy={editing || uploading} />
-      {legalReady && (
-        <p className="flex flex-wrap gap-4 border-t pt-4 type-body-md">
-          <LegalLink name="privacy">{t('legal.privacy')}</LegalLink>
-          <LegalLink name="terms">{t('legal.terms')}</LegalLink>
-        </p>
-      )}
+      <p className="flex flex-wrap gap-4 border-t pt-4 type-body-md">
+        <LegalLink name="privacy">{t('legal.privacy')}</LegalLink>
+        <LegalLink name="terms">{t('legal.terms')}</LegalLink>
+      </p>
     </>
   );
 }

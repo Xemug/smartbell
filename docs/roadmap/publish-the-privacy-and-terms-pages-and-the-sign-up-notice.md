@@ -7,6 +7,9 @@ verifiedAt: 2026-12-31
 
 # Publish the privacy and terms pages and the sign-up notice
 
+> **Decided by the founder on 2026-12-31, in the builder's session:** publish the text now without the lawyer notes, and
+> update it later. The lawyer's review is still open; it no longer blocks this card.
+
 ## Problem
 
 The founder split this out of `public-privacy-and-terms-pages-with-a-switch-that-stops-clar` on 2026-12-31. The
@@ -57,7 +60,23 @@ S–M. Two content pages in two languages, the sign-up copy and links. The switc
 
 ## Acceptance
 
-- [ ] `/privacidad` and `/terminos` open signed out, on a phone and on a desktop, in Spanish and English, with no notes or placeholders.
-- [ ] Sign-up shows the short privacy notice and links both pages; settings links both.
+- [x] `/privacidad` and `/terminos` open signed out, on a phone and on a desktop, in Spanish and English, with no notes or placeholders.
+- [x] Sign-up shows the short privacy notice and links both pages; settings links both.
 - [ ] CI green.
 - [ ] (human) The founder reads both pages on staging and confirms they match the final drafts.
+
+## Findings (builder, 2026-12-31)
+
+- **The text** is six Markdown files in `app/web/src/features/legal/text`, taken from the Drive drafts as they were on
+  2026-12-31. Changing it means editing a file and deploying; `README.md` there has the steps.
+- **Edits made to the drafts' text:** seven lawyer notes removed per language; the terms' date set to the privacy notice's,
+  31 December 2026; page links filled in; and "con tu nombre" / "with your name" added where privacy 7 and terms 10 say a
+  deleted member's records stay (founder, 2026-12-30). The Drive documents were not touched.
+- **Still for the lawyer:** consent for price and production data (privacy 2); implied consent for analytics, promotions and
+  ads (3); which providers are transfers (5); how long deleted data stays blocked, and whether the name can stay (7);
+  consumer law on renewal and cancellation (terms 6); the liability limit (12); the competent courts (14).
+- **The text describes things the app doesn't do yet:** Mixpanel on the web (PR #138), and the 20 days to cancel or
+  download a CSV, XLS and PDF copy after deleting an account (`delete-my-account`). Until that ships, requests come by
+  email and the founder must do it by hand.
+- **"Global Privacy Control" works as section 4 says:** with Clarity's real script, 2 uploads without it, none with it.
+- The page error seen once on `legal-pages-awaiting-text` came from the test script, not the app.
