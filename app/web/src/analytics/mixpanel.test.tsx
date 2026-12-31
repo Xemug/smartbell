@@ -143,6 +143,18 @@ describe('Mixpanel', () => {
     expect(names()).toContain('start');
   });
 
+  it('forgets at a no what an earlier page left to send, even without the library', async () => {
+    const kept = '__mpq_mp-token_ev';
+    localStorage.setItem(kept, '[]');
+    const mp = await openPage();
+    mp.allowMixpanel(false);
+    expect(localStorage.getItem(kept)).toBeNull();
+
+    localStorage.setItem(kept, '[]'); // Written late, after stopping.
+    mp.allowMixpanel(true);
+    expect(localStorage.getItem(kept)).toBeNull();
+  });
+
   it('sends no address: an invite’s holds its token', async () => {
     const mp = await openPage();
     mp.allowMixpanel(true);
@@ -155,7 +167,7 @@ describe('Mixpanel', () => {
       persistence: 'localStorage',
     });
     expect(library.config?.property_blacklist).toEqual(
-      expect.arrayContaining(['$current_url', '$referrer', '$initial_referrer']),
+      expect.arrayContaining(['$current_url', '$referrer', '$initial_referrer', 'mp_keyword']),
     );
   });
 
@@ -225,10 +237,12 @@ describe('Mixpanel', () => {
 
   it('does not pile up events forever while it waits', async () => {
     const mp = await openPage();
+    mp.setPerson('uid-1');
     for (let n = 0; n < 250; n++) mp.track('Viewed > Animal list');
     mp.allowMixpanel(true);
 
-    await waitFor(() => expect(events()).toHaveLength(200));
+    await waitFor(() => expect(events()).toHaveLength(199));
+    expect(names()[1]).toBe('identify'); // Still known whose they are.
   });
 
   it('keeps the app standing when Mixpanel throws', async () => {

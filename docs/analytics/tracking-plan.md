@@ -268,7 +268,9 @@ city (decision 3).
   secret code of an invitation, so that is turned off.
 - **With the switch off**, Mixpanel isn't loaded and nothing is sent.
 - **Without signal**, the app works the same. Its events wait on
-  the phone and go out when the signal returns. A few can be lost: the farmer's records never are.
+  the phone and go out when the signal returns. Some are lost: when
+  the app is opened and closed without signal, or when the signal is too weak but the phone says it has one. So farmers
+  in the field are counted a little low. Their records are never lost.
 
 ### Names compared with OneSignal
 

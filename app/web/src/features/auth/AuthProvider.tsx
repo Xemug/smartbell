@@ -202,7 +202,8 @@ export function AuthProvider({
     try {
       await work();
     } catch (error) {
-      method.current = undefined;
+      // Unless they gave up on it and are already signing in another way.
+      if (method.current === by) method.current = undefined;
       throw error;
     }
   }, []);

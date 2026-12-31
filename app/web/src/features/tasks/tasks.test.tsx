@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { readOpenedFrom } from '../../analytics/events';
 import { ActiveRanchContext, type ActiveRanchApi, type Permission } from '../../app/useActiveRanch';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { EventLauncherContext } from '../events/launcherContext';
@@ -34,7 +35,11 @@ let openEvent: ReturnType<typeof vi.fn>;
 
 function Where() {
   const location = useLocation();
-  return <output data-testid="where">{location.pathname + location.search}</output>;
+  return (
+    <output data-testid="where" data-from={readOpenedFrom(location.state)}>
+      {location.pathname + location.search}
+    </output>
+  );
 }
 
 function renderAt(path: string, permissions: Permission[] = ALL) {
@@ -241,6 +246,18 @@ describe('the tasks home', () => {
       expect(screen.queryByText('Da click para terminar tu primera tarea')).toBeNull(),
     );
   });
+});
+
+it('says that the plan task is what led to the membership', async () => {
+  routes['GET /api/tasks'] = () =>
+    page([task({ title: 'Contratar mi plan', source: 'PROMO', kind: 'BUY_PLAN', promo: true })]);
+  const user = userEvent.setup();
+  renderAt('/tareas');
+  await user.click(await screen.findByText('Contratar mi plan'));
+  await user.click(await screen.findByRole('link', { name: 'Ver planes' }));
+
+  expect(screen.getByTestId('where')).toHaveTextContent('/membresia');
+  expect(screen.getByTestId('where')).toHaveAttribute('data-from', 'tasks');
 });
 
 describe('a manual task', () => {

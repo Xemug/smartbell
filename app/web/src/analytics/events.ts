@@ -1,3 +1,4 @@
+import type { components } from '../api/schema';
 import type { Plan } from '../features/billing/billing';
 
 /**
@@ -21,7 +22,10 @@ export interface Events {
   'Insights > Insight 1 loaded': { numbers_look_right: boolean };
   'Insights > Insight 1 finished': null;
   'Create cow onboarding > start': null;
-  'Create cow onboarding > end': { animal_kind: string; when: 'onboarding' | 'later' };
+  'Create cow onboarding > end': {
+    animal_kind: components['schemas']['AnimalKind'];
+    when: 'onboarding' | 'later';
+  };
   'Create cow onboarding > skipped': { went_to: 'demo' | 'home' };
   'Demo ranch opened': { from: 'onboarding' | 'settings' };
   'Demo tour finished': null;
@@ -45,7 +49,10 @@ export interface Events {
   'Viewed > Milk Logs': null;
   'Viewed > Animal list': null;
   'Viewed > Task list': null;
-  'Action > Task creation end': { category: string; frequency: string };
+  'Action > Task creation end': {
+    category: components['schemas']['TaskCategory'];
+    frequency: components['schemas']['TaskFrequency'];
+  };
   'Action > Milk Price update': { edited: boolean };
 }
 

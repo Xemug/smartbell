@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { readOpenedFrom } from '../../../analytics/events';
 import { ActiveRanchProvider } from '../../../app/ActiveRanchProvider';
 import { activeRanchKey, type Permission, type Role } from '../../../app/useActiveRanch';
 import { SnackbarProvider } from '../../../ui/SnackbarProvider';
@@ -163,6 +164,10 @@ const signedOut: AuthApi = {
   state: { status: 'signedOut' },
 };
 
+function Membership() {
+  return <p>desde {readOpenedFrom(useLocation().state)}</p>;
+}
+
 function renderAt(path: string, auth: AuthApi = authFor('DUENO', ALL)) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -176,6 +181,7 @@ function renderAt(path: string, auth: AuthApi = authFor('DUENO', ALL)) {
                 <Route path="/entrar" element={<p>login</p>} />
               </Route>
               <Route path="/" element={<p>home</p>} />
+              <Route path="/membresia" element={<Membership />} />
               <Route
                 path="/config/usuarios/*"
                 element={
@@ -307,7 +313,8 @@ describe('UsersPage', () => {
 
     expect(await screen.findByText('Agregar usuarios es parte del plan Pro')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Agregar Usuario' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver planes' })).toHaveAttribute('href', '/membresia');
+    await userEvent.click(screen.getByRole('link', { name: 'Ver planes' }));
+    expect(screen.getByText('desde users')).toBeInTheDocument();
   });
 });
 

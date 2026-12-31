@@ -167,7 +167,10 @@ account's, still means nothing loads.
 - `e2e/mixpanel.spec.ts` runs Mixpanel's own library against a stand-in. It needs a token on the stack, so it isn't in CI.
 
 **Assumed:**
-- Events made without signal go out later, with the time they happened.
+- Events made without signal go out later, with the time they happened. Two cases are lost: an app opened and closed
+  without signal (the person's answer was never confirmed, so nothing is kept on the device), and a signal so weak that
+  requests fail while the browser says it is online (the library drops that batch).
+- A new account whose first answer from the server was lost counts as `Login`, not as a sign-up.
 - `Demo tour finished`, and a purchase made with the demo ranch open, carry `is_demo: true`.
 - A browser that asks not to be tracked (Do Not Track) sends nothing: it is the library's default.
 

@@ -286,7 +286,9 @@ describe('the questions about the ranch', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Omitir por ahora' }));
 
     expect(await screen.findByRole('checkbox', { name: QUESTION })).toBeInTheDocument();
-    expect(tracked).toHaveBeenCalledWith('Ranch questions skipped');
+    expect(tracked.mock.calls.filter(([event]) => event === 'Ranch questions skipped')).toEqual([
+      ['Ranch questions skipped'],
+    ]);
   });
 
   it('is not asked again once answered', async () => {
@@ -574,6 +576,10 @@ describe('the membership screen', () => {
 
     expect(await screen.findByText('inicio')).toBeInTheDocument();
     await waitFor(() => expect(offerAnswers).toBe(1));
+    expect(tracked.mock.calls).toEqual([
+      ['onboarding_paywall_loaded', { pay_by: 'whatsapp' }],
+      ['View > Annual Membership', { place: 'offer', pay_by: 'whatsapp' }],
+    ]);
   });
 
   it("adds the plan to support's own message", async () => {
@@ -603,6 +609,22 @@ describe('the membership screen', () => {
 
     expect(screen.getByRole('link', { name: 'Mensual' })).toBeInTheDocument();
     expect(offerAnswers).toBe(0);
+    expect(tracked).toHaveBeenLastCalledWith('Schedule call membership onboarding', {
+      place: 'offer',
+    });
+  });
+
+  it('tells Mixpanel the same steps apart in the membership', async () => {
+    renderPage('/membresia');
+    await waitFor(() => expect(tracked).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole('link', { name: 'Mensual' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Agenda un demo' }));
+
+    expect(tracked.mock.calls).toEqual([
+      ['Membership page viewed', { pay_by: 'whatsapp', opened_from: 'other' }],
+      ['View > Monthly Membership', { place: 'membership', pay_by: 'whatsapp' }],
+      ['Schedule call membership onboarding', { place: 'membership' }],
+    ]);
   });
 
   it.each(['/oferta', '/membresia', '/tu-rancho', '/primera-vaca'])(

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { openedFrom } from '../../analytics/events';
 import {
   ActiveRanchContext,
   type ActiveRanchApi,
@@ -127,7 +128,11 @@ const user = userEvent.setup();
 
 const setActiveRanch = vi.fn();
 
-function renderPage(at = '/membresia', role: Role = 'DUENO', others: Ranch[] = []) {
+function renderPage(
+  at: string | { pathname: string; state: unknown } = '/membresia',
+  role: Role = 'DUENO',
+  others: Ranch[] = [],
+) {
   const ranch = { id: 'r-1', name: 'La Esperanza', role };
   const ranches: ActiveRanchApi = {
     ranches: [ranch, ...others],
@@ -701,6 +706,58 @@ describe('what Mixpanel is told', () => {
     expect(tracked.mock.calls.map(([event]) => event)).not.toContain('Membership purchased');
   });
 
+  it('is a try that never opened, while another tab has one', async () => {
+    renderPage();
+    await priceButton('$99 MXN Mensual');
+    localStorage.setItem('smartbell.payment.firebase-uid', String(Date.now()));
+    await pay();
+    await screen.findByText(/No pudimos confirmar si tu pago/);
+
+    expect(tracked.mock.calls).toEqual([seen, tapped, without('not_started')]);
+  });
+
+  it('is a sale even when the device refuses to remember it', async () => {
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('refused');
+    });
+    renderPage();
+    await pay();
+    await screen.findByText('Recibimos tu pago');
+    refuse.mockRestore();
+
+    expect(tracked.mock.calls).toEqual([seen, tapped, opened, sale]);
+  });
+
+  it('is no second sale when another tab found the payment first', async () => {
+    rc.purchase = async () => {
+      rc.pro = { isSandbox: true };
+      localStorage.removeItem('smartbell.payment.sale.firebase-uid');
+    };
+    renderPage();
+    await pay();
+    await screen.findByText('Recibimos tu pago');
+
+    expect(tracked.mock.calls).toEqual([seen, tapped, opened]);
+  });
+
+  it('is no visit to the plans by someone who has Pro, before that is known', async () => {
+    env.key = '';
+    apiPro = true;
+    renderPage();
+    await screen.findByText('Tu membresía está activa.');
+
+    expect(tracked).not.toHaveBeenCalled();
+  });
+
+  it('is which locked feature led to the plans', async () => {
+    renderPage({ pathname: '/membresia', state: openedFrom('users') });
+    await priceButton('$99 MXN Mensual');
+
+    expect(tracked.mock.calls).toEqual([
+      ['Membership page viewed', { pay_by: 'card', currency: 'MXN', opened_from: 'users' }],
+    ]);
+  });
+
   it('is asking to pay another way', async () => {
     renderPage();
     await priceButton('$99 MXN Mensual');
@@ -853,5 +910,6 @@ describe('the one-time offer', () => {
 
     expect(await screen.findByText('inicio')).toBeInTheDocument();
     await waitFor(() => expect(offerAnswers).toBe(1));
+    expect(tracked.mock.calls.slice(1)).toEqual([['WhatsApp payment tapped', { place: 'offer' }]]);
   });
 });

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { readOpenedFrom } from '../../analytics/events';
 import { appRoutes } from '../../app/appRoutes';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { AuthProvider } from '../auth/AuthProvider';
@@ -790,7 +791,7 @@ describe('Datos Rancho', () => {
   });
 
   it('shows the Pro upsell to a free owner adding a second ranch', async () => {
-    renderAt('/config/ranchos');
+    const { router } = renderAt('/config/ranchos');
     await user.click(await screen.findByRole('button', { name: 'Agregar rancho' }));
 
     const dialog = await screen.findByRole('dialog');
@@ -800,6 +801,8 @@ describe('Datos Rancho', () => {
       '/membresia',
     );
     expect(fakeApi.sent('POST', '/api/ranches')).toHaveLength(0);
+    await user.click(within(dialog).getByRole('link', { name: 'Ver planes' }));
+    expect(readOpenedFrom(router.state.location.state)).toBe('ranches');
   });
 
   it('creates a ranch when allowed and switches to it', async () => {

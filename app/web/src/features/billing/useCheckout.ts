@@ -38,6 +38,8 @@ export type CheckoutPhase =
 export interface Checkout {
   place: Place;
   phase: CheckoutPhase;
+  /** Whether they have Pro was asked, or can't be: `phase` may offer plans before that. */
+  asked: boolean;
   /** Paid, or found paid, while this screen was open: it says so instead of moving on. */
   paidHere: boolean;
   /** The plan whose checkout is open. */
@@ -48,7 +50,8 @@ export interface Checkout {
 }
 
 /** How the plans on screen are paid, or null when they aren't showing. */
-export function plansShown({ phase }: Checkout): PayBy | null {
+export function plansShown({ phase, asked }: Checkout): PayBy | null {
+  if (!asked) return null;
   if (phase.kind === 'whatsapp') return { pay_by: 'whatsapp' };
   return phase.kind === 'ready'
     ? { pay_by: 'card', currency: phase.prices.monthly.currency }
@@ -246,5 +249,6 @@ export function useCheckout({ place, onPaid }: { place: Place; onPaid?: () => vo
     return shop.prices ? { kind: 'ready', prices: shop.prices } : { kind: 'whatsapp' };
   })();
 
-  return { place, phase, paidHere, buying, notice, choose: (p) => void choose(p) };
+  const asked = !plan.isPending || plan.isPaused;
+  return { place, phase, asked, paidHere, buying, notice, choose: (p) => void choose(p) };
 }

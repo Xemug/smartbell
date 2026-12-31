@@ -22,6 +22,8 @@ const ADDRESSES = [
   '$referring_domain',
   '$initial_referrer',
   '$initial_referring_domain',
+  // What they typed in a search engine, when its address says so.
+  'mp_keyword',
 ];
 
 /** The ad that brought them, read now: the app has left the address it opened with by the time
@@ -43,7 +45,11 @@ let mixpanel: Mixpanel | null = null;
 let loading = false;
 /** Stopped by a no, so a later yes has to start it again. */
 let stopped = false;
-let waiting: ((mp: Mixpanel) => void)[] = [];
+interface Step {
+  run: (mp: Mixpanel) => void;
+  isEvent: boolean;
+}
+let waiting: Step[] = [];
 /** The Firebase uid, as in RevenueCat. Null for a visitor. */
 let person: string | null = null;
 let isDemo = false;
@@ -66,7 +72,7 @@ function flush() {
   waiting = [];
   for (const step of now) {
     try {
-      step(mixpanel);
+      step.run(mixpanel);
     } catch {
       // Counting is never worth breaking the app for.
     }
@@ -93,7 +99,7 @@ async function load() {
       skip_first_touch_marketing: true,
       save_referrer: false,
       property_blacklist: ADDRESSES,
-      // Not a cookie, which would travel to our own server with every request.
+      // Not a cookie (unless the browser refuses storage), which would travel to our own server with every request.
       persistence: 'localStorage' as const,
     };
     library.init(token(), config);
@@ -106,13 +112,29 @@ async function load() {
   flush();
 }
 
-function run(step: (mp: Mixpanel) => void) {
+function add(step: Step) {
   if (!token() || allowed === false) return;
   waiting.push(step);
-  if (waiting.length > MAX_WAITING) waiting.shift();
+  // The oldest event goes, never who the rest belong to.
+  if (waiting.length > MAX_WAITING) {
+    waiting.splice(
+      waiting.findIndex(({ isEvent }) => isEvent),
+      1,
+    );
+  }
   if (!allowed) return;
   if (mixpanel) flush();
   else void load();
+}
+
+/** Deletes what the library kept on the device to send, from this page or an earlier one. It can
+ * still write some just after stopping, so this runs again before it starts. */
+function forgetUnsent() {
+  try {
+    for (const kind of ['ev', 'pp', 'gr']) localStorage.removeItem(`__mpq_${token()}_${kind}`);
+  } catch {
+    // Storage refused: nothing was kept.
+  }
 }
 
 /** The person's answer: yes, no, or null while it isn't known, when events wait. A no drops what
@@ -129,16 +151,18 @@ export function allowMixpanel(answer: boolean | null) {
     } catch {
       // As above.
     }
+    forgetUnsent();
     return;
   }
   // What was dropped may have included who this is.
   if (before === false) {
     const uid = person;
-    waiting.push((mp) => become(mp, uid));
+    waiting.push({ run: (mp) => become(mp, uid), isEvent: false });
   }
   if (!answer) return;
   if (stopped) {
     stopped = false;
+    forgetUnsent();
     try {
       mixpanel?.start_batch_senders();
     } catch {
@@ -158,7 +182,7 @@ export const mixpanelSending = () => token() !== '' && allowed === true;
 /** Who is using the app: their Firebase uid, or null once nobody is signed in. */
 export function setPerson(uid: string | null) {
   person = uid;
-  run((mp) => become(mp, uid));
+  add({ run: (mp) => become(mp, uid), isEvent: false });
 }
 
 /** Whether the ranch on screen is the demo one. */
@@ -179,5 +203,5 @@ export function track<E extends keyof Events>(
     app_version: import.meta.env.VITE_APP_VERSION || 'dev',
     time: Date.now() / 1000,
   };
-  run((mp) => mp.track(event, properties));
+  add({ run: (mp) => mp.track(event, properties), isEvent: true });
 }

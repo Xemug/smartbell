@@ -4,7 +4,8 @@
  */
 export const USAGE_RECORDING_KEY = 'smartbell.usageRecording';
 
-/** The last answer known here. Null on a new device: then nothing records before the account says. */
+/** The last answer known here. Null on a new device: then no screen is recorded before the
+ * account says, but visitors are counted (UsageRecordingSync). */
 export function deviceAllowsRecording(): boolean | null {
   try {
     const kept = localStorage.getItem(USAGE_RECORDING_KEY);
