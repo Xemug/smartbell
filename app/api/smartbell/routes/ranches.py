@@ -21,7 +21,7 @@ from smartbell.security import get_current_user
 from smartbell.security.permissions import Permission, effective
 from smartbell.security.ranch import RanchContext, get_ranch_context, require
 from smartbell.security.rate_limit import limit_user
-from smartbell.services import demo, ranches
+from smartbell.services import demo, ranches, terms
 from smartbell.services.ranches import MAX_DECLARED_COWS, MembershipRefused
 
 router = APIRouter(tags=["ranches"])
@@ -165,6 +165,8 @@ async def create_ranch(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> RanchOut:
     """Agregar Rancho: the caller becomes its Dueño."""
+    if terms.status(user) is terms.TermsStatus.REQUIRED:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="terms_required")
     try:
         ranch = await ranches.create_owned_ranch(session, user, body.name)
     except MembershipRefused as error:

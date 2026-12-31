@@ -54,6 +54,11 @@ class User(Base):
     tutorial_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     # When they said no to recording how they use the app. NULL: on, which is the default.
     usage_recording_off_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # When they accepted the terms, and the date printed on those terms (`services.terms`).
+    terms_accepted_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    terms_version: Mapped[str | None] = mapped_column(String(60))
+    # From when only the demo ranch is open to them without accepting. NULL: not counting yet.
+    terms_due_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     @property
     def usage_recording(self) -> bool:

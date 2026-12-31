@@ -9,7 +9,7 @@ What `/privacidad`, `/terminos` and the sign-up notice say, one Markdown file pe
 ## Changing the text
 
 1. Open the file on GitHub, press the pencil, and edit it. Spanish is the official text: change it first, then the English.
-2. Change the date at the top.
+2. Change the date at the top, in the same words: the date on the Spanish terms is saved with each acceptance.
 3. Choose "Create a new branch and start a pull request". The checks refuse notes in brackets and draft words.
 4. Merge it and deploy as usual. No code changes. GitHub keeps every earlier version and its date.
 

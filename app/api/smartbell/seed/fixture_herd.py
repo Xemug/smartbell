@@ -26,6 +26,7 @@ from smartbell.models import (
     User,
 )
 from smartbell.seed.sample_herd import Herd, seed_sample_herd
+from smartbell.services import terms
 from smartbell.settings import get_settings
 
 OWNER_EMAIL = "dueno@fixture.smartbell.test"
@@ -78,6 +79,7 @@ async def seed_fixture_herd(session: AsyncSession, today: dt.date) -> bool:
         for ranch_id in owned.all():
             if await _untouched(session, ranch_id, owner.id):
                 await session.execute(delete(Ranch).where(Ranch.id == ranch_id))
+    terms.accept(owner, "fixture")
     ranch = Ranch(id=uuid.uuid4(), name=RANCH_NAME, owner_user_id=owner.id)
     session.add(ranch)
     await session.flush()

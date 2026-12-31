@@ -294,9 +294,6 @@
       "title": "Create account",
       "submit": "Create account",
       "submitWeb": "Sign up",
-      "acceptTerms": "I accept the",
-      "terms": "Terms and conditions",
-      "acceptTermsFull": "I accept the Terms and conditions",
       "haveAccount": "Already have an account?"
     },
     "forgot": {
@@ -309,8 +306,7 @@
     "validation": {
       "email": "Enter a valid email",
       "passwordLength": "Use at least 6 characters",
-      "passwordMismatch": "The passwords don't match",
-      "terms": "Accept the Terms and conditions to continue"
+      "passwordMismatch": "The passwords don't match"
     },
     "errors": {
       "invalidCredentials": "The email or password is wrong",
@@ -2708,6 +2704,20 @@
     "terms": "Terms and Conditions",
     "home": "Go to Smartbell",
     "loadError": "We couldn't open this text. Check your signal and reload the page.",
-    "viewNotice": "View simplified privacy notice"
+    "viewNotice": "View simplified privacy notice",
+    "accept": {
+      "title": "Before you enter your ranch",
+      "body": "Read and accept the terms to use your ranch. If you would rather wait, you can get to know the app in the sample ranch.",
+      "bodyOptional": "We have new Terms and Conditions and a new Privacy Policy. Read and accept them to keep using your ranch.",
+      "thirtyDays": "If you choose \"Not now\", you have 30 days to accept them.",
+      "until": "You have until {{date}} to accept them.",
+      "box": "I accept the <terms>Terms and Conditions</terms> and the <privacy>Privacy Policy</privacy>, including the use of my ranch's price and production data.",
+      "boxFull": "I accept the Terms and Conditions and the Privacy Policy, including the use of my ranch's price and production data.",
+      "missing": "Tick the box to continue",
+      "error": "We couldn't save your answer. Try again.",
+      "continue": "Continue",
+      "demo": "Not now, show me the sample ranch",
+      "later": "Not now"
+    }
   }
 }

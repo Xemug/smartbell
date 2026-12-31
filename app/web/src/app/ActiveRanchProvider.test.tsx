@@ -42,6 +42,7 @@ function authFor(ranches = [ranchA, ranchB]): AuthApi {
     phone: null,
     photo_url: null,
     usage_recording: true,
+    terms: { status: 'ACCEPTED' as const, due_at: null },
   };
   const noop = vi.fn(async () => {});
   return {

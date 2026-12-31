@@ -22,9 +22,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from smartbell.db import get_session
 from smartbell.enums import Role
-from smartbell.models import Membership, User
+from smartbell.models import Membership, Ranch, User
 from smartbell.security import get_current_user
 from smartbell.security.permissions import Permission, effective
+from smartbell.services import terms
 
 RANCH_HEADER = "X-Ranch-Id"
 
@@ -53,6 +54,10 @@ async def get_ranch_context(
     if membership is None:
         # The same answer whether the ranch exists or not, so ids can't be probed.
         raise _forbidden("not_a_member")
+    if terms.status(user) is terms.TermsStatus.REQUIRED:
+        ranch = await session.get(Ranch, x_ranch_id)
+        if ranch is None or not ranch.is_demo:
+            raise _forbidden("terms_required")
     return RanchContext(
         user=user,
         ranch_id=x_ranch_id,

@@ -1,3 +1,4 @@
+import datetime as dt
 import uuid
 from typing import Annotated
 
@@ -10,7 +11,7 @@ from smartbell.models import User
 from smartbell.routes.ranches import RanchOut, my_ranches
 from smartbell.security import TokenClaims, get_current_user, get_token_claims, is_admin
 from smartbell.security.rate_limit import limit_session
-from smartbell.services import accounts
+from smartbell.services import accounts, terms
 from smartbell.services.onesignal import Outbox, get_outbox
 from smartbell.services.plans import RanchCreation, ranch_creation
 
@@ -29,9 +30,13 @@ class SessionRequest(BaseModel):
     phone: str | None = Field(default=None, pattern=r"^\+[1-9]\d{7,14}$")  # E.164
 
 
-class UserOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class TermsOut(BaseModel):
+    status: terms.TermsStatus
+    # When PENDING turns REQUIRED. None: not counting yet.
+    due_at: dt.datetime | None
 
+
+class UserOut(BaseModel):
     id: uuid.UUID
     first_name: str
     last_name: str | None
@@ -41,6 +46,20 @@ class UserOut(BaseModel):
     # Whether the app may record how they use it. False: once
     # their account is open, Clarity isn't loaded.
     usage_recording: bool
+    terms: TermsOut
+
+    @classmethod
+    def of(cls, user: User) -> "UserOut":
+        return cls(
+            id=user.id,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            email=user.email,
+            phone=user.phone,
+            photo_url=user.photo_url,
+            usage_recording=user.usage_recording,
+            terms=TermsOut(status=terms.status(user), due_at=terms.due_at(user)),
+        )
 
 
 class AccountOut(BaseModel):
@@ -60,7 +79,7 @@ async def _account(
     request: Request, session: AsyncSession, user: User, claims: TokenClaims
 ) -> AccountOut:
     return AccountOut(
-        user=UserOut.model_validate(user),
+        user=UserOut.of(user),
         ranches=await my_ranches(session, user),
         is_admin=is_admin(claims, request.app.state.settings),
         ranch_creation=await ranch_creation(session, user),

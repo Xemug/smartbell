@@ -59,6 +59,24 @@ api.use({
   },
 });
 
+let onTermsRequired: (() => void) | null = null;
+
+/** The TermsGate hears when the API closes the ranch until the terms are accepted. */
+export function setTermsRequiredListener(listener: (() => void) | null) {
+  onTermsRequired = listener;
+}
+
+api.use({
+  async onResponse({ response }) {
+    if (response.status !== 403 || !onTermsRequired) return;
+    const body = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { detail?: unknown } | null;
+    if (body?.detail === 'terms_required') onTermsRequired?.();
+  },
+});
+
 /** Our own media paths are relative to the API; Google or Apple pictures are already absolute. */
 export function mediaUrl(path: string | null | undefined): string | null {
   if (!path) return null;

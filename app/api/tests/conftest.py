@@ -169,9 +169,14 @@ class Account:
         return {"Authorization": f"Bearer {self.uid}", "X-Ranch-Id": str(ranch_id or self.ranch_id)}
 
 
-async def sign_up(api: AsyncClient, uid: str) -> Account:
-    response = await api.post("/api/auth/session", headers={"Authorization": f"Bearer {uid}"})
+async def sign_up(api: AsyncClient, uid: str, *, accept_terms: bool = True) -> Account:
+    headers = {"Authorization": f"Bearer {uid}"}
+    response = await api.post("/api/auth/session", headers=headers)
     assert response.status_code == 200, response.text
+    if accept_terms:
+        answer = {"accept": True, "version": "test"}
+        accepted = await api.put("/api/users/me/terms", headers=headers, json=answer)
+        assert accepted.status_code == 200, accepted.text
     body = response.json()
     return Account(uid, uuid.UUID(body["user"]["id"]), uuid.UUID(body["ranches"][0]["id"]))
 

@@ -85,6 +85,6 @@ S–M. Two content pages in two languages, the sign-up copy and links. The switc
 - **Google and Apple on sign-up need the terms checkbox too** (founder, 2026-12-31); before, they skipped it. On the web
   the checkbox and the notice sit under every option. On phones Google and Apple stay on top, for speed, and a tap without
   the box scrolls down to it.
-- **Not covered:** Google and Apple on `/entrar` also open an account for someone new, with no terms shown. And nobody's
-  acceptance is saved: the checkbox only unlocks the buttons. Both need a founder decision; saving it needs a migration.
+- **Replaced the same day** by `accept-the-terms-before-entering-a-real-ranch`: no checkbox at sign-up; a screen after it saves
+  the acceptance, also for Google and Apple on `/entrar`.
 - The page error seen once on `legal-pages-awaiting-text` came from the test script, not the app.

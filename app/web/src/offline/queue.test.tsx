@@ -269,6 +269,8 @@ describe('reading an answer', () => {
       new WriteRefused(422, 'before_birth', 'Antes de nacer'),
     );
     expect(failure(403, null)).toMatchObject({ code: 'http_403' });
+    // Accepting the terms lets it through: until then it waits, never lost.
+    expect(failure(403, { detail: 'terms_required' })).toBeInstanceOf(WriteRetryable);
   });
 });
 

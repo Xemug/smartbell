@@ -104,6 +104,7 @@ function authFor(permissions: Permission[]): AuthApi {
           phone: null,
           photo_url: null,
           usage_recording: true,
+          terms: { status: 'ACCEPTED', due_at: null },
         },
         ranches: [
           {

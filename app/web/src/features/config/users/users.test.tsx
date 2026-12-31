@@ -121,6 +121,7 @@ function authFor(role: Role, permissions: Permission[], userId = 'u-owner'): Aut
           phone: null,
           photo_url: null,
           usage_recording: true,
+          terms: { status: 'ACCEPTED', due_at: null },
         },
         ranches: [
           {

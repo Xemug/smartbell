@@ -1135,6 +1135,26 @@ export interface paths {
     patch: operations['updateMe'];
     trace?: never;
   };
+  '/api/users/me/terms': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Answer Terms
+     * @description Accepts the terms, or puts it off. A yes can't be taken back here.
+     */
+    put: operations['answerTerms'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me/photo': {
     parameters: {
       query?: never;
@@ -3958,6 +3978,24 @@ export interface components {
       /** Notes */
       notes?: string | null;
     };
+    /** TermsAnswer */
+    TermsAnswer: {
+      /** Accept */
+      accept: boolean;
+      /** Version */
+      version: string;
+    };
+    /** TermsOut */
+    TermsOut: {
+      status: components['schemas']['TermsStatus'];
+      /** Due At */
+      due_at: string | null;
+    };
+    /**
+     * TermsStatus
+     * @enum {string}
+     */
+    TermsStatus: 'ACCEPTED' | 'PENDING' | 'REQUIRED';
     /** TransferConfirm */
     TransferConfirm: {
       /** Sale Date */
@@ -4088,6 +4126,7 @@ export interface components {
       photo_url: string | null;
       /** Usage Recording */
       usage_recording: boolean;
+      terms: components['schemas']['TermsOut'];
     };
     /** VaccinationPayload */
     VaccinationPayload: {
@@ -6938,6 +6977,39 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['ProfileUpdate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  answerTerms: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TermsAnswer'];
       };
     };
     responses: {

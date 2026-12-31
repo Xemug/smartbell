@@ -164,7 +164,6 @@ describe('auth', () => {
     await screen.findByRole('button', { name: 'Crear Cuenta' });
 
     await fillSignUp();
-    await user.click(screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' }));
     await user.click(screen.getByRole('button', { name: 'Crear Cuenta' }));
 
     expect(await screen.findByRole('heading', { name: 'Cuéntanos de tu rancho' })).toBeVisible();
@@ -177,7 +176,7 @@ describe('auth', () => {
     expect(screen.getByRole('button', { name: /Mi rancho/ })).toBeInTheDocument();
   });
 
-  it('sign-up shows the privacy notice and links both legal pages', async () => {
+  it('sign-up shows the privacy notice, with a link to the whole of it', async () => {
     stubApi(() => Response.json(account(true)));
     renderApp(new FakeBackend(), '/registro');
 
@@ -185,33 +184,8 @@ describe('auth', () => {
     const privacy = screen.getByRole('link', { name: 'Aviso de Privacidad' });
     expect(privacy).toHaveAttribute('href', '/privacidad');
     expect(privacy).toHaveAttribute('target', '_blank');
-    expect(screen.getByRole('link', { name: 'Términos y condiciones' })).toHaveAttribute(
-      'href',
-      '/terminos',
-    );
-  });
-
-  it.each(['Google', 'Apple'])('sign-up with %s needs the terms accepted first', async (name) => {
-    stubApi(() => Response.json(account(true)));
-    const backend = new FakeBackend();
-    renderApp(backend, '/registro');
-    const button = await screen.findByRole('button', { name: `Continuar con ${name}` });
-    const terms = screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' });
-
-    await user.click(button);
-    const message = 'Acepta los Términos y condiciones para continuar';
-    expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(terms).toHaveFocus();
-    // Only the terms: the other fields aren't needed this way.
-    expect(screen.queryByText('Es necesario tu nombre')).not.toBeInTheDocument();
-    expect(backend.signInWithProvider).not.toHaveBeenCalled();
-
-    // The words tick the box too.
-    await user.click(screen.getByText('Acepto los'));
-    expect(terms).toBeChecked();
-    expect(screen.queryByText(message)).not.toBeInTheDocument();
-    await user.click(button);
-    expect(backend.signInWithProvider).toHaveBeenCalledWith(name.toLowerCase());
+    // The terms are accepted after, the same for every way in (features/legal/TermsGate).
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('sign-up checks the form before calling Firebase', async () => {
@@ -224,9 +198,6 @@ describe('auth', () => {
     await user.click(screen.getByRole('button', { name: 'Crear Cuenta' }));
 
     expect(await screen.findByText('Las contraseñas no coinciden')).toBeInTheDocument();
-    expect(
-      screen.getByText('Acepta los Términos y condiciones para continuar'),
-    ).toBeInTheDocument();
     expect(backend.signUp).not.toHaveBeenCalled();
   });
 
@@ -236,7 +207,6 @@ describe('auth', () => {
     await screen.findByRole('button', { name: 'Crear Cuenta' });
 
     await fillSignUp({ 'Correo electrónico': 'taken@example.com' });
-    await user.click(screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' }));
     await user.click(screen.getByRole('button', { name: 'Crear Cuenta' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -338,7 +308,6 @@ describe('auth', () => {
     renderApp(backend, '/registro');
     await screen.findByRole('button', { name: 'Crear Cuenta' });
     await fillSignUp();
-    await user.click(screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' }));
     await user.click(screen.getByRole('button', { name: 'Crear Cuenta' }));
     await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }));
 
