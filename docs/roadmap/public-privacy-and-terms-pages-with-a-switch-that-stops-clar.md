@@ -2,7 +2,7 @@
 id: public-privacy-and-terms-pages-with-a-switch-that-stops-clar
 title: Public privacy and terms pages, with a switch that stops Clarity
 summary: Anyone can read the Aviso de Privacidad and the Términos on smartbell.app, sign-up links both, and a farmer can switch session recording off for real
-verifiedAt: 2026-12-30
+verifiedAt: 2026-12-31
 ---
 
 # Public privacy and terms pages, with a switch that stops Clarity
@@ -65,6 +65,7 @@ drafts also promise things the app must then do: this switch, and account deleti
   privacy doc.
 - **When this ships, section 4 of the privacy notice must name the switch.** Today it only offers browser settings.
   Flag the line for the founder; don't edit their doc.
+- **The notice and terms must say that a deleted member's name stays on the records they made, marked "cuenta desactivada"** (founder, 2026-12-30). If the drafts don't say so, flag it to the founder; don't edit their doc.
 - **Out of scope:** account deletion (`delete-my-account`), Meta tracking (not decided) and cookie banners.
 
 ## Effort
