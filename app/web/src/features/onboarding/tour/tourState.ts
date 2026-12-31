@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { track } from '../../../analytics/mixpanel';
 import { HOME_PATH } from '../../../app/navigation';
 import { recall, remember } from '../../../push/remember';
 import { TASKS_PATH } from '../../tasks/taskList';
@@ -70,11 +71,18 @@ export const pauseTour = (ranchId: string) =>
 
 export const finishTour = (ranchId: string) => write(ranchId, { status: 'done', stop: 'event' });
 
+/** The last stop, when there is no heat left to record. */
+export function endTour(ranchId: string) {
+  finishTour(ranchId);
+  track('Demo tour finished');
+}
+
 /** A heat was recorded, from the card or from its task: at the last stop, that ends the tour. */
 export function heatRecorded(ranchId: string, outcome: true | 'queued') {
   const { status, stop } = parse(read(ranchId));
   if (status !== 'running' || stop !== 'event') return;
   write(ranchId, { status: outcome === 'queued' ? 'queued' : 'recorded', stop });
+  track('Demo tour finished');
 }
 
 /** Goes on where it was left, or starts over once done. Returns the screen it goes on at. */

@@ -1,13 +1,21 @@
 import { createContext, useContext } from 'react';
 
+import type { SignInMethod } from '../../analytics/events';
 import type { SocialProvider } from './backend';
 import type { Account } from './session';
+
+/** A new account, or someone signing in by hand; reopening the app is neither. One object for each,
+ * so it is counted once. The method is unknown when the page was reloaded halfway. */
+export interface SignIn {
+  method?: SignInMethod;
+  created: boolean;
+}
 
 export type AuthState =
   | { status: 'loading' }
   | { status: 'signedOut'; error?: string }
   /** `kept`: the account as last read on this device, until the API answers. */
-  | { status: 'signedIn'; account: Account; created: boolean; kept?: boolean }
+  | { status: 'signedIn'; account: Account; created: boolean; kept?: boolean; signIn?: SignIn }
   /** The session answered, but the device holds `count` records someone else made, which opening
    * this account deletes. Nothing opens until the user accepts that or signs out. `recorded`: this
    * account's answer to usage recording. */

@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router-dom';
 
+import { track } from '../../analytics/mixpanel';
+import { useTrackOpen } from '../../analytics/useTrackOpen';
 import { HOME_PATH } from '../../app/navigation';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { Banner } from '../../ui/Banner';
@@ -45,12 +47,12 @@ function FirstCow({ ranchId }: { ranchId: string }) {
   const [created, setCreated] = useState<AnimalCreated | null>(null);
 
   // Judged on arrival only: registering the first cow moves the step on, and Felicidades is next.
-  if (!asked && status.isFetchedAfterMount && status.isSuccess) {
-    if (status.data.step === 'OFFER') return <Navigate to={OFFER_PATH} replace />;
-    if (status.data.step === 'DONE') return <Navigate to={HOME_PATH} replace />;
-  }
+  const arrivedAt = !asked && status.isFetchedAfterMount && status.isSuccess && status.data.step;
+  const next = arrivedAt === 'OFFER' ? OFFER_PATH : arrivedAt === 'DONE' ? HOME_PATH : null;
   // If the step can't be read, the page goes on without it.
   const waiting = !status.isFetchedAfterMount && !status.isPaused && status.failureCount === 0;
+  useTrackOpen('Create cow onboarding > start', waiting || next ? null : {});
+  if (next) return <Navigate to={next} replace />;
 
   const toForm = () => setAsked(true);
   let step;
@@ -62,6 +64,7 @@ function FirstCow({ ranchId }: { ranchId: string }) {
         onCreated={(animal) => {
           void queryClient.invalidateQueries({ queryKey: onboardingKey(ranchId) });
           setCreated(animal);
+          track('Create cow onboarding > end', { animal_kind: animal.kind, when: 'onboarding' });
         }}
       />
     );

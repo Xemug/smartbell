@@ -13,7 +13,7 @@ export function DemoSection() {
   const { t } = useTranslation();
   const { activeRanch } = useActiveRanch();
   const { demo } = useDemoRanch();
-  const open = useOpenDemo();
+  const open = useOpenDemo('settings');
   const [deleting, setDeleting] = useState(false);
   return (
     <section

@@ -26,6 +26,7 @@ import {
   type CowLog,
   type MilkDestination,
 } from './api';
+import { countMilkLog } from './countMilkLog';
 import { cowCurve, cowRange, type CowPeriod } from './cowCurve';
 import { destinationFor } from './destination';
 import { formatLiters, MAX_COW_LITERS, overMax } from './format';
@@ -75,6 +76,8 @@ export function CowProduction({
   /** Sets one destination of one day. Only that one is sent (`replace_day: false`), so a write
    * replayed late never touches a destination another device logged meanwhile. */
   const write = (day: string, target: MilkDestination, value: string, done: () => void) => {
+    const edited =
+      history.data?.some((log) => log.date === day && log.destination === target) ?? false;
     // Queued offline, the queue's snackbar speaks; a refusal is told by the queue too.
     save.submit(
       {
@@ -84,6 +87,7 @@ export function CowProduction({
       },
       {
         onSent: (result) => {
+          countMilkLog('cow', { date: day, edited, offline: false });
           for (const code of new Set(result.warnings.map((warning) => warning.code))) {
             snackbar.show({
               kind: 'error',
@@ -94,7 +98,10 @@ export function CowProduction({
           void refreshStats();
           done();
         },
-        onQueued: done,
+        onQueued: () => {
+          countMilkLog('cow', { date: day, edited, offline: true });
+          done();
+        },
       },
     );
   };

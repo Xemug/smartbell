@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { openedFrom } from '../../../analytics/events';
 import { buttonClass } from '../../../ui/buttonStyles';
 import { cx } from '../../../ui/cx';
 import { EmptyState } from '../../../ui/EmptyState';
@@ -12,6 +13,7 @@ export function UpsellState({ compact = false }: { compact?: boolean }) {
   const cta = (
     <Link
       to={MEMBERSHIP_PATH}
+      state={openedFrom('users')}
       className={cx(buttonClass('fill'), 'h-control-md gap-2 px-4 type-label-md')}
     >
       {t('users.upsell.cta')}

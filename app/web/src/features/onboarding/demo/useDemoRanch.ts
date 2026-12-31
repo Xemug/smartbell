@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { track } from '../../../analytics/mixpanel';
 import { api } from '../../../api/client';
 import { HOME_PATH } from '../../../app/navigation';
 import { useActiveRanch, type Ranch } from '../../../app/useActiveRanch';
@@ -33,7 +34,7 @@ export function useDemoRanch(): { demo: Ranch | undefined; own: Ranch | undefine
  * Opens the demo ranch on Inicio with its tour, making it the first time. Asking for one that
  * exists returns it, so a try whose answer was lost can simply be repeated.
  */
-export function useOpenDemo() {
+export function useOpenDemo(from: 'onboarding' | 'settings') {
   const auth = useOptionalAuth();
   const navigate = useNavigate();
   const { ranches, activeRanch, setActiveRanch } = useActiveRanch();
@@ -52,13 +53,16 @@ export function useOpenDemo() {
   useEffect(() => {
     if (!opening || !ranches.some((ranch) => ranch.id === opening)) return;
     if (activeRanch.id !== opening) {
+      // Before the switch: these are steps of their own ranch, and the reports leave the demo out.
+      if (from === 'onboarding') track('Create cow onboarding > skipped', { went_to: 'demo' });
+      track('Demo ranch opened', { from });
       remember(cameFromKey(opening), activeRanch.id);
       setActiveRanch(opening);
       startTour(opening);
     }
     setOpening(null);
     navigate(HOME_PATH);
-  }, [opening, ranches, activeRanch.id, setActiveRanch, navigate]);
+  }, [opening, ranches, activeRanch.id, setActiveRanch, navigate, from]);
   return {
     open: () => open.mutate(),
     isPending: open.isPending || opening !== null,

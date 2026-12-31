@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { openedFrom } from '../../analytics/events';
+import { useTrackOpen } from '../../analytics/useTrackOpen';
 import { useActiveRanch } from '../../app/useActiveRanch';
 import { useIsDesktop } from '../../app/useIsDesktop';
 import { DataAsOf } from '../../offline/DataAsOf';
@@ -63,6 +65,7 @@ export function TasksHomePage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const canRecord = can('EVENTS_RECORD');
+  useTrackOpen('Viewed > Task list', {});
 
   const tasks = pages.tasks;
   const groups = useMemo(() => groupTasks(tasks), [tasks]);
@@ -325,6 +328,7 @@ function PlanModal({ open, onClose }: { open: boolean; onClose: () => void }) {
     >
       <Link
         to={MEMBERSHIP_PATH}
+        state={openedFrom('tasks')}
         className="flex h-control-lg items-center justify-center rounded-moon-i-xs bg-alternate px-5 type-label-lg text-primary-text"
       >
         {t('tasks.plan.cta')}

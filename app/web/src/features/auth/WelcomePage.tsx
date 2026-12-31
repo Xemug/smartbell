@@ -1,6 +1,7 @@
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 
+import { useTrackOpen } from '../../analytics/useTrackOpen';
 import { buttonClass } from '../../ui/buttonStyles';
 import { cx } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
@@ -13,6 +14,7 @@ export function WelcomePage() {
   const { t } = useTranslation();
   // Where a signed-out visitor was headed (an email link, say) rides on to log-in and sign-up.
   const { state } = useLocation();
+  useTrackOpen('Onboarding > Slides start', {});
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-10 bg-gradient-to-b from-primary-dark to-primary px-4 text-center text-button-text">
       <Illustration name="logo-white" alt={t('app.name')} className="w-60 max-w-full" />

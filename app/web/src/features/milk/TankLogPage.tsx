@@ -18,6 +18,7 @@ import { Modal } from '../../ui/Modal';
 import { Select } from '../../ui/Select';
 import { useSnackbar } from '../../ui/useSnackbar';
 import { DESTINATIONS, useDeleteHerdLog, useHerdLogs, type HerdLog } from './api';
+import { countMilkLog } from './countMilkLog';
 import { formatLiters } from './format';
 import {
   draftBody,
@@ -64,10 +65,12 @@ export function TankLogPage() {
   const submit = () => {
     if (!editing || !draftFilled(draft) || draftTooMuch(draft)) return;
     const { date, mode } = editing;
+    const edited = mode === 'edit' || replaced !== undefined;
     save.submit(
       { date, by_destination: draftBody(draft) },
       {
         onSent: () => {
+          countMilkLog('herd', { date, edited, offline: false });
           snackbar.show({
             message: t(mode === 'add' ? 'milk.log.added' : 'milk.log.updated', {
               date: toDisplay(date),
@@ -75,7 +78,10 @@ export function TankLogPage() {
           });
           setEditing(null);
         },
-        onQueued: () => setEditing(null),
+        onQueued: () => {
+          countMilkLog('herd', { date, edited, offline: true });
+          setEditing(null);
+        },
       },
     );
   };

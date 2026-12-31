@@ -1,13 +1,16 @@
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
+import { readOpenedFrom } from '../../analytics/events';
+import { track } from '../../analytics/mixpanel';
+import { useTrackOpen } from '../../analytics/useTrackOpen';
 import { HOME_PATH } from '../../app/navigation';
 import { useSupportLinks } from '../../app/support';
 import { buttonClass } from '../../ui/buttonStyles';
 import { Card } from '../../ui/Card';
 import { cx, focusRing } from '../../ui/cx';
 import { Illustration } from '../../ui/icons/Illustration';
-import { useCheckout } from '../billing/useCheckout';
+import { plansShown, useCheckout } from '../billing/useCheckout';
 import { PlanBenefits } from './PlanBenefits';
 import { PlanCard } from './PlanCard';
 
@@ -15,7 +18,10 @@ import { PlanCard } from './PlanCard';
 export function MembershipPage() {
   const { t } = useTranslation();
   const links = useSupportLinks();
-  const checkout = useCheckout();
+  const checkout = useCheckout({ place: 'membership' });
+  const { state } = useLocation();
+  const plans = plansShown(checkout);
+  useTrackOpen('Membership page viewed', plans && { ...plans, opened_from: readOpenedFrom(state) });
   const bought = checkout.phase.kind === 'pro' || checkout.phase.kind === 'activating';
 
   return (
@@ -24,13 +30,14 @@ export function MembershipPage() {
         {t(bought ? 'onboarding.membership.yours' : 'onboarding.membership.title')}
       </h1>
       <PlanCard checkout={checkout} />
-      <PlanBenefits />
+      <PlanBenefits place="membership" />
       <Card className="items-center">
         <p className="type-body-md">{t('onboarding.membership.help')}</p>
         <a
           href={links.payment}
           target="_blank"
           rel="noreferrer"
+          onClick={() => track('WhatsApp payment tapped', { place: 'membership' })}
           className={cx(buttonClass('success'), 'h-control-lg w-full px-5 type-label-lg')}
         >
           {t('onboarding.membership.whatsapp')}

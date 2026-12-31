@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { track } from '../../../analytics/mixpanel';
 import { useActiveRanch } from '../../../app/useActiveRanch';
 import { cx, focusRing } from '../../../ui/cx';
 import { iconArrowLeft } from '../../../ui/icons/glyphs';
@@ -104,6 +105,7 @@ export function NewAnimalPage() {
             if (!isFirst) return navigate(listOf(created, back));
             void queryClient.invalidateQueries({ queryKey: onboardingKey(activeRanch.id) });
             setFirst(created);
+            track('Create cow onboarding > end', { animal_kind: created.kind, when: 'later' });
           }}
         />
       )}

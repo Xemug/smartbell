@@ -13,6 +13,12 @@ import { TaskDetailPage } from './TaskDetailPage';
 import { TasksHomePage } from './TasksHomePage';
 import { task } from './testData';
 
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
+
 const TODAY = new Date(2026, 11, 20, 9);
 const ALL: Permission[] = ['ANIMALS_VIEW', 'ANIMALS_CREATE', 'EVENTS_RECORD', 'USERS_VIEW'];
 
@@ -69,6 +75,7 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
   vi.setSystemTime(TODAY);
   window.sessionStorage.clear();
+  tracked.mockClear();
   calls = [];
   openEvent = vi.fn(async () => true);
   routes = {
@@ -274,6 +281,10 @@ describe('a manual task', () => {
       assignee_user_id: null,
       notes: 'Comprar jeringas',
     });
+    expect(tracked.mock.calls).toEqual([
+      ['Action > Task creation end', { category: 'OTRA', frequency: 'ONCE' }],
+      ['Viewed > Task list', {}],
+    ]);
   });
 
   it('is completed from its detail', async () => {

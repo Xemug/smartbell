@@ -240,6 +240,8 @@ step "web app (Firebase Hosting)"
     echo "deploy: web-build-env must set the Google maps key and VITE_GEOCODE_VIA_API=true" >&2
     exit 1
   }
+  # Goes with every Mixpanel event, to see whether a release changed a number.
+  export VITE_APP_VERSION="${sha:0:8}"
   npm run build
 )
 (cd "$root/app" && npx --yes firebase-tools@15.37.0 deploy --only hosting \

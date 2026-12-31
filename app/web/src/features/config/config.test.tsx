@@ -40,6 +40,12 @@ vi.mock('../../analytics/clarity', async (actual) => ({
   allowClarity: clarity.allow,
   clarityLoaded: () => clarity.loaded,
 }));
+const mixpanel = vi.hoisted(() => ({ allow: vi.fn(), loaded: false }));
+vi.mock('../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  allowMixpanel: mixpanel.allow,
+  mixpanelLoaded: () => mixpanel.loaded,
+}));
 vi.mock('../../analytics/reloadPage', () => ({ reloadPage: clarity.reload }));
 
 // The OSM geocoder is a network call; each test says what it finds.
@@ -288,6 +294,8 @@ describe('Mi cuenta', () => {
       clarity.allow.mockClear();
       clarity.reload.mockClear();
       clarity.loaded = true;
+      mixpanel.allow.mockClear();
+      mixpanel.loaded = false;
     });
     const answerPatch = (patch: () => Promise<Response>) =>
       vi.stubGlobal(
@@ -297,20 +305,29 @@ describe('Mi cuenta', () => {
         ),
       );
 
-    it('stops Clarity at once, and opens the page again only when it is saved', async () => {
+    it('stops both at once, and opens the page again only when it is saved', async () => {
       let saved: (response: Response) => void = () => {};
       answerPatch(() => new Promise((resolve) => (saved = resolve)));
       renderAt('/config/perfil');
       await user.click(await theSwitch());
 
       expect(clarity.allow).toHaveBeenLastCalledWith(false);
+      expect(mixpanel.allow).toHaveBeenLastCalledWith(false);
       expect(clarity.reload).not.toHaveBeenCalled();
       saved(Response.json({ ...fakeApi.user, usage_recording: false }));
       await waitFor(() => expect(clarity.reload).toHaveBeenCalledTimes(1));
       expect(localStorage.getItem('smartbell.usageRecording')).toBe('off');
     });
 
-    it('does not reload a page that never had Clarity', async () => {
+    it('opens the page again when only Mixpanel was in it', async () => {
+      clarity.loaded = false;
+      mixpanel.loaded = true;
+      renderAt('/config/perfil');
+      await user.click(await theSwitch());
+      await waitFor(() => expect(clarity.reload).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not reload a page that had neither', async () => {
       clarity.loaded = false;
       renderAt('/config/perfil');
       const toggle = await theSwitch();

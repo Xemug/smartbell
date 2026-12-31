@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
+import type { Place } from '../../analytics/events';
+import { track } from '../../analytics/mixpanel';
 import { demoUrl } from '../../app/config';
 import { buttonClass } from '../../ui/buttonStyles';
 import { Card } from '../../ui/Card';
@@ -12,7 +14,7 @@ import { Icon } from '../../ui/icons/Icon';
 const BENEFITS = ['team', 'ranches', 'reminders', 'reports', 'support'] as const;
 
 /** What the membership includes, and a demo for whoever wants to see it first. */
-export function PlanBenefits() {
+export function PlanBenefits({ place }: { place: Place }) {
   const { t } = useTranslation();
   return (
     <Card>
@@ -31,6 +33,7 @@ export function PlanBenefits() {
         href={demoUrl}
         target="_blank"
         rel="noreferrer"
+        onClick={() => track('Schedule call membership onboarding', { place })}
         className={cx(buttonClass('outline'), 'h-control-lg w-full gap-2 px-5 type-label-lg')}
       >
         <Icon icon={iconCalendar} size={20} />

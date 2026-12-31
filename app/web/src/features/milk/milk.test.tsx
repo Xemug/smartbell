@@ -14,6 +14,12 @@ import { CowProduction } from './CowProduction';
 import { MilkPage } from './MilkPage';
 import { TankLogPage } from './TankLogPage';
 
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
+
 const WRITER: Permission[] = ['REPORTS_VIEW', 'EVENTS_RECORD'];
 const today = todayIso();
 
@@ -174,9 +180,13 @@ function renderAt(
   );
 }
 
+/** The milk logs Mixpanel was told of: never the litres. */
+const logsCounted = () =>
+  tracked.mock.calls.filter(([event]) => event === 'Milk log saved').map(([, log]) => log);
 const posts = (path: string) => calls.filter((c) => c.method === 'POST' && c.path === path);
 
 beforeEach(() => {
+  tracked.mockClear();
   calls = [];
   herdLogs = [
     {
@@ -305,6 +315,10 @@ describe('Registro global', () => {
       await screen.findByText(/Producción del hato registrada: 1,470.5 lts/),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Tanque')).toHaveValue('');
+    expect(tracked.mock.calls).toEqual([
+      ['Viewed > Milk Logs', {}],
+      ['Milk log saved', { log_type: 'herd', day: 'today', edited: true, offline: false }],
+    ]);
   });
 
   it('goes back to Reportes from its back arrow', async () => {
@@ -360,6 +374,10 @@ describe('Registro global', () => {
         calls.filter((c) => c.path === '/api/milk/herd-logs' && c.method === 'POST'),
       ).toHaveLength(1),
     );
+    // Once: when they saved it, not again when it was sent.
+    expect(logsCounted()).toEqual([
+      { log_type: 'herd', day: 'today', edited: true, offline: true },
+    ]);
   });
 
   // A refusal: a 5xx or no signal is queued and retried instead (offline/README.md).
@@ -373,6 +391,7 @@ describe('Registro global', () => {
       await screen.findByText(/No se pudo registrar: el servidor no lo aceptó/),
     ).toBeInTheDocument();
     expect(field).toHaveValue('950');
+    expect(logsCounted()).toEqual([]);
   });
 
   it('refuses litres past the API ceiling before sending them', async () => {
@@ -443,6 +462,9 @@ describe('Registros de leche en tanque', () => {
       by_destination: { TANQUE: '790', BECERRAS: '12.5', ANTIBIOTICOS: '0' },
     });
     expect(await within(table).findByText('790')).toBeInTheDocument();
+    expect(logsCounted()).toEqual([
+      { log_type: 'herd', day: 'earlier', edited: true, offline: false },
+    ]);
 
     await userEvent.click(within(table).getByRole('button', { name: /Eliminar/ }));
     const confirm = await screen.findByRole('alertdialog');
@@ -466,6 +488,11 @@ describe('Registros de leche en tanque', () => {
       date: today,
       by_destination: { TANQUE: '700', BECERRAS: '0', ANTIBIOTICOS: '0' },
     });
+    await waitFor(() =>
+      expect(logsCounted()).toEqual([
+        { log_type: 'herd', day: 'today', edited: false, offline: false },
+      ]),
+    );
   });
 
   it('shows the logs without add, edit or delete for a reader', async () => {
@@ -526,6 +553,9 @@ describe("A cow's production (profile)", () => {
     expect(body.entries.every((e) => e.id)).toBe(true);
     expect(await within(table).findByText('3')).toBeInTheDocument();
     expect(within(table).getByText('20')).toBeInTheDocument();
+    expect(logsCounted()).toEqual([
+      { log_type: 'cow', day: 'today', edited: false, offline: false },
+    ]);
   });
 
   it('corrects and deletes one of her logs', async () => {
@@ -613,6 +643,8 @@ describe("A cow's production (profile)", () => {
     expect(
       posts('/api/milk/cow-logs').map((c) => (c.body as { entries: { liters: string }[] }).entries),
     ).toMatchObject([[{ liters: '21' }], [{ liters: '22' }]]);
+    const correction = { log_type: 'cow', day: 'today', edited: true, offline: true };
+    expect(logsCounted()).toEqual([correction, correction]);
   });
 
   it('treats deleting a log already gone as deleted', async () => {
@@ -677,6 +709,10 @@ describe('Registro individual', () => {
     ]);
     expect(body.entries.every((entry) => entry.id)).toBe(true);
     expect(await screen.findByText('Producción de 2 vacas registrada')).toBeInTheDocument();
+    // One save, however many cows.
+    expect(logsCounted()).toEqual([
+      { log_type: 'cow', day: 'today', edited: false, offline: false },
+    ]);
 
     await waitFor(() =>
       expect(screen.queryByText('Producción vaca: V-001')).not.toBeInTheDocument(),
@@ -805,5 +841,8 @@ describe('Registro individual', () => {
         ['TANQUE', '18'],
       ]),
     );
+    expect(logsCounted()).toEqual([
+      { log_type: 'cow', day: 'today', edited: true, offline: false },
+    ]);
   });
 });

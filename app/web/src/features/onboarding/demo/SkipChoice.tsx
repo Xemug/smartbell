@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import { track } from '../../../analytics/mixpanel';
 import { HOME_PATH } from '../../../app/navigation';
 import { SignalButton } from '../../../offline/SignalButton';
 import { Banner } from '../../../ui/Banner';
@@ -13,7 +14,7 @@ import { useOpenDemo } from './useDemoRanch';
 /** For whoever leaves the first cow for later: an empty ranch shows nothing, the demo one does. */
 export function SkipChoice({ onRegister }: { onRegister: () => void }) {
   const { t } = useTranslation();
-  const demo = useOpenDemo();
+  const demo = useOpenDemo('onboarding');
   // It takes the place of the button that was pressed: a screen reader goes on from the title.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -37,6 +38,7 @@ export function SkipChoice({ onRegister }: { onRegister: () => void }) {
       </Button>
       <Link
         to={HOME_PATH}
+        onClick={() => track('Create cow onboarding > skipped', { went_to: 'home' })}
         className={cx('mx-auto p-2 text-primary underline type-label-lg', focusRing)}
       >
         {t('demo.choice.home')}

@@ -2,13 +2,19 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { appRoutes } from '../../app/appRoutes';
 import { SnackbarProvider } from '../../ui/SnackbarProvider';
 import { AuthProvider } from './AuthProvider';
 import { useAuth } from './useAuth';
 import { AuthError, type AuthBackend } from './backend';
+
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
 
 const PASSWORD = 'secreto123';
 
@@ -138,6 +144,8 @@ async function fillSignUp(overrides: Partial<Record<string, string>> = {}) {
 }
 
 describe('auth', () => {
+  beforeEach(() => tracked.mockClear());
+
   it('sends a signed-out visitor to the V4 Home, which links to log-in and sign-up', async () => {
     stubApi(() => Response.json(account(false)));
     const router = renderApp(new FakeBackend(), '/vacas');
@@ -148,6 +156,7 @@ describe('auth', () => {
     );
     expect(screen.getByRole('link', { name: 'Crear Cuenta' })).toHaveAttribute('href', '/registro');
     expect(router.state.location.pathname).toBe('/bienvenida');
+    expect(tracked.mock.calls).toEqual([['Onboarding > Slides start', {}]]);
   });
 
   it('shows the splash while the session is restored', () => {
@@ -162,6 +171,7 @@ describe('auth', () => {
     const backend = new FakeBackend();
     const router = renderApp(backend, '/registro');
     await screen.findByRole('button', { name: 'Crear Cuenta' });
+    expect(tracked.mock.calls).toEqual([['Signup start', { invited: false }]]);
 
     await fillSignUp();
     await user.click(screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' }));

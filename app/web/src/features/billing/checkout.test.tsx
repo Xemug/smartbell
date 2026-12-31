@@ -16,6 +16,12 @@ import { OfferPage } from '../onboarding/OfferPage';
 import { settling } from './billing';
 import { activation, doubt } from './useCheckout';
 
+const tracked = vi.hoisted(() => vi.fn());
+vi.mock('../../analytics/mixpanel', async (actual) => ({
+  ...(await actual<object>()),
+  track: tracked,
+}));
+
 const env = vi.hoisted(() => ({ key: 'rcb_test' }));
 
 vi.mock('../../app/config', async (original) => ({
@@ -186,6 +192,7 @@ beforeEach(() => {
   uid = 'firebase-uid';
   refreshAccount.mockClear();
   localStorage.clear();
+  tracked.mockClear();
   setActiveRanch.mockClear();
   Object.assign(activation, { every: 20, slowAfter: 5000, everyWhenSlow: 20 });
   Object.assign(settling, { wait: 60, every: 10, answer: 60 });
@@ -592,6 +599,121 @@ describe('paying', () => {
     expect(yearly).toBeDisabled();
     act(() => finish());
     await waitFor(() => expect(rc.purchases).toHaveLength(1));
+  });
+});
+
+describe('what Mixpanel is told', () => {
+  const monthly = { plan: 'monthly', place: 'membership', currency: 'MXN' };
+  const sale = ['Membership purchased', { ...monthly, amount: 99 }];
+  const seen = [
+    'Membership page viewed',
+    { pay_by: 'card', currency: 'MXN', opened_from: 'other' },
+  ];
+  const tapped = ['View > Monthly Membership', { place: 'membership', pay_by: 'card' }];
+  const opened = ['Checkout opened', monthly];
+  const without = (result: string) => ['Checkout not completed', { ...monthly, result }];
+
+  it('is each step of a sale, once', async () => {
+    renderPage();
+    await pay();
+    apiPro = true;
+    await screen.findByText('¡Listo! Tu membresía está activa.');
+
+    expect(tracked.mock.calls).toEqual([seen, tapped, opened, sale]);
+  });
+
+  it('is the sale from the offer, by the year', async () => {
+    renderPage('/oferta');
+    await user.click(await priceButton('$999 MXN Anual'));
+    await screen.findByText('Recibimos tu pago');
+
+    const yearly = { plan: 'yearly', place: 'offer', currency: 'MXN' };
+    expect(tracked.mock.calls).toEqual([
+      ['onboarding_paywall_loaded', { pay_by: 'card', currency: 'MXN' }],
+      ['View > Annual Membership', { place: 'offer', pay_by: 'card' }],
+      ['Checkout opened', yearly],
+      ['Membership purchased', { ...yearly, amount: 999 }],
+    ]);
+  });
+
+  it.each([
+    ['closed', 1],
+    ['failed', 20],
+  ])('is a checkout that was %s, and no sale', async (result, code) => {
+    rc.purchase = async () => {
+      throw new rc.PurchasesError(code);
+    };
+    renderPage();
+    await pay();
+    await waitFor(() =>
+      expect(tracked.mock.calls).toEqual([seen, tapped, opened, without(result)]),
+    );
+    await priceButton('$99 MXN Mensual');
+  });
+
+  it('is no sale for someone who already had it', async () => {
+    renderPage();
+    await priceButton('$99 MXN Mensual');
+    rc.pro = { isSandbox: true };
+    await pay();
+    await screen.findByText('Recibimos tu pago');
+
+    expect(tracked.mock.calls).toEqual([seen, tapped]);
+  });
+
+  it('is a try that never opened', async () => {
+    renderPage();
+    await priceButton('$99 MXN Mensual');
+    planFails = true;
+    await pay();
+    await screen.findByRole('alert');
+
+    expect(tracked.mock.calls).toEqual([seen, tapped, without('not_started')]);
+  });
+
+  it('is one sale for a payment in doubt that is found later, even after a reload', async () => {
+    rc.purchase = async () => {
+      throw new rc.PurchasesError(10);
+    };
+    const page = renderPage();
+    await pay();
+    await screen.findByText(/No pudimos confirmar si tu pago/);
+    expect(tracked.mock.calls).toEqual([seen, tapped, opened, without('unconfirmed')]);
+    page.unmount();
+    tracked.mockClear();
+    renderPage();
+    rc.pro = { isSandbox: true };
+    await screen.findByText('Recibimos tu pago');
+
+    expect(tracked.mock.calls).toEqual([sale]);
+    expect(localStorage).toHaveLength(0);
+  });
+
+  it('is no sale for a payment in doubt that never came', async () => {
+    Object.assign(doubt, { lasts: 200 });
+    rc.purchase = async () => {
+      throw new rc.PurchasesError(10);
+    };
+    renderPage();
+    await pay();
+    await screen.findByText(/No encontramos ningún pago/);
+
+    expect(tracked.mock.calls.map(([event]) => event)).not.toContain('Membership purchased');
+  });
+
+  it('is asking to pay another way', async () => {
+    renderPage();
+    await priceButton('$99 MXN Mensual');
+    await user.click(screen.getByRole('link', { name: 'Escríbenos por WhatsApp' }));
+
+    expect(tracked).toHaveBeenLastCalledWith('WhatsApp payment tapped', { place: 'membership' });
+  });
+
+  it('is nothing about plans to a member who cannot buy', async () => {
+    renderPage('/membresia', 'ADMINISTRADOR');
+    await screen.findByText(/Solo el dueño de La Esperanza puede/);
+
+    expect(tracked).not.toHaveBeenCalled();
   });
 });
 
