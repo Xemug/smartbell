@@ -68,6 +68,22 @@ drafts also promise things the app must then do: this switch, and account deleti
 - **The notice and terms must say that a deleted member's name stays on the records they made, marked "cuenta desactivada"** (founder, 2026-12-30). If the drafts don't say so, flag it to the founder; don't edit their doc.
 - **Out of scope:** account deletion (`delete-my-account`), Meta tracking (not decided) and cookie banners.
 
+## Findings (builder, 2026-12-30)
+
+- **Legal text: not ready.** All four drafts still hold the date placeholder and lawyer notes: privacy 2, 3, 5 and 7;
+  terms 6, 12 and 14. The page link is empty in terms 1 and in the short notice. No draft text is in this repository,
+  which is **public**. Asked the founder, through the planner; no answer yet on when, or on splitting the pages out.
+- **Gaps in the drafts, for the founder:** privacy 4 doesn't name the switch. Privacy 7 and terms 10 say a deleted
+  member's records are marked as from a deactivated account, but not that the **name** stays.
+- **The account copy needs a migration:** `0024` adds `users.usage_recording_off_at` (NULL: on), because
+  `notification_preferences` is per person **and ranch**. **The founder must OK it before merge.**
+- **How the switch decides** (`app/web/src/analytics/UsageRecordingSync.tsx`): signed in, the account's answer. Signed
+  out, this device's last answer. Neither known: nothing loads, so a first visit is not recorded before signing in.
+- **Switching off** sends Clarity `stop`, then reloads the page. Clarity still sends what it had already recorded up to the
+  click, about 0.1 s after it; nothing after that.
+- **Another device already open** stops the next time the app opens there, not at once.
+- The drafts' section 4 also offers "Global Privacy Control". That is Clarity's own behaviour and wasn't tested.
+
 ## Effort
 
 M. Two public content pages in two languages, sign-up copy, the switch with its storage and loader timing, and a

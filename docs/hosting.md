@@ -126,6 +126,7 @@ These steps need your accounts. Do them in order; each one says how to check it 
    - In **Settings**, change the **Website URL** from `www.smartbell.app` to `smartbell.app`.
    - Decide whether the aviso de privacidad must mention the recordings before they start.
    - Ask the agent to add the line `VITE_CLARITY_PROJECT_ID=fxgsm5pu2w` to **production's** `web-build-env` secret, never staging's. The next production deploy starts the recordings; removing the line and deploying stops them.
+   - Anyone can switch it off in **Configuración**, then **Mi cuenta**: "Ayúdanos a mejorar: registrar cómo uso la app". Off, their browser never asks Clarity for anything. On a new device nothing is recorded until someone signs in, because the app doesn't know their answer yet.
    - Check: use smartbell.app on your phone for a minute. Within about 2 hours the session is in **Recordings**, with every text and photo hidden. Filter by the custom tag `is_demo` to separate the demo ranch from real ones.
    - Not hidden: the address of each page and of any link clicked. The app puts no people's names or emails in them, but without the `q` step above they carry what someone types in the Vacas search, such as a cow's name. A browser tab that opened an invite link isn't recorded at all, because that address holds the invite's secret token.
 
