@@ -191,6 +191,29 @@ describe('auth', () => {
     );
   });
 
+  it.each(['Google', 'Apple'])('sign-up with %s needs the terms accepted first', async (name) => {
+    stubApi(() => Response.json(account(true)));
+    const backend = new FakeBackend();
+    renderApp(backend, '/registro');
+    const button = await screen.findByRole('button', { name: `Continuar con ${name}` });
+    const terms = screen.getByRole('checkbox', { name: 'Acepto los Términos y condiciones' });
+
+    await user.click(button);
+    const message = 'Acepta los Términos y condiciones para continuar';
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(terms).toHaveFocus();
+    // Only the terms: the other fields aren't needed this way.
+    expect(screen.queryByText('Es necesario tu nombre')).not.toBeInTheDocument();
+    expect(backend.signInWithProvider).not.toHaveBeenCalled();
+
+    // The words tick the box too.
+    await user.click(screen.getByText('Acepto los'));
+    expect(terms).toBeChecked();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    await user.click(button);
+    expect(backend.signInWithProvider).toHaveBeenCalledWith(name.toLowerCase());
+  });
+
   it('sign-up checks the form before calling Firebase', async () => {
     stubApi(() => Response.json(account(true)));
     const backend = new FakeBackend();

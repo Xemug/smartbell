@@ -1,12 +1,13 @@
 import * as RadixCheckbox from '@radix-ui/react-checkbox';
-import { forwardRef, useId, type FocusEventHandler } from 'react';
+import { forwardRef, useId, type FocusEventHandler, type ReactNode } from 'react';
 
 import { cx, focusRing } from './cx';
 import { iconAlertCircle, iconCheck, iconMinus } from './icons/glyphs';
 import { Icon } from './icons/Icon';
 
 type CheckboxProps = {
-  label?: string;
+  /** May hold a link; with one, also give an aria-label. */
+  label?: ReactNode;
   value?: boolean;
   onChange?: (checked: boolean) => void;
   onBlur?: FocusEventHandler<HTMLButtonElement>;

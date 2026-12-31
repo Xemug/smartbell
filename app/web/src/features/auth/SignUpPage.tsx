@@ -49,7 +49,7 @@ export function SignUpPage() {
   const isDesktop = useIsDesktop();
   const { signUp, state } = useAuth();
   const [error, setError] = useState<string | null>(null);
-  const { control, handleSubmit, formState } = useForm<Values>({
+  const { control, handleSubmit, formState, getValues, trigger, clearErrors } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: '', phone: '', email: '', password: '', confirm: '', terms: false },
   });
@@ -65,6 +65,13 @@ export function SignUpPage() {
     }
   });
 
+  // Google and Apple open an account too, so they need the terms accepted as well.
+  const termsAccepted = () => {
+    const accepted = getValues('terms');
+    if (!accepted) void trigger('terms', { shouldFocus: true });
+    return accepted;
+  };
+
   const termsLabel = (
     <span className="type-body-md">
       {t('auth.signup.acceptTerms')} <LegalLink name="terms">{t('auth.signup.terms')}</LegalLink>
@@ -73,13 +80,6 @@ export function SignUpPage() {
 
   return (
     <AuthLayout title={t('auth.signup.title')}>
-      {!isDesktop && (
-        <>
-          <LegalNotice />
-          <SocialButtons onError={setError} />
-        </>
-      )}
-      <FormError messageKey={error ?? sessionError} />
       <form
         noValidate
         onSubmit={(event) => void submit(event)}
@@ -142,21 +142,28 @@ export function SignUpPage() {
             />
           )}
         />
-        <div className={cx('flex items-start justify-center gap-2', isDesktop && 'col-span-2')}>
+        <div className={cx('flex justify-center', isDesktop && 'col-span-2')}>
           <FormField
             control={control}
             name="terms"
             render={({ error: termsError, ...field }) => (
               <Checkbox
                 {...field}
+                onChange={(checked) => {
+                  field.onChange(checked);
+                  if (checked) clearErrors('terms');
+                }}
+                label={termsLabel}
                 aria-label={t('auth.signup.acceptTermsFull')}
                 error={termsError}
               />
             )}
           />
-          {termsLabel}
         </div>
-        {isDesktop && <LegalNotice className="col-span-2" />}
+        <LegalNotice className={cx(isDesktop && 'col-span-2')} />
+        <div className={cx('empty:hidden', isDesktop && 'col-span-2')}>
+          <FormError messageKey={error ?? sessionError} />
+        </div>
         <Button
           type="submit"
           size="lg"
@@ -169,7 +176,7 @@ export function SignUpPage() {
           {t(isDesktop ? 'auth.signup.submitWeb' : 'auth.signup.submit')}
         </Button>
       </form>
-      {isDesktop && <SocialButtons onError={setError} placement="below" />}
+      <SocialButtons onError={setError} placement="below" mayStart={termsAccepted} />
       <SwitchLink
         question={t('auth.signup.haveAccount')}
         action={t('auth.clickHere')}
