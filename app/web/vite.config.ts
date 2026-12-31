@@ -28,7 +28,13 @@ export default defineConfig({
         // keeps its typeface offline.
         globPatterns: ['**/*.{js,css,html}', '**/*-latin-[0-9]*-normal-*.woff2'],
         // Navigations to the api (same origin in production) must not get the cached SPA shell.
-        navigateFallbackDenylist: [/^\/api\//, /^\/openapi\.json$/, /^\/docs/],
+        // The legal pages come from the network, so a changed text shows at once.
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/openapi\.json$/,
+          /^\/docs/,
+          /^\/(privacidad|terminos)\/?$/,
+        ],
       },
       manifest: {
         name: 'Smartbell',

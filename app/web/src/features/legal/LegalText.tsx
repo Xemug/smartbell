@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { cx, focusRing } from '../../ui/cx';
 import { Spinner } from '../../ui/Spinner';
-import { legalText, type LegalDocument } from './documents';
+import { legalText, noticeText, type LegalPageName } from './documents';
 
 const link = cx('[overflow-wrap:anywhere] text-primary underline', focusRing);
 const INLINE =
@@ -71,16 +71,31 @@ function blocks(text: string, newTab: boolean): ReactNode[] {
   return out;
 }
 
-/** One legal text in the app's language. With newTab its links leave this page as it is. */
-export function LegalText({
-  name,
+/** A legal text. With newTab its links leave this page as it is. */
+function Text({
+  text,
   newTab = false,
   className,
 }: {
-  name: LegalDocument;
+  text: string;
   newTab?: boolean;
   className?: string;
 }) {
+  return (
+    <div className={cx('flex flex-col gap-3 text-primary-text', className)}>
+      {blocks(text, newTab)}
+    </div>
+  );
+}
+
+/** The short privacy notice, for sign-up. */
+export function LegalNotice({ className }: { className?: string }) {
+  const { i18n } = useTranslation();
+  return <Text text={noticeText(i18n.language)} newTab className={className} />;
+}
+
+/** One of the two long texts, in the app's language. */
+export function LegalText({ name, className }: { name: LegalPageName; className?: string }) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -97,9 +112,5 @@ export function LegalText({
   }, [name, i18n.language]);
   if (failed) return <p role="alert">{t('legal.loadError')}</p>;
   if (text === null) return <Spinner size={32} />;
-  return (
-    <div className={cx('flex flex-col gap-3 text-primary-text', className)}>
-      {blocks(text, newTab)}
-    </div>
-  );
+  return <Text text={text} className={className} />;
 }

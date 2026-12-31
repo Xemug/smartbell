@@ -12,7 +12,7 @@ import { FormField } from '../../ui/FormField';
 import { PhoneField } from '../../ui/PhoneField';
 import { TextField } from '../../ui/TextField';
 import { LegalLink } from '../legal/LegalLink';
-import { LegalText } from '../legal/LegalText';
+import { LegalNotice } from '../legal/LegalText';
 import { AuthLayout } from './AuthLayout';
 import { authErrorKey } from './errors';
 import { FormError } from './FormError';
@@ -151,7 +151,7 @@ export function SignUpPage() {
           />
           {termsLabel}
         </div>
-        <LegalText name="notice" newTab className={cx('type-body-sm', isDesktop && 'col-span-2')} />
+        <LegalNotice className={cx('type-body-sm', isDesktop && 'col-span-2')} />
         <Button
           type="submit"
           size="lg"

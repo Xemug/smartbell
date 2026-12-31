@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import i18n, { setLanguage } from '../../i18n';
 import { LegalPage } from './LegalPage';
-import { LegalText } from './LegalText';
+import { LegalNotice } from './LegalText';
 
 // The app itself, which needs Firebase, is not what these look at.
 vi.mock('../auth/AuthProvider', () => ({ AuthProvider: () => <p>the app</p> }));
@@ -44,6 +44,17 @@ describe('the legal texts in the repository', () => {
   });
 });
 
+describe('the sign-up notice', () => {
+  it('is there at once, without a download that could fail, and links in a new tab', () => {
+    render(<LegalNotice />);
+    expect(screen.getByText('Juan Bordes Ontiveros')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Aviso de Privacidad' })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
+  });
+});
+
 describe('a legal page', () => {
   it('shows the text with its headings, lists and links', async () => {
     render(<LegalPage name="privacy" />);
@@ -55,14 +66,6 @@ describe('a legal page', () => {
     expect(href('los términos')).toBe('/terminos');
     expect(href('https://example.com/aviso')).toBe('https://example.com/aviso');
     expect(document.title).toBe('Aviso de Privacidad · Smartbell');
-  });
-
-  it('opens its links in a new tab when asked, so a form is not lost', async () => {
-    render(<LegalText name="notice" newTab />);
-    expect(await screen.findByRole('link', { name: 'los términos' })).toHaveAttribute(
-      'target',
-      '_blank',
-    );
   });
 
   it('changes language', async () => {

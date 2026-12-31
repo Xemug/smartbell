@@ -62,7 +62,7 @@ S–M. Two content pages in two languages, the sign-up copy and links. The switc
 
 - [x] `/privacidad` and `/terminos` open signed out, on a phone and on a desktop, in Spanish and English, with no notes or placeholders.
 - [x] Sign-up shows the short privacy notice and links both pages; settings links both.
-- [ ] CI green.
+- [x] CI green.
 - [ ] (human) The founder reads both pages on staging and confirms they match the final drafts.
 
 ## Findings (builder, 2026-12-31)
