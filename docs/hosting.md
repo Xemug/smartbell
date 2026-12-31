@@ -125,7 +125,7 @@ These steps need your accounts. Do them in order; each one says how to check it 
 - In clarity.microsoft.com, open the **Smartbell** project, then **Settings**, then **Masking**, and choose **Strict**. On 2026-12-30 it was on **Relaxed**. The app also masks every screen by itself, so this is a second lock. Never unmask an element there by CSS selector: that would beat the app's own mask.
 - On the same **Masking** page, under URL parameters, choose **Add parameter** and add `q`: it is what someone types in the Vacas search.
 - In **Settings**, change the **Website URL** from `www.smartbell.app` to `smartbell.app`.
-- Decide whether the aviso de privacidad must mention the recordings before they start.
+- Wait until the aviso de privacidad and the términos are public on smartbell.app (founder, 2026-12-31).
 - Ask the agent to add the line `VITE_CLARITY_PROJECT_ID=fxgsm5pu2w` to **production's** `web-build-env` secret, never staging's. The next production deploy starts the recordings; removing the line and deploying stops them.
 - Anyone can switch it off in **Configuración**, then **Mi cuenta**: "Ayúdanos a mejorar: registrar cómo uso la app". Off, it stops at once, and from the next page load their browser asks Clarity for nothing. On a new device nothing is recorded until someone signs in, because the app doesn't know their answer yet. On a shared phone, the pages before signing in follow the answer of the last person who used it.
 - Check: use smartbell.app on your phone for a minute. Within about 2 hours the session is in **Recordings**, with every text and photo hidden. Filter by the custom tag `is_demo` to separate the demo ranch from real ones.
